@@ -290,28 +290,41 @@ Run in order; intermediates go to `research/out/extract/` (git-ignored), finishe
 | 2 | `alpha.py` | Frame opacity over the art window by "matting with many backgrounds": pixels whose value stays constant across 72 different artworks are frame. Robust statistics (median absolute deviation), then speck/hole cleanup. Result: solid ribbons and banner edges, a clear art window, soft edges only at boundaries. |
 | 3 | `finish.py` | Turns the Action median into `frame_action.png`: inpaints the baseline specks left by titles/types, patches the cost coin and set icon with nearby banner texture, blacks out the credits, attaches the alpha. |
 | 4 | `recolor.py` | Per region (title banner, type banner, ribbons, text box) fits a LUT: Action luminance → target RGB. The "colorable" mask (what takes the card color) is found by comparing the colored plates with the Action plate; metal, wood and margins are shared. |
-| 5 | `synth.py` | Colored plate = LUT(Action texture) + a smooth per-color "light field" (the box vignette, banner shading), estimated robustly so symbol leftovers are ignored. Gives clean, hole-free plates with the exact shared texture. |
+| 5 | `synth.py` | Banners and ribbons: colored = LUT(Action texture) + a smooth per-color light field. Clean, hole-free, with the exact shared texture. |
+| 5b | `box.py` | Text box: neutral Action parchment + a smooth measured color-shift field per color (from one representative printing, text masked, holes filled by heavy normalized smoothing), plus the Night parchment LUT and the two-color style parameters. |
 | 6 | `masks.py` | Solves, per two-color card, how much of color 2 shows at each pixel (projection between the two synthesized plates), ignores ink, takes the median over ~30 cards. |
 | 7 | `export.py` | Writes `frame_action.png`, `regions.png` (label map), `split.png` (color-2 amount on banners/ribbons), `fields/*.png`, `colors.json` (LUTs + box gradient). |
 | – | `compose.py` | Reference compositor using only the assets (the model the JS renderer will port). `--check` compares a composed frame with every scan. |
 
 ### Findings from extraction
-- **Text-box vignette**: a single-color box is not evenly tinted. The color sits in bands at the
-  top and bottom (and edges); the middle is close to neutral parchment. This is the real version of
-  the old generator's "DescriptionFocus" patch.
-- **Two-color text box**: color 1's box at the top blending to color 2's box at the bottom, along
-  a smoothstep from y ≈ 1290 to y ≈ 1510 (centered ≈ 1400, a little below the box middle).
-  Parametric in `colors.json` so the editor can adjust it.
+- **Text-box vignette**: a single-color box is not evenly tinted. The color is strongest along the
+  edges and fades toward a paler center (how pale varies by color: Victory's center is nearly
+  neutral, Reaction's stays bluish). This is the real version of the old generator's
+  "DescriptionFocus" patch. The box keeps the neutral parchment's texture; only a smooth color
+  shift is added (an earlier LUT-based attempt made the texture too prominent and blotchy).
+- **Two two-color box styles** (Dominion uses both; the user can pick, default per pair):
+  - *edge*: the tint stays on the edges; color 1 on the upper part, color 2 on the lower part,
+    switching halfway down the sides (y ≈ 1340–1490); the center stays neutral.
+    Mill, Island, Crown (Action on top, so the top edges stay grey), Astrolabe, Distant Lands,
+    Coin of the Realm.
+  - *fill*: a two-tone box, upper part filled with color 1, lower part filled with color 2,
+    switching at y ≈ 1350–1470. Tunnel, Caravan Guard, Fool's Gold, Humble Castle, Stronghold.
+    Default whenever color 2 is Reaction, and for Treasure/Victory and Duration/Victory.
 - **Box colors can differ from banner colors**: the Duration-Reaction cards (*Caravan Guard*,
-  *Pirate*, *Stowaway*, all Seaside 2nd edition) have orange/blue banners but an Action-grey →
-  Reaction-blue box (`box_colors()` in `common.py`).
+  *Pirate*, *Stowaway*) have orange/blue banners but an Action-grey → Reaction-blue box
+  (`box_colors()` in `common.py`).
 - **Ribbons have their own split**: on two-color cards the upper ribbon pieces take color 2 and the
   lower ones color 1 (measured, stored in `split.png`).
-- **Night**: pure Night cards are slate blue-grey everywhere (2021+; *Bat*'s 2017 printing is
-  neutral grey). Night next to another color uses a dark charcoal box (`nightbox`).
-- **Printings differ**: the same color was printed with visibly different tints in different sets
-  (Duration boxes come in at least three tints). Action cards reproduce to scan-noise level (mean
-  error 7.2/255); colored cards to 8–17, which is mostly this between-set variation. One
-  representative tint per color is used; per-set variants could be added later.
+- **Banner split under the cost coin**: never visible on real cards; the left end of the type
+  banner mirrors the right end so a blank template shows a clean, symmetric dip.
+- **Night**: the intended look is neutral: grey banners, near-black box (*Bat*, *Changeling*,
+  *Exorcist*). Some printings came out slate blue (*Devil's Workshop*, *Monastery*, *Night
+  Watchman*, *Vampire*); the user confirmed that is an error, so they are excluded. Night next to
+  another color: near-black box with that color faintly on the edges (*Ghost Town*).
+- **Printings differ** (a publishing inconsistency): the same color was printed with visibly
+  different tints in different sets (Duration boxes come in at least three). Each set's printing
+  is internally consistent. Per color we use the middle printing by edge brightness, pooled with
+  every card of matching tint; averaging printings per channel gives a muddy color no card has.
+  Action cards reproduce to scan-noise level (mean error 7.2/255); single-color boxes to 6–14.
 - Not yet extracted: Curse, Ruins, Shelter (no usable scans with a text box / URLs stale),
   Heirloom scroll, Traveller arrow, base-card (no text box) layout, landscape frames, symbols.

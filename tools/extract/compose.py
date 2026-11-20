@@ -64,27 +64,80 @@ def tinted(color):
     return out
 
 
-def compose(types):
+def smoothstep(v, a, b):
+    t = np.clip((v - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def box_fill(c1, c2, night, style=None):
+    """Text-box RGB (full card size; only the box region is meaningful). See box.py."""
+    b = spec()["box"]
+    if "dist" not in _cache:
+        from box import distance_field
+        _cache["dist"] = distance_field()
+    d = _cache["dist"]
+    N = tinted("action")
+    if night:
+        lut = np.array(b["night"]["lut"], np.float32)
+        N = lut[lum(N.astype(np.uint8))]
+    y = np.arange(H, dtype=np.float32)[:, None, None]
+
+    def field(c):
+        if c not in b["colors"]:
+            return np.zeros((H, W, 3), np.float32)
+        key = ("boxfield", c)
+        if key not in _cache:
+            small = load(os.path.join(ASSETS, b["colors"][c]["field"])).astype(np.float32) - 128
+            _cache[key] = cv2.resize(small, (W, H), interpolation=cv2.INTER_CUBIC)
+        return _cache[key]
+
+    def edge_only(c):
+        if c not in b["colors"]:
+            return np.zeros((H, W, 3), np.float32)
+        return field(c) - np.array(b["colors"][c]["center"], np.float32)
+
+    def single(c):
+        return N + field(c)
+
+    if night:
+        # Night: dark parchment, the other color only on the edges
+        others = [c for c in (c1, c2) if c and c not in ("night", "action")]
+        if not others:
+            return N
+        return N + b["night"]["edgeStrength"] * edge_only(others[0])
+    if c2 is None:
+        return single(c1)
+    if style is None:
+        style = "fill" if [c1, c2] in b["fillPairs"] else "edge"
+    if style == "fill":
+        f = b["fill"]
+        r = smoothstep(y, f["y0"], f["y1"])
+        def filled(c):
+            if c not in b["colors"]:
+                return N
+            e = np.array(b["colors"][c]["edge"], np.float32)
+            return N + field(c) * (1 - f["strength"]) + e * f["strength"]
+        # two-tone box: color 1 filled on top, color 2 filled below
+        return filled(c1) * (1 - r) + filled(c2) * r
+    # edge style
+    s = b["side"]
+    r = smoothstep(y, s["y0"], s["y1"])
+    return N + (1 - r) * edge_only(c1) + r * edge_only(c2)
+
+
+def compose(types, style=None):
     c1, c2, night = resolve_colors(types)
     s = spec()
     label = asset("regions.png", "L")
-    rid = s["regions"]
-    box = label == rid["box"]
+    box = label == s["regions"]["box"]
     base1 = tinted(c1)
     out = base1.copy()
     if c2:
-        base2 = tinted(c2)
         split = asset("split.png", "L").astype(np.float32)[..., None] / 255
-        out = base1 * (1 - split) + base2 * split
-        g = s["boxGradient"]
-        y = np.arange(H, dtype=np.float32)
-        r = np.clip((y - g["y0"]) / (g["y1"] - g["y0"]), 0, 1)
-        r = (r * r * (3 - 2 * r) * g["max"])[:, None, None]
-        b1, b2 = box_colors(types)
-        mixed = tinted(b1) * (1 - r) + tinted(b2) * r
-        out[box] = mixed[box]
-    if night and c1 != "night":
-        out[box] = tinted("nightbox")[box]
+        out = base1 * (1 - split) + tinted(c2) * split
+    b1, b2 = box_colors(types)
+    fill = box_fill(b1, b2, night, style)
+    out[box] = fill[box]
     rgba = np.dstack([np.clip(out + 0.5, 0, 255).astype(np.uint8), asset("frame_action.png")[..., 3]])
     return rgba
 

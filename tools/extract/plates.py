@@ -28,12 +28,23 @@ def group_name(colors):
     return name
 
 
+def blue_night(path):
+    """Some Night printings came out slate blue instead of neutral black (a printing error);
+    the neutral look is the intended one, so those scans are left out of the Night plates."""
+    a = load(path)[1380:1420, 560:700].reshape(-1, 3).astype(int)
+    r, g, b = np.median(a, axis=0)
+    return b - r > 12
+
+
 def groups():
     g = {}
     for f, c in portrait_scans():
         if has_layout_extras(c):
             continue
-        g.setdefault(group_name(resolve_colors(c["types"])), []).append(f)
+        name = group_name(resolve_colors(c["types"]))
+        if name == "night" and blue_night(f):
+            continue
+        g.setdefault(name, []).append(f)
     return g
 
 
