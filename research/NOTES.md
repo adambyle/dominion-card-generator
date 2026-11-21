@@ -190,7 +190,8 @@ A card has up to **two displayed colors**, applied to:
    Treasure/Reserve, *Humble Castle* Treasure/Victory, *Stronghold* (Action-Victory-Duration)
    Duration/Victory, *Distant Lands* (Action-Reserve-Victory) Reserve/Victory, *Tunnel*
    Victory/Reaction, *Caravan Guard* (Action-Duration-Reaction) Duration/Reaction.
-4. Night alone: banners are dark grey (2017 printing, *Bat*) or slate blue-grey (2021+, *Vampire*);
+4. Night alone: banners are dark grey and the box near-black (*Bat*). Some wiki scans show these
+   tinted slate blue (*Vampire*); those scans are incorrect (confirmed by the user), see §10;
    Night with another color: that color's banners (*Ghost Town* orange; *Werewolf* white).
 
 The generator should apply these rules automatically from the type line but **always allow a
@@ -315,11 +316,22 @@ Run in order; intermediates go to `research/out/extract/` (git-ignored), finishe
   (`box_colors()` in `common.py`).
 - **Ribbons have their own split**: on two-color cards the upper ribbon pieces take color 2 and the
   lower ones color 1 (measured, stored in `split.png`).
-- **Banner split under the cost coin**: never visible on real cards; the left end of the type
-  banner mirrors the right end so a blank template shows a clean, symmetric dip.
+- **Banner split shape**: rebuilt from a smoothed boundary line measured per column (title
+  banner: y ≈ 151 in the middle, dipping to ≈ 125 near the ends; type banner: flat at
+  ≈ 1850–1858), held flat beyond x 60–1200 so color 2 never creeps up the scroll ends. Color 1
+  runs all the way to the edges in the upper half (user-confirmed on Mill). The measured rough,
+  brushed edge is kept within 14 px of the line. Under the cost coin (never visible) the type
+  banner's line is held flat from x = 250.
+- **Bottom-banner flaps**: the tips of the type banner wrap around the wooden rods and peek up
+  into the bottom corners of the text box (y ≈ 1670–1790). They are part of the banner and take
+  color 1 (white on Mill, orange on Ghost Town). The banner's real top edge (y ≈ 1777–1785 across
+  the middle) and the flaps are found on the Night-Duration plate, where the box is black and the
+  banner orange (`flaps()` in `recolor.py`).
 - **Night**: the intended look is neutral: grey banners, near-black box (*Bat*, *Changeling*,
-  *Exorcist*). Some printings came out slate blue (*Devil's Workshop*, *Monastery*, *Night
-  Watchman*, *Vampire*); the user confirmed that is an error, so they are excluded. Night next to
+  *Exorcist*). Some wiki scans are tinted slate blue (*Devil's Workshop*, *Monastery*, *Night
+  Watchman*, *Vampire*); the user confirmed those scans are incorrect and the black ones are
+  representative, so blue scans are excluded from extraction and from `compose.py --check`
+  (detected by `blue_night()` in `plates.py`). Night next to
   another color: near-black box with that color faintly on the edges (*Ghost Town*).
 - **Printings differ** (a publishing inconsistency): the same color was printed with visibly
   different tints in different sets (Duration boxes come in at least three). Each set's printing

@@ -59,14 +59,42 @@ def colorable():
     return m > 0
 
 
+def flaps():
+    """The bottom banner's tips that wrap around the wooden rods and peek up into the bottom
+    corners of the text box. They belong to the banner (color 1), not the box. Found on the
+    Night-Duration plate, where the box is black and the banner orange."""
+    import cv2
+    path = os.path.join(WORK, "flaps.png")
+    if os.path.exists(path):
+        return load(path, "L") > 127
+    p = load(os.path.join(WORK, "plate_duration+night.png")).astype(int)
+    yy, xx = np.mgrid[0:H, 0:W]
+    orange = (p[..., 0] > 120) & (p[..., 0] - p[..., 2] > 45)
+    corners = (yy >= 1670) & (yy < 1790) & ((xx < 280) | (xx > 980))
+    m = (orange & corners).astype(np.uint8)
+    # the banner's own top edge across the middle (the box parchment continues down behind it)
+    m |= (orange & (yy >= 1740) & (yy < 1800)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    m = cv2.dilate(m, np.ones((5, 5), np.uint8))
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    for i in range(1, n):
+        if stats[i, cv2.CC_STAT_AREA] < 150:
+            m[lab == i] = 0
+    Image = __import__("PIL.Image", fromlist=["Image"])
+    Image.fromarray(m * 255).save(path)
+    return m > 0
+
+
 def region_masks():
     """Boolean masks of the recolorable regions."""
     c = colorable()
+    f = flaps()
     yy, xx = np.mgrid[0:H, 0:W]
     m = {}
     m["title"] = c & (yy < 222)
-    m["type"] = c & (yy >= 1765)
-    m["box"] = c & (yy >= 1040) & (yy < 1765) & (xx >= 60) & (xx < 1200)
+    # bottom banner: everything from y 1800 down, plus its measured top edge and flaps above that
+    m["type"] = c & ((yy >= 1800) | f | ((yy >= 1765) & ((xx < 60) | (xx >= 1200))))
+    m["box"] = c & (yy >= 1040) & (yy < 1800) & (xx >= 60) & (xx < 1200) & ~f
     m["ribbons"] = c & ~(m["title"] | m["type"] | m["box"])
     return m
 

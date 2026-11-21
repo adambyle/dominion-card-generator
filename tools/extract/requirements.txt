@@ -1,0 +1,6 @@
+# Python 3.14 used; install with: pip install -r tools/extract/requirements.txt
+pillow
+numpy
+opencv-python-headless
+scipy
+fonttools

@@ -150,9 +150,12 @@ def check():
     label = asset("regions.png", "L")
     colored = label > 0
     errs = collections.defaultdict(list)
+    from plates import blue_night
     for f, c in portrait_scans():
         if has_layout_extras(c):
             continue
+        if "Night" in c["types"] and blue_night(f):
+            continue  # incorrect blue-tinted wiki scans (see NOTES.md)
         comp = compose(c["types"])[..., :3].astype(np.float32)
         scan = load(f).astype(np.float32)
         d = np.abs(comp - scan).max(-1)

@@ -1,5 +1,7 @@
 # Generator rebuild: features and plan
 
+Current status and next steps: see `HANDOFF.md`.
+
 Built on the findings in `NOTES.md`. The old app now lives in `legacy/` (moved from `docs/`) as a reference until the new
 one replaces it.
 

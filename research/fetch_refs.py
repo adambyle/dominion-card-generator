@@ -20,6 +20,11 @@ def fetch(key, outdir):
         print("fail", key, e); return
     print("ok", out, img["w"], img["h"]); time.sleep(0.3)
 if __name__ == "__main__":
+    # fetch_refs.py <outdir> <File names...>
+    # fetch_refs.py <outdir> --list research/ref_manifest.txt   (re-download the whole sample)
     outdir = sys.argv[1]
-    for name in sys.argv[2:]:
+    names = sys.argv[2:]
+    if names[:1] == ["--list"]:
+        names = [l.strip() for l in open(names[1], encoding="utf8") if l.strip()]
+    for name in names:
         fetch("File:" + name, outdir)
