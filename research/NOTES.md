@@ -132,6 +132,34 @@ fonts and matching ink width and height against the scans.
   shield ≈ 230 px tall. Big-symbol band height median 219 px [measured].
 - Debt (hexagon) and Potion (flask) appear inline and in costs; Sun (Rising Sun) inline.
 
+### Text-box measurements from the renderer comparison (2026-11-20) [measured]
+Found by comparing rendered text bands with scans (`src/dev/measure.ts`; ink = difference from a
+render without text, so frame texture doesn't count). Implemented in `src/text/layout.ts`.
+- Body 85 px / pitch 92 confirmed (Chapel's lines match the scan to 2–5 px in width).
+- **Vanilla lines**: 90 px bold, pitch **108** (Village, Old Map), **100** when space is tight
+  (Peddler, Mill). No paragraph gap between consecutive vanilla lines.
+- **Paragraph gap** ≈ 33 px extra (Old Map, Vampire); some cards spread more (Militia 55, Cellar
+  much more): hand-set.
+- **Divider**: rule center 47–60 px below the ink above (median ≈ 54), 47–55 px above the next cap
+  line (≈ 50); down to ≈ 30 on full cards (Coin of the Realm, Caravan Guard).
+- **Inline coin** ≈ 1.12 em (95 px at body size), centered 0.235 em above the baseline, so it
+  hangs ≈ 27 px below the baseline. A lone "+$N" line's coin ≈ 1.15 em (103 px at 90 px),
+  centered 0.33 em above the baseline; the "+" sits ≈ 16 px left of it.
+- **Inline VP shield** ≈ 0.87 em tall, bottom ≈ 10 px below the baseline (Gardens).
+- **Big coin** ≈ 240 px (24 Treasure cards; Coin of the Realm 201, Humble Castle 220: shrunk to
+  make room, before the text shrinks).
+- **Big VP**: Times Bold number with ink ≈ 170 px tall (≈ 252 px font), shield ≈ 240 px tall,
+  ≈ 40 px apart, the pair centered ≈ 20 px left of the card's center (Tunnel, Stronghold).
+- **Shrinking**: real cards tighten the gaps and shrink big symbols first; when text must shrink,
+  vanilla lines shrink less than body text (Caravan Guard: body 0.90, vanilla ≈ 0.94; Black
+  Market keeps its "+$2" line full size while the body goes to 0.76).
+- **Vertical position**: block (first ink top → last baseline) centered at y ≈ 1420 on average
+  (individual cards 1393–1432); usable range ink top ≥ 1100, last baseline ≤ 1735.
+- **Line breaks** are hand-set: some balanced (Chapel), some greedy (Bat, Moat, Caravan Guard).
+  Weighted balancing (last line's slack ×0.6) matched 58 scans better than greedy (mean
+  horizontal error 39 vs 60 px). Real lines can run nearly edge to edge (≈ 1070 px).
+- Printed text uses curly apostrophes and quotes (player’s); the card data has straight ones.
+
 ---
 
 ## 4. Costs, values and other badges

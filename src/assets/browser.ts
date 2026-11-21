@@ -1,4 +1,5 @@
 // Browser loaders: frame assets as pixel arrays, images as bitmaps, fonts via the FontFace API.
+import { FONTS } from "../render/fonts";
 import { fieldPaths, type FrameAssets, type FrameSpec, type SmallImage } from "../render/frame";
 
 /** Served from the repo root by Vite in dev (see vite.config.ts). */
@@ -42,6 +43,14 @@ function rgb(p: { width: number; height: number; data: Uint8ClampedArray }): Sma
   return { width: p.width, height: p.height, rgb: out };
 }
 
+/** Symbol images for costs and the text box. */
+export async function loadSymbols() {
+  const [coin, vp, debt, potion] = await Promise.all(
+    ["coin", "vp", "debt", "potion"].map((n) => loadBitmap(`${ASSET_BASE}/symbols/${n}.png`)),
+  );
+  return { coin: coin!, vp: vp!, debt: debt!, potion: potion! };
+}
+
 export async function loadFrameAssets(dir = `${ASSET_BASE}/portrait`): Promise<FrameAssets> {
   const spec = (await (await fetchOk(`${dir}/colors.json`)).json()) as FrameSpec;
   const paths = fieldPaths(spec);
@@ -61,13 +70,6 @@ export async function loadFrameAssets(dir = `${ASSET_BASE}/portrait`): Promise<F
     fields,
   };
 }
-
-/** Font families used by the renderer (see research/NOTES.md §3). */
-export const FONTS = {
-  trajan: "DCG Trajan",
-  times: "DCG Times",
-  minion: "DCG Minion Black",
-} as const;
 
 const FONT_FILES: [family: string, file: string, desc: FontFaceDescriptors][] = [
   [FONTS.trajan, "Trajan Pro Bold.ttf", { weight: "700" }],

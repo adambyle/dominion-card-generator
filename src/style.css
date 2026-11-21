@@ -38,6 +38,8 @@ fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 12px; 
 legend { color: var(--muted); padding: 0 4px; }
 label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; }
 input:not([type]), input[type="number"], select { width: 160px; }
+label.stack { flex-direction: column; align-items: stretch; }
+textarea { width: 100%; font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
 #stage {
   flex: 1;
   overflow: auto;

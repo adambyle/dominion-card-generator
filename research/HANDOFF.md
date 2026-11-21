@@ -60,13 +60,40 @@ representative printing; structure is right).
      Difference view on Village shows only antialiasing outlines for title/type/digit; the credit
      text on scans looks slightly heavier than Times New Roman (maybe a different Times cut).
 
+6. **Text-box engine (session 2, continued)**: `src/text/`.
+   - `markup.ts`: the randomizer's markup (`**bold**`, `*italic*`, `{coin:+2}`, `{cost:5}`,
+     `{vp:1}`, `{debt:4}`, `{potion}`, `{sun}`, `{card:X}`), plus `---` divider lines and `{br}`
+     forced breaks; newline = paragraph; lone `{cost:N}` / `{vp:N}` = big symbol; all-bold or lone
+     "+coin" lines = vanilla. Straight quotes become curly. `cardMarkup(text, text2)` joins the two
+     sections with a divider.
+   - `layout.ts`: pure layout (`layoutText(blocks, measurer, style)`) → glyph runs, symbols, rules
+     and line boxes. Constants in `DEFAULT_TEXT_STYLE` (all overridable per card through
+     `CardDoc.textStyle`), measured values in NOTES.md §3 "Text-box measurements". Fitting:
+     tighten gaps + shrink big symbols in 5 steps, then shrink text (vanilla/big by √scale).
+     Balanced line breaking with `lastLineWeight` 0.6.
+   - `paint.ts`: canvas painting + `canvasMeasurer`. Night cards get white text.
+   - Symbols in `assets/symbols/`: coin, vp (358×400), debt (wiki's 120 px, low-res), potion.
+     Sun is a placeholder circle.
+   - Unit tests in `src/text/text.test.ts` (fake measurer).
+   - Editor: text area (filled from the card data when a scan is loaded), "Text guides" toggle
+     (text area + line boxes), status line shows the text scale and gap squeeze.
+   - **Scores** (58 plain cards, `src/dev/measure.ts`): 37 have the same number of text bands as
+     the scan (most mismatches are real lines merging through inline coins in the measurement,
+     not wrong line counts); on those, median vertical error 11 px, median horizontal 19 px
+     (line-break choices). Peddler 3 px, Chapel 4, Old Map 5, Witch 5. Known outliers: Black
+     Market (hand-set: full-size "+$2", body 0.76), Cellar/Den of Sin (spread paragraphs),
+     Village (sits 19 px higher than centered), Bridge Troll/Engineer (not investigated).
+   - Dev console: `await __dcg.compare(["Moat", "Peddler"])` prints ours vs. real text bands;
+     `__dcg.compare(names, docPatch, true)` returns raw results (e.g. `{textStyle: {...}}` to try
+     constants). Keep batches ≤ 15 cards per call (≈ 0.8 s per card).
+
 **Not done yet** (asset side): Curse, Ruins, Shelter colors; Heirloom scroll; Traveller arrow;
 base-card layout (Copper/Estate: no text box, full-height art); symbols (coin, VP, debt, potion,
 sun; the wiki's Debt.png is only 120 px); set icons; landscape frames (Event, Landmark, Project,
 Way, Ally, Trait, Prophecy, Boon/Hex/State/Artifact).
 
-**Not done yet** (app side): the text-box engine (the big one), Treasure value coins in the title
-banner, debt/potion costs and `*`/`+` cost marks, set icon, condensed long illustrator names,
+**Not done yet** (app side): Heirloom scroll line and Traveller arrow in the box, Treasure value
+coins in the title banner, debt/potion costs and `*`/`+` cost marks, set icon, condensed long illustrator names,
 card document save/share, editor fine controls, reproduction harness with scores.
 
 ## Rebuilding the assets
@@ -152,18 +179,13 @@ Astrolabe, Fool's Gold, Mill (Mill's scan is low-res, 430 × 688).
 
 ## What comes next (recommended order)
 
-1. **Text-box engine** (biggest value now): parse the randomizer's markup (`**bold**`,
-   `{coin:+2}`, `{vp:1}`, `{cost:N}` big symbol, newlines, `text2` below the divider), line
-   breaking with measureText, default sizes (body 85 px / pitch ≈ 91–92, bold vanilla lines 90 px
-   with pitch ≈ 100–108), shrink-to-fit, paragraph gaps, vertical centering, divider (684 × 7 px,
-   position from section sizes), inline coin/VP symbols, big-symbol lines; white text on Night.
-   Layout as a pure function returning lines/runs/boxes so the editor can draw guides. Calibrate
-   with the compare view (difference mode) on Village, Moat, Caravan Guard, Black Market, Coin of
-   the Realm, Tunnel, Bat.
-2. **Reproduction harness**: render many cards from `cards.json` + their scans' art windows and
-   score them (in-page via `window.__dcg`, or headless). The ink-box measurement used this session
-   (render with and without text, compare ink boxes with the scan) is the starting point; row/column
-   thresholds must be high enough to ignore scan texture specks.
-3. **Remaining assets**: symbols (VP, debt, potion, sun; a cost-coin plate by masked median), set
-   icons, Heirloom scroll, Traveller arrow, base-card layout, Curse/Ruins/Shelter, landscapes.
-4. **Editor fine controls** (PLAN.md), save/share documents, and the bottom-banner review above.
+1. **Reproduction harness as a page**: a grid of many cards (ours | scan | difference) with the
+   scores from `src/dev/measure.ts`, sortable by error, so regressions show up at a glance. Look at
+   the outliers (Bridge Troll, Engineer, Den of Sin) and decide which are hand-set exceptions.
+2. **Title-banner Treasure coins** (Castles, base Treasures), cost variants (debt, potion, `*`, `+`),
+   set icons, condensed long illustrator names.
+3. **Remaining assets**: a better debt symbol (vector redraw), Sun symbol, cost-coin plate by
+   masked median, Heirloom scroll, Traveller arrow, base-card layout, Curse/Ruins/Shelter,
+   landscapes.
+4. **Editor**: per-paragraph controls (size, gap), divider drag, art pan/zoom handles, save/share
+   card documents (compressed JSON in the URL), favorites. Then the bottom-banner review above.

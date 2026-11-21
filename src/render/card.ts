@@ -1,9 +1,12 @@
-// Portrait card renderer: art → frame → title, type line, cost, credits (text box comes next).
+// Portrait card renderer: art → frame → title, type line, cost, text box, credits.
 // All coordinates are in proof space (1260 × 2016, the wiki scan size); constants were measured
 // on 2nd-edition scans (research/NOTES.md §2–3) and can be nudged per card via `overrides`.
 
-import { FONTS } from "../assets/browser";
+import { layoutText, type TextBoxStyle, type TextLayout } from "../text/layout";
+import { parseMarkup } from "../text/markup";
+import { canvasMeasurer, fillInkCentered, paintText, type SymbolImages } from "../text/paint";
 import { resolveColors, type CardColors, type ColorName } from "./colors";
+import { FONTS, minionFont } from "./fonts";
 import { CARD_H, CARD_W, FrameCompositor, type BoxStyle } from "./frame";
 
 export interface CardDoc {
@@ -12,6 +15,10 @@ export interface CardDoc {
   /** Overrides the type line text (default: types joined with " - "). */
   typeLine?: string;
   cost: { coin?: number | string | null };
+  /** Text-box markup (see src/text/markup.ts); "---" lines are dividers. */
+  text?: string;
+  /** Fine control over the text box (sizes, gaps, area). */
+  textStyle?: Partial<TextBoxStyle>;
   illustrator?: string;
   /** Right-hand credit; default "© <year> Rio Grande Games". */
   credit?: string;
@@ -61,7 +68,7 @@ export const DEFAULT_LAYOUT: Layout = {
 
 export interface Resources {
   compositor: FrameCompositor;
-  coin: ImageBitmap;
+  symbols: SymbolImages & { coin: ImageBitmap };
 }
 
 const frameCache = new Map<string, ImageBitmap>();
@@ -121,7 +128,7 @@ export async function renderCard(
   doc: CardDoc,
   res: Resources,
   art?: CanvasImageSource & { width: number; height: number },
-): Promise<void> {
+): Promise<TextLayout | null> {
   const L = layoutOf(doc);
   const colors = cardColors(doc);
   const frame = await frameFor(res, colors, doc.boxStyle);
@@ -153,9 +160,18 @@ export async function renderCard(
   const coin = doc.cost.coin;
   if (coin !== undefined && coin !== null && coin !== "") {
     const c = L.costCoin;
-    const ch = (res.coin.height / res.coin.width) * c.d;
-    ctx.drawImage(res.coin, c.cx - c.d / 2, c.cy - ch / 2, c.d, ch);
-    drawInkCentered(ctx, String(coin), `900 ${L.costDigit.size}px "${FONTS.minion}"`, L.costDigit.cx, L.costDigit.cy);
+    const img = res.symbols.coin;
+    const ch = (img.height / img.width) * c.d;
+    ctx.drawImage(img, c.cx - c.d / 2, c.cy - ch / 2, c.d, ch);
+    ctx.fillStyle = "#000";
+    fillInkCentered(ctx, String(coin), minionFont(L.costDigit.size), L.costDigit.cx, L.costDigit.cy);
+  }
+
+  // text box: white text on Night cards
+  let text: TextLayout | null = null;
+  if (doc.text?.trim()) {
+    text = layoutText(parseMarkup(doc.text), canvasMeasurer(ctx), doc.textStyle);
+    paintText(ctx, text, res.symbols, colors.night ? "#fff" : "#000");
   }
 
   // credits: white Times in the black margin
@@ -166,17 +182,7 @@ export async function renderCard(
   if (credit) fitText(ctx, credit, L.creditRight, times, "right");
 
   ctx.restore();
-}
-
-/** Draws text so that its ink box (not its advance box) is centered on (cx, cy). */
-function drawInkCentered(ctx: CanvasRenderingContext2D, text: string, font: string, cx: number, cy: number): void {
-  ctx.font = font;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  const m = ctx.measureText(text);
-  const left = -m.actualBoundingBoxLeft, right = m.actualBoundingBoxRight;
-  const top = -m.actualBoundingBoxAscent, bottom = m.actualBoundingBoxDescent;
-  ctx.fillText(text, cx - (left + right) / 2, cy - (top + bottom) / 2);
+  return text;
 }
 
 export type { ColorName };

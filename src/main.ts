@@ -1,5 +1,7 @@
-import { loadBitmap, loadFonts, loadFrameAssets } from "./assets/browser";
+import { loadBitmap, loadFonts, loadFrameAssets, loadSymbols } from "./assets/browser";
 import { renderCard, type CardDoc, type Resources } from "./render/card";
+import type { TextLayout } from "./text/layout";
+import { cardMarkup } from "./text/markup";
 import { CARD_H, CARD_W, FrameCompositor } from "./render/frame";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -13,6 +15,8 @@ interface CardRecord {
   types: string[];
   cost: { coin: number; debt: number; potion: boolean };
   illustrator?: string;
+  text: string;
+  text2?: string | null;
   image?: string;
   wikiTitle: string;
 }
@@ -37,6 +41,7 @@ function readDoc(): CardDoc {
     title: $<HTMLInputElement>("title").value,
     types,
     cost: { coin: cost === "" ? null : cost },
+    text: $<HTMLTextAreaElement>("text").value,
     illustrator: $<HTMLInputElement>("illustrator").value || undefined,
     year: Number($<HTMLInputElement>("year").value) || undefined,
     boxStyle: boxStyle === "edge" || boxStyle === "fill" ? boxStyle : undefined,
@@ -50,9 +55,24 @@ async function draw(): Promise<void> {
   await new Promise(requestAnimationFrame);
   pending = false;
   const t = performance.now();
-  await renderCard(ctx, readDoc(), res, art);
+  const text = await renderCard(ctx, readDoc(), res, art);
   drawComparison();
-  status.textContent = `Rendered in ${(performance.now() - t).toFixed(0)} ms`;
+  if (text && $<HTMLInputElement>("guides").checked) drawGuides(text);
+  const info = text ? ` · text ${Math.round(text.scale * 100)}%${text.squeeze ? `, gaps tightened ${Math.round(text.squeeze * 100)}%` : ""}${text.fits ? "" : ", overflows"}` : "";
+  status.textContent = `Rendered in ${(performance.now() - t).toFixed(0)} ms${info}`;
+}
+
+/** Outlines each text line (ink top → baseline) and the text area. */
+function drawGuides(text: TextLayout): void {
+  ctx.save();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(0, 160, 255, 0.9)";
+  ctx.setLineDash([12, 8]);
+  ctx.strokeRect(95, 1100, 1070, 635);
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "rgba(255, 0, 160, 0.8)";
+  for (const l of text.lines) ctx.strokeRect(l.x0, l.top, l.x1 - l.x0, l.bottom - l.top);
+  ctx.restore();
 }
 
 function drawComparison(): void {
@@ -84,6 +104,7 @@ async function loadReference(file: string): Promise<void> {
     $<HTMLInputElement>("types").value = rec.types.join(" - ");
     $<HTMLInputElement>("cost").value = String(rec.cost.coin);
     $<HTMLInputElement>("illustrator").value = rec.illustrator ?? "";
+    $<HTMLTextAreaElement>("text").value = cardMarkup(rec.text, rec.text2);
     $<HTMLInputElement>("year").value = String(SET_YEAR[rec.set] ?? 2016);
   }
   // the scan's art window, cropped so it maps 1:1 onto the frame's art window
@@ -98,13 +119,13 @@ async function loadReference(file: string): Promise<void> {
 
 async function init(): Promise<void> {
   const t = performance.now();
-  const [assets, coin, missing] = await Promise.all([loadFrameAssets(), loadBitmap("/assets/symbols/coin.png"), loadFonts()]);
-  res = { compositor: new FrameCompositor(assets), coin };
+  const [assets, symbols, missing] = await Promise.all([loadFrameAssets(), loadSymbols(), loadFonts()]);
+  res = { compositor: new FrameCompositor(assets), symbols };
   status.textContent = missing.length
     ? `Missing fonts in fonts/: ${missing.join(", ")}`
     : `Assets loaded in ${(performance.now() - t).toFixed(0)} ms`;
 
-  for (const id of ["title", "types", "cost", "illustrator", "year", "boxStyle", "cmpMode", "cmpAmount"]) {
+  for (const id of ["title", "types", "cost", "text", "illustrator", "year", "boxStyle", "cmpMode", "cmpAmount", "guides"]) {
     $(id).addEventListener("input", () => void draw());
   }
   $<HTMLInputElement>("art").addEventListener("change", async (e) => {
@@ -133,7 +154,22 @@ async function init(): Promise<void> {
   });
 
   void draw();
-  if (import.meta.env.DEV) Object.assign(window, { __dcg: { res, renderCard, readDoc, getScan: () => scan, getArt: () => art } });
+  if (import.meta.env.DEV) {
+    const { compareText, formatComparison } = await import("./dev/measure");
+    /** Loads each reference scan in turn and reports text-band differences (dev console helper). */
+    const compare = async (names: string[], patch: Partial<CardDoc> = {}, raw = false) => {
+      const out: string[] = [];
+      const results: Record<string, Awaited<ReturnType<typeof compareText>>> = {};
+      for (const n of names) {
+        await loadReference(`${n}.jpg`);
+        const r = await compareText({ ...readDoc(), ...patch }, res!, scan!);
+        results[n] = r;
+        out.push(formatComparison(n, r));
+      }
+      return raw ? results : out.join("\n");
+    };
+    Object.assign(window, { __dcg: { res, renderCard, readDoc, getScan: () => scan, getArt: () => art, loadReference, compare } });
+  }
 
   // reference scans (dev only; empty when research/ref or the randomizer data is absent)
   const [cards, scans] = await Promise.all([
