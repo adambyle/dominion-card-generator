@@ -48,11 +48,15 @@ def groups():
     return g
 
 
-def masked_median(files, strip=96, thresh=26, grow=6, passes=3):
+def masked_median(files, strip=96, thresh=26, grow=6, passes=3, loader=load):
+    """`loader(path)` returns an RGB array; all files must load to the same size."""
     n = len(files)
+    first = loader(files[0])
+    H, W = first.shape[:2]
     stack = np.empty((n, H, W, 3), np.uint8)
-    for i, f in enumerate(files):
-        stack[i] = load(f)
+    stack[0] = first
+    for i, f in enumerate(files[1:], 1):
+        stack[i] = loader(f)
     plate = np.zeros((H, W, 3), np.uint8)
     count = np.zeros((H, W), np.uint16)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1, 2 * grow + 1))

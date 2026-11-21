@@ -1,5 +1,6 @@
 // Browser loaders: frame assets as pixel arrays, images as bitmaps, fonts via the FontFace API.
 import { FONTS } from "../render/fonts";
+import type { LandscapeType } from "../render/landscape";
 import { fieldPaths, type FrameAssets, type FrameSpec, type SmallImage } from "../render/frame";
 
 /** Served from the repo root by Vite in dev (see vite.config.ts). */
@@ -43,12 +44,39 @@ function rgb(p: { width: number; height: number; data: Uint8ClampedArray }): Sma
   return { width: p.width, height: p.height, rgb: out };
 }
 
+/**
+ * Landscape plates: each type's JPEG with the shared art-window opacity mask applied (Traits have
+ * their own mask), combined once per type and cached.
+ */
+export function landscapePlates(dir = `${ASSET_BASE}/landscape`): (t: LandscapeType) => Promise<ImageBitmap> {
+  const masks = new Map<string, Promise<Uint8ClampedArray>>();
+  const plates = new Map<LandscapeType, Promise<ImageBitmap>>();
+  const mask = (name: string) => {
+    let m = masks.get(name);
+    if (!m) masks.set(name, (m = pixels(`${dir}/${name}.png`).then((p) => p.data)));
+    return m;
+  };
+  return (t) => {
+    let p = plates.get(t);
+    if (!p) {
+      p = (async () => {
+        const [img, a] = await Promise.all([pixels(`${dir}/${t}.jpg`), mask(t === "trait" ? "alpha_trait" : "alpha")]);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) d[i + 3] = a[i]!;
+        return createImageBitmap(new ImageData(new Uint8ClampedArray(d), img.width, img.height), { premultiplyAlpha: "none" });
+      })();
+      plates.set(t, p);
+    }
+    return p;
+  };
+}
+
 /** Symbol images for costs and the text box. */
 export async function loadSymbols() {
-  const [coin, vp, debt, potion] = await Promise.all(
-    ["coin", "vp", "debt", "potion"].map((n) => loadBitmap(`${ASSET_BASE}/symbols/${n}.png`)),
+  const [coin, vp, debt, potion, sun] = await Promise.all(
+    ["coin", "vp", "debt", "potion", "sun"].map((n) => loadBitmap(`${ASSET_BASE}/symbols/${n}.png`)),
   );
-  return { coin: coin!, vp: vp!, debt: debt!, potion: potion! };
+  return { coin: coin!, vp: vp!, debt: debt!, potion: potion!, sun: sun! };
 }
 
 export async function loadFrameAssets(dir = `${ASSET_BASE}/portrait`): Promise<FrameAssets> {

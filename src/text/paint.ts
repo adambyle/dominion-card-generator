@@ -3,7 +3,7 @@ import { minionFont, timesFont } from "../render/fonts";
 import type { Sym } from "./markup";
 import type { FontSpec, Measurer, TextLayout } from "./layout";
 
-export type SymbolImages = Record<Exclude<Sym, "sun">, CanvasImageSource>;
+export type SymbolImages = Record<Sym, CanvasImageSource>;
 
 export function canvasMeasurer(ctx: CanvasRenderingContext2D): Measurer {
   const cache = new Map<string, number>();
@@ -34,6 +34,24 @@ export function fillInkCentered(ctx: CanvasRenderingContext2D, text: string, fon
   ctx.fillText(text, cx - (left + right) / 2, cy - (top + bottom) / 2);
 }
 
+/** A symbol image with its number (black on coins, white on debt). */
+export function drawSymbol(
+  ctx: CanvasRenderingContext2D,
+  images: SymbolImages,
+  sym: Sym,
+  value: string,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  numberSize: number,
+): void {
+  ctx.drawImage(images[sym], cx - w / 2, cy - h / 2, w, h);
+  if (!value || numberSize <= 0) return;
+  ctx.fillStyle = sym === "debt" ? "#fff" : "#000";
+  fillInkCentered(ctx, value, minionFont(numberSize), cx - w * 0.02, cy + h * 0.02);
+}
+
 export function paintText(ctx: CanvasRenderingContext2D, layout: TextLayout, images: SymbolImages, color: string): void {
   ctx.save();
   ctx.textAlign = "left";
@@ -46,18 +64,8 @@ export function paintText(ctx: CanvasRenderingContext2D, layout: TextLayout, ima
     } else if (it.kind === "rule") {
       ctx.fillStyle = color;
       ctx.fillRect(it.x0, it.y - it.thickness / 2, it.x1 - it.x0, it.thickness);
-    } else if (it.sym === "sun") {
-      // placeholder until a Sun symbol asset exists
-      ctx.fillStyle = "#e9a21b";
-      ctx.beginPath();
-      ctx.arc(it.cx, it.cy, it.h / 2, 0, Math.PI * 2);
-      ctx.fill();
     } else {
-      ctx.drawImage(images[it.sym], it.cx - it.w / 2, it.cy - it.h / 2, it.w, it.h);
-      if (it.value && it.numberSize > 0) {
-        ctx.fillStyle = "#000";
-        fillInkCentered(ctx, it.value, minionFont(it.numberSize), it.cx - it.w * 0.02, it.cy + it.h * 0.02);
-      }
+      drawSymbol(ctx, images, it.sym, it.value, it.cx, it.cy, it.w, it.h, it.numberSize);
     }
   }
   ctx.restore();

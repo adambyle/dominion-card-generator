@@ -15,7 +15,9 @@
         <legend>Card</legend>
         <label>Title <input id="title" value="Village" /></label>
         <label>Types <input id="types" value="Action" title="Separate with commas or ' - '" /></label>
-        <label>Cost <input id="cost" value="3" size="4" /></label>
+        <label>Cost <input id="cost" value="3" size="4" title="Coins; a trailing * or + adds the mark (8*, 4+)" /></label>
+        <label>Debt <input id="debt" type="number" min="0" placeholder="none" /></label>
+        <label>Potion <input id="potion" type="checkbox" /></label>
         <label class="stack">Text
           <textarea id="text" rows="7" spellcheck="false">**+1 Card**
 **+2 Actions**</textarea>

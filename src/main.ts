@@ -1,8 +1,12 @@
-import { loadBitmap, loadFonts, loadFrameAssets, loadSymbols } from "./assets/browser";
+import { landscapePlates, loadBitmap, loadFonts, loadFrameAssets, loadSymbols } from "./assets/browser";
 import { renderCard, type CardDoc, type Resources } from "./render/card";
-import type { TextLayout } from "./text/layout";
-import { cardMarkup } from "./text/markup";
 import { CARD_H, CARD_W, FrameCompositor } from "./render/frame";
+import {
+  LANDSCAPE_H, LANDSCAPE_LAYOUT, LANDSCAPE_W, landscapeStyleFor, landscapeType, renderLandscape,
+  type LandscapeResources,
+} from "./render/landscape";
+import { DEFAULT_TEXT_STYLE, type TextLayout } from "./text/layout";
+import { cardMarkup } from "./text/markup";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("card");
@@ -13,7 +17,7 @@ interface CardRecord {
   name: string;
   set: string;
   types: string[];
-  cost: { coin: number; debt: number; potion: boolean };
+  cost: { coin: number | null; debt: number; potion: boolean } | null;
   illustrator?: string;
   text: string;
   text2?: string | null;
@@ -28,7 +32,11 @@ const SET_YEAR: Record<string, number> = {
   renaissance: 2018, menagerie: 2020, allies: 2022, plunder: 2022, "rising-sun": 2023,
 };
 
+/** Landscape types printed without a cost coin. */
+const NO_COST = new Set(["Landmark", "Way", "Ally", "Trait", "Prophecy", "State", "Artifact", "Boon", "Hex"]);
+
 let res: Resources | null = null;
+let landRes: LandscapeResources | null = null;
 let art: ImageBitmap | HTMLCanvasElement | undefined;
 let scan: ImageBitmap | undefined;
 const recordsByScan = new Map<string, CardRecord>();
@@ -40,7 +48,11 @@ function readDoc(): CardDoc {
   return {
     title: $<HTMLInputElement>("title").value,
     types,
-    cost: { coin: cost === "" ? null : cost },
+    cost: {
+      coin: cost === "" ? null : cost,
+      debt: Number($<HTMLInputElement>("debt").value) || null,
+      potion: $<HTMLInputElement>("potion").checked,
+    },
     text: $<HTMLTextAreaElement>("text").value,
     illustrator: $<HTMLInputElement>("illustrator").value || undefined,
     year: Number($<HTMLInputElement>("year").value) || undefined,
@@ -55,20 +67,30 @@ async function draw(): Promise<void> {
   await new Promise(requestAnimationFrame);
   pending = false;
   const t = performance.now();
-  const text = await renderCard(ctx, readDoc(), res, art);
+  const doc = readDoc();
+  const lt = landscapeType(doc.types);
+  const [w, h] = lt ? [LANDSCAPE_W, LANDSCAPE_H] : [CARD_W, CARD_H];
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const text = lt ? await renderLandscape(ctx, doc, landRes!, art) : await renderCard(ctx, doc, res, art);
   drawComparison();
-  if (text && $<HTMLInputElement>("guides").checked) drawGuides(text);
+  if (text && $<HTMLInputElement>("guides").checked) {
+    const st = lt ? { ...DEFAULT_TEXT_STYLE, ...landscapeStyleFor(lt) } : DEFAULT_TEXT_STYLE;
+    drawGuides(text, [st.centerX - st.maxWidth / 2, st.top, st.maxWidth, st.bottom - st.top]);
+  }
   const info = text ? ` · text ${Math.round(text.scale * 100)}%${text.squeeze ? `, gaps tightened ${Math.round(text.squeeze * 100)}%` : ""}${text.fits ? "" : ", overflows"}` : "";
   status.textContent = `Rendered in ${(performance.now() - t).toFixed(0)} ms${info}`;
 }
 
 /** Outlines each text line (ink top → baseline) and the text area. */
-function drawGuides(text: TextLayout): void {
+function drawGuides(text: TextLayout, area: [number, number, number, number]): void {
   ctx.save();
   ctx.lineWidth = 2;
   ctx.strokeStyle = "rgba(0, 160, 255, 0.9)";
   ctx.setLineDash([12, 8]);
-  ctx.strokeRect(95, 1100, 1070, 635);
+  ctx.strokeRect(...area);
   ctx.setLineDash([]);
   ctx.strokeStyle = "rgba(255, 0, 160, 0.8)";
   for (const l of text.lines) ctx.strokeRect(l.x0, l.top, l.x1 - l.x0, l.bottom - l.top);
@@ -79,18 +101,22 @@ function drawComparison(): void {
   const mode = $<HTMLSelectElement>("cmpMode").value;
   const amount = Number($<HTMLInputElement>("cmpAmount").value);
   if (!scan || mode === "off") return;
+  const W = canvas.width, H = canvas.height;
+  // the scan may be stored at a different size (e.g. 1008 × 630): scale it to proof space
+  if ((scan.width > scan.height) !== (W > H)) return;
+  const sx = scan.width / W, sy = scan.height / H;
   ctx.save();
   if (mode === "blend") {
     ctx.globalAlpha = amount;
-    ctx.drawImage(scan, 0, 0, CARD_W, CARD_H);
+    ctx.drawImage(scan, 0, 0, W, H);
   } else if (mode === "difference") {
     ctx.globalCompositeOperation = "difference";
-    ctx.drawImage(scan, 0, 0, CARD_W, CARD_H);
+    ctx.drawImage(scan, 0, 0, W, H);
   } else if (mode === "wipe") {
-    const x = Math.round(CARD_W * amount);
-    ctx.drawImage(scan, x, 0, CARD_W - x, CARD_H, x, 0, CARD_W - x, CARD_H);
+    const x = Math.round(W * amount);
+    ctx.drawImage(scan, x * sx, 0, (W - x) * sx, scan.height, x, 0, W - x, H);
     ctx.fillStyle = "#f0f";
-    ctx.fillRect(x - 1, 0, 2, CARD_H);
+    ctx.fillRect(x - 1, 0, 2, H);
   }
   ctx.restore();
 }
@@ -102,16 +128,25 @@ async function loadReference(file: string): Promise<void> {
   if (rec) {
     $<HTMLInputElement>("title").value = rec.name;
     $<HTMLInputElement>("types").value = rec.types.join(" - ");
-    $<HTMLInputElement>("cost").value = String(rec.cost.coin);
+    // Landmarks, Ways, Allies, … have no cost
+    const cost = rec.cost ?? { coin: null, debt: 0, potion: false };
+    const noCost = !cost.coin && !cost.debt && !cost.potion && rec.types.some((t) => NO_COST.has(t));
+    $<HTMLInputElement>("cost").value = noCost || cost.coin === null ? "" : String(cost.coin);
+    $<HTMLInputElement>("debt").value = cost.debt ? String(cost.debt) : "";
+    $<HTMLInputElement>("potion").checked = cost.potion;
     $<HTMLInputElement>("illustrator").value = rec.illustrator ?? "";
     $<HTMLTextAreaElement>("text").value = cardMarkup(rec.text, rec.text2);
     $<HTMLInputElement>("year").value = String(SET_YEAR[rec.set] ?? 2016);
   }
   // the scan's art window, cropped so it maps 1:1 onto the frame's art window
+  const land = scan.width > scan.height;
+  const W = land ? LANDSCAPE_W : CARD_W;
+  const win = land ? LANDSCAPE_LAYOUT.art : { x0: 60, y0: 205, x1: 1197, y1: 1062 };
+  const k = scan.width / W;
   const c = document.createElement("canvas");
-  c.width = 1137;
-  c.height = 857;
-  c.getContext("2d")!.drawImage(scan, 60, 205, c.width, c.height, 0, 0, c.width, c.height);
+  c.width = win.x1 - win.x0;
+  c.height = win.y1 - win.y0;
+  c.getContext("2d")!.drawImage(scan, win.x0 * k, win.y0 * k, c.width * k, c.height * k, 0, 0, c.width, c.height);
   art = c;
   if ($<HTMLSelectElement>("cmpMode").value === "off") $<HTMLSelectElement>("cmpMode").value = "wipe";
   void draw();
@@ -121,11 +156,12 @@ async function init(): Promise<void> {
   const t = performance.now();
   const [assets, symbols, missing] = await Promise.all([loadFrameAssets(), loadSymbols(), loadFonts()]);
   res = { compositor: new FrameCompositor(assets), symbols };
+  landRes = { plate: landscapePlates(), symbols };
   status.textContent = missing.length
     ? `Missing fonts in fonts/: ${missing.join(", ")}`
     : `Assets loaded in ${(performance.now() - t).toFixed(0)} ms`;
 
-  for (const id of ["title", "types", "cost", "text", "illustrator", "year", "boxStyle", "cmpMode", "cmpAmount", "guides"]) {
+  for (const id of ["title", "types", "cost", "debt", "potion", "text", "illustrator", "year", "boxStyle", "cmpMode", "cmpAmount", "guides"]) {
     $(id).addEventListener("input", () => void draw());
   }
   $<HTMLInputElement>("art").addEventListener("change", async (e) => {
@@ -168,7 +204,49 @@ async function init(): Promise<void> {
       }
       return raw ? results : out.join("\n");
     };
-    Object.assign(window, { __dcg: { res, renderCard, readDoc, getScan: () => scan, getArt: () => art, loadReference, compare } });
+    /** Renders the current form (portrait or landscape) into a fresh canvas, without rAF. */
+    const renderNow = async () => {
+      const doc = readDoc();
+      const lt = landscapeType(doc.types);
+      const c = document.createElement("canvas");
+      [c.width, c.height] = lt ? [LANDSCAPE_W, LANDSCAPE_H] : [CARD_W, CARD_H];
+      const g = c.getContext("2d")!;
+      if (lt) await renderLandscape(g, doc, landRes!, art);
+      else await renderCard(g, doc, res!, art);
+      return c;
+    };
+    /** Saves a canvas to research/out/renders/<name>.png through the dev server. */
+    const save = async (c: HTMLCanvasElement, name: string) => {
+      const blob = await new Promise<Blob | null>((r) => c.toBlob(r));
+      await fetch(`/dev/save?name=${encodeURIComponent(name)}`, { method: "POST", body: blob });
+    };
+    /** Ours above, the scan below, for each reference; saved as one review sheet. */
+    const sheet = async (names: string[], name = "sheet", scale = 0.5) => {
+      const pairs: [HTMLCanvasElement, ImageBitmap][] = [];
+      for (const n of names) {
+        await loadReference(`${n}.jpg`);
+        pairs.push([await renderNow(), scan!]);
+      }
+      const w = Math.max(...pairs.map(([c]) => c.width)) * scale;
+      const out = document.createElement("canvas");
+      out.width = w * 2 + 10;
+      out.height = pairs.reduce((t, [c]) => t + c.height * scale + 10, 0);
+      const g = out.getContext("2d")!;
+      g.fillStyle = "#333";
+      g.fillRect(0, 0, out.width, out.height);
+      let y = 0;
+      for (const [c, s] of pairs) {
+        const h = c.height * scale;
+        g.drawImage(c, 0, y, c.width * scale, h);
+        g.drawImage(s, w + 10, y, c.width * scale, h);
+        y += h + 10;
+      }
+      await save(out, name);
+      return `${names.length} cards → research/out/renders/${name}.png`;
+    };
+    Object.assign(window, {
+      __dcg: { res, landRes, renderCard, readDoc, getScan: () => scan, getArt: () => art, loadReference, compare, renderNow, save, sheet },
+    });
   }
 
   // reference scans (dev only; empty when research/ref or the randomizer data is absent)

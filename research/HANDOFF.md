@@ -1,6 +1,6 @@
 # Handoff: progress report and next steps
 
-Last updated 2026-11-20. Read this first in a new session, then `NOTES.md` (card formatting
+Last updated 2026-11-20 (session 3). Read this first in a new session, then `NOTES.md` (card formatting
 facts, extraction findings) and `PLAN.md` (architecture, features, milestones, decisions).
 
 ## Where things stand
@@ -87,14 +87,44 @@ representative printing; structure is right).
      `__dcg.compare(names, docPatch, true)` returns raw results (e.g. `{textStyle: {...}}` to try
      constants). Keep batches ≤ 15 cards per call (≈ 0.8 s per card).
 
-**Not done yet** (asset side): Curse, Ruins, Shelter colors; Heirloom scroll; Traveller arrow;
-base-card layout (Copper/Estate: no text box, full-height art); symbols (coin, VP, debt, potion,
-sun; the wiki's Debt.png is only 120 px); set icons; landscape frames (Event, Landmark, Project,
-Way, Ally, Trait, Prophecy, Boon/Hex/State/Artifact).
+7. **Symbols and costs (session 3)**: `assets/symbols/` now has coin, VP, potion (wiki), plus
+   **debt** and **sun extracted from scans** (debt: Engineer/Overlord/Fortune costs with the
+   numbers inpainted; sun: the flat printed star from Kitsune/Mountain Shrine/River Shrine; the
+   wiki's glossy Sun.png doesn't match print). `{sun:+}` renders "+1 ☀". Debt numbers are white.
+   `src/render/cost.ts` draws every cost arrangement (coin, debt, coin + debt, coin + potion,
+   potion alone, `*` / `+` marks) relative to a coin anchor; landscapes reuse it. Editor has Debt
+   and Potion fields. Measurements in NOTES.md §4 "Cost and symbol measurements".
+8. **Landscape cards (session 3)**: all 11 types (Event, Landmark, Project, Way, Ally, Trait,
+   Prophecy, State, Artifact, Boon, Hex), one color each.
+   - Assets: `assets/landscape/<type>.jpg` (≈ 200 KB each) + `alpha.png` / `alpha_trait.png`,
+     built by `python tools/extract/landscape.py plates` (masked medians, ~25 min) then
+     `... build` (see NOTES.md §6 "Landscape assets"). Scans: `research/landscape_manifest.txt`.
+   - Renderer: `src/render/landscape.ts` (`renderLandscape`, `LANDSCAPE_LAYOUT`,
+     `landscapeStyleFor`). The editor switches to landscape automatically when the types contain a
+     landscape type; the compare view handles landscape scans (incl. 1008 × 630 ones).
+   - Lettering: title Trajan 100 px; type name on the 45° ribbon (Trajan 76 px); Traits put
+     "Trait" in the title plate and the name on both side panels; credits bold Times 44 px (white
+     on Prophecies). Checked against Alms, Aqueduct, Bad Omens: title, ribbon, text box and
+     credits line up closely; line breaks differ on some cards (hand-set).
+   - Review sheets: in the dev console, `await __dcg.sheet(["Alms", "Cheap"], "name", 0.4)`
+     renders each card next to its scan and saves `research/out/renders/name.png` through the dev
+     server (`POST /dev/save`); works even when the browser pane is hidden (no rAF needed).
+     `__dcg.renderNow()` renders the current form into a fresh canvas.
+   - **Wiki renamed scans**: many files are now `Name~English~Year.jpg`. The path is derived from
+     the MD5 of the file name, so `research/fetch_refs.py` rebuilds stale URLs automatically. That
+     recovered all Renaissance Projects/Artifacts, and should also recover the Dark Ages /
+     Renaissance portrait scans (Ruins, Shelters) that were left out before.
+
+**Not done yet** (asset side): Curse, Ruins, Shelter colors (scans now recoverable, see 8);
+Heirloom scroll; Traveller arrow; set icons. Landscape plates: the title-plate texture shows faint
+inpaint smudges on some types (Ally); the ribbon lettering is drawn by us (the plates' ribbons are
+blank).
+**Out of scope** (user decision 2026-11-20): base cards, double cards, pile markers, mats.
+Landscapes are one color only.
 
 **Not done yet** (app side): Heirloom scroll line and Traveller arrow in the box, Treasure value
-coins in the title banner, debt/potion costs and `*`/`+` cost marks, set icon, condensed long illustrator names,
-card document save/share, editor fine controls, reproduction harness with scores.
+coins in the title banner, set icon, condensed long illustrator names, card document save/share,
+editor fine controls, a page that compares many cards with their scans (reproduction harness).
 
 ## Rebuilding the assets
 
@@ -168,6 +198,11 @@ Reference crops for that work: `review.py ends` (bottom-banner ends, real vs com
 Astrolabe, Fool's Gold, Mill (Mill's scan is low-res, 430 × 688).
 
 ## Decisions so far (user-confirmed)
+- Scope: portrait + landscape cards only (no base cards, double cards, pile markers, mats);
+  landscapes in one color only (2026-11-20).
+- Input: text markup now, a visual Photoshop-like text editor as the end goal; near-term bar is
+  "the old generator, but better", including the Rising Sun Sun token.
+- The user does manual comparisons against real cards and reports back.
 - Rebuild from first principles; old repo is inspiration only. Canvas size = scan size 1260 × 2016.
 - Real fonts, local use; public build and font licensing later.
 - Rendering: Canvas 2D for the card, HTML/SVG overlay for editing (see PLAN.md). Stack:
@@ -179,13 +214,19 @@ Astrolabe, Fool's Gold, Mill (Mill's scan is low-res, 430 × 688).
 
 ## What comes next (recommended order)
 
-1. **Reproduction harness as a page**: a grid of many cards (ours | scan | difference) with the
-   scores from `src/dev/measure.ts`, sortable by error, so regressions show up at a glance. Look at
-   the outliers (Bridge Troll, Engineer, Den of Sin) and decide which are hand-set exceptions.
-2. **Title-banner Treasure coins** (Castles, base Treasures), cost variants (debt, potion, `*`, `+`),
-   set icons, condensed long illustrator names.
-3. **Remaining assets**: a better debt symbol (vector redraw), Sun symbol, cost-coin plate by
-   masked median, Heirloom scroll, Traveller arrow, base-card layout, Curse/Ruins/Shelter,
-   landscapes.
-4. **Editor**: per-paragraph controls (size, gap), divider drag, art pan/zoom handles, save/share
-   card documents (compressed JSON in the URL), favorites. Then the bottom-banner review above.
+1. **User review**: the user does manual comparisons against real cards and reports findings
+   (portrait and landscape). Fix what they find first.
+2. **Old generator parity** ("the old generator, but better"): set icons (upload / pick),
+   Heirloom line, Traveller arrow, Treasure value coins in the title banner, custom card colors
+   for portrait cards, save/share/favorites (compressed JSON in the URL), art pan/zoom, multiple
+   keyword languages. Compare feature by feature with `legacy/`. Its editor has: title, type
+   line, cost ("price"), description (one text field with icon tokens), bold-keyword list,
+   custom icon upload, Traveller and Trait toggles, art URL/upload with x/y/zoom, set icon
+   ("expansion") URL/upload, credit + creator lines, Heirloom ("preview") line, color 1 / color 2
+   with a swap button and split style (same / smaller top / half / smaller bottom / blend / Night /
+   half Action), PNG download, reset, share link, favorites (search, manage), custom fonts.
+3. **Ruins / Shelter / Curse colors**: fetch the renamed Dark Ages scans and extract like the
+   other portrait colors.
+4. **Visual editor**: the end goal is a fluid, Photoshop-like interface for entering card text;
+   the user will give details when we get there.
+5. Bottom-banner review (see above).

@@ -64,7 +64,8 @@ banner art and "Action - Victory" with spaced hyphens.
 - **Base Treasures / Victory / Curse** (Copper, Gold, Estate, Province, Curse): no text box. The art
   fills the whole frame (y ≈ 205–1760) and a **huge symbol** sits on top: a coin ≈ 330 px across for
   Treasures, or a bold number + VP shield ≈ 300 px tall for Victory/Curse. Colony and Platinum
-  follow the same pattern.
+  follow the same pattern. **Out of scope** (user decision 2026-11-20): the app doesn't make base
+  cards.
 - **Heirloom**: a yellow scroll across the bottom of the text box (≈ y 1700–1765) with an italic
   centered "Heirloom: Name". The text area ends above it.
 - **Traveller**: a large pale arrow watermark (pointing up) behind the text box contents.
@@ -171,6 +172,20 @@ render without text, so frame texture doesn't count). Implemented in `src/text/l
 - **VP** big symbol in the box for Victory cards; Estates/Provinces as base cards.
 - **Set icon** at the right end of the type banner (black, or colored for some sets/editions).
 
+### Cost and symbol measurements (2026-11-20) [measured]
+- **Cost layouts** (portrait, coin center (144, 1854), 141 px): debt alone = hexagon 153 × 133
+  centered ≈ (140, 1841) (Engineer, Overlord); coin + debt = hexagon 21 px right of the coin
+  (Fortune); coin + potion = potion 75 × 122 px, 17 px right of the coin, ≈ 4 px lower
+  (Alchemist); $0 + potion = potion alone at the coin's place (Vineyard). `*` / `+` marks: small
+  Minion glyph at the digit's upper right, digit shifted left (Peddler "8*", Bag of Gold "0*").
+- **Debt**: copper hexagon with a **white** Minion number (costs and text). Inline ≈ 1.07 em tall
+  (Capital). Asset extracted from Engineer/Overlord/Fortune costs (`assets/symbols/debt.png`).
+- **Sun** (Rising Sun): `{sun:+}` is printed **"+1 ☀"**: bold "+1" at vanilla size, ≈ 19 px gap,
+  then a flat matte yellow 7-pointed star 92 × 94 px (≈ 1.04 em), centered 0.31 em above the
+  baseline (Kitsune, Mountain Shrine, River Shrine). The wiki's Sun.png is a glossy 157 px
+  rendering that doesn't match print; the asset is extracted from the three scans.
+- **Potion**: the wiki Potion.png (167 × 270) matches print.
+
 ---
 
 ## 5. Colors
@@ -227,27 +242,63 @@ manual override** (any color in either slot, custom colors, swap).
 
 ---
 
-## 6. Landscape cards (2016 × 1260) [observed, to measure precisely]
-Events, Landmarks, Projects, Ways, Allies, Traits, Prophecies, and Boons/Hexes/States/Artifacts.
-- Silver/pewter **metal filigree frame**, not wooden rods.
-- **Title plate** at the top center (≈ x 580–1440, y 30–140) tinted with the type color (Event
-  grey, Landmark green, Hex purple, …).
-- **Type** in a **diagonal ribbon in the top-right corner** (Event, Landmark, Hex…), in the
-  matching color.
-- **Cost** coin top-left (≈ 130 px) for Events/Projects; none for Landmarks/Hexes.
-- **Art** x ≈ 40–1940, y ≈ 150–880.
-- **Text box** y ≈ 890–1190, tinted with the type color; same text rules (divider, symbols,
-  centered).
-- **Credits** inside the frame's bottom edge in **dark** text (not white on black), set icon at the
-  bottom right of the text box.
-- Traits and Prophecies have their own layouts (old generator handles Traits with sideways titles).
+## 6. Landscape cards (2016 × 1260)
+Events, Landmarks, Projects, Ways, Allies, Traits, Prophecies, States, Artifacts, Boons and Hexes all
+share one landscape layout (Boons and Hexes too: they are landscape cards). Measured on scans
+(Alms, Aqueduct, Way of the Frog, Cheap, Growth, …) and the per-type plates [measured]:
+- **Metal filigree frame**, the same image on every type (pixel-registered like the portrait
+  frame), except **Boons**, whose frame is gold.
+- **Title plate** x 579–1416, y 42–131, colored by type. Title: Trajan small caps, centered
+  x ≈ 1008, ≈ 100 px (cap height ≈ 78), shrunk to fit ≈ 790 px (Band of Nomads, Lost in the
+  Woods), the letters always centered on y ≈ 86.5 (14 cards). **Ways use a fixed smaller title,
+  ≈ 63 px** (cap ≈ 47, all 6 Ways measured, even Way of the Ox).
+- **Corner ribbon** x 1646–1949, y 57–360, colored by type, with the type name in Trajan small caps
+  at 45°, reading down to the right, ≈ 76 px (E ≈ 43 px tall), centered on the ribbon's center
+  line ≈ (1830, 168) with the baseline ≈ 15 px below it. Traits have no ribbon.
+- **Cost coin** (Events, Projects) top left, the same 141 px coin as portrait costs, centered
+  ≈ (136, 140).
+- **Art window** x ≈ 85–1928, y ≈ 150–888 (frame opacity mask from 95 cost-free scans).
+- **Text box** x 80–1929, y 895–1189, colored by type; same text rules as portrait (body 85 px,
+  divider, symbols). Set icon in the box's top-right or bottom-right corner.
+- **Bottom bar** (y ≈ 1185–1235) colored by type (grey, orange on States, gold on Boons, dark on
+  Prophecies); **credits in bold Times** ≈ 44 px, baseline ≈ 1218, left x ≈ 112, right ≈ 1906,
+  black (white on the dark Prophecy bar).
+- **Traits**: title plate says "Trait"; the trait's name runs vertically on two side panels
+  (x 33–135 and 1892–1993, y 214–1075; left reads upward, right downward), Trajan ≈ 97 px
+  ("Cheap" 336 px long), centered on y ≈ 645; narrower text box
+  x 155–1873, y 909–1189.
+- Colors by type: Event grey, Landmark green, Project salmon, Way light blue, Ally tan parchment,
+  Trait lavender, Prophecy teal, State white (orange bar), Artifact tan-orange, Boon yellow/gold,
+  Hex purple.
+- **The box and title-plate parchment is a cloudy texture that differs on every card** (not one
+  shared image), so a median of many cards is blotchy. Plates use one representative card's
+  texture with the text inpainted (see "Landscape assets" below).
+- **Line breaks on landscapes** mostly fill the first line (Alms, Lost in the Woods, Deluded), so
+  landscapes break greedily (`lastLineWeight` 0); some cards break at sentences or clauses and
+  use slightly smaller text (Band of Nomads, Bad Omens, Aqueduct): hand-set, use `{br}`.
+- **One color per landscape** (user decision 2026-11-20): real landscapes are never two-colored, so
+  the app only offers a single color for them (no split banners or two-color boxes).
+
+### Landscape assets (tools/extract/landscape.py)
+`plates` (masked median per type, `ls_plate_<type>.png`), then `build`: frame / ribbon / bar from
+the median, box + title + Trait-panel texture from the card with the least ink (two-pass ink
+detection, both set-icon corners always inpainted), credits erased row by row (the bar is
+horizontally uniform), cost-coin corner taken from the coin-free Landmark plate. Outputs
+`assets/landscape/<type>.jpg` (art window black) + `alpha.png` / `alpha_trait.png`.
+Wiki note: many scans were renamed to `Name~English~Year.jpg`; the image path is
+`/images/<md5[0]>/<md5[0:2]>/<file>` with md5 of the file name, so stale URLs can be rebuilt
+(`research/fetch_refs.py` now does this automatically). Some Renaissance scans are ≈ 1974 × 1214
+and are skipped (not pixel-registered).
 
 ---
 
-## 7. Other formats in scope
-Old generator also supports: double card (two half-cards, rotated), base card, pile marker
-(landscape, sideways titles), player mat (928×684). Keep these but as lower priority; Boons/Hexes
-and Traits need checking against scans.
+## 7. Formats: in and out of scope
+**In scope**: portrait cards (Kingdom, non-Supply, Heirlooms, Travellers, Night, …) and landscape
+cards (Events, Landmarks, Projects, Ways, Allies, Traits, Prophecies, States, Artifacts), each
+landscape in one color. Boons and Hexes still need checking against scans.
+
+**Out of scope** (user decision 2026-11-20): base cards (Copper/Estate layout), double cards,
+pile markers and player mats. The old generator had them; the new one won't.
 
 ---
 

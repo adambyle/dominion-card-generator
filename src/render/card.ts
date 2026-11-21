@@ -4,9 +4,10 @@
 
 import { layoutText, type TextBoxStyle, type TextLayout } from "../text/layout";
 import { parseMarkup } from "../text/markup";
-import { canvasMeasurer, fillInkCentered, paintText, type SymbolImages } from "../text/paint";
+import { canvasMeasurer, paintText, type SymbolImages } from "../text/paint";
 import { resolveColors, type CardColors, type ColorName } from "./colors";
-import { FONTS, minionFont } from "./fonts";
+import { drawCost, PORTRAIT_COST, type Cost, type CostAnchor } from "./cost";
+import { FONTS } from "./fonts";
 import { CARD_H, CARD_W, FrameCompositor, type BoxStyle } from "./frame";
 
 export interface CardDoc {
@@ -14,7 +15,7 @@ export interface CardDoc {
   types: string[];
   /** Overrides the type line text (default: types joined with " - "). */
   typeLine?: string;
-  cost: { coin?: number | string | null };
+  cost: Cost;
   /** Text-box markup (see src/text/markup.ts); "---" lines are dividers. */
   text?: string;
   /** Fine control over the text box (sizes, gaps, area). */
@@ -46,9 +47,8 @@ export interface TextSpec {
 export interface Layout {
   title: TextSpec;
   type: TextSpec;
-  /** Cost digit: Minion Black, ink box centered on (cx, cy). */
-  costDigit: { size: number; cx: number; cy: number };
-  costCoin: { cx: number; cy: number; d: number };
+  /** Cost coin center and size; debt and potion are placed relative to it. */
+  cost: CostAnchor;
   creditLeft: TextSpec;
   creditRight: TextSpec;
   art: { x0: number; y0: number; x1: number; y1: number };
@@ -59,8 +59,7 @@ export interface Layout {
 export const DEFAULT_LAYOUT: Layout = {
   title: { size: 99, x: 630, baseline: 172, maxWidth: 900 },
   type: { size: 83, x: 663, baseline: 1878, maxWidth: 840 },
-  costDigit: { size: 150, cx: 141, cy: 1858 },
-  costCoin: { cx: 144, cy: 1854, d: 141 },
+  cost: PORTRAIT_COST,
   creditLeft: { size: 41.5, x: 75, baseline: 1976, maxWidth: 520 },
   creditRight: { size: 41.5, x: 1190, baseline: 1976, maxWidth: 520 },
   art: { x0: 60, y0: 205, x1: 1197, y1: 1062 },
@@ -98,8 +97,7 @@ function layoutOf(doc: CardDoc): Layout {
   return {
     title: { ...L.title, ...o.title },
     type: { ...L.type, ...o.type },
-    costDigit: { ...L.costDigit, ...o.costDigit },
-    costCoin: { ...L.costCoin, ...o.costCoin },
+    cost: { ...L.cost, ...o.cost },
     creditLeft: { ...L.creditLeft, ...o.creditLeft },
     creditRight: { ...L.creditRight, ...o.creditRight },
     art: { ...L.art, ...o.art },
@@ -157,15 +155,7 @@ export async function renderCard(
   fitText(ctx, doc.typeLine ?? doc.types.join(" - "), L.type, trajan, "center");
 
   // cost
-  const coin = doc.cost.coin;
-  if (coin !== undefined && coin !== null && coin !== "") {
-    const c = L.costCoin;
-    const img = res.symbols.coin;
-    const ch = (img.height / img.width) * c.d;
-    ctx.drawImage(img, c.cx - c.d / 2, c.cy - ch / 2, c.d, ch);
-    ctx.fillStyle = "#000";
-    fillInkCentered(ctx, String(coin), minionFont(L.costDigit.size), L.costDigit.cx, L.costDigit.cy);
-  }
+  drawCost(ctx, doc.cost, L.cost, res.symbols);
 
   // text box: white text on Night cards
   let text: TextLayout | null = null;

@@ -48,6 +48,6 @@ textarea { width: 100%; font: 12px/1.4 ui-monospace, monospace; resize: vertical
   justify-content: center;
   padding: 16px;
 }
-#card { display: block; height: calc(100vh - 32px); width: auto; }
+#card { display: block; max-height: calc(100vh - 32px); max-width: 100%; height: auto; width: auto; }
 #stage.zoomed { justify-content: flex-start; }
 #stage.zoomed #card { height: auto; }

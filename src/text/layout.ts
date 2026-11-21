@@ -86,9 +86,9 @@ export const DEFAULT_TEXT_STYLE: TextBoxStyle = {
 export const SYMBOL_ASPECT: Record<Sym, number> = {
   coin: 400 / 389,
   vp: 358 / 400,
-  debt: 120 / 109,
+  debt: 159 / 137,
   potion: 167 / 270,
-  sun: 1,
+  sun: 97 / 98,
 };
 
 const CAP = 1356 / 2048; // Times New Roman cap height (em)
@@ -175,10 +175,11 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
         push({ kind: "text", text: signText, font: bold, w: m.text(signText, bold) + 0.15 * size });
       }
       const lone = vanillaLine && run.sym === "coin";
-      const h = (lone ? st.coin.vanilla : st.coin.inline) * size;
+      // debt hexagon: 1.07 em tall inline (Capital)
+      const h = run.sym === "debt" ? 1.07 * size : (lone ? st.coin.vanilla : st.coin.inline) * size;
       const w = h * SYMBOL_ASPECT[run.sym];
-      // digit ink ≈ 0.69 of the coin's diameter (measured on cost coins) → Minion size ≈ 1.06 d
-      const numberSize = run.value ? (run.sym === "coin" ? 1.06 : 0.85) * h : 0;
+      // digit ink ≈ 0.69–0.71 of the symbol's height (measured on costs) → Minion size ≈ 1.06 h
+      const numberSize = run.value ? 1.06 * h : 0;
       push({ kind: "sym", sym: run.sym, value: run.value, w, h, dy: (lone ? -0.33 : -0.235) * size, numberSize });
       break;
     }
@@ -195,9 +196,13 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
       break;
     }
     case "sun": {
-      if (signText) push({ kind: "text", text: signText, font: bold, w: m.text(signText, bold) + 0.05 * size });
-      const h = 0.9 * size;
-      push({ kind: "sym", sym: "sun", value: run.value, w: h, h, dy: -0.3 * size, numberSize: 0 });
+      // {sun:+} is printed "+1 ☀" (bold number, then the Sun); {sun} is the Sun alone
+      if (signText) {
+        const t = `${signText}${run.value || "1"}`;
+        push({ kind: "text", text: t, font: bold, w: m.text(t, bold) + 0.2 * size });
+      }
+      const h = 1.04 * size;
+      push({ kind: "sym", sym: "sun", value: "", w: h * SYMBOL_ASPECT.sun, h, dy: -0.31 * size, numberSize: 0 });
       break;
     }
   }

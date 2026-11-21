@@ -38,7 +38,7 @@ one replaces it.
 | Banner split mask (wavy line) and text-box gradient alpha | From two-color cards against the single-color plates |
 | Traveller arrow, Heirloom scroll | Median / difference against plain cards |
 | Symbols: coin, VP shield, potion, debt, sun | Wiki hi-res PNGs where good (coin 747 px, VP 461 px); debt needs a redraw or better source; ideally vector redraws |
-| Landscape plates (Event, Landmark, Project, Way, Ally, Trait, Prophecy, Boon/Hex/State, Artifact) | Same methods on landscape scans |
+| Landscape plates (Event, Landmark, Project, Way, Ally, Trait, Prophecy, Boon/Hex/State, Artifact) | Same methods on landscape scans; one color per card |
 | Fonts | Real Trajan Pro Bold, Times New Roman, Minion Std Black from the git-ignored `fonts/` folder (user is licensed; personal local use for now) |
 
 Copyright: these are RGG's card frames, same as the old generator ships. Raw scans stay
@@ -80,16 +80,24 @@ Compatible with the randomizer's markup so real cards can be loaded directly, pl
 1. Asset extraction: neutral plate, per-color plates, split mask, gradient; check by
    recomposing real blank cards and diffing against scans. **Portrait frame done (2026-11-20)**:
    see NOTES.md section 10. Still to do: Curse/Ruins/Shelter colors, Heirloom scroll, Traveller
-   arrow, base-card layout, symbols, landscape frames.
+   arrow, symbols, landscape frames.
 2. Renderer core: portrait layout, fonts, symbols, color rules, markup parser; unit tests.
    **Started (2026-11-20)**: frame compositor (pixel-identical to compose.py), color rules,
    fonts, title/type/cost/credits, compare view. Text-box engine next.
 3. Reproduction harness on the 30-card set; tune constants.
 4. Editor UI with fine controls, sharing, favorites, export.
-5. Landscape formats, then base card, double card, pile marker, mat, Traits/Boons.
+5. Landscape formats (one color each), Traits, Prophecies; check Boons/Hexes.
+   Not planned: base cards, double cards, pile markers, mats (user decision 2026-11-20).
 6. (Later) public build on the fork's GitHub Pages, once font licensing is settled.
 
 ## Decisions
+- **Scope** (2026-11-20): portrait and landscape cards only. No base cards, double cards, pile
+  markers or mats. Landscapes come in one color only, like the real ones.
+- **Input** (2026-11-20): text-based input (markup, like the old generator) for now; the end goal
+  is a fluid visual, Photoshop-like interface for entering card text (the user will give details
+  when we get there). Near-term bar: "the old generator, but better", including the Rising Sun
+  Sun token the old one lacks.
+- **Feedback loop**: the user does manual comparisons against real cards and reports what they see.
 - Layout intuitions in `NOTES.md` confirmed by the user (2026-11-20).
 - Fonts: the real fonts, kept locally in git-ignored `fonts/`. Public licensing is deferred: the
   app runs locally for personal use for now, so no public deploy until that's settled.
