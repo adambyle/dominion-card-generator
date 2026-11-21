@@ -1,53 +1,154 @@
 :root {
   color-scheme: light dark;
-  --bg: #f4f2ee;
+  --bg: #e9e6e0;
   --panel: #fff;
-  --text: #222;
-  --muted: #666;
-  --line: #ddd;
+  --text: #1d1f23;
+  --muted: #6b6f78;
+  --line: #d9d6d0;
+  --hover: rgba(0, 0, 0, 0.07);
+  --on: rgba(47, 124, 246, 0.16);
+  --accent: #2f7cf6;
   font: 14px/1.4 system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1b1b1d;
-    --panel: #242427;
-    --text: #eee;
-    --muted: #999;
-    --line: #3a3a3e;
+    --bg: #18191c;
+    --panel: #2a2c31;
+    --text: #ececee;
+    --muted: #9da1aa;
+    --line: #42454c;
+    --hover: rgba(255, 255, 255, 0.08);
+    --on: rgba(47, 124, 246, 0.3);
   }
 }
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  display: flex;
   height: 100vh;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
 }
-#panel {
-  width: 300px;
-  flex: none;
-  overflow: auto;
-  padding: 12px 16px;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
-}
-#panel h1 { font-size: 16px; margin: 0 0 4px; }
-#status { color: var(--muted); margin: 0 0 8px; min-height: 1.4em; }
-fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 12px; padding: 8px 10px; }
-legend { color: var(--muted); padding: 0 4px; }
-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; }
-input:not([type]), input[type="number"], select { width: 160px; }
-label.stack { flex-direction: column; align-items: stretch; }
-textarea { width: 100%; font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
+
 #stage {
-  flex: 1;
-  overflow: auto;
+  position: fixed;
+  inset: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding: 16px;
 }
-#card { display: block; max-height: calc(100vh - 32px); max-width: 100%; height: auto; width: auto; }
-#stage.zoomed { justify-content: flex-start; }
-#stage.zoomed #card { height: auto; }
+#wrap {
+  position: relative;
+  /* room above the card for the context toolbar */
+  margin-top: 36px;
+}
+#wrap.hidden { visibility: hidden; }
+#card {
+  display: block;
+  border-radius: 10px;
+  box-shadow: 0 8px 36px rgba(0, 0, 0, 0.35);
+}
+#overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  touch-action: none;
+}
+#caret {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  background: var(--accent);
+  transform-origin: 0 0;
+  pointer-events: none;
+  display: none;
+}
+#caret.blink { animation: blink 1.06s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+#input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+#loading { position: absolute; color: var(--muted); }
+
+#toolbar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  white-space: nowrap;
+  background: var(--panel);
+  border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+#toolbar button {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+#toolbar button:hover { background: var(--hover); }
+#toolbar button.on { background: var(--on); color: var(--accent); }
+#toolbar button.sym { padding: 0 5px; }
+#toolbar button.sym img { display: block; width: 24px; height: 24px; object-fit: contain; margin: auto; }
+#toolbar b, #toolbar i { font-family: Georgia, "Times New Roman", serif; font-size: 17px; }
+#toolbar .sep { width: 1px; height: 22px; margin: 0 4px; background: var(--line); }
+#toolbar label { display: flex; align-items: center; gap: 6px; padding: 0 6px; color: var(--muted); font-size: 13px; }
+#toolbar select {
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+#bar {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
+  display: flex;
+  gap: 6px;
+}
+#bar button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+#bar button:hover { background: color-mix(in srgb, var(--panel) 88%, var(--text)); }
+
+#status {
+  position: fixed;
+  left: 12px;
+  bottom: 8px;
+  margin: 0;
+  color: var(--muted);
+}

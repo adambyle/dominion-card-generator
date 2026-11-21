@@ -67,7 +67,7 @@ export async function compareText(doc: CardDoc, res: Resources, scan: CanvasImag
   if (ours.length === real.length && ours.length) {
     meanDy = ours.reduce((t, o, i) => t + Math.abs(o[0] - real[i]![0]) + Math.abs(o[1] - real[i]![1]), 0) / (2 * ours.length);
   }
-  return { ours, real, scale: lay?.scale ?? 1, squeeze: lay?.squeeze ?? 0, meanDy };
+  return { ours, real, scale: lay.text.layout?.scale ?? 1, squeeze: lay.text.layout?.squeeze ?? 0, meanDy };
 }
 
 export function formatComparison(name: string, c: TextComparison): string {

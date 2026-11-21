@@ -35,8 +35,8 @@ describe("parseMarkup", () => {
     expect(b.map((x) => (x.kind === "para" ? (x.vanilla ? "vanilla" : "text") : x.kind))).toEqual([
       "vanilla", "vanilla", "vanilla", "divider", "text",
     ]);
-    expect(parseMarkup("{cost:1}\nPut this on your Tavern mat.")[0]).toEqual({ kind: "big", sym: "coin", value: "1" });
-    expect(parseMarkup("{vp:2}")[0]).toEqual({ kind: "big", sym: "vp", value: "2" });
+    expect(parseMarkup("{cost:1}\nPut this on your Tavern mat.")[0]).toEqual({ kind: "big", parts: [{ sym: "coin", value: "1" }] });
+    expect(parseMarkup("{vp:2}")[0]).toEqual({ kind: "big", parts: [{ sym: "vp", value: "2" }] });
     // a bold keyword inside a sentence doesn't make the line vanilla
     expect(parseMarkup("Discard a card. **+1 Card**.")[0]).toMatchObject({ vanilla: false });
   });

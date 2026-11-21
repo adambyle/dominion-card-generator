@@ -18,6 +18,8 @@ export interface TextRun {
   text: string;
   bold: boolean;
   italic: boolean;
+  /** Editor: index of the first character in the element's content (one index per character). */
+  src?: number;
 }
 
 export interface SymRun {
@@ -29,18 +31,38 @@ export interface SymRun {
   value: string;
   bold: boolean;
   italic: boolean;
+  /** Editor: index of the symbol, of its folded sign ("+"), and of its folded number (VP). */
+  src?: number;
+  signSrc?: number;
+  valueSrc?: number;
 }
 
 export interface BreakRun {
   kind: "break";
+  src?: number;
 }
 
 export type Run = TextRun | SymRun | BreakRun;
 
-export type Block =
+/** One symbol of a big value line (Treasure / Victory values): number inside or (VP) before it. */
+export interface BigPart {
+  sym: Sym;
+  value: string;
+  src?: number;
+  valueSrc?: number;
+}
+
+/** Extra space above / below a block (proof px), set in the editor. */
+export interface Margins {
+  mt?: number;
+  mb?: number;
+}
+
+export type Block = Margins & (
   | { kind: "divider" }
-  | { kind: "big"; sym: "coin" | "vp"; value: string }
-  | { kind: "para"; runs: Run[]; vanilla: boolean };
+  | { kind: "big"; parts: BigPart[] }
+  | { kind: "para"; runs: Run[]; vanilla: boolean }
+);
 
 const TOKEN = /^\{(\w+)(?::([^}]*))?\}/;
 
@@ -138,7 +160,7 @@ export function smartQuotes(text: string, before = ""): string {
   return out;
 }
 
-function isVanilla(runs: Run[]): boolean {
+export function isVanilla(runs: Run[]): boolean {
   const texts = runs.filter((r): r is TextRun => r.kind === "text" && r.text.trim() !== "");
   const syms = runs.filter((r): r is SymRun => r.kind === "sym");
   if (texts.length === 0) {
@@ -159,7 +181,7 @@ export function parseMarkup(text: string): Block[] {
     }
     const big = /^\{(cost|vp):(\d+)\}$/.exec(line);
     if (big) {
-      blocks.push({ kind: "big", sym: big[1] === "cost" ? "coin" : "vp", value: big[2]! });
+      blocks.push({ kind: "big", parts: [{ sym: big[1] === "cost" ? "coin" : "vp", value: big[2]! }] });
       continue;
     }
     const runs = parseRuns(line);

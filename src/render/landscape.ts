@@ -11,11 +11,12 @@
 //   1892–1993, y 214–1075); cost coin like the portrait one, centered (136, 140)
 //   credits: bold Times on the bar below the box, baseline ≈ 1218, x 112 … 1906
 
-import { layoutText, type TextBoxStyle, type TextLayout } from "../text/layout";
-import { parseMarkup } from "../text/markup";
+import { DEFAULT_TEXT_STYLE, layoutText, type TextBoxStyle } from "../text/layout";
+import { parseMarkup, type Block } from "../text/markup";
 import { canvasMeasurer, paintText, type SymbolImages } from "../text/paint";
-import { drawCost, type Cost, type CostAnchor } from "./cost";
+import { costPieces, drawValueRow, type Cost, type CostAnchor, type ValuePiece } from "./cost";
 import { FONTS } from "./fonts";
+import { lineField, type LineField, type RenderInfo } from "./info";
 
 export const LANDSCAPE_W = 2016;
 export const LANDSCAPE_H = 1260;
@@ -78,9 +79,15 @@ export interface LandscapeDoc {
   /** Overrides the plate color (default: from the types). */
   color?: LandscapeType;
   cost: Cost;
+  /** The cost as a row of pieces (editor); overrides `cost`. */
+  costRow?: ValuePiece[];
   text?: string;
+  /** Text-box blocks (editor); override `text`. */
+  blocks?: Block[];
   textStyle?: Partial<TextBoxStyle>;
   illustrator?: string;
+  /** Left-hand credit as printed (editor); overrides "Illustration: <illustrator>". */
+  creditLeft?: string;
   credit?: string;
   year?: number;
   /** Fine control over landscape positions and sizes (portrait cards use `overrides`). */
@@ -93,16 +100,22 @@ export interface LandscapeResources {
   symbols: SymbolImages & { coin: ImageBitmap };
 }
 
-function fit(ctx: CanvasRenderingContext2D, text: string, size: number, maxWidth: number, font: (s: number) => string): void {
-  ctx.font = font(fitSize(ctx, text, size, maxWidth, font));
-}
-
 /** The size at which `text` fits `maxWidth` (never larger than `size`). */
 function fitSize(ctx: CanvasRenderingContext2D, text: string, size: number, maxWidth: number, font: (s: number) => string): number {
   ctx.font = font(size);
   const w = ctx.measureText(text).width;
   return w > maxWidth ? (size * maxWidth) / w : size;
 }
+
+/** Hover / click regions of the editable parts. */
+const REGIONS = {
+  titlePlate: { x0: 579, y0: 40, x1: 1416, y1: 134 },
+  traitPanel: { x0: 33, y0: 214, x1: 135, y1: 1075 },
+  ribbon: { x0: 1680, y0: 46, x1: 1962, y1: 330 },
+  cost: { x0: 66, y0: 70, x1: 206, y1: 210 },
+  creditLeft: { x0: 100, y0: 1186, x1: 1000, y1: 1244 },
+  creditRight: { x0: 1010, y0: 1186, x1: 1916, y1: 1244 },
+};
 
 /** Every Way ("Way of the …") is set at this smaller title size (measured on 6 Ways). */
 const WAY_TITLE_SIZE = 63;
@@ -112,7 +125,7 @@ export async function renderLandscape(
   doc: LandscapeDoc,
   res: LandscapeResources,
   art?: CanvasImageSource & { width: number; height: number },
-): Promise<TextLayout | null> {
+): Promise<RenderInfo> {
   const t = doc.color ?? landscapeType(doc.types) ?? "event";
   const o = doc.landscape ?? {};
   const L: LandscapeLayout = {
@@ -145,11 +158,14 @@ export async function renderLandscape(
   // title plate: the card name (Traits: the word "Trait"; the name goes on the side panels)
   // the letters are centered vertically on the plate (cap height 0.78 em), so a title shrunk to
   // fit stays centered; Ways use a smaller title on every card
-  const title = t === "trait" ? typeName : doc.title;
-  const titleSize = fitSize(ctx, title, t === "way" && !o.title?.size ? WAY_TITLE_SIZE : L.title.size, L.title.maxWidth, trajan);
+  const plateText = t === "trait" ? typeName : doc.title;
+  const titleSize = fitSize(ctx, plateText, t === "way" && !o.title?.size ? WAY_TITLE_SIZE : L.title.size, L.title.maxWidth, trajan);
   ctx.font = trajan(titleSize);
-  ctx.fillText(title, L.title.x, L.title.cy + 0.39 * titleSize);
+  ctx.fillText(plateText, L.title.x, L.title.cy + 0.39 * titleSize);
+  const plateField = lineField(ctx, REGIONS.titlePlate, plateText, L.title.x, L.title.cy + 0.39 * titleSize, titleSize, "center");
 
+  let title: LineField = plateField;
+  let types: LineField;
   if (t === "trait") {
     const p = L.traitPanel;
     for (const [x, angle] of [[p.left, -Math.PI / 2], [p.right, Math.PI / 2]] as const) {
@@ -160,41 +176,69 @@ export async function renderLandscape(
       ctx.font = trajan(size);
       ctx.fillText(doc.title, 0, 0.39 * size);
       ctx.restore();
+      if (x === p.left) {
+        // the baseline origin: (x, cy) moved 0.39 em along the rotated y axis
+        ctx.font = trajan(size);
+        const ox = x - Math.sin(angle) * 0.39 * size, oy = p.cy + Math.cos(angle) * 0.39 * size;
+        title = lineField(ctx, REGIONS.traitPanel, doc.title, ox, oy, size, "center", angle);
+      }
     }
+    types = plateField;
   } else {
     // corner ribbon: the type, reading down at 45°
     const r = L.ribbon;
     ctx.save();
     ctx.translate(r.cx, r.cy);
     ctx.rotate(r.angle);
-    fit(ctx, typeName, r.size, r.maxWidth, trajan);
-    ctx.fillText(typeName, 0, 0.2 * r.size);
+    const size = fitSize(ctx, typeName, r.size, r.maxWidth, trajan);
+    ctx.font = trajan(size);
+    ctx.fillText(typeName, 0, 0.2 * size);
     ctx.restore();
+    ctx.font = trajan(size);
+    const ox = r.cx - Math.sin(r.angle) * 0.2 * size, oy = r.cy + Math.cos(r.angle) * 0.2 * size;
+    types = lineField(ctx, REGIONS.ribbon, typeName, ox, oy, size, "center", r.angle);
   }
 
-  drawCost(ctx, doc.cost, L.cost, res.symbols);
+  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), L.cost, res.symbols);
 
-  let text: TextLayout | null = null;
-  if (doc.text?.trim()) {
-    text = layoutText(parseMarkup(doc.text), canvasMeasurer(ctx), { ...landscapeStyleFor(t), ...doc.textStyle });
-    paintText(ctx, text, res.symbols, "#000");
-  }
+  const textStyle = { ...DEFAULT_TEXT_STYLE, ...landscapeStyleFor(t), ...doc.textStyle };
+  const blocks = doc.blocks ?? (doc.text?.trim() ? parseMarkup(doc.text) : []);
+  const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx), textStyle) : null;
+  if (layout) paintText(ctx, layout, res.symbols, "#000");
 
   // credits: bold Times on the bar under the box (white on the dark Prophecy bar)
   const c = L.credits;
   ctx.fillStyle = t === "prophecy" ? "#fff" : "#000";
   const times = (s: number) => `700 ${s}px "${FONTS.times}"`;
-  if (doc.illustrator) {
-    ctx.textAlign = "left";
-    fit(ctx, `Illustration: ${doc.illustrator}`, c.size, c.maxWidth, times);
-    ctx.fillText(`Illustration: ${doc.illustrator}`, c.left, c.baseline);
-  }
+  const leftText = doc.creditLeft ?? (doc.illustrator ? `Illustration: ${doc.illustrator}` : "");
+  ctx.textAlign = "left";
+  const ls = fitSize(ctx, leftText, c.size, c.maxWidth, times);
+  ctx.font = times(ls);
+  ctx.fillText(leftText, c.left, c.baseline);
+  const creditLeft = lineField(ctx, REGIONS.creditLeft, leftText, c.left, c.baseline, ls, "left");
   const credit = doc.credit ?? `© ${doc.year ?? new Date().getFullYear()} Rio Grande Games`;
-  if (credit) {
-    ctx.textAlign = "right";
-    fit(ctx, credit, c.size, c.maxWidth, times);
-    ctx.fillText(credit, c.right, c.baseline);
-  }
+  ctx.textAlign = "right";
+  const rs = fitSize(ctx, credit, c.size, c.maxWidth, times);
+  ctx.font = times(rs);
+  ctx.fillText(credit, c.right, c.baseline);
+  const creditRight = lineField(ctx, REGIONS.creditRight, credit, c.right, c.baseline, rs, "right");
   ctx.restore();
-  return text;
+
+  const half = textStyle.maxWidth / 2;
+  const costRight = Math.max(REGIONS.cost.x1, ...costBoxes.map((b) => b.x1 + 8));
+  return {
+    width: LANDSCAPE_W,
+    height: LANDSCAPE_H,
+    title,
+    types,
+    creditLeft,
+    creditRight,
+    cost: { rect: { ...REGIONS.cost, x1: costRight }, pieces: costBoxes, empty: { x: L.cost.cx, y: L.cost.cy, h: L.cost.d * 0.8 } },
+    text: {
+      rect: { x0: textStyle.centerX - half - 10, y0: textStyle.top - 8, x1: textStyle.centerX + half + 10, y1: textStyle.bottom + 10 },
+      layout,
+      style: textStyle,
+    },
+    art: { x0: L.art.x0 + 4, y0: L.art.y0 + 4, x1: L.art.x1 - 4, y1: L.art.y1 - 4 },
+  };
 }

@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import { deleteBack, insertSymbol, insertText, moveH, normalizeTypes, toggleStyle, type EditState, type Rules } from "./edit";
+import { autoBold, bigParts, chars, plain, toBlock, toRuns, valuePieces, newElement, type Node } from "./model";
+
+const state = (nodes: Node[] = []): EditState => ({ nodes, caret: { i: nodes.length }, anchor: null, pending: null });
+const typed = (text: string, rules: Rules, nodes: Node[] = []) => {
+  const st = state(nodes);
+  insertText(st, text, rules);
+  return st;
+};
+
+describe("typing rules", () => {
+  it("makes smart quotes", () => {
+    expect(plain(typed(`It's "big"`, "plain").nodes)).toBe("It’s “big”");
+  });
+
+  it("separates types with ' - ' and capitalizes them", () => {
+    const st = typed("action treasure-victory", "types");
+    expect(plain(st.nodes)).toBe("Action - Treasure - Victory");
+    // a second space / dash right after a separator does nothing
+    insertText(st, " -", "types");
+    expect(plain(st.nodes)).toBe("Action - Treasure - Victory - ");
+    normalizeTypes(st.nodes);
+    expect(plain(st.nodes)).toBe("Action - Treasure - Victory");
+  });
+
+  it("deletes a whole separator with one backspace", () => {
+    const st = typed("Action Victory", "types");
+    st.caret = { i: 9 }; // after "Action - "
+    deleteBack(st, "types");
+    expect(plain(st.nodes)).toBe("ActionVictory");
+  });
+
+  it("turns a plain number into a coin in value fields, with a cost mark", () => {
+    const st = typed("8*", "cost");
+    expect(st.nodes).toEqual([{ t: "s", s: "coin", v: "8*", auto: true }]);
+    expect(valuePieces(st.nodes)).toEqual([{ sym: "coin", value: "8*", src: 0 }]);
+  });
+
+  it("switches the symbol under the caret from the palette", () => {
+    const st = typed("4", "cost");
+    insertSymbol(st, "debt", "cost");
+    expect(st.nodes).toEqual([{ t: "s", s: "debt", v: "4", auto: false }]);
+  });
+
+  it("turns '2VP' into a VP with its number in value fields", () => {
+    const st = typed("2VP", "value");
+    expect(valuePieces(st.nodes)).toEqual([{ sym: "vp", value: "2", src: 1, valueSrc: 0 }]);
+  });
+
+  it("has $ and VP shortcuts in paragraphs", () => {
+    const st = typed("+$2 and 1VP", "para");
+    expect(st.nodes.filter((n) => n.t === "s").map((n) => n.t === "s" && `${n.s}:${n.v}`)).toEqual(["coin:2", "vp:"]);
+  });
+
+  it("enters and leaves a coin with the arrow keys", () => {
+    const st = typed("a$12b", "para");
+    st.caret = { i: 1 };
+    moveH(st, 1, false, false, "para");
+    expect(st.caret).toEqual({ i: 1, inner: 0 });
+    moveH(st, 1, false, false, "para");
+    moveH(st, 1, false, false, "para");
+    moveH(st, 1, false, false, "para");
+    expect(st.caret).toEqual({ i: 2 });
+  });
+
+  it("backspaces through a coin's number, then the coin", () => {
+    const st = typed("$12", "para");
+    expect(st.caret).toEqual({ i: 0, inner: 2 });
+    st.caret = { i: 1 };
+    deleteBack(st, "para");
+    expect(st.caret).toEqual({ i: 0, inner: 1 });
+    deleteBack(st, "para");
+    deleteBack(st, "para");
+    expect(st.nodes).toEqual([]);
+  });
+
+  it("toggles bold off a keyword", () => {
+    const st = typed("+1 Card", "para");
+    expect(autoBold(st.nodes).every(Boolean)).toBe(true);
+    st.anchor = 0;
+    toggleStyle(st, "b");
+    expect(st.nodes.every((n) => n.b === false)).toBe(true);
+  });
+});
+
+describe("conversion", () => {
+  it("bolds +X keywords and Setup:", () => {
+    const n = chars("Setup: +2 Cards, +1 Action. Each Buys.");
+    const b = autoBold(n);
+    const bold = n.filter((_, i) => b[i]).map((x) => (x.t === "c" ? x.c : "")).join("");
+    expect(bold).toBe("Setup:+2 Cards+1 Action");
+  });
+
+  it("folds the sign into a coin and the number into a VP", () => {
+    const st = typed("+$2 or 3VP", "para");
+    const runs = toRuns(st.nodes).filter((r) => r.kind === "sym");
+    expect(runs).toMatchObject([
+      { sym: "coin", sign: "+", value: "2", signSrc: 0, src: 1 },
+      // "+", coin, " ", "o", "r", " ", "3", VP
+      { sym: "vp", sign: "", value: "3", valueSrc: 6, src: 7 },
+    ]);
+  });
+
+  it("recognizes big values", () => {
+    expect(bigParts(typed("$1", "para").nodes)).toMatchObject([{ sym: "coin", value: "1" }]);
+    expect(bigParts(typed("2VP", "para").nodes)).toMatchObject([{ sym: "vp", value: "2" }]);
+    expect(bigParts(typed("+$1", "para").nodes)).toBeNull();
+    expect(bigParts(typed("$", "para").nodes)).toBeNull();
+  });
+
+  it("makes vanilla lines from all-bold paragraphs", () => {
+    const el = newElement("para", typed("+1 Card", "para").nodes);
+    expect(toBlock(el)).toMatchObject({ kind: "para", vanilla: true });
+    const el2 = newElement("para", typed("Gain a Gold.", "para").nodes);
+    expect(toBlock(el2)).toMatchObject({ kind: "para", vanilla: false });
+  });
+});

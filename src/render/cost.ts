@@ -1,4 +1,5 @@
-// Card costs: coin, debt hexagon, potion, and the "*" / "+" marks, in the arrangements printed on
+// Value rows: the cost in the bottom-left corner, and the Treasure values in the title banner's
+// corners. Pieces are coins, debt hexagons, potions and VP shields, in the arrangements printed on
 // real cards (measured on Fortune, Engineer, Overlord, Alchemist, Vineyard, Peddler):
 //   coin only            coin at the anchor
 //   debt only            hexagon at the anchor (≈ 4 px left, 12 px up)        Engineer, Overlord
@@ -6,10 +7,11 @@
 //   coin + potion        potion 17 px right of the coin, slightly lower        Alchemist
 //   potion only          potion at the anchor ($0 + potion)                    Vineyard, Transmute
 // Positions are relative to the coin anchor and scale with it, so landscape cards reuse this.
+// A right-aligned row (the top-right corner) ends on the anchor instead of starting there.
 
 import type { SymbolImages } from "../text/paint";
 import { drawSymbol } from "../text/paint";
-import { minionFont } from "./fonts";
+import { FONTS, minionFont } from "./fonts";
 
 export interface Cost {
   /** Coin cost; a string may carry a mark: "8*", "4+". Empty / null = no coin. */
@@ -29,77 +31,157 @@ export interface CostAnchor {
 
 export const PORTRAIT_COST: CostAnchor = { cx: 144, cy: 1854, d: 141, numberSize: 150 };
 
-interface ParsedCoin {
+/** One piece of a value row. Coins and debt carry their number inside; a VP shield's number precedes it. */
+export interface ValuePiece {
+  sym: "coin" | "debt" | "potion" | "vp";
   value: string;
-  mark: "" | "*" | "+";
+  /** Editor: content index of the symbol, and of the first character of a VP's number. */
+  src?: number;
+  valueSrc?: number;
 }
 
-function parseCoin(c: Cost["coin"]): ParsedCoin | null {
-  if (c === undefined || c === null) return null;
-  const s = String(c).trim();
-  if (s === "") return null;
-  const m = /^(.*?)([*+]?)$/.exec(s)!;
-  return { value: m[1] ?? "", mark: (m[2] ?? "") as ParsedCoin["mark"] };
+/** Where a piece was drawn, and its number (for the editor's caret). */
+export interface PieceBox {
+  piece: ValuePiece;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** The number: its left edge, per-character advances, font and vertical extent. */
+  number?: { x0: number; advances: number[]; top: number; bottom: number };
 }
 
-export function drawCost(ctx: CanvasRenderingContext2D, cost: Cost, a: CostAnchor, images: SymbolImages & { coin: ImageBitmap }): void {
-  const k = a.d / 141; // scale relative to the portrait measurements
-  const coin = parseCoin(cost.coin);
+/** The old Cost record as a row (dev tools and tests still build cards from it). */
+export function costPieces(cost: Cost): ValuePiece[] {
+  const out: ValuePiece[] = [];
+  const coin = cost.coin === undefined || cost.coin === null ? "" : String(cost.coin).trim();
   const debt = cost.debt ? String(cost.debt) : "";
-  const potion = !!cost.potion;
   // $0 is left out next to debt or a potion (Engineer, Vineyard)
-  const showCoin = !!coin && !(coin.value === "0" && !coin.mark && (debt || potion));
-
-  let right: number; // right edge of the last drawn piece
-  if (showCoin) {
-    const h = a.d;
-    const w = h * ((images.coin.width as number) / (images.coin.height as number));
-    ctx.drawImage(images.coin, a.cx - w / 2, a.cy - h / 2, w, h);
-    drawCoinNumber(ctx, coin!, a.cx - 3 * k, a.cy + 4 * k, a.numberSize);
-    right = a.cx + 70 * k;
-  } else {
-    right = a.cx - 70 * k - 21 * k; // so the next piece lands on the anchor
-  }
-
-  if (debt) {
-    const h = 137 * k;
-    const w = h * (159 / 137);
-    const cx = showCoin ? right + 21 * k + 153 * k / 2 : a.cx - 4 * k;
-    const cy = showCoin ? a.cy - 6 * k : a.cy - 12 * k;
-    drawSymbol(ctx, images, "debt", "", cx, cy, w, h, 0);
-    ctx.fillStyle = "#fff";
-    inkCentered(ctx, debt, minionFont(a.numberSize), cx - 2 * k, cy);
-    right = cx + 153 * k / 2;
-  }
-
-  if (potion) {
-    const h = 122 * k;
-    const w = h * (167 / 270);
-    const alone = !showCoin && !debt;
-    const cx = alone ? a.cx - 7 * k : right + 17 * k + w / 2;
-    const cy = a.cy + (alone ? 3.5 : 4.5) * k;
-    drawSymbol(ctx, images, "potion", "", cx, cy, w, h, 0);
-  }
+  if (coin !== "" && !(coin === "0" && (debt || cost.potion))) out.push({ sym: "coin", value: coin });
+  if (debt) out.push({ sym: "debt", value: debt });
+  if (cost.potion) out.push({ sym: "potion", value: "" });
+  return out;
 }
 
-/** The coin's number; with a mark, the digit moves left and a small "*" / "+" sits at its upper right. */
-function drawCoinNumber(ctx: CanvasRenderingContext2D, coin: ParsedCoin, cx: number, cy: number, size: number): void {
-  ctx.fillStyle = "#000";
-  if (!coin.mark) {
-    inkCentered(ctx, coin.value, minionFont(size), cx, cy);
-    return;
+/** Draws a row of pieces; returns each piece's box. Nothing is drawn for an empty row. */
+export function drawValueRow(
+  ctx: CanvasRenderingContext2D,
+  pieces: readonly ValuePiece[],
+  a: CostAnchor,
+  images: SymbolImages & { coin: ImageBitmap },
+  align: "left" | "right" = "left",
+): PieceBox[] {
+  const k = a.d / 141; // scale relative to the portrait measurements
+  // place the pieces first, then shift right-aligned rows so the last piece sits on the anchor
+  type Placed = { p: ValuePiece; cx: number; cy: number; w: number; h: number };
+  const placed: Placed[] = [];
+  let right: number | null = null; // right edge of the previous piece
+  for (const p of pieces) {
+    let w: number, h: number, cx: number, cy: number;
+    if (p.sym === "coin") {
+      h = a.d;
+      w = h * ((images.coin.width as number) / (images.coin.height as number));
+      cx = right === null ? a.cx : right + 21 * k + w / 2;
+      cy = a.cy;
+    } else if (p.sym === "debt") {
+      h = 137 * k;
+      w = h * (159 / 137);
+      cx = right === null ? a.cx - 4 * k : right + 21 * k + 153 * k / 2;
+      cy = a.cy - (right === null ? 12 : 6) * k;
+    } else if (p.sym === "potion") {
+      h = 122 * k;
+      w = h * (167 / 270);
+      cx = right === null ? a.cx - 7 * k : right + 17 * k + w / 2;
+      cy = a.cy + (right === null ? 3.5 : 4.5) * k;
+    } else {
+      // VP shield, its number in front (Times Bold, like the text box)
+      h = 0.92 * a.d;
+      const sw = h * (358 / 400);
+      ctx.font = vpFont(a);
+      const nw = p.value ? ctx.measureText(p.value).width + 10 * k : 0;
+      w = nw + sw;
+      cx = right === null ? a.cx - sw / 2 + w / 2 : right + 21 * k + w / 2;
+      cy = a.cy;
+    }
+    placed.push({ p, cx, cy, w, h });
+    right = cx + (p.sym === "debt" ? 153 * k / 2 : p.sym === "coin" ? 70 * k : w / 2);
   }
-  const box = inkCentered(ctx, coin.value, minionFont(size), cx - 0.08 * size, cy);
+  if (align === "right" && placed.length) {
+    const last = placed[placed.length - 1]!;
+    const dx = a.cx - last.cx;
+    for (const q of placed) q.cx += dx;
+  }
+
+  const out: PieceBox[] = [];
+  for (const { p, cx, cy, w, h } of placed) {
+    const box: PieceBox = { piece: p, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 };
+    if (p.sym === "coin") {
+      ctx.drawImage(images.coin, cx - w / 2, cy - h / 2, w, h);
+      if (p.value) box.number = drawCoinNumber(ctx, p.value, cx - 3 * k, cy + 4 * k, a.numberSize);
+    } else if (p.sym === "debt") {
+      drawSymbol(ctx, images, "debt", "", cx, cy, w, h, 0);
+      if (p.value) {
+        ctx.fillStyle = "#fff";
+        box.number = inkCentered(ctx, p.value, minionFont(a.numberSize), cx - 2 * k, cy);
+      }
+    } else if (p.sym === "potion") {
+      drawSymbol(ctx, images, "potion", "", cx, cy, w, h, 0);
+    } else {
+      const sw = h * (358 / 400);
+      drawSymbol(ctx, images, "vp", "", cx + w / 2 - sw / 2, cy, sw, h, 0);
+      if (p.value) {
+        ctx.font = vpFont(a);
+        ctx.fillStyle = "#000";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        const x0 = cx - w / 2;
+        const size = 0.9 * a.numberSize;
+        const baseline = cy + 0.34 * size;
+        ctx.fillText(p.value, x0, baseline);
+        box.number = { x0, advances: advances(ctx, p.value), top: baseline - 0.68 * size, bottom: baseline };
+      }
+    }
+    out.push(box);
+  }
+  return out;
+}
+
+function vpFont(a: CostAnchor): string {
+  return `700 ${0.9 * a.numberSize}px "${FONTS.times}"`;
+}
+
+/** Cumulative advance of each prefix of `text` (index 0 = 0) in the current font. */
+function advances(ctx: CanvasRenderingContext2D, text: string): number[] {
+  const out = [0];
+  for (let i = 1; i <= text.length; i++) out.push(ctx.measureText(text.slice(0, i)).width);
+  return out;
+}
+
+/** Old entry point: a Cost record drawn at the anchor. */
+export function drawCost(ctx: CanvasRenderingContext2D, cost: Cost, a: CostAnchor, images: SymbolImages & { coin: ImageBitmap }): PieceBox[] {
+  return drawValueRow(ctx, costPieces(cost), a, images);
+}
+
+/** The coin's number; with a mark ("8*", "4+"), the digit moves left and a small mark sits at its upper right. */
+function drawCoinNumber(ctx: CanvasRenderingContext2D, value: string, cx: number, cy: number, size: number): NonNullable<PieceBox["number"]> {
+  ctx.fillStyle = "#000";
+  const m = /^(.*?)([*+]?)$/.exec(value)!;
+  const digits = m[1] ?? "";
+  const mark = m[2] ?? "";
+  if (!mark) return inkCentered(ctx, digits, minionFont(size), cx, cy);
+  const box = digits ? inkCentered(ctx, digits, minionFont(size), cx - 0.08 * size, cy) : { x0: cx, advances: [0], top: cy - size / 3, bottom: cy + size / 3, right: cx };
   ctx.font = minionFont(size * 0.55);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  const m = ctx.measureText(coin.mark);
-  const x = box.right + 0.02 * size + m.actualBoundingBoxLeft;
+  const mm = ctx.measureText(mark);
+  const x = box.right + 0.02 * size + mm.actualBoundingBoxLeft;
   const top = box.top - 0.03 * size;
-  ctx.fillText(coin.mark, x, top + m.actualBoundingBoxAscent + (coin.mark === "+" ? 0.05 * size : 0));
+  ctx.fillText(mark, x, top + mm.actualBoundingBoxAscent + (mark === "+" ? 0.05 * size : 0));
+  const last = box.advances[box.advances.length - 1]!;
+  return { ...box, advances: [...box.advances, last + (x + mm.width - box.right)] };
 }
 
-/** Draws text with its ink box centered on (cx, cy); returns the ink box. */
+/** Draws text with its ink box centered on (cx, cy); returns where it went. */
 function inkCentered(ctx: CanvasRenderingContext2D, text: string, font: string, cx: number, cy: number) {
   ctx.font = font;
   ctx.textAlign = "left";
@@ -110,5 +192,5 @@ function inkCentered(ctx: CanvasRenderingContext2D, text: string, font: string, 
   const x = cx - w / 2 + m.actualBoundingBoxLeft;
   const y = cy - h / 2 + m.actualBoundingBoxAscent;
   ctx.fillText(text, x, y);
-  return { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 };
+  return { x0: x, advances: advances(ctx, text), top: cy - h / 2, bottom: cy + h / 2, right: cx + w / 2 };
 }

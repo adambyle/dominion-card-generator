@@ -1,6 +1,6 @@
 # Handoff: progress report and next steps
 
-Last updated 2026-11-20 (session 3). Read this first in a new session, then `NOTES.md` (card formatting
+Last updated 2026-11-21 (session 4). Read this first in a new session, then `NOTES.md` (card formatting
 facts, extraction findings) and `PLAN.md` (architecture, features, milestones, decisions).
 
 ## Where things stand
@@ -115,6 +115,42 @@ representative printing; structure is right).
      recovered all Renaissance Projects/Artifacts, and should also recover the Dark Ages /
      Renaissance portrait scans (Ruins, Shelters) that were left out before.
 
+9. **Visual editor (session 4)**: the side panel, markup box, zoom menu, render-time readout and the
+   compare view are gone; the card fills the window and is edited in place (`src/editor/`).
+   - `model.ts`: `EditorDoc`. Every editable part is a list of nodes: characters (optional bold /
+     italic overrides) and symbols (coin / debt carry their number inside). Text-box `elements`:
+     `para`, `value` (big Treasure / VP values), `rule` (divider), each with `mt` / `mb` margins and
+     a `small` flag ("To small text"). `toCardDoc()` converts to the renderers' `CardDoc`
+     (`blocks`, `costRow`, `corners`, `creditLeft`, `credit`, color overrides). Auto bold: `+N
+     Card(s)/Action(s)/Buy(s)/Coffer(s)/Villager(s)/Favor(s)`, `+$`, `+debt`, `+N VP`, `+N Sun`,
+     `Setup:`. A sign before a coin and digits before a VP are folded into the symbol for layout.
+   - `edit.ts`: pure editing ops per field rules (`para`, `plain`, `credit`, `types`, `value`,
+     `cost`): `$` → coin, `VP` → shield, smart quotes, `(c)` → ©, space / `-` in the type line →
+     " - " (deleted as a unit), digits in value fields → coin, `*` / `+` cost marks. Tested in
+     `edit.test.ts`.
+   - `stops.ts`: caret geometry. Renderers now return `RenderInfo` (`src/render/info.ts`): field
+     rects, per-character stops (rotated frames for the landscape ribbon / Trait panels), value-row
+     piece boxes, and the text layout. Layout items carry `src` (content index) and `line`; layout
+     returns per-block ink boxes (`blocks`) for the element outlines.
+   - `editor.ts`: hover outlines, caret (DOM div) + hidden textarea for input, selection (drag,
+     shift, double-click, Ctrl+A), Enter / Shift+Enter / Backspace-merge / arrows across elements,
+     element select (click its outline) → drag to reorder, top / bottom handles for margins, Del,
+     Alt+↑/↓; undo / redo (Ctrl+Z / Ctrl+Y), copy / cut / paste; context toolbar (symbol palette,
+     B / I, To small / large text; on the type line: two-color style + color overrides, portrait
+     only). Empty elements are removed on blur; symbol-only paragraphs become big values on blur;
+     `---` becomes a divider.
+   - Renderer changes: cost is a row of pieces (`drawValueRow` in `cost.ts`); a wider cost pushes
+     the type line right and narrows it (Fortune: coin + debt no longer overlap the types); the
+     type line drops its spaces ("Action-Victory") before shrinking, and 4+ types wrap onto two
+     lines at 66 px (Werewolf); Treasure corner values (Capital, Fortune) with the title narrowed to
+     790 px; empty paragraphs keep one line; big values can hold several symbols.
+   - `main.ts`: render loop, window fit, Art / Download / New card buttons, drop an image to set
+     art, the document (and art up to ~4.5 MB) saved in localStorage.
+   - **Dev tools** moved to `src/dev/compare.ts` (dev server only, console): `__dcg.ref("Fortune")`
+     loads a real card into the editor and wipe-compares it with its scan (`?ref=Fortune` too),
+     `__dcg.mode("blend" | "difference" | "wipe" | "off", amount)`, `__dcg.compare([...])`,
+     `__dcg.sheet([...])`, `__dcg.renderNow()`.
+
 **Not done yet** (asset side): Curse, Ruins, Shelter colors (scans now recoverable, see 8);
 Heirloom scroll; Traveller arrow; set icons. Landscape plates: the title-plate texture shows faint
 inpaint smudges on some types (Ally); the ribbon lettering is drawn by us (the plates' ribbons are
@@ -200,8 +236,10 @@ Astrolabe, Fool's Gold, Mill (Mill's scan is low-res, 430 × 688).
 ## Decisions so far (user-confirmed)
 - Scope: portrait + landscape cards only (no base cards, double cards, pile markers, mats);
   landscapes in one color only (2026-11-20).
-- Input: text markup now, a visual Photoshop-like text editor as the end goal; near-term bar is
-  "the old generator, but better", including the Rising Sun Sun token.
+- Input: edit on the card itself (session 4 spec, 2026-11-21): no side panel or menus, clickable
+  regions with hover outlines, a stacked element model in the text box, a context toolbar.
+  The legacy repo is no longer a reference for features.
+- Compare-with-scan is a hidden dev tool only (not user-facing).
 - The user does manual comparisons against real cards and reports back.
 - Rebuild from first principles; old repo is inspiration only. Canvas size = scan size 1260 × 2016.
 - Real fonts, local use; public build and font licensing later.
@@ -227,6 +265,7 @@ Astrolabe, Fool's Gold, Mill (Mill's scan is low-res, 430 × 688).
    half Action), PNG download, reset, share link, favorites (search, manage), custom fonts.
 3. **Ruins / Shelter / Curse colors**: fetch the renamed Dark Ages scans and extract like the
    other portrait colors.
-4. **Visual editor**: the end goal is a fluid, Photoshop-like interface for entering card text;
-   the user will give details when we get there.
+4. **Visual editor follow-ups**: user review of the editing feel; art pan / zoom on the card;
+   set icon; Heirloom line and Traveller arrow; a manual compact / spacing toggle for the type
+   line; an overflow warning when the text box doesn't fit; keyboard access to the art window.
 5. Bottom-banner review (see above).
