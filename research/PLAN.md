@@ -82,6 +82,8 @@ Compatible with the randomizer's markup so real cards can be loaded directly, pl
    see NOTES.md section 10. Still to do: Curse/Ruins/Shelter colors, Heirloom scroll, Traveller
    arrow, base-card layout, symbols, landscape frames.
 2. Renderer core: portrait layout, fonts, symbols, color rules, markup parser; unit tests.
+   **Started (2026-11-20)**: frame compositor (pixel-identical to compose.py), color rules,
+   fonts, title/type/cost/credits, compare view. Text-box engine next.
 3. Reproduction harness on the 30-card set; tune constants.
 4. Editor UI with fine controls, sharing, favorites, export.
 5. Landscape formats, then base card, double card, pile marker, mat, Traits/Boons.
@@ -98,8 +100,7 @@ Compatible with the randomizer's markup so real cards can be loaded directly, pl
 - Old app moved to `legacy/` (2026-11-20). Note: the fork's GitHub Pages served `docs/`, so that
   copy of the old site stops working; fine for now.
 
-## Still open
-- Stack: TypeScript + Vite, no framework? (proposed: yes, matching the randomizer)
+- Stack: TypeScript + Vite, no UI framework, app at the repo root (user-confirmed 2026-11-20).
 
 ## Rendering technology (from first principles)
 The user asked to rethink whether Canvas is right. What the app needs:

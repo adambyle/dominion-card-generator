@@ -3,3 +3,5 @@ research/out/
 research/ref/
 research/sym/
 research/*.log
+node_modules/
+dist/

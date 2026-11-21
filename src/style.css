@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f4f2ee;
+  --panel: #fff;
+  --text: #222;
+  --muted: #666;
+  --line: #ddd;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b1d;
+    --panel: #242427;
+    --text: #eee;
+    --muted: #999;
+    --line: #3a3a3e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  display: flex;
+  height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+#panel {
+  width: 300px;
+  flex: none;
+  overflow: auto;
+  padding: 12px 16px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+#panel h1 { font-size: 16px; margin: 0 0 4px; }
+#status { color: var(--muted); margin: 0 0 8px; min-height: 1.4em; }
+fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 12px; padding: 8px 10px; }
+legend { color: var(--muted); padding: 0 4px; }
+label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 4px 0; }
+input:not([type]), input[type="number"], select { width: 160px; }
+#stage {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 16px;
+}
+#card { display: block; height: calc(100vh - 32px); width: auto; }
+#stage.zoomed { justify-content: flex-start; }
+#stage.zoomed #card { height: auto; }

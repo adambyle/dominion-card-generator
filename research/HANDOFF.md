@@ -30,10 +30,44 @@ Treasure/Duration 10.9, Treasure 12.3, Duration 13.7, Victory 14.0, Reaction 14.
 Treasure/Victory 26 and Coin of the Realm 25 (their printings use stronger tints than the
 representative printing; structure is right).
 
+5. **App started (2026-11-20, session 2)**: TypeScript + Vite at the repo root, no framework
+   (user-confirmed). `npm install`, then `npm run dev` → http://localhost:5180 (also in
+   `.claude/launch.json` as "dev"). Vite serves `assets/`, `fonts/` and `research/ref/` straight
+   from the repo root (`publicDir: false`); dev-only endpoints `/dev/cards.json` (the randomizer's
+   card data, `RANDOMIZER_DIR` overrides the path) and `/dev/scans.json` feed the compare view.
+   - `src/render/frame.ts` + `resample.ts`: port of `compose.py`. **Pixel-identical** (max channel
+     difference 1 = rounding) on 13 color schemes: `npm run check-frame -- <dir>` where `<dir>`
+     holds `compose.py` outputs named after their types (e.g. `Action,Victory.png`). 60–430 ms per
+     scheme on first use; the card caches each scheme's frame as an ImageBitmap.
+   - `src/render/colors.ts`: color rules (`resolveColors`, incl. the Caravan Guard box exception),
+     unit-tested in `colors.test.ts` (`npm test`).
+   - `src/render/card.ts`: `CardDoc` + `DEFAULT_LAYOUT` + `renderCard`: art (cover-fit into the art
+     window, zoom/offset) → frame → title / type line (Trajan, shrink to fit) → cost coin + digit
+     (Minion Black, ink-centered) → credits (white Times). Every layout constant can be overridden
+     per card (`overrides`).
+   - `src/main.ts` + `index.html`: minimal editor (title, types, cost, illustrator, year, box style,
+     art upload), PNG download, and a **compare view**: pick a scan (or `?ref=Card Name`), the scan's
+     own art window is used as art, and the scan is overlaid (blend / difference / wipe).
+     In dev, `window.__dcg` exposes `{res, renderCard, readDoc, getScan, getArt}` for in-page
+     measurement scripts.
+   - `assets/symbols/coin.png`: the wiki Coin.png, cropped, 400 px wide. Slightly more saturated
+     than the printed coin; a masked median of the cost coins on the scans would match better.
+   - Text constants (measured by ink boxes vs. composed frame; sizes include the browser's kerning,
+     which tightens Trajan by ≈2–4% vs. raw advances): title 99 px at baseline 172, centered x 630;
+     type 83 px at baseline 1878, centered x 663, max width 840; cost digit 150 px, ink center
+     (141, 1858); credits 41.5 px at baseline 1976, left x 75 / right x 1190. Printings vary by a
+     few px (title baselines 167–176 across 2nd-edition cards), so these are typical values.
+     Difference view on Village shows only antialiasing outlines for title/type/digit; the credit
+     text on scans looks slightly heavier than Times New Roman (maybe a different Times cut).
+
 **Not done yet** (asset side): Curse, Ruins, Shelter colors; Heirloom scroll; Traveller arrow;
 base-card layout (Copper/Estate: no text box, full-height art); symbols (coin, VP, debt, potion,
 sun; the wiki's Debt.png is only 120 px); set icons; landscape frames (Event, Landmark, Project,
-Way, Ally, Trait, Prophecy, Boon/Hex/State/Artifact). No app code yet.
+Way, Ally, Trait, Prophecy, Boon/Hex/State/Artifact).
+
+**Not done yet** (app side): the text-box engine (the big one), Treasure value coins in the title
+banner, debt/potion costs and `*`/`+` cost marks, set icon, condensed long illustrator names,
+card document save/share, editor fine controls, reproduction harness with scores.
 
 ## Rebuilding the assets
 
@@ -109,8 +143,8 @@ Astrolabe, Fool's Gold, Mill (Mill's scan is low-res, 430 × 688).
 ## Decisions so far (user-confirmed)
 - Rebuild from first principles; old repo is inspiration only. Canvas size = scan size 1260 × 2016.
 - Real fonts, local use; public build and font licensing later.
-- Rendering: Canvas 2D for the card, HTML/SVG overlay for editing (see PLAN.md). Stack proposed:
-  TypeScript + Vite, no framework (not explicitly confirmed yet).
+- Rendering: Canvas 2D for the card, HTML/SVG overlay for editing (see PLAN.md). Stack:
+  TypeScript + Vite, no framework, app at the repo root (confirmed 2026-11-20).
 - Cards with stale wiki URLs are left out.
 - Night = neutral black; blue-tinted wiki scans of Night cards are incorrect.
 - Print runs differ between sets (publisher inconsistency); one representative tint per color.
@@ -118,25 +152,18 @@ Astrolabe, Fool's Gold, Mill (Mill's scan is low-res, 430 × 688).
 
 ## What comes next (recommended order)
 
-1. **Start the app and the portrait renderer** (biggest value; the portrait assets are good
-   enough to build on):
-   - Scaffold TypeScript + Vite at the repo root (`src/`, `public/` or serve `assets/` + `fonts/`).
-   - Port `compose.py` to the browser: load `frame_action.png`, `regions.png`, `split.png`,
-     `colors.json`, fields; tint per color in a pixel loop, cache as ImageBitmaps; draw art under
-     the frame. Verify pixel output against `compose.py` for a few schemes.
-   - Fonts via the FontFace API from `fonts/`; render title, type line, cost coin, credits with
-     the measured sizes from NOTES.md §2–3.
-   - Text engine: parse the randomizer's markup (`**bold**`, `{coin:+2}`, `{vp:1}`, `---`
-     divider…), line breaking, default sizes (body 85 px, bold vanilla lines 90 px with taller
-     pitch), shrink-to-fit, paragraph gaps, divider placement, big-symbol lines, inline symbols.
-   - Card document JSON + a minimal editor panel, PNG download.
-2. **Reproduction harness**: render cards straight from `cards.json` + wiki art crops and compare
-   with scans (side-by-side / blend), starting with ~30 representative cards. Tune typesetting
-   constants against it.
-3. **Remaining assets**, as the renderer needs them: symbols first (coin/VP/debt/potion/sun —
-   consider vector redraws), then Heirloom scroll, Traveller arrow, base-card layout, Curse/Ruins/
-   Shelter, then landscape frames.
-4. **Editor fine controls** (PLAN.md "Fine-grained controls") and the bottom-banner review above.
-
-Open question to confirm with the user at the start of the next session: TypeScript + Vite with
-no framework, app at the repo root?
+1. **Text-box engine** (biggest value now): parse the randomizer's markup (`**bold**`,
+   `{coin:+2}`, `{vp:1}`, `{cost:N}` big symbol, newlines, `text2` below the divider), line
+   breaking with measureText, default sizes (body 85 px / pitch ≈ 91–92, bold vanilla lines 90 px
+   with pitch ≈ 100–108), shrink-to-fit, paragraph gaps, vertical centering, divider (684 × 7 px,
+   position from section sizes), inline coin/VP symbols, big-symbol lines; white text on Night.
+   Layout as a pure function returning lines/runs/boxes so the editor can draw guides. Calibrate
+   with the compare view (difference mode) on Village, Moat, Caravan Guard, Black Market, Coin of
+   the Realm, Tunnel, Bat.
+2. **Reproduction harness**: render many cards from `cards.json` + their scans' art windows and
+   score them (in-page via `window.__dcg`, or headless). The ink-box measurement used this session
+   (render with and without text, compare ink boxes with the scan) is the starting point; row/column
+   thresholds must be high enough to ignore scan texture specks.
+3. **Remaining assets**: symbols (VP, debt, potion, sun; a cost-coin plate by masked median), set
+   icons, Heirloom scroll, Traveller arrow, base-card layout, Curse/Ruins/Shelter, landscapes.
+4. **Editor fine controls** (PLAN.md), save/share documents, and the bottom-banner review above.
