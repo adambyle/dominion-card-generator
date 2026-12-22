@@ -3,6 +3,7 @@
 import { ISSUES, showDisclosure } from "./about";
 import { h, showPage, type MenuItem } from "./ui";
 
+const FORMAT_DOC = "https://github.com/adambyle/dominion-card-generator/blob/master/docs/card-files.md";
 const TYPING: [string, string][] = [
   ["---", "a dividing line, on a line of its own"],
   ["$4", "a coin"],
@@ -24,7 +25,7 @@ const KEYS: [string, string][] = [
   ["Ctrl+K", "search cards and commands"],
   ["Ctrl+G", "all cards of the set"],
   ["Ctrl+Shift+C, Ctrl+Shift+E", "copy or export the image"],
-  ["Ctrl+S, Ctrl+O", "save the set to a file, open a set file"],
+  ["Ctrl+S, Ctrl+O", "save the set to a file, open a set or card file"],
   ["Ctrl+0, Ctrl+1, Ctrl+wheel", "fit, 100%, zoom"],
   ["Ctrl+\\", "show or hide the panes"],
 ];
@@ -38,14 +39,60 @@ export function showHelp(): void {
       h("li", {}, "Drag the edge of a part to move it, and its corners to resize it. To move one symbol of a cost, right-click the cost and choose Move symbols one by one."),
       h("li", {}, "For art, drop an image on the card, paste one, or double-click the art. Then drag it to move it and turn the wheel to zoom."),
       h("li", {}, "The pane on the right has the settings of the selected part and of the card: shape, colors, set icon, text size."),
-      h("li", {}, "Cards are saved in this browser. To keep a backup or use them elsewhere, save the set to a file from the menu at the top left.")),
+      h("li", {}, "Cards are saved in this browser. To keep a backup or use them elsewhere, save the set to a file (Ctrl+S)."),
+      h("li", {}, "Cards and sets can be exported as images, as text to edit, or in one exact file. See Help → Export guide.")),
     h("h3", {}, "While typing"), table(TYPING),
     h("h3", {}, "Keyboard"), table(KEYS),
   ], "help");
 }
 
+const EXAMPLE = `{
+  "format": "dominion-card",
+  "v": 1,
+  "title": "Pixie Market",
+  "types": "Action - Learning",
+  "cost": 4,
+  "text": [
+    "+1 Action",
+    "Discard a card. If it's a Treasure, {book}.",
+    "---",
+    "*Worth* {vp:1}"
+  ],
+  "art": { "file": "pixie-market.jpg" }
+}`;
+const MARKUP: [string, string][] = [
+  ["{coin:3} {debt:4} {vp}", "symbols; also {potion}, {sun} and {book}"],
+  ["**bold** *italic*", "+1 Card and the like are bold without it"],
+  ["---", "a dividing line"],
+  ["> text", "a list, aligned left"],
+  ["{br}", "a new line in the same paragraph"],
+];
+
+export function showExportGuide(): void {
+  const p = (...text: Parameters<typeof h>[2][]) => h("p", {}, ...text), b = (t: string) => h("strong", {}, t);
+  showPage("Export guide", [
+    p("Export as image and the arrow beside it export the open card. Export set…, below the list of cards, exports them all. For some of the cards, show all cards (Ctrl+G), select them and use the buttons at the top."),
+    h("h3", {}, "Which format?"),
+    h("ul", {},
+      h("li", {}, b("Image. "), "A PNG picture, to show or print. It can't be opened as a card again."),
+      h("li", {}, b("Human-readable. "), "A text file (.json) for each card, and its pictures as ordinary files. For editing cards outside the app, comparing changes, and version control such as Git. If there is more than one file, you get a ZIP. Sizes and places you changed by hand are kept; saved versions are not in it."),
+      h("li", {}, b("Exact layout. "), "One file with everything inside, pictures and saved versions too: .dcgcard for cards, .dcgset for a set. For backups, and for sending cards to someone who uses this app. It isn't meant to be edited.")),
+    h("h3", {}, "Opening files again"),
+    p("Drop the file on the window, or press Ctrl+O. Cards are added to the open set, and a set opens as a set. If you have them already, you can replace them or keep both."),
+    p("If you unzipped the files, choose the .json files together with their pictures. For a whole set, choose everything in its folder, set.json included: it holds the set's name, the order of the cards and which are linked."),
+    h("h3", {}, "Editing the text"),
+    h("pre", {}, EXAMPLE),
+    p("Whatever you leave out is automatic. To make a new card from a copy of a file, remove its id line."),
+    table(MARKUP),
+    p(h("a", { href: FORMAT_DOC, target: "_blank", rel: "noopener" }, "All fields of the format")),
+    h("h3", {}, "Export or save?"),
+    p("Save set to file (Ctrl+S, or the menu at the top left) keeps one .dcgset file on your computer up to date, in browsers that allow it. Export always makes a new file."),
+  ], "help");
+}
+
 export const helpMenu = (search: () => void): MenuItem[] => [
   { label: "How to use the editor", on: showHelp },
+  { label: "Export guide", on: showExportGuide },
   { label: "Search cards and commands", hint: "Ctrl+K", on: search },
   "line",
   { label: "Report a problem", on: () => void window.open(ISSUES, "_blank", "noopener") },

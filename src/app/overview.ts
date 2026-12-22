@@ -14,6 +14,7 @@ const SORTS: [Sort, string][] = [["set", "Set order"], ["cost", "Cost"], ["type"
 export interface OverviewActions {
   open(id: string): void;
   close(): void;
+  exportSet(): void;
   menu(ids: string[], at: { x: number; y: number }): void;
   /** Puts cards at an index among the cards that stay. */
   move(ids: string[], index: number): void;
@@ -88,7 +89,9 @@ export class Overview {
     size.addEventListener("input", resize);
     resize();
     root.append(
-      h("header", {}, this.title, h("label", {}, "Order", this.sorter), this.apartLabel, size, h("button", { title: "Back to the open card (Esc)", onclick: () => act.close() }, "Back to card")),
+      h("header", {}, this.title, h("label", {}, "Order", this.sorter), this.apartLabel, size,
+        h("button", { title: "Save all cards of the set: as images, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"),
+        h("button", { title: "Back to the open card (Esc)", onclick: () => act.close() }, "Back to card")),
       this.grid,
     );
     this.grid.setAttribute("role", "listbox");

@@ -28,7 +28,10 @@
       <button id="cards" class="icon-button" type="button" title="Show all cards of the set (Ctrl+G)" aria-label="Show all cards of the set" aria-pressed="false"></button>
       <button id="panes" class="icon-button" type="button" title="Show or hide the panes (Ctrl+\)" aria-label="Show or hide the panes"></button>
       <button id="copy" type="button" title="Copy the card as an image (Ctrl+Shift+C)">Copy image</button>
-      <button id="export" class="primary" type="button" title="Save the card as a PNG image (Ctrl+Shift+E)">Export</button>
+      <div class="split-button">
+        <button id="export" class="primary" type="button">Export as image</button>
+        <button id="export-more" class="primary" type="button" title="Other formats" aria-label="Other formats" aria-haspopup="menu"></button>
+      </div>
     </header>
     <aside id="sidebar" aria-label="Cards"></aside>
     <div id="split-left" data-keep-focus></div>

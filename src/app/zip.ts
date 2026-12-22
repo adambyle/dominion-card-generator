@@ -1,4 +1,5 @@
-// Writes a ZIP file. The files go in as they are: PNG images don't get smaller.
+// Writes and reads ZIP files. Files go in as they are: PNG images don't get smaller. Those made by other
+// programs are read too.
 
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
@@ -54,6 +55,35 @@ export class Zip {
     const end = record([4, 0x06054b50], [2, 0], [2, 0], [2, this.count], [2, this.count], [4, this.indexSize], [4, this.at], [2, 0]);
     return new Blob([...this.parts, ...this.index, end], { type: "application/zip" });
   }
+}
+
+/** The files in a ZIP, without folders and what macOS adds. */
+export async function unzip(zip: Blob): Promise<{ name: string; blob: Blob }[]> {
+  const bad = new Error("That ZIP file is damaged, or of a kind this app can't read.");
+  const v = new DataView(await zip.arrayBuffer());
+  let end = v.byteLength - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw bad;
+  const out: { name: string; blob: Blob }[] = [];
+  try {
+    let at = v.getUint32(end + 16, true);
+    for (let n = v.getUint16(end + 10, true); n > 0; n--) {
+      if (v.getUint32(at, true) !== 0x02014b50) throw bad;
+      const method = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), from = v.getUint32(at + 42, true);
+      const [nameLen, extra, comment] = [28, 30, 32].map((o) => v.getUint16(at + o, true)) as [number, number, number];
+      const name = new TextDecoder().decode(new Uint8Array(v.buffer, at + 46, nameLen));
+      at += 46 + nameLen + extra + comment;
+      if (/\/$|(^|\/)(__MACOSX\/|\._)/.test(name)) continue;
+      const start = from + 30 + v.getUint16(from + 26, true) + v.getUint16(from + 28, true);
+      if (v.getUint16(from + 6, true) & 1 || (method !== 0 && method !== 8)) throw bad;
+      const data = new Blob([new Uint8Array(v.buffer, start, size)]);
+      out.push({ name, blob: method === 0 ? data : await new Response(data.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob() });
+    }
+  } catch (e) {
+    console.error(e);
+    throw bad;
+  }
+  return out;
 }
 
 /** Different names for all files ("Moon.png", "Moon (2).png"), also where case doesn't count. */

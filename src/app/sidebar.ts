@@ -22,6 +22,7 @@ export interface SidebarState {
 
 export interface SidebarActions {
   setMenu(at: HTMLElement): void;
+  exportSet(): void;
   newCard(): void;
   openCard(id: string): void;
   cardMenu(id: string, at: HTMLElement | { x: number; y: number }): void;
@@ -65,7 +66,7 @@ export class Sidebar {
     root.append(
       this.setButton,
       h("header", {}, h("h2", {}, "Cards"), this.count, iconButton("plus", "New card", () => act.newCard())),
-      this.list, split, h("div", { className: "bottom" }, this.tabs, this.lower),
+      this.list, h("button", { className: "export", title: "Save all cards of the set: as images, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"), split, h("div", { className: "bottom" }, this.tabs, this.lower),
     );
     splitter(split, { name: "--lower", pane: split.nextElementSibling as HTMLElement, label: "Resize versions and history", axis: "y", dir: -1, min: 120, max: () => innerHeight * 0.7 });
     this.list.addEventListener("dragover", (e) => {

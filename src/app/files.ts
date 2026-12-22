@@ -2,7 +2,7 @@
 // a download.
 
 import type { Store } from "../library/db";
-import { SET_FILE_EXT } from "../library/setfile";
+import { CARD_FILE_EXT, SET_FILE_EXT } from "../library/setfile";
 import { h } from "./ui";
 
 type Handle = FileSystemFileHandle & {
@@ -15,6 +15,8 @@ interface Pickers {
 }
 const pickers = window as unknown as Pickers;
 const TYPES = [{ description: "Card set", accept: { "application/json": [SET_FILE_EXT] } }];
+const PICTURES = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".bmp"];
+const OPEN_TYPES = [{ description: "Card sets and cards", accept: { "application/json": [SET_FILE_EXT, CARD_FILE_EXT, ".json"], "application/zip": [".zip"], "image/*": PICTURES } }];
 
 /** A name that is safe as a file name. */
 export const fileName = (name: string, or: string): string => name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").replace(/^\.+/, "").trim() || or;
@@ -60,20 +62,21 @@ export async function remember(store: Store, setId: string, handle: FileSystemFi
   await store.write({ put: [["handles", { id: setId, handle } as { id: string }]] });
 }
 
-export async function pickSetFile(): Promise<{ file: File; handle?: FileSystemFileHandle } | null> {
+/** A set file; or a readable set or card files, with the pictures beside them. */
+export async function pickFiles(): Promise<{ file: File; handle?: FileSystemFileHandle }[]> {
   if (pickers.showOpenFilePicker) {
     try {
-      const [handle] = await pickers.showOpenFilePicker({ types: TYPES });
-      return handle ? { file: await handle.getFile(), handle } : null;
+      const handles = await pickers.showOpenFilePicker({ types: OPEN_TYPES, multiple: true });
+      return await Promise.all(handles.map(async (handle) => ({ file: await handle.getFile(), handle })));
     } catch (e) {
-      if (cancelled(e)) return null;
+      if (cancelled(e)) return [];
       throw e;
     }
   }
   return new Promise((ok) => {
-    const input = h("input", { type: "file", accept: SET_FILE_EXT });
-    input.addEventListener("change", () => ok(input.files?.[0] ? { file: input.files[0] } : null));
-    input.addEventListener("cancel", () => ok(null));
+    const input = h("input", { type: "file", accept: [SET_FILE_EXT, CARD_FILE_EXT, ".json", ".zip", ...PICTURES].join(), multiple: true });
+    input.addEventListener("change", () => ok([...(input.files ?? [])].map((file) => ({ file }))));
+    input.addEventListener("cancel", () => ok([]));
     input.click();
   });
 }

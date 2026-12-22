@@ -1,15 +1,19 @@
-// Set files (.dcgset): one JSON file with a set, its cards, their versions and the art they use.
+// Set files (.dcgset): one JSON file with a set, its cards, their versions and the art they use. Exact card
+// files (.dcgcard) are the same for some cards of a set.
 
 import { ownIconId, ownIconKey } from "../editor/model";
 import type { OwnColor } from "../render/recolor";
+import { ownColorKey } from "../render/recolor";
 import { cleanColors, cleanDefaults, cleanDoc } from "./clean";
 import { picturesOf, setPictures, type Bundle, type CardDefaults, type OwnIcon, type CardRecord, type Library, type VersionRecord } from "./library";
 
 export const SET_FILE_EXT = ".dcgset";
+export const CARD_FILE_EXT = ".dcgcard";
 const FORMAT = "dominion-card-set";
+const CARDS_FORMAT = "dominion-cards";
 
 interface SetFile {
-  format: typeof FORMAT;
+  format: typeof FORMAT | typeof CARDS_FORMAT;
   v: 1;
   set: { id: string; name: string; created: number; icons?: OwnIcon[]; colors?: OwnColor[]; defaults?: CardDefaults };
   cards: { id: string; link?: string; doc: unknown; created: number; modified: number; versions: { name: string; time: number; doc: unknown }[] }[];
@@ -34,7 +38,24 @@ function fromBase64(data: string, type: string): Blob {
 }
 
 export async function writeSetFile(lib: Library, setId: string): Promise<Blob> {
-  const { sets: [set], cards, versions } = await lib.bundle(setId);
+  return write(lib, await lib.bundle(setId), FORMAT);
+}
+
+/** Some cards of a set, with the set's icons and colors they use. */
+export async function writeCardsFile(lib: Library, ids: readonly string[]): Promise<Blob> {
+  const b = await lib.bundle(lib.card(ids[0]!)?.setId ?? "");
+  b.cards = b.cards.filter((c) => ids.includes(c.id));
+  b.versions = b.versions.filter((v) => ids.includes(v.cardId));
+  const docs = [...b.cards, ...b.versions].map((r) => r.doc);
+  for (const s of b.sets) {
+    s.icons = s.icons?.filter((i) => docs.some((d) => d.icon === ownIconKey(i.id)));
+    s.colors = s.colors?.filter((c) => docs.some((d) => [d.color1, d.color2].includes(ownColorKey(c.id))));
+    delete s.defaults;
+  }
+  return write(lib, b, CARDS_FORMAT);
+}
+
+async function write(lib: Library, { sets: [set], cards, versions }: Bundle, format: SetFile["format"]): Promise<Blob> {
   if (!set) throw new Error("That set no longer exists.");
   const art: SetFile["art"] = {};
   for (const id of [...[...cards, ...versions].flatMap((r) => picturesOf(r.doc)), ...setPictures(set)]) {
@@ -43,7 +64,7 @@ export async function writeSetFile(lib: Library, setId: string): Promise<Blob> {
     if (blob) art[id] = { type: blob.type, data: await toBase64(blob) };
   }
   const file: SetFile = {
-    format: FORMAT,
+    format,
     v: 1,
     set: { id: set.id, name: set.name, created: set.created, ...(set.icons ? { icons: set.icons } : {}), ...(set.colors ? { colors: set.colors } : {}), ...(set.defaults ? { defaults: set.defaults } : {}) },
     cards: cards.map((c) => ({
@@ -59,15 +80,18 @@ const str = (v: unknown, or: string) => (typeof v === "string" && v ? v : or);
 const time = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Date.now());
 
 /** Reads a set file. `asCopy` gives everything new ids, so it can sit beside the original. */
-export async function readSetFile(text: string, asCopy = false): Promise<ReadSet> {
+export const readSetFile = (text: string, asCopy = false): Promise<ReadSet> => read(text, FORMAT, "a card set file", asCopy);
+export const readCardsFile = (text: string): Promise<ReadSet> => read(text, CARDS_FORMAT, "an exact card file", false);
+
+async function read(text: string, format: SetFile["format"], what: string, asCopy: boolean): Promise<ReadSet> {
   let f: Partial<SetFile> | null = null;
   try {
     f = JSON.parse(text) as Partial<SetFile>;
   } catch {
     /* reported below */
   }
-  if (!f || f.format !== FORMAT || !f.set || !Array.isArray(f.cards)) throw new Error("That isn't a card set file.");
-  if (f.v !== 1) throw new Error("That set file was made by a newer version of this app.");
+  if (!f || f.format !== format || !f.set || !Array.isArray(f.cards)) throw new Error(`That isn't ${what}.`);
+  if (f.v !== 1) throw new Error("That file was made by a newer version of this app.");
   const uid = () => crypto.randomUUID() as string;
   const setId = asCopy ? uid() : str(f.set.id, uid());
   const cards: CardRecord[] = [];

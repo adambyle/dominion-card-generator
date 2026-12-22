@@ -102,7 +102,7 @@ a card.
 | Ctrl+K | quick search: cards, commands, real cards |
 | Ctrl+G | all cards of the set, and back |
 | Ctrl+Shift+C, Ctrl+Shift+E | copy the image, export it |
-| Ctrl+S, Ctrl+Shift+S, Ctrl+O | save the set to its file, to a new file, open a set file |
+| Ctrl+S, Ctrl+Shift+S, Ctrl+O | save the set to its file, to a new file, open a set or card file |
 | Ctrl+0, Ctrl+1, Ctrl+= / - | fit, 100%, zoom |
 | Ctrl+\\ | show or hide the panes |
 | Ctrl+B / I, Ctrl+Shift+< / > | bold, italic, smaller or larger text |
@@ -212,6 +212,11 @@ card's picture is slightly narrower than a real card; its black border fills the
 - **Set files** (`.dcgset`, JSON) hold a set with its cards, versions, links, art, own icons, own colors and defaults. Chrome and Edge write back to
   the same file; other browsers download a new one. Opening a file whose set is already in the library asks
   whether to replace it or keep both. A card that was moved to another set since then stays there too.
+- **Export** makes new files for handing out, in three formats: images (PNG), *human-readable* text with separate
+  pictures (`.json`, `.zip`), and *exact layout* in one file with everything inside (`.dcgcard`, `.dcgset`).
+  [card-files.md](card-files.md) describes them. The top bar exports the open or selected cards, with the other
+  formats behind its arrow; *Export set…* (below the card list and in the overview) and *Export as…* in the card menus ask in a dialog.
+  *Save set to file* is separate: it keeps one `.dcgset` file up to date.
 - Art and own icons are stored once per picture under a hash of its bytes (`EditorDoc.art.id`, `icon: "own:<hash>"`). Pictures that nothing uses
   are removed at startup after a day.
 - The single card of the app's first version (`localStorage`) is moved into the library once; the old entry
@@ -228,17 +233,18 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/editor/editor.ts` | Pointer, keyboard, selection, outlines, undo steps, symbol strip |
 | `src/editor/snap.ts` | What a dragged part snaps to; pure, tested |
 | `src/editor/wording.ts` | Wording suggestions; pure, tested on all real cards |
-| `src/library/` | `library.ts` sets, cards, links, versions, art; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` set files; `clean.ts` checks documents from outside; tested |
+| `src/library/` | `library.ts` sets, cards, links, versions, art; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` exact files; `cardfile.ts`, `cardtext.ts` readable files; `clean.ts` checks documents from outside; tested |
 | `src/app/splitter.ts` | Resizing the panes |
 | `src/app/inspector.ts` | What the properties pane shows, as data |
 | `src/app/controls.ts` | Draws those controls and updates them in place |
 | `src/app/overview.ts` | All cards of a set: pictures, selection, dragging |
 | `src/app/setpane.ts` | The properties pane for a set, as data |
-| `src/app/menus.ts`, `help.ts` | The Edit, Insert, Help and right-click menus as data, and the help page |
+| `src/app/menus.ts`, `help.ts` | The Edit, Insert, Help and right-click menus as data, the help page and the export guide |
 | `src/app/tuner.ts` | Simple or advanced colors, and the color tuner: the color being changed, its undo steps, its controls as data |
 | `src/app/palette.ts` | Quick search: ranking and the dialog |
+| `src/app/export.ts` | The export dialog |
 | `src/app/print.ts`, `pdf.ts` | The print dialog and sheets, and the PDF writer |
-| `src/app/zip.ts`, `encoder.ts` | The ZIP file, and PNG and JPEG encoding in workers |
+| `src/app/zip.ts`, `encoder.ts` | ZIP files, and PNG and JPEG encoding in workers |
 | `src/app/icons.ts` | Turns a picture into a set icon |
 | `src/app/` (others) | Left pane, zoom, files on disk, menus, dialogs and messages |
 
@@ -248,12 +254,12 @@ card's picture is slightly narrower than a real card; its black border fills the
   step with that label. Changes with the same `merge` key in quick succession (a drag) are one step.
 - The overview draws cards that are in view, one at a time, apart from the open card (`paint()` in `main.ts`), and
   again only when their document changes.
-- A new property: add an optional field to `EditorDoc`, keep it in `clean.ts`, use it in `toCardDoc()`, and
+- A new property: add an optional field to `EditorDoc`, keep it in `clean.ts` and `cardfile.ts`, use it in `toCardDoc()`, and
   describe its control in `inspector.ts`.
 
 ## What comes next
 
-Every planned step is built. Decided against: a test hand, and any sharing or social features.
+Every planned step is built. Decided against: a test hand, and accounts, syncing or social features. Sharing is by file.
 
 ## Known gaps
 

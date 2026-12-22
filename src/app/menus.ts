@@ -21,6 +21,7 @@ export interface MenuActions {
   duplicate(): void;
   copyImage(): void;
   exportImage(): void;
+  exportAs(): void;
 }
 
 const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"], ["book", "Book"]];
@@ -203,7 +204,8 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
     { label: "Redo", hint: "Ctrl+Y", disabled: !act.canRedo, on: act.redo },
     "line",
     { label: "Copy image", hint: "Ctrl+Shift+C", on: act.copyImage },
-    { label: "Export image", hint: "Ctrl+Shift+E", on: act.exportImage },
+    { label: "Export as image", hint: "Ctrl+Shift+E", on: act.exportImage },
+    { label: "Export as…", on: act.exportAs },
     { label: "Duplicate card", on: act.duplicate },
   ];
 }

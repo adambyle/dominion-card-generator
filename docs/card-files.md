@@ -1,0 +1,100 @@
+# Card and set files
+
+| Export | One or several cards | A set |
+|---|---|---|
+| Human-readable | `.json`, or a `.zip` of JSON files and pictures | `.zip` of the same, with a `set.json` |
+| Exact layout | `.dcgcard` | `.dcgset` |
+
+- **Human-readable** is for editing outside the app and for Git: one text file per card, pictures as ordinary files.
+  Everything about a card is in it, sizes and places set by hand too, but not its saved versions.
+- **Exact layout** is one JSON file with everything as the app stores it, pictures (base64) and saved versions too.
+  It isn't meant to be read. A `.dcgcard` holds only the icons and colors its cards use.
+- *Open set or card file* (Ctrl+O), or dropping files on the window, reads them all. Cards go into the open set.
+  Unzipped files must be chosen or dropped together: the JSON with its pictures, a set with its `set.json`.
+- What is in the library already (by `id`) can be replaced or kept beside the new one. Replacing a card is one undo
+  step; a replaced set can be brought back from the message. Saved versions stay.
+- A picture that didn't come along is named in a message. A replaced card keeps the one it had.
+
+## A card as text
+
+```json
+{
+  "format": "dominion-card",
+  "v": 1,
+  "id": "6f0c…",
+  "title": "Pixie Market",
+  "types": "Action - Learning",
+  "cost": "{coin:4}",
+  "text": [
+    "**+1 Action**",
+    "Discard a card. If it’s a Treasure, {book}.",
+    "---",
+    { "text": "Trash this.", "above": 12 }
+  ],
+  "scroll": "Study: Bargaining",
+  "icon": "arcana",
+  "art": { "file": "pixie-market.jpg", "zoom": 1.2 },
+  "illustration": "Illustration: Someone"
+}
+```
+
+## Fields
+
+Only `format` and `v` are required. What is automatic is left out, and unknown fields are ignored.
+
+| Field | |
+|---|---|
+| `id` | Tells the app that it has the card already. Leave it out for a new card; of two files with one id, the second is a new card |
+| `title`, `types`, `illustration`, `copyright` | Text; types are separated by " - " |
+| `cost` | Symbols, or a number for coins |
+| `corners` | The Treasure values by hand: one text for both, or `{ left, right }`; `false` = none |
+| `levelSymbols` | Several symbols of a cost stand level |
+| `text` | A list of paragraphs, large values and dividing lines (`---`). One with settings is `{ text, above, below, size, small }`; `small` keeps lone symbols from being large |
+| `scroll` | Text of the Heirloom scroll or Study banner; `{ text, show }` when chosen by hand: `heirloom`, `study`, `none` |
+| `travellerArrow` | The arrow, by hand |
+| `icon` | A built-in icon's key (`SET_ICONS`), or `{ file, name }` |
+| `art` | `file`; `zoom`, and `x`, `y`: the point of the picture in the middle of the window, 0 to 1 |
+| `shape`, `plate` | `portrait` or `landscape`; the frame of a landscape without a type of its own |
+| `color1`, `color2`, `boxStyle` | Colors by hand; an own color is written out with its name and values (`ColorLook`) |
+| `textSize`, `layout` | Sizes and places by hand, as in `EditorDoc` |
+| `printing`, `titleStyle`, `ignoreHints` | Rarely there: a real card's sizes, suggestions that were turned off |
+
+## Text
+
+The [markup of the card data](generator.md#text-markup), with these additions:
+
+| | |
+|---|---|
+| `+1 Card` | Bold by itself, as in the editor, with or without `**`; `{plain}+1 Card{/plain}` isn't |
+| `{coin:5}`, `+{coin:2}`, `3{vp}` | Written this way; `{cost:5}`, `{coin:+2}` and `{vp:3}` are read too |
+| `> text` | A list, aligned left. Its lines are separated by `{br}` |
+| `\*` `\{` `\'` | The character itself. In JSON the backslash is written twice. Straight quotes otherwise become curly |
+| `{coin:5 dx=4 dy=-2}` | A symbol moved by hand |
+
+## A set as text
+
+```json
+{
+  "format": "dominion-set",
+  "v": 1,
+  "id": "0b7d…",
+  "name": "Fairies",
+  "cards": ["pixie-market.json", "study-of-moths.json", "moon.json"],
+  "linked": [["pixie-market.json", "study-of-moths.json"]],
+  "newCards": { "icon": { "file": "wings.icon.png", "name": "Wings" }, "copyright": "© 2026" },
+  "icons": [{ "file": "wings.icon.png", "name": "Wings" }],
+  "colors": [{ "name": "Moss", "texture": "action", "banner": "#6b9a6b" }]
+}
+```
+
+`cards` is the order; files in the folder that it doesn't name come last. `linked` lists cards that belong
+together. `newCards` is what new cards start with: `icon`, `illustration`, `copyright`, `levelSymbols`. Each card file
+holds its own icon and colors, so it also works alone; a card's color is matched with the set's by name and values.
+
+## Code
+
+`src/library/cardtext.ts` turns text into content and back. `cardfile.ts` does the readable JSON, finds the pictures, and
+puts cards into the library; `setfile.ts` does the exact files. Both kinds of set become a `ReadSet` for `importSet`,
+both kinds of card a `ReadCard` for `takeIn`. The tests take every real card and every setting through a file and
+back, and require the same card. **Files that exist must stay readable**: add optional fields, and raise `v` only for a change
+that older apps would get wrong. A new `EditorDoc` field also belongs here.

@@ -200,7 +200,7 @@ export class Library {
     return doc;
   }
 
-  async addCard(setId: string, doc: EditorDoc = this.blankCard(setId), after?: string): Promise<CardRecord> {
+  async addCard(setId: string, doc: EditorDoc = this.blankCard(setId), after?: string, id: string = uid()): Promise<CardRecord> {
     const list = this.cardsOf(setId);
     const now = Date.now();
     // not between linked cards
@@ -208,7 +208,7 @@ export class Library {
     const i = list.findIndex((c) => c.id === last);
     const at = i < 0 ? list.length : i + 1;
     const prev = list[at - 1]?.pos ?? 0;
-    const c: CardRecord = { id: uid(), setId, pos: at < list.length ? (prev + list[at]!.pos) / 2 : prev + 1, doc: copy(doc), created: now, modified: now };
+    const c: CardRecord = { id, setId, pos: at < list.length ? (prev + list[at]!.pos) / 2 : prev + 1, doc: copy(doc), created: now, modified: now };
     this.cards.set(c.id, c);
     await this.write({ put: [["cards", c]] });
     return c;
