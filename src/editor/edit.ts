@@ -5,7 +5,7 @@
 //   plain   title: smart quotes
 //   credit  credits: smart quotes, "(c)" → ©
 //   types   type line: space or "-" inserts " - " between types; types start with a capital
-//   value   Treasure corner values: digits make a coin, "$", "@", "?" (no VP)
+//   value   Treasure corner values: digits make a coin, "$", "@", "?", "x" for Fortune's ×2 (no VP)
 //   cost    like value, plus "*" / "+" marks on the coin
 // The first Dominion generator typed "%" for VP and "^" for a potion. Those work too, so its texts can be
 // pasted, but the app doesn't mention them.
@@ -101,7 +101,6 @@ function smartQuote(c: string, prev: Node | undefined): string {
 function innerAllowed(c: string, rules: Rules, s: SymNode): boolean {
   if (/^[0-9?]$/.test(c)) return true;
   if (rules === "para" && /^[XxYy]$/.test(c)) return true;
-  if (rules === "value" && c === "×" && s.s === "coin" && !s.v) return true; // Fortune's ×2
   return rules === "cost" && s.s === "coin" && (c === "*" || c === "+") && !/[*+]$/.test(s.v);
 }
 
@@ -125,9 +124,19 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
   const n = st.nodes;
   if (st.caret.inner !== undefined) {
     const s = n[st.caret.i] as SymNode;
+    const k = st.caret.inner;
+    // Fortune's ×2: the × goes in front, wherever it is typed
+    if (s.s === "coin" && (c === "×" ? rules !== "cost" : rules === "value" && /^[xX]$/.test(c))) {
+      if (!s.v.startsWith("×")) {
+        s.v = `×${s.v}`;
+        st.caret = { i: st.caret.i, inner: k + 1 };
+      }
+      return;
+    }
     if (innerAllowed(c, rules, s)) {
-      const k = st.caret.inner;
       s.v = s.v.slice(0, k) + c + s.v.slice(k);
+      // in the text "$x" is an unknown number, but "$x2" multiplies
+      if (rules === "para" && s.s === "coin" && /^[xX]\d/.test(s.v)) s.v = `×${s.v.slice(1)}`;
       st.caret = { i: st.caret.i, inner: k + 1 };
       return;
     }
@@ -146,6 +155,12 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
         // a plain number is a coin
         n.splice(i, 0, { t: "s", s: "coin", v: c, auto: true });
         setCaret(st, { i, inner: 1 });
+      } else if (rules === "value" && /^[xX×]$/.test(c)) {
+        if (valued(prev) && prev.s === "coin" && !prev.v.startsWith("×")) prev.v = `×${prev.v}`;
+        else if (!prev) {
+          n.splice(i, 0, { t: "s", s: "coin", v: "×", auto: true });
+          setCaret(st, { i, inner: 1 });
+        }
       } else if (SHORTCUTS[c]) insertSymbol(st, SHORTCUTS[c], rules);
       else if (rules === "cost" && (c === "*" || c === "+")) {
         if (valued(prev) && prev.s === "coin" && !/[*+]$/.test(prev.v)) prev.v += c;

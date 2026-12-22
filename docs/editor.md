@@ -81,8 +81,12 @@ a card.
 - **Large values**: an element of nothing but symbols and numbers (`1 VP`, `$2`, `3` and a Potion, a Sun) turns large as it is
   typed, and back to text when words join it (`settleKind`). *Large symbols* in the right-click menu, or *Show as* in the
   properties pane, keeps it as text. A `+` in front makes it a bonus line instead. A row too wide for the text box shrinks.
+- **Treasure corner values** are the coins and Potions of the first large value in a Treasure's text (`inferredCorner`) until
+  they are set by hand: click one and type, or *Corners* in the properties pane (automatic, by hand, none). What is typed into one corner goes
+  into the other, unless *Both sides* says *Different*. Corners that say the same as the text follow it again.
+- **Multipliers** (Fortune's ×2): type `x2` in a corner (`$x2` in the text), or use *Multiplier ×* in the properties pane or the right-click menu.
 - **Typing**: `$` makes a coin, `@` debt and `VP` (or `vp`) a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
-  turn bold; in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
+  turn bold (`autoBold`: also `+Actions`, a Favor or `5 Favors`, `Setup:` and `Overpay:`, but not "+1 Card token", as printed); in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
 - **The first generator's symbols** `%` (VP) and `^` (potion) work as well, typed or pasted. This is left out of the app's
   own hints on purpose: `VP` is the way to go. No symbol is made in titles, types and credits, nor VP in costs.
 - **Symbols, a dividing line, B and I** are in a strip beside the card while text is edited, so nothing covers the card.

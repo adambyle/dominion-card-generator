@@ -2,7 +2,8 @@
 
 import type { Editor } from "../editor/editor";
 import type { PartId } from "../editor/snap";
-import { bigParts, CARD_COLORS, cardTypes, chars, hasArrow, hasScroll, isValueField, ownIconId, plain, SET_ICONS, setArrow, setArtPlace, setPieceMove, setShape, setTextBox, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type EditorDoc, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
+import { autoCorners, bigParts, CARD_COLORS, cardTypes, chars, cornerNodes, cornersMatch, fillCorners, hasArrow, hasScroll, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, ownIconId, plain, SET_ICONS, setArrow, setArtPlace, setPieceMove, setShape, setTextBox, setTimes, settleCorners, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
+import { textOf } from "../editor/edit";
 import { resolveColors, type ColorKey } from "../render/colors";
 import { isOwnColor, ownColorKey, type OwnColor } from "../render/recolor";
 import type { Rect } from "../render/info";
@@ -55,6 +56,48 @@ export function showArrow(editor: Editor, on: boolean): void {
   if (on !== hasArrow(editor.doc)) editor.change(on ? "Add Traveller arrow" : "Remove Traveller arrow", (d) => setArrow(d, on));
 }
 
+/** Changes the corner values; they settle once nobody is typing in them. */
+function editCorners(editor: Editor, label: string, f: (d: EditorDoc) => void): void {
+  const typing = editor.focus?.kind === "field" && isCorner(editor.focus.id);
+  editor.change(label, (d) => {
+    f(d);
+    if (!typing) settleCorners(d);
+  });
+}
+
+export const multiply = (editor: Editor, id: CornerId, on: boolean): void => editCorners(editor, on ? "Multiplier" : "Plain value", (d) => setTimes(d, id, on));
+
+/** Where a Treasure's corner values come from. */
+function cornerSource(editor: Editor): Control {
+  const { doc } = editor, typing = editor.focus?.kind === "field" && isCorner(editor.focus.id);
+  const auto = textOf(inferredCorner(doc)).replace("^", "Potion");
+  const value = typing ? "own" : doc.noCorners ? "none" : autoCorners(doc) ? "auto" : "own";
+  const reset = () => {
+    if (typing) editor.setFocus(null);
+    editor.change("Automatic corner values", (d) => {
+      delete d.noCorners;
+      delete d.cornersApart;
+      d.cornerLeft = [];
+      d.cornerRight = [];
+    });
+  };
+  return {
+    id: "corners", type: "select", label: "Corners", title: "Automatic: the large value in the text", value, own: value !== "auto",
+    options: [["auto", `Auto (${auto || "none"})`], ["own", "By hand"], ["none", "None"]],
+    set: (v) => {
+      if (v === "auto") return reset();
+      if (v === "own") return editor.setFocus({ kind: "field", id: "cornerLeft" });
+      if (typing) editor.setFocus(null);
+      editor.change("No corner values", (d) => {
+        d.cornerLeft = [];
+        d.cornerRight = [];
+        d.noCorners = true;
+      });
+    },
+    reset,
+  };
+}
+
 /** Changes a paragraph, large value or dividing line. */
 export function editElement(editor: Editor, id: number, label: string, f: (e: TextElement) => void, merge?: string): void {
   editor.change(label, (d) => {
@@ -104,6 +147,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       options: LANDSCAPE_TYPES.map((t) => [t, cap(t)]), set: (v) => editor.change("Frame", (d) => (d.plate = v as LandscapeType)),
     });
   }
+  if (portrait && (types.includes("Treasure") || cornerNodes(doc, "cornerLeft").length || cornerNodes(doc, "cornerRight").length)) card.push(cornerSource(editor));
   if (!portrait) card.push(...colorControls(editor, types, act, portrait));
   card.push({
     id: "icon", type: "select", label: "Set icon", value: doc.icon, options: [["", "None"], ...act.icons, ...SET_ICONS, [ADD_ICON, "Add your own…"]],
@@ -254,6 +298,24 @@ function partSection(editor: Editor, id: PartId, act: PaneActions): Section | nu
     number("dx", "Move right", t.dx ?? 0, -2000, 2000, 1, "Move", "From the automatic place; less than 0 is left"),
     number("dy", "Move down", t.dy ?? 0, -2000, 2000, 1, "Move", "From the automatic place; less than 0 is up"),
   );
+  if (isCorner(id)) {
+    controls.unshift({
+      id: "times", type: "segments", label: "Shows", title: "A multiplier, as on Fortune. Or type x2 in the corner", value: isTimes(cornerNodes(doc, id)) ? "times" : "value", options: [["value", "Value"], ["times", "Multiplier ×"]],
+      set: (v) => multiply(editor, id, v === "times"),
+    }, {
+      id: "apart", type: "segments", label: "Both sides", title: "Whether the other corner gets the same value", value: autoCorners(doc) || cornersMatch(doc) ? "same" : "apart", options: [["same", "Same"], ["apart", "Different"]],
+      set: (v) => {
+        editCorners(editor, v === "same" ? "Same corner values" : "Different corner values", (d) => {
+          fillCorners(d);
+          if (v === "same") {
+            delete d.cornersApart;
+            mirrorCorner(d, id);
+          } else d.cornersApart = true;
+        });
+        editor.rematch();
+      },
+    });
+  }
   if (id === "icon" && ownIconId(doc.icon)) {
     controls.push({
       id: "own-icon", type: "buttons", buttons: [

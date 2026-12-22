@@ -24,6 +24,7 @@ Printed text uses curly quotes and apostrophes; only Devil's Workshop has a stra
 |---|---|
 | Title banner | y 48–215. Title 99 px centered on x 630, baseline 170.5, shrunk to fit 900 px (790 between corner values) |
 | Treasure corner values | 141 px coins centered on (136, 135) and (1115, 135) |
+| Fortune's ×2 | the 2 as large as ever (97 px), 13 px right of the coin's middle and 4 px up; a drawn × 43 px wide, 38 px left and 2 px down (`TIMES` in `paint.ts`) |
 | Art window | x 60–1197, y 205–1062; runs under the banner and ribbons |
 | Text box | parchment x 75–1185, y 1085–1765; text x 95–1165, y 1100–1735 |
 | Type banner | y 1775–1915. Type line 82 px, baseline 1878, centered on x ≈ 676 (660 in the base set and Intrigue) |

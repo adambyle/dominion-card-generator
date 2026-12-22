@@ -16,7 +16,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  isEmpty, isValueField, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+  cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, mirrorCorner, settleCorners, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
@@ -305,6 +305,7 @@ export class Editor {
   /** Shows a document, leaving the undo steps alone. */
   load(doc: EditorDoc): void {
     noteIds(doc);
+    if (doc.cornerLeft.length || doc.cornerRight.length) settleCorners(doc);
     this.doc = doc;
     this.focus = null;
     this.st = null;
@@ -428,12 +429,24 @@ export class Editor {
 
   // --- focus ----------------------------------------------------------------------------------
 
+  /** Both corners get what is typed into the one being edited. */
+  private mirror = false;
+
   private bind(t: Target, caret?: Pos): void {
+    if (t.kind === "field" && isCorner(t.id)) {
+      fillCorners(this.doc);
+      this.mirror = cornersMatch(this.doc);
+    }
     const nodes = this.nodesOf(t)!;
     this.focus = t;
     const c = caret && caret.i <= nodes.length ? caret : { i: nodes.length };
     this.st = { nodes, caret: c, anchor: null, pending: null };
     this.host.input.focus({ preventScroll: true });
+  }
+
+  /** The corners were made the same, or different, while one is being edited. */
+  rematch(): void {
+    this.mirror = cornersMatch(this.doc);
   }
 
   setFocus(t: Target | null, caret?: Pos): void {
@@ -461,6 +474,10 @@ export class Editor {
     if (t.kind === "field") {
       if (t.id === "types") normalizeTypes(this.doc.types);
       if (RULES[t.id] === "value" || RULES[t.id] === "cost") normalizeValue(this.doc[t.id]);
+      if (isCorner(t.id)) {
+        if (this.mirror) mirrorCorner(this.doc, t.id);
+        settleCorners(this.doc);
+      }
       return;
     }
     const el = this.el(t.id);
@@ -475,9 +492,9 @@ export class Editor {
   /** The parts of the card in reading order, for the Tab key. */
   private areas(): Area[] {
     const field = (id: FieldId): Target => ({ kind: "field", id });
-    const { cornerLeft, cornerRight, elements } = this.doc;
+    const { elements } = this.doc;
     // corner values are for Treasures
-    const corners = !!this.info?.cornerLeft && (cornerLeft.length > 0 || cornerRight.length > 0 || typesOf(this.doc).includes("Treasure"));
+    const corners = !!this.info?.cornerLeft && (cornerNodes(this.doc, "cornerLeft").length > 0 || cornerNodes(this.doc, "cornerRight").length > 0 || typesOf(this.doc).includes("Treasure"));
     return [
       field("title"), ...(corners ? [field("cornerLeft"), field("cornerRight")] : []), { kind: "art" },
       ...(elements.length ? elements.map((e): Area => ({ kind: "el", id: e.id })) : [{ kind: "text" } as const]),
@@ -682,7 +699,7 @@ export class Editor {
     if (t.kind === "field") {
       const f = info[t.id];
       if (!f) return null;
-      m = "pieces" in f ? valueFieldStops(f, this.doc[t.id]) : lineFieldStops(f);
+      m = "pieces" in f ? valueFieldStops(f, isCorner(t.id) ? cornerNodes(this.doc, t.id) : this.doc[t.id]) : lineFieldStops(f);
     } else {
       const bi = this.doc.elements.findIndex((e) => e.id === t.id);
       const layout = info.text.layout;
@@ -1340,7 +1357,7 @@ export class Editor {
         return;
       }
       if (el) settleKind(el);
-    }
+    } else if (t && isCorner(t.id) && this.mirror) mirrorCorner(this.doc, t.id);
     this.changed();
   }
 

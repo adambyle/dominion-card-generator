@@ -99,6 +99,15 @@ describe("typing rules", () => {
     expect(st.nodes).toEqual([]);
   });
 
+  it("makes multipliers for Treasure corners", () => {
+    const value = (text: string, rules: Rules) => typed(text, rules).nodes.map((n) => (n.t === "s" ? `${n.s}:${n.v}` : n.c)).join("");
+    for (const text of ["x2", "X2", "×2", "2x", "$x2"]) expect(value(text, "value")).toBe("coin:×2");
+    expect(value("x10", "value")).toBe("coin:×10");
+    expect(value("$x2", "para")).toBe("coin:×2");
+    expect(value("$x", "para")).toBe("coin:x"); // an unknown number
+    expect(value("x2", "cost")).toBe("coin:2");
+  });
+
   it("toggles bold off a keyword", () => {
     const st = typed("+1 Card", "para");
     expect(autoBold(st.nodes).every(Boolean)).toBe(true);
@@ -114,6 +123,19 @@ describe("conversion", () => {
     const b = autoBold(n);
     const bold = n.filter((_, i) => b[i]).map((x) => (x.t === "c" ? x.c : "")).join("");
     expect(bold).toBe("Setup:+2 Cards+1 Action");
+  });
+
+  it("bolds what real cards print bold", () => {
+    const bold = (text: string) => {
+      const n = chars(text), b = autoBold(n);
+      return n.filter((_, i) => b[i]).map((x) => (x.t === "c" ? x.c : "")).join("");
+    };
+    expect(bold("Overpay: Per coin overpaid, gain a card.")).toBe("Overpay:");
+    expect(bold("You may spend a Favor, or 5 Favors.")).toBe("Favor5 Favors");
+    expect(bold("Ignore any further +Actions you get.")).toBe("+Actions");
+    expect(bold("Each player gets +1 (+3) Cards.")).toBe("+1 (+3) Cards");
+    expect(bold("Move your +1 Card token.")).toBe("");
+    expect(bold("your favorite, per Coffers you have")).toBe("");
   });
 
   it("bolds a plus before any symbol", () => {

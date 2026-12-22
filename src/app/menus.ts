@@ -3,9 +3,9 @@
 
 import { ASSET_BASE } from "../assets/paths";
 import type { Editor } from "../editor/editor";
-import { bigParts, hasArrow, hasScroll, isValueField, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
+import { bigParts, cornerNodes, hasArrow, hasScroll, isCorner, isTimes, isValueField, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
 import type { Sym } from "../text/markup";
-import { alignElement, editElement, setLevel, setScroll, showArrow, sizeElement } from "./inspector";
+import { alignElement, editElement, multiply, setLevel, setScroll, showArrow, sizeElement } from "./inspector";
 import type { MenuItem } from "./ui";
 
 export interface MenuActions {
@@ -192,6 +192,7 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
       ...(typing && row ? [{ heading: "Insert" }, symbolRow(editor), "line"] satisfies MenuItem[] : []),
       ...(typing ? [{ label: "Move or resize", on: () => editor.selectPart(part) }] : []),
       ...(row && doc[row].length > 1 && first >= 0 ? [{ label: "Move symbols one by one", on: () => editor.selectPiece(row, first) }] : []),
+      ...(isCorner(part) ? [{ label: "Multiplier ×", hint: "type x2", checked: isTimes(cornerNodes(doc, part)), on: () => multiply(editor, part, !isTimes(cornerNodes(doc, part))) }] : []),
       ...(row && doc[row].filter((n) => n.t === "s").length > 1 ? [{ label: "Level symbols", checked: !!doc.level, on: () => setLevel(editor, !doc.level) }] : []),
       ...resize,
       reset,

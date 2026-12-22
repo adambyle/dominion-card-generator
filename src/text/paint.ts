@@ -28,6 +28,10 @@ export function canvasMeasurer(ctx: CanvasRenderingContext2D): Measurer {
  *  touching, and never wider than fits in the coin. Shares of the number size. */
 const DIGITS = { size: 0.945, tracking: -0.08, maxWidth: 0.78 };
 
+/** Fortune's ×2, from its scan: the number as large as ever but right of the middle, and a thin, small × at
+ *  its left, a little low. Shares of the number size; the × is drawn, no font has it like this. */
+const TIMES = { number: 0.0875, up: 0.017, maxWidth: 0.56, wideNumber: 0.115, x: -0.256, down: 0.027, size: 0.29, stroke: 0.038 };
+
 export interface NumberBox {
   /** Where the number starts, and how far along each character begins (and the last one ends). */
   x0: number;
@@ -40,6 +44,24 @@ export interface NumberBox {
 
 /** Where the number of a coin or debt symbol goes, its ink centered on (cx, cy). Sets the font. */
 export function placeNumber(ctx: CanvasRenderingContext2D, text: string, numberSize: number, cx: number, cy: number): NumberBox {
+  if (text.startsWith("×")) {
+    const x0 = cx + (TIMES.x - TIMES.size / 2) * numberSize;
+    const digits = placeTimesNumber(ctx, text.slice(1), numberSize, cx, cy);
+    return { ...digits, x0, advances: [0, ...digits.advances.map((a) => digits.x0 + a - x0)] };
+  }
+  return placeDigits(ctx, text, numberSize, cx, cy);
+}
+
+/** The number behind a ×. */
+function placeTimesNumber(ctx: CanvasRenderingContext2D, digits: string, size: number, cx: number, cy: number): NumberBox {
+  if (!digits) {
+    const x = cx + (TIMES.x + TIMES.size / 2 + 0.05) * size;
+    return { x0: x, advances: [0], top: cy - 0.33 * size, bottom: cy + 0.33 * size, right: x };
+  }
+  return placeDigits(ctx, digits, size, cx + (digits.length > 1 ? TIMES.wideNumber : TIMES.number) * size, cy - TIMES.up * size, TIMES.maxWidth);
+}
+
+function placeDigits(ctx: CanvasRenderingContext2D, text: string, numberSize: number, cx: number, cy: number, maxWidth = DIGITS.maxWidth): NumberBox {
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   const at = (size: number, tracking: number): { advances: number[]; left: number; right: number; m: TextMetrics } => {
@@ -53,7 +75,7 @@ export function placeNumber(ctx: CanvasRenderingContext2D, text: string, numberS
   if (/^\d{2,}$/.test(text)) {
     const size = DIGITS.size * numberSize;
     p = at(size, DIGITS.tracking);
-    const fit = (DIGITS.maxWidth * numberSize) / (p.right - p.left);
+    const fit = (maxWidth * numberSize) / (p.right - p.left);
     if (fit < 1) p = at(size * fit, DIGITS.tracking);
   }
   const h = p.m.actualBoundingBoxAscent + p.m.actualBoundingBoxDescent;
@@ -62,11 +84,35 @@ export function placeNumber(ctx: CanvasRenderingContext2D, text: string, numberS
 
 /** Draws that number in the current color. */
 export function drawNumber(ctx: CanvasRenderingContext2D, text: string, numberSize: number, cx: number, cy: number): NumberBox {
+  if (text.startsWith("×")) {
+    const r = (TIMES.size * numberSize) / 2, w = TIMES.stroke * numberSize, x = cx + TIMES.x * numberSize, y = cy + TIMES.down * numberSize;
+    // the ends are square, so the strokes stop short of the corners by half their width
+    const a = r - w / 2 / Math.SQRT2;
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = w;
+    ctx.lineCap = "butt";
+    ctx.beginPath();
+    ctx.moveTo(x - a, y - a);
+    ctx.lineTo(x + a, y + a);
+    ctx.moveTo(x + a, y - a);
+    ctx.lineTo(x - a, y + a);
+    ctx.stroke();
+    ctx.restore();
+    const n = placeTimesNumber(ctx, text.slice(1), numberSize, cx, cy);
+    if (text.length > 1) drawPlaced(ctx, text.slice(1), n);
+    return placeNumber(ctx, text, numberSize, cx, cy);
+  }
   const box = placeNumber(ctx, text, numberSize, cx, cy);
+  drawPlaced(ctx, text, box);
+  return box;
+}
+
+/** Draws digits where placeDigits put them, in the font it left set. */
+function drawPlaced(ctx: CanvasRenderingContext2D, text: string, box: NumberBox): void {
   const y = box.top + ctx.measureText(text).actualBoundingBoxAscent;
   if (/^\d{2,}$/.test(text)) [...text].forEach((c, i) => ctx.fillText(c, box.x0 + box.advances[i]!, y));
   else ctx.fillText(text, box.x0, y);
-  return box;
 }
 
 /** Center of the number's ink from the symbol's center, as a share of its width and height. */

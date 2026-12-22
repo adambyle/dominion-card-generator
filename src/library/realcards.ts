@@ -89,11 +89,9 @@ export function docFor(rec: RealCard): EditorDoc {
   });
   const text = takeHeirloom(rec.text);
   doc.elements = elementsFromMarkup(cardMarkup(listMarkup(text), takeHeirloom(rec.text2 ?? "")));
-  // Treasures repeat their fixed value in the title's corners
-  if (rec.types.includes("Treasure")) {
-    const v = /^\{(cost:\d+|potion)\}$/m.exec(rec.text)?.[1] ?? (rec.name in CORNERS ? `cost:${CORNERS[rec.name]}` : undefined);
-    if (v) for (const k of ["cornerLeft", "cornerRight"] as const) doc[k] = v === "potion" ? [{ t: "s", s: "potion", v: "" }] : [{ t: "s", s: "coin", v: v.slice(5) }];
-  }
+  // Treasures repeat their fixed value in the title's corners (inferredCorner); the others are listed
+  const corner = CORNERS[rec.name];
+  if (corner && rec.types.includes("Treasure")) for (const k of ["cornerLeft", "cornerRight"] as const) doc[k] = [{ t: "s", s: "coin", v: corner }];
   // States carry no set icon
   doc.icon = SET_ICONS.some(([k]) => k === rec.set) && !rec.types.includes("State") ? rec.set : "";
   if (doc.icon) doc.printing = doc.icon;

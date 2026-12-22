@@ -2,13 +2,58 @@ import { describe, expect, it } from "vitest";
 import plates from "../../assets/portrait/plates.json";
 import { artAt, lineSize, placeArt, withBox } from "../render/tweak";
 import { DEFAULT_TEXT_STYLE } from "../text/layout";
-import { chars, colorsOf, hasArrow, newDoc, setArrow, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tintOf, toCardDoc, tweakOf, type EditorDoc } from "./model";
+import { chars, colorsOf, cornersMatch, elementsFromMarkup, fillCorners, hasArrow, mirrorCorner, newDoc, setTimes, settleCorners, setArrow, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tintOf, toCardDoc, tweakOf, type EditorDoc } from "./model";
 
 describe("toCardDoc", () => {
   it("doesn't take a set's printed sizes from the chosen icon", () => {
     const doc = { ...newDoc(), icon: "seaside" };
     expect(toCardDoc(doc)).toMatchObject({ icon: "seaside", printing: undefined });
     expect(toCardDoc({ ...doc, printing: "seaside" }).printing).toBe("seaside");
+  });
+
+  describe("Treasure corners", () => {
+    const card = (text: string, types = "Treasure"): EditorDoc => ({ ...newDoc(), types: chars(types), elements: elementsFromMarkup(text) });
+    const shown = (d: EditorDoc) => [toCardDoc(d).corners!.left, toCardDoc(d).corners!.right].map((l) => l!.map((p) => `${p.sym}:${p.value}`).join(" "));
+
+    it("follow the large value in the text", () => {
+      expect(shown(card("**+1 Buy**\n{cost:2}"))).toEqual(["coin:2", "coin:2"]);
+      expect(shown(card("{cost:2}", "Action"))).toEqual(["", ""]);
+      expect(shown(card("Gain a card costing {cost:2}."))).toEqual(["", ""]);
+      expect(shown(card("{vp:2}\n{cost:1}", "Treasure - Victory"))).toEqual(["coin:1", "coin:1"]);
+    });
+
+    it("stay as set by hand, and go back when they say the same", () => {
+      const d = card("{cost:2}");
+      fillCorners(d);
+      expect(cornersMatch(d)).toBe(true);
+      d.cornerLeft[0] = { t: "s", s: "coin", v: "3" };
+      mirrorCorner(d, "cornerLeft");
+      settleCorners(d);
+      expect(shown(d)).toEqual(["coin:3", "coin:3"]);
+      for (const k of ["cornerLeft", "cornerRight"] as const) d[k] = [{ t: "s", s: "coin", v: "2" }];
+      settleCorners(d);
+      expect([d.cornerLeft, d.cornerRight]).toEqual([[], []]);
+    });
+
+    it("can be left empty", () => {
+      const d = card("{cost:2}");
+      fillCorners(d);
+      d.cornerLeft = [];
+      d.cornerRight = [];
+      settleCorners(d);
+      expect(shown(d)).toEqual(["", ""]);
+    });
+
+    it("turn into multipliers and back", () => {
+      const d = card("{cost:3}");
+      setTimes(d, "cornerRight", true);
+      expect(shown(d)).toEqual(["coin:×3", "coin:×3"]);
+      setTimes(d, "cornerRight", false);
+      expect(shown(d)).toEqual(["coin:3", "coin:3"]);
+      const none = card("Double your money.");
+      setTimes(none, "cornerLeft", true);
+      expect(shown(none)).toEqual(["coin:×2", "coin:×2"]);
+    });
   });
 
   it("shows the Traveller arrow by the types, unless set by hand", () => {

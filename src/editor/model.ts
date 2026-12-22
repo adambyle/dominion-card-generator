@@ -72,6 +72,10 @@ export interface EditorDoc {
   layout?: Partial<Record<Shape, PartLayout>>;
   /** Several symbols of a cost or corner value stand level; otherwise as printed, a debt a little higher. */
   level?: boolean;
+  /** The corners stay empty although the text has a value (see cornerNodes). */
+  noCorners?: boolean;
+  /** The two corners are changed one by one; otherwise equal ones stay equal. */
+  cornersApart?: boolean;
   /** Wording suggestions the user doesn't want for this card. */
   ignore?: string[];
   /** Text sizes (px) and body line pitch (em); whatever is absent is automatic. A body size also
@@ -199,6 +203,73 @@ export function setTweak(doc: EditorDoc, id: FieldPart, change: Tweak): void {
 export type ValueFieldId = "cost" | "cornerLeft" | "cornerRight";
 export const isValueField = (id: string): id is ValueFieldId => id === "cost" || id === "cornerLeft" || id === "cornerRight";
 
+// --- Treasure values in the corners -----------------------------------------------------------
+
+export type CornerId = "cornerLeft" | "cornerRight";
+export const isCorner = (id: string): id is CornerId => id === "cornerLeft" || id === "cornerRight";
+const cloneNodes = (nodes: readonly Node[]): Node[] => nodes.map((n) => ({ ...n }));
+const sameNodes = (a: readonly Node[], b: readonly Node[]): boolean => {
+  const key = (l: readonly Node[]) => JSON.stringify(l.map((n) => (n.t === "s" ? [n.s, n.v, n.dx ?? 0, n.dy ?? 0] : n.c)));
+  return key(a) === key(b);
+};
+
+/** The value a Treasure's text gives its corners: the coins and Potions of its first large value that has any. */
+export function inferredCorner(doc: EditorDoc): Node[] {
+  if (!cardTypes(doc).includes("Treasure")) return [];
+  for (const el of doc.elements) {
+    if (el.kind !== "value") continue;
+    const out = (bigParts(el.nodes) ?? []).flatMap((p): Node[] => ((p.sym === "coin" && p.value) || p.sym === "potion" ? [{ t: "s", s: p.sym, v: p.sym === "coin" ? p.value : "" }] : []));
+    if (out.length) return out;
+  }
+  return [];
+}
+
+/** Whether the corners follow the text: nothing was put in them by hand, nor were they emptied. */
+export const autoCorners = (doc: EditorDoc): boolean => !doc.noCorners && !doc.cornerLeft.length && !doc.cornerRight.length;
+/** What a corner shows. */
+export const cornerNodes = (doc: EditorDoc, id: CornerId): Node[] => (autoCorners(doc) ? inferredCorner(doc) : doc[id]);
+
+/** Writes automatic values into the corners, to be edited there. */
+export function fillCorners(doc: EditorDoc): void {
+  if (!autoCorners(doc)) return;
+  const nodes = inferredCorner(doc);
+  doc.cornerLeft.push(...cloneNodes(nodes));
+  doc.cornerRight.push(...cloneNodes(nodes));
+}
+
+/** After editing: corners that say what the text says follow it again; emptied ones stay empty. */
+export function settleCorners(doc: EditorDoc): void {
+  const auto = inferredCorner(doc), { cornerLeft: l, cornerRight: r } = doc;
+  delete doc.noCorners;
+  if (!l.length && !r.length) {
+    if (auto.length) doc.noCorners = true;
+  } else if (!doc.cornersApart && sameNodes(l, auto) && sameNodes(r, auto)) {
+    l.length = 0;
+    r.length = 0;
+  }
+}
+
+export const cornersMatch = (doc: EditorDoc): boolean => !doc.cornersApart && sameNodes(doc.cornerLeft, doc.cornerRight);
+/** Gives the other corner what this one has. */
+export function mirrorCorner(doc: EditorDoc, from: CornerId): void {
+  const to = doc[from === "cornerLeft" ? "cornerRight" : "cornerLeft"];
+  to.splice(0, to.length, ...cloneNodes(doc[from]));
+}
+
+/** Whether a corner multiplies (Fortune's ×2). */
+export const isTimes = (nodes: readonly Node[]): boolean => nodes.some((n) => n.t === "s" && n.s === "coin" && n.v.startsWith("×"));
+/** Puts × before a corner's number, or takes it away; both corners when they are the same. */
+export function setTimes(doc: EditorDoc, id: CornerId, on: boolean): void {
+  fillCorners(doc);
+  const both = cornersMatch(doc), nodes = doc[id];
+  const coin = nodes.find((n): n is SymNode => n.t === "s" && n.s === "coin");
+  if (!coin) {
+    if (on) nodes.unshift({ t: "s", s: "coin", v: "×2" });
+  } else if (on !== coin.v.startsWith("×")) coin.v = on ? `×${/^\d+$/.test(coin.v) ? coin.v : "2"}` : coin.v.slice(1);
+  delete doc.noCorners;
+  if (both) mirrorCorner(doc, id);
+}
+
 /** Moves one symbol of a value row to (dx, dy) from its place in the row; 0 leaves no trace. */
 export function setPieceMove(doc: EditorDoc, id: ValueFieldId, src: number, move: { dx?: number; dy?: number }): void {
   const n = doc[id][src];
@@ -241,16 +312,21 @@ function flat(nodes: readonly Node[]): string {
 }
 
 const KEYWORDS = [
-  // +1 Card, +2 Actions, +1 Buy, +1 Coffers, +1 Villager, +1 Favor (any number)
-  /\+\d+ (?:Cards?|Actions?|Buys?|Coffers?|Villagers?|Favors?)(?![\p{L}])/gu,
+  // +1 Card, +2 Actions, +1 Buy, +1 Coffers, +1 Villager, +1 Favor (any number); Governor's +1 (+3) Cards; but
+  // Adventures' "+1 Card token" is plain
+  /\+\d+ (?:\(\+\d+\) )?(?:Cards?|Actions?|Buys?|Coffers?|Villagers?|Favors?)(?![\p{L}])(?! tokens?(?![\p{L}]))/gu,
+  // +Actions (Snowy Village), +Cards (Way of the Chameleon)
+  /\+(?:Cards|Actions|Buys|Coffers|Villagers|Favors)(?![\p{L}])/gu,
+  // Allies: a Favor, 5 Favors
+  /(?<![\p{L}\d])(?:\d+ )?Favors?(?![\p{L}])/gu,
   // a plus before any symbol: +$2, +debt, + Sun, +potion
   /\+ ?[\uE000-\uE004]/gu,
   // +1 VP, +1 Sun
   /\+\d+ ?[\uE003\uE004]/gu,
-  /(?<![\p{L}])Setup:/gu,
+  /(?<![\p{L}])(?:Setup|Overpay):/gu,
 ];
 
-/** Which nodes are bold by default (Dominion's +X keywords and "Setup:"). */
+/** Which nodes are bold by default (Dominion's +X keywords, Favors, "Setup:" and "Overpay:"). */
 export function autoBold(nodes: readonly Node[]): boolean[] {
   const s = flat(nodes);
   const out = new Array<boolean>(nodes.length).fill(false);
@@ -465,8 +541,8 @@ export function toCardDoc(doc: EditorDoc, looks?: Looks): CardDoc & LandscapeDoc
     // costs and Treasure corners never show VP (older saved cards may still hold one)
     costRow: valuePieces(doc.cost).filter((p) => p.sym !== "vp"),
     corners: {
-      left: valuePieces(doc.cornerLeft).filter((p) => p.sym !== "vp"),
-      right: valuePieces(doc.cornerRight).filter((p) => p.sym !== "vp"),
+      left: valuePieces(cornerNodes(doc, "cornerLeft")).filter((p) => p.sym !== "vp"),
+      right: valuePieces(cornerNodes(doc, "cornerRight")).filter((p) => p.sym !== "vp"),
     },
     level: doc.level,
     blocks: doc.elements.map(toBlock),

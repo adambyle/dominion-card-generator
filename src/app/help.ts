@@ -11,6 +11,7 @@ const TYPING: [string, string][] = [
   ["Enter", "a new paragraph"],
   ["Shift+Enter", "a new line in the same paragraph"],
   ["4* or 4+", "a marked cost"],
+  ["x2", "a multiplier, in the corner of a Treasure ($x2 in the text)"],
 ];
 const KEYS: [string, string][] = [
   ["Tab, Shift+Tab", "next or previous part of the card"],
