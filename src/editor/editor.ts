@@ -16,7 +16,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  bigParts, isEmpty, isValueField, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+  isEmpty, isValueField, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
@@ -456,7 +456,7 @@ export class Editor {
     this.changed();
   }
 
-  /** Cleans up a part that lost focus: empty elements go, symbol-only paragraphs grow big. */
+  /** Cleans up a part that lost focus: empty elements go. */
   private finalize(t: Target): void {
     if (t.kind === "field") {
       if (t.id === "types") normalizeTypes(this.doc.types);
@@ -469,7 +469,7 @@ export class Editor {
       this.doc.elements.splice(this.doc.elements.indexOf(el), 1);
       return;
     }
-    if (el.kind === "para" && !el.small && bigParts(el.nodes)) el.kind = "value";
+    settleKind(el);
   }
 
   /** The parts of the card in reading order, for the Tab key. */
@@ -629,6 +629,7 @@ export class Editor {
         if (!this.inSelection(t, pos)) this.setFocus(t, pos ?? undefined);
       }
     }
+    this.refocus(); // the click took the keyboard away; the menu gives it back to what had it
     this.host.menu({ x: e.clientX, y: e.clientY });
   }
 
@@ -815,6 +816,7 @@ export class Editor {
     this.host.overlay.setPointerCapture(e.pointerId);
     if (!h) return this.clear();
     this.press(h, x, y, e, double);
+    this.refocus(); // a click on what is already being edited too
   }
 
   private press(h: Hit, x: number, y: number, e: PointerEvent, double: boolean): void {
@@ -1212,7 +1214,7 @@ export class Editor {
           this.setFocus(null);
           return;
         }
-        if (e.shiftKey && el.kind === "para") {
+        if (e.shiftKey) {
           this.recordText("type");
           insertText(st, "\n", rules);
           this.afterEdit();
@@ -1322,7 +1324,7 @@ export class Editor {
     this.afterEdit();
   }
 
-  /** After any content change: dividers from "---", big values that stopped being values. */
+  /** After any content change: dividers from "---", symbols that become a large value or stop being one. */
   private afterEdit(): void {
     const t = this.focus;
     if (t?.kind === "el") {
@@ -1337,7 +1339,7 @@ export class Editor {
         this.setFocus({ kind: "el", id: next.id }, { i: 0 });
         return;
       }
-      if (el && el.kind === "value" && !bigParts(el.nodes)) el.kind = "para";
+      if (el) settleKind(el);
     }
     this.changed();
   }
@@ -1350,7 +1352,6 @@ export class Editor {
     let i = st.caret.inner !== undefined ? st.caret.i + 1 : st.caret.i;
     const els = this.doc.elements;
     const at = els.indexOf(el);
-    if (el.kind !== "para") i = el.nodes.length;
     if (i === 0 && el.nodes.length) {
       // at the start: the new element goes above
       const fresh = newElement();
@@ -1361,6 +1362,8 @@ export class Editor {
     const tail = el.nodes.splice(i);
     const fresh = newElement("para", tail);
     if (el.k && el.kind === "para") fresh.k = el.k;
+    settleKind(el);
+    settleKind(fresh);
     els.splice(at + 1, 0, fresh);
     this.setFocus({ kind: "el", id: fresh.id }, { i: 0 });
   }
@@ -1383,7 +1386,7 @@ export class Editor {
     const caret = { i: first.nodes.length };
     first.nodes.push(...second.nodes);
     els.splice(els.indexOf(second), 1);
-    if (first.kind === "value" && !bigParts(first.nodes)) first.kind = "para";
+    settleKind(first);
     this.focus = null;
     this.st = null;
     this.bind({ kind: "el", id: first.id }, caret);
@@ -1837,7 +1840,7 @@ export class Editor {
     };
     const NAMES: Record<Sym, string> = { coin: "Coin (type $)", debt: "Debt (type @)", potion: "Potion", vp: "Victory points (type VP)", sun: "Sun" };
     // costs and Treasure corner values take no VP
-    const syms: Sym[] = k === "value" ? ["coin", "debt", "potion"] : k === "big" ? ["coin", "debt", "potion", "vp"] : ["coin", "debt", "potion", "vp", "sun"];
+    const syms: Sym[] = k === "value" ? ["coin", "debt", "potion"] : ["coin", "debt", "potion", "vp", "sun"];
     for (const sym of syms) {
       button(Object.assign(document.createElement("img"), { src: `${ASSET_BASE}/symbols/${sym}.png`, alt: "", draggable: false }), NAMES[sym], () => this.symbol(sym));
     }

@@ -3,9 +3,9 @@
 
 import { ASSET_BASE } from "../assets/paths";
 import type { Editor } from "../editor/editor";
-import { bigParts, hasScroll, isValueField, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
+import { bigParts, hasArrow, hasScroll, isValueField, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
 import type { Sym } from "../text/markup";
-import { alignElement, editElement, setLevel, setScroll, sizeElement } from "./inspector";
+import { alignElement, editElement, setLevel, setScroll, showArrow, sizeElement } from "./inspector";
 import type { MenuItem } from "./ui";
 
 export interface MenuActions {
@@ -105,7 +105,7 @@ export function insertMenu(editor: Editor, act: MenuActions, card: boolean): Men
     ...SYMBOLS.map(([s, label, keys]): MenuItem => ({ label, hint: keys && `type ${keys}`, disabled: !editor.takes(s), on: () => editor.addSymbol(s) })),
     "line",
     { label: editor.doc.art ? "Replace art…" : "Art…", on: act.pickArt },
-    ...(shapeOf(editor.doc) === "portrait" ? [{ label: "Heirloom scroll", disabled: scroll, on: () => setScroll(editor, true) }] : []),
+    ...(shapeOf(editor.doc) === "portrait" ? [{ label: "Heirloom scroll", disabled: scroll, on: () => setScroll(editor, true) }, { label: "Traveller arrow", disabled: hasArrow(editor.doc), on: () => showArrow(editor, true) }] : []),
     "line",
     ...newCards(act),
   ];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deleteBack, insertSymbol, insertText, moveH, normalizeTypes, textOf, toggleStyle, type EditState, type Rules } from "./edit";
-import { autoBold, bigParts, chars, plain, toBlock, toRuns, valuePieces, newElement, type Node } from "./model";
+import { autoBold, bigParts, chars, plain, toBlock, toRuns, valuePieces, newElement, settleKind, type Node } from "./model";
 
 const state = (nodes: Node[] = []): EditState => ({ nodes, caret: { i: nodes.length }, anchor: null, pending: null });
 const typed = (text: string, rules: Rules, nodes: Node[] = []) => {
@@ -142,7 +142,31 @@ describe("conversion", () => {
     // the space is drawn as part of the VP, not as its own text
     expect(toRuns(typed("+1 VP", "para").nodes)).toMatchObject([{ kind: "sym", sym: "vp", sign: "+", value: "1" }]);
     expect(bigParts(typed("+$1", "para").nodes)).toBeNull();
-    expect(bigParts(typed("$", "para").nodes)).toBeNull();
+    expect(bigParts(typed("12", "para").nodes)).toBeNull();
+    expect(bigParts(typed("$2 or", "para").nodes)).toBeNull();
+  });
+
+  it("takes any numbers and symbols as a big value", () => {
+    const parts = (text: string) => bigParts(typed(text, "para").nodes)?.map((p) => `${p.sym}:${p.value}`);
+    expect(parts("$")).toEqual(["coin:"]);
+    expect(parts("vp")).toEqual(["vp:"]);
+    expect(parts("12 ^")).toEqual(["num:12", "potion:"]);
+    expect(parts("@8 ^ 3 vp")).toEqual(["debt:8", "potion:", "vp:3"]);
+    const sun = typed("2 ", "para");
+    insertSymbol(sun, "sun", "para");
+    expect(bigParts(sun.nodes)).toMatchObject([{ sym: "num", value: "2", src: 0 }, { sym: "sun", src: 2 }]);
+  });
+
+  it("shows symbols large, unless they were made text", () => {
+    const el = newElement("para", typed("1 vp", "para").nodes);
+    settleKind(el);
+    expect(el.kind).toBe("value");
+    el.nodes.push(...chars(" more"));
+    settleKind(el);
+    expect(el.kind).toBe("para");
+    const text = { ...newElement("para", typed("1 vp", "para").nodes), small: true };
+    settleKind(text);
+    expect(text.kind).toBe("para");
   });
 
   it("makes vanilla lines from all-bold paragraphs", () => {

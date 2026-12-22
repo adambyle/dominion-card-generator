@@ -2,7 +2,7 @@
 
 import type { Editor } from "../editor/editor";
 import type { PartId } from "../editor/snap";
-import { bigParts, CARD_COLORS, cardTypes, chars, hasScroll, isValueField, ownIconId, plain, SET_ICONS, setArtPlace, setPieceMove, setShape, setTextBox, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type EditorDoc, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
+import { bigParts, CARD_COLORS, cardTypes, chars, hasArrow, hasScroll, isValueField, ownIconId, plain, SET_ICONS, setArrow, setArtPlace, setPieceMove, setShape, setTextBox, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type EditorDoc, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
 import { resolveColors, type ColorKey } from "../render/colors";
 import { isOwnColor, ownColorKey, type OwnColor } from "../render/recolor";
 import type { Rect } from "../render/info";
@@ -49,6 +49,10 @@ export function setScroll(editor: Editor, on: boolean): void {
   });
   if (on) editor.setFocus({ kind: "field", id: "heirloom" });
   else if (editor.focus?.kind === "field" && editor.focus.id === "heirloom") editor.setFocus(null);
+}
+
+export function showArrow(editor: Editor, on: boolean): void {
+  if (on !== hasArrow(editor.doc)) editor.change(on ? "Add Traveller arrow" : "Remove Traveller arrow", (d) => setArrow(d, on));
 }
 
 /** Changes a paragraph, large value or dividing line. */
@@ -113,6 +117,9 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
     card.push({
       id: "scroll", type: "segments", label: "Heirloom scroll", title: "The yellow scroll that names a card's Heirloom", value: hasScroll(doc) ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
       set: (v) => setScroll(editor, v === "on"),
+    }, {
+      id: "arrow", type: "segments", label: "Traveller arrow", title: "The pale arrow behind the text; by itself on cards with the type Traveller", value: hasArrow(doc) ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
+      set: (v) => showArrow(editor, v === "on"),
     });
   }
   out.push({ title: "Card", controls: card });

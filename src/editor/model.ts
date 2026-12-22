@@ -55,6 +55,8 @@ export interface EditorDoc {
   heirloom: Node[];
   /** Whether the card has the scroll; absent (real cards, older documents) = when it has text. */
   scroll?: boolean;
+  /** The Traveller arrow under the text, by hand; absent = by the types. */
+  arrow?: boolean;
   /** Set icon ("" = none): a key of SET_ICONS, or "own:" and the id of a picture in the library. */
   icon: string;
   /** Real cards: the set whose printed sizes to follow. */
@@ -144,6 +146,15 @@ export function typesOf(doc: EditorDoc): string[] {
 
 export function hasScroll(doc: EditorDoc): boolean {
   return doc.scroll ?? !!plain(doc.heirloom).trim();
+}
+
+const autoArrow = (doc: EditorDoc): boolean => cardTypes(doc).includes("Traveller");
+/** Whether a portrait card has the Traveller arrow. */
+export const hasArrow = (doc: EditorDoc): boolean => doc.arrow ?? autoArrow(doc);
+/** What the types would give leaves no trace. */
+export function setArrow(doc: EditorDoc, on: boolean): void {
+  if (on === autoArrow(doc)) delete doc.arrow;
+  else doc.arrow = on;
 }
 
 const autoShape = (doc: EditorDoc): Shape => (landscapeType(cardTypes(doc)) ? "landscape" : "portrait");
@@ -320,7 +331,8 @@ export function toRuns(nodes: readonly Node[]): Run[] {
   return runs;
 }
 
-/** Big value pieces when the content is only values: $2, 2 VP, debt, potion (spaces allowed). */
+/** Big value pieces when the content is only symbols and numbers, with at least one symbol: $2, 2 VP, 3 potion
+ *  (spaces allowed). */
 export function bigParts(nodes: readonly Node[]): BigPart[] | null {
   const fold = folds(nodes);
   const parts: BigPart[] = [];
@@ -338,19 +350,28 @@ export function bigParts(nodes: readonly Node[]): BigPart[] | null {
     if (used.has(i)) continue;
     if (n.t === "c") {
       if (n.c === " ") continue;
-      return null;
+      if (!isDigit(n.c)) return null;
+      // a number in front of another symbol, or by itself
+      const last = parts[parts.length - 1], before = nodes[i - 1];
+      if (last?.sym === "num" && before?.t === "c" && isDigit(before.c)) last.value += n.c;
+      else parts.push({ sym: "num", value: n.c, src: i });
+      continue;
     }
-    if (n.s === "sun") return null;
-    if ((n.s === "coin" || n.s === "debt") && !n.v) return null;
     if (n.s === "vp") {
       const f = fold.get(i);
-      if (!f) return null;
-      parts.push({ sym: "vp", value: (f.sign === "-" ? "-" : "") + f.value, src: i, valueSrc: f.signSrc ?? f.valueSrc });
+      parts.push(f ? { sym: "vp", value: (f.sign === "-" ? "-" : "") + f.value, src: i, valueSrc: f.signSrc ?? f.valueSrc } : { sym: "vp", value: "", src: i });
       continue;
     }
     parts.push({ sym: n.s, value: n.v, src: i });
   }
-  return parts.length ? parts : null;
+  return parts.some((p) => p.sym !== "num") ? parts : null;
+}
+
+/** Symbols and numbers alone are shown large, unless the user made them text; with words they are a paragraph. */
+export function settleKind(el: TextElement): void {
+  if (el.kind === "rule") return;
+  const big = !!bigParts(el.nodes);
+  if (el.kind === "value" ? !big : big && !el.small) el.kind = big ? "value" : "para";
 }
 
 export function toBlock(el: TextElement): Block {
@@ -452,6 +473,7 @@ export function toCardDoc(doc: EditorDoc, looks?: Looks): CardDoc & LandscapeDoc
     creditLeft: plain(doc.creditLeft),
     credit: plain(doc.creditRight),
     heirloom: hasScroll(doc) ? plain(doc.heirloom) : undefined,
+    arrow: doc.arrow,
     icon: doc.icon || undefined,
     printing: doc.printing,
     textStyle: doc.text && {
@@ -481,6 +503,7 @@ export function elementsFromMarkup(text: string): TextElement[] {
       b.parts.forEach((p, k) => {
         if (k) nodes.push({ t: "c", c: " " });
         if (p.sym === "vp") nodes.push(...chars(p.value), { t: "s", s: "vp", v: "" });
+        else if (p.sym === "num") nodes.push(...chars(p.value));
         else nodes.push({ t: "s", s: p.sym, v: p.value });
       });
       out.push(newElement("value", nodes));

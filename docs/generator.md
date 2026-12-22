@@ -79,7 +79,7 @@ is a vanilla line. In the editor users don't type markup; it is how real cards a
 
 All ten portrait colors and every pair of them; the eleven landscape types; coin, debt, Potion, VP and
 Sun; every cost arrangement; Treasure corner values; Heirloom scroll; Traveller arrow (when the types
-include Traveller); lists; all set icons.
+include Traveller, or `CardDoc.arrow`); lists; all set icons.
 
 **Not drawn, on purpose**: base cards with full art, double cards, pile markers, mats, card backs.
 

@@ -106,6 +106,7 @@ export function cleanDoc(v: unknown): EditorDoc | null {
   if (typeof v.icon === "string") doc.icon = v.icon;
   if (typeof v.printing === "string") doc.printing = v.printing;
   if (typeof v.scroll === "boolean") doc.scroll = v.scroll;
+  if (typeof v.arrow === "boolean") doc.arrow = v.arrow;
   if (typeof v.level === "boolean") doc.level = v.level;
   const seen = new Set<number>();
   for (const e of Array.isArray(v.elements) ? v.elements : []) {

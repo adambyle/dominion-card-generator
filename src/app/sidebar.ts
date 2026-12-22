@@ -111,7 +111,7 @@ export class Sidebar {
       const colors = colorsOf(doc, types, state.looks);
       const mate = (n: CardRecord | undefined) => !!c.link && n?.link === c.link;
       const [up, down] = [mate(state.cards[i - 1]), mate(state.cards[i + 1])];
-      return { link: up ? (down ? "mid" : "last") : down ? "first" : "", id: c.id, name: cardName(doc), cost: cost(doc), colors: land ? [!tint ? land : typeof tint === "string" ? tint : tint.banner] : [colors.banner1, colors.banner2 ?? colors.banner1].map((c) => (isOwnColor(c) ? state.looks[c]!.banner : c)), types: types.join(" - ") };
+      return { wide: !!land, link: up ? (down ? "mid" : "last") : down ? "first" : "", id: c.id, name: cardName(doc), cost: cost(doc), colors: land ? [!tint ? land : typeof tint === "string" ? tint : tint.banner] : [colors.banner1, colors.banner2 ?? colors.banner1].map((c) => (isOwnColor(c) ? state.looks[c]!.banner : c)), types: types.join(" - ") };
     });
     const ck = JSON.stringify([state.setName, state.openId, rows]);
     if (ck !== this.keys.cards) {
@@ -129,8 +129,8 @@ export class Sidebar {
     }
   }
 
-  private row(r: { link: string; id: string; name: string; cost: [string, string][]; colors: string[]; types: string }, open: boolean): HTMLElement {
-    const swatch = h("span", { className: "swatch" }, ...r.colors.map((c) => {
+  private row(r: { wide: boolean; link: string; id: string; name: string; cost: [string, string][]; colors: string[]; types: string }, open: boolean): HTMLElement {
+    const swatch = h("span", { className: r.wide ? "swatch wide" : "swatch" }, ...r.colors.map((c) => {
       const i = h("i", { data: { color: c } });
       if (c.startsWith("#")) i.style.background = c;
       return i;

@@ -122,7 +122,7 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
   const buttons = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
   const outside = (e: PointerEvent) => {
     const t = e.target as globalThis.Node;
-    if (!menu.contains(t) && !anchor?.contains(t)) close(false);
+    if (!menu.contains(t) && !anchor?.contains(t)) close(true); // what is clicked may take the keyboard after this
   };
   const key = (e: KeyboardEvent) => {
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement);

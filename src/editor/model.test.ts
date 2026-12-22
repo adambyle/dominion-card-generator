@@ -2,13 +2,23 @@ import { describe, expect, it } from "vitest";
 import plates from "../../assets/portrait/plates.json";
 import { artAt, lineSize, placeArt, withBox } from "../render/tweak";
 import { DEFAULT_TEXT_STYLE } from "../text/layout";
-import { chars, colorsOf, newDoc, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tintOf, toCardDoc, tweakOf, type EditorDoc } from "./model";
+import { chars, colorsOf, hasArrow, newDoc, setArrow, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tintOf, toCardDoc, tweakOf, type EditorDoc } from "./model";
 
 describe("toCardDoc", () => {
   it("doesn't take a set's printed sizes from the chosen icon", () => {
     const doc = { ...newDoc(), icon: "seaside" };
     expect(toCardDoc(doc)).toMatchObject({ icon: "seaside", printing: undefined });
     expect(toCardDoc({ ...doc, printing: "seaside" }).printing).toBe("seaside");
+  });
+
+  it("shows the Traveller arrow by the types, unless set by hand", () => {
+    const page: EditorDoc = { ...newDoc(), types: chars("Action - Traveller") }, other: EditorDoc = { ...newDoc(), types: chars("Action") };
+    expect([hasArrow(page), hasArrow(other)]).toEqual([true, false]);
+    setArrow(page, false);
+    setArrow(other, true);
+    expect([toCardDoc(page).arrow, toCardDoc(other).arrow]).toEqual([false, true]);
+    setArrow(page, true);
+    expect("arrow" in page).toBe(false);
   });
 
   it("shows the Heirloom scroll by its option, else when it has text", () => {

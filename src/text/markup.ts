@@ -46,9 +46,10 @@ export interface BreakRun {
 
 export type Run = TextRun | SymRun | BreakRun;
 
-/** One symbol of a big value line (Treasure / Victory values): number inside or (VP) before it. */
+/** One symbol of a big value line (Treasure / Victory values): number inside or (VP) before it. "num" is a
+ *  number by itself, such as the one in front of a Potion. */
 export interface BigPart {
-  sym: Sym;
+  sym: Sym | "num";
   value: string;
   src?: number;
   valueSrc?: number;

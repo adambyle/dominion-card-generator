@@ -142,3 +142,18 @@ describe("layoutText", () => {
     expect(at(82.4).gap).toBeCloseTo(S.punctGap * 82.4, 1);
   });
 });
+
+describe("big rows", () => {
+  const row = (n: number) => layoutText([{ kind: "big", parts: Array.from({ length: n }, (_, k) => [{ sym: "num" as const, value: "3", src: 2 * k }, { sym: "potion" as const, value: "", src: 2 * k + 1 }]).flat() }], fake);
+
+  it("draws a number in front of a symbol", () => {
+    const [num, sym] = row(1).items;
+    expect(num).toMatchObject({ kind: "text", text: "3", src: 0 });
+    expect(sym).toMatchObject({ kind: "sym", sym: "potion", src: 1 });
+  });
+
+  it("shrinks to the width of the text", () => {
+    const { x0, x1 } = row(8).lines[0]!;
+    expect(x1 - x0).toBeCloseTo(S.maxWidth, 0);
+  });
+});

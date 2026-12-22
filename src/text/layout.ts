@@ -400,6 +400,8 @@ function bigPartSize(p: BigPart, d: number, st: TextBoxStyle, bigScale: number):
       return { w: 0.9 * d * SYMBOL_ASPECT.potion, h: 0.9 * d };
     case "sun":
       return { w: 0.9 * d * SYMBOL_ASPECT.sun, h: 0.9 * d };
+    case "num": // its width is the text's
+      return { w: 0, h: BOLD_DIGIT * st.bigVp.numberSize * bigScale };
   }
 }
 
@@ -439,20 +441,25 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
       if (prevKind === null) top = extra;
       else if (prevKind === "divider") top = pendingRuleY! + sp.dividerBelow * scale + extra;
       else top = prevBottom! + sp.bigGap * scale + extra;
-      const bigScale = ownScale * k;
-      const d = st.coin.big * bigScale;
-      const gap = 0.15 * d;
-      // each part's width (a VP's includes its number) and height
-      const sized = b.parts.map((p) => {
-        const s = bigPartSize(p, d, st, bigScale);
-        if (p.sym !== "vp" || !p.value) return { p, ...s, nw: 0, font: null as FontSpec | null };
-        const font: FontSpec = { size: st.bigVp.numberSize * bigScale, bold: true, italic: false };
-        const nw = m.text(p.value, font);
-        return { p, w: s.w + nw + st.bigVp.gap * bigScale, h: s.h, nw, font };
-      });
+      const measure = (bigScale: number) => {
+        const d = st.coin.big * bigScale;
+        // each part's width (a VP's includes its number), height, and the space after it
+        const sized = b.parts.map((p, i) => {
+          const s = bigPartSize(p, d, st, bigScale);
+          const next = b.parts[i + 1];
+          const gap = !next ? 0 : p.sym === "num" && next.sym !== "num" ? st.bigVp.gap * bigScale : 0.15 * d;
+          if ((p.sym !== "vp" && p.sym !== "num") || !p.value) return { p, ...s, gap, nw: 0, font: null as FontSpec | null };
+          const font: FontSpec = { size: st.bigVp.numberSize * bigScale, bold: true, italic: false };
+          const nw = m.text(p.value, font);
+          return { p, w: p.sym === "num" ? nw : s.w + nw + st.bigVp.gap * bigScale, h: s.h, gap, nw, font };
+        });
+        return { sized, total: sized.reduce((t, s) => t + s.w + s.gap, 0) };
+      };
+      // a long row shrinks to the width of the text; an own size counts from there
+      const bigScale = ownScale * k * Math.min(1, st.maxWidth / Math.max(1, measure(ownScale).total));
+      const { sized, total } = measure(bigScale);
       const H = Math.max(0, ...sized.map((s) => s.h));
-      const total = sized.reduce((t, s) => t + s.w, 0) + gap * Math.max(0, sized.length - 1);
-      const lone = b.parts.length === 1 && b.parts[0]!.sym === "vp";
+      const lone = b.parts.length === 1 && b.parts[0]!.sym === "vp" && !!b.parts[0]!.value;
       let x = st.centerX + (lone ? st.bigVp.dx * bigScale : 0) - total / 2;
       const x0 = x;
       const cy = top + H / 2;
@@ -462,19 +469,24 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
         if (s.font) {
           // the number's ink is centered on the shield, a few px low
           const baseline = cy + 4 * bigScale + (BOLD_DIGIT * s.font.size) / 2;
-          items.push({ kind: "text", text: p.value, font: s.font, x, y: baseline, src: p.valueSrc, line });
+          items.push({ kind: "text", text: p.value, font: s.font, x, y: baseline, src: p.sym === "num" ? p.src : p.valueSrc, line });
+          if (p.sym === "num") {
+            x += s.w + s.gap;
+            continue;
+          }
           x += s.nw + st.bigVp.gap * bigScale;
           const sw = s.w - s.nw - st.bigVp.gap * bigScale;
           items.push({ kind: "sym", sym: "vp", value: "", cx: x + sw / 2, cy, h: s.h, w: sw, numberSize: 0, src: p.src, line });
-          x += sw + gap;
+          x += sw + s.gap;
           continue;
         }
+        if (p.sym === "num") continue;
         const valued = p.sym === "coin" || p.sym === "debt";
         items.push({
           kind: "sym", sym: p.sym, value: valued ? p.value : "", cx: x + s.w / 2, cy, h: s.h, w: s.w,
           numberSize: valued ? numeralSize(p.sym, s.h) : 0, src: p.src, line,
         });
-        x += s.w + gap;
+        x += s.w + s.gap;
       }
       lines.push({ x0, x1: x0 + total, baseline: top + H, top, bottom: top + H, block: bi, src: b.parts[0]?.valueSrc ?? b.parts[0]?.src ?? 0 });
       boxes.push({ inkTop: top, inkBottom: top + H, mt, mb });

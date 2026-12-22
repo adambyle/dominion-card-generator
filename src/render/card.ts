@@ -43,6 +43,8 @@ export interface CardDoc {
   year?: number;
   /** Text on the yellow Heirloom scroll at the bottom of the text box ("Heirloom: Goat"); absent = no scroll. */
   heirloom?: string;
+  /** The Traveller arrow under the text; absent = when the types include Traveller. */
+  arrow?: boolean;
   /** Set icon (a key of assets/icons/icons.json). */
   icon?: string;
   /** Follow this set's printed sizes (real cards; a key of SET_STYLE). */
@@ -289,8 +291,8 @@ export async function renderCard(
   }
 
   ctx.drawImage(frame, 0, 0);
-  // Travellers carry an arrow under the text; the Heirloom scroll lies over the box
-  const arrow = doc.types.includes("Traveller") ? res.overlays?.traveller : undefined;
+  // Travellers (or any card, by hand) carry an arrow under the text; the Heirloom scroll lies over the box
+  const arrow = (doc.arrow ?? doc.types.includes("Traveller")) ? res.overlays?.traveller : undefined;
   if (arrow) ctx.drawImage(arrow.image, arrow.x, arrow.y);
   const scroll = doc.heirloom !== undefined ? res.overlays?.heirloom : undefined;
   if (scroll) ctx.drawImage(scroll.image, scroll.x, scroll.y);

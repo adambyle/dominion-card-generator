@@ -202,7 +202,7 @@ describe("set files", () => {
   });
 
   it("keeps a full document unchanged", () => {
-    const d: EditorDoc = { ...card("Pixie"), text: { pitch: 1.2 }, art: { id: "x" }, color2: "none", boxStyle: "half", icon: "nocturne", scroll: false, level: true };
+    const d: EditorDoc = { ...card("Pixie"), text: { pitch: 1.2 }, art: { id: "x" }, color2: "none", boxStyle: "half", icon: "nocturne", scroll: false, arrow: true, level: true };
     d.cost = [{ t: "s", s: "coin", v: "8" }, { t: "s", s: "debt", v: "8", dx: 3, dy: -4.5 }];
     d.elements[0]!.k = 0.8;
     Object.assign(d, {

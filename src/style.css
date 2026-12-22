@@ -126,7 +126,8 @@ input[type="text"], select {
 #sidebar li:hover .icon-button, #sidebar li .icon-button:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; }
 #sidebar li.drop-before { box-shadow: 0 -2px 0 var(--select); }
 #sidebar li.drop-after { box-shadow: 0 2px 0 var(--select); }
-.swatch { display: grid; flex: none; width: 10px; height: 16px; overflow: hidden; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.swatch { display: grid; flex: none; width: 10px; height: 16px; margin: 0 3px; overflow: hidden; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.swatch.wide { width: 16px; height: 10px; margin: 0; }
 .swatch i { background: #c9c6bf; }
 .swatch [data-color="treasure"] { background: #e3b93c; }
 .swatch [data-color="victory"] { background: #7ba65a; }

@@ -10,7 +10,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 ## The workspace
 
 - **Left**: the current set (its button opens the menu for sets and files), its cards (drag to reorder;
-  right-click or ⋯ for duplicate, move to another set, delete), and below them the open card's
+  right-click or ⋯ for duplicate, move to another set, delete; the small picture shows its colors and lies flat for landscapes), and below them the open card's
   **Versions** and undo **History**.
 - **Middle**: the card. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
   button (or Space while not typing) drags the view.
@@ -73,9 +73,14 @@ a card.
 - **Parts**: hovering outlines each editable part; clicking puts a caret in it. Title, type line, cost,
   Treasure corner values, credits, art, and the text box. The Heirloom scroll is an option in the
   properties pane, off for new cards; turning it off keeps its text.
+- **Traveller arrow**: there by itself when the types include Traveller. *Traveller arrow* in the properties pane turns
+  it on or off by hand (`EditorDoc.arrow`), on portrait cards.
 - **Text box**: a stack of *elements*: paragraphs, large values and dividing lines (type `---`). Click an
   element's outline to select it, then drag to reorder, or drag its top or bottom handle to change the
   spacing.
+- **Large values**: an element of nothing but symbols and numbers (`1 VP`, `$2`, `3` and a Potion, a Sun) turns large as it is
+  typed, and back to text when words join it (`settleKind`). *Large symbols* in the right-click menu, or *Show as* in the
+  properties pane, keeps it as text. A `+` in front makes it a bonus line instead. A row too wide for the text box shrinks.
 - **Typing**: `$` makes a coin, `@` debt and `VP` (or `vp`) a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
   turn bold; in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
 - **The first generator's symbols** `%` (VP) and `^` (potion) work as well, typed or pasted. This is left out of the app's
