@@ -4,7 +4,7 @@
 //   {coin:+2} {coin:+} {cost:5} {cost:}   coin (with an optional sign and number)
 //   {vp:1} {vp:+2} {vp:-1} {vp:}          VP shield (number set in bold before it)
 //   {debt:4} {debt:+2} {debt:}            debt hexagon
-//   {potion}  {sun} {sun:+}               potion flask, Rising Sun symbol
+//   {potion}  {sun} {sun:+}  {book}       potion flask, Rising Sun symbol, Arcana's Book
 //   {card:Name}                           a card name (plain text)
 //   {br}                                  forced line break inside a paragraph (no paragraph gap)
 //   > text                                a line of a list: consecutive ones form one block, set
@@ -13,7 +13,7 @@
 // A line that is only {cost:N} or {vp:N} is a big symbol (Treasure / Victory value).
 // A line whose text is all bold, or a lone "+coin", is a "vanilla" line (+1 Card, +$2), set larger.
 
-export type Sym = "coin" | "vp" | "debt" | "potion" | "sun";
+export type Sym = "coin" | "vp" | "debt" | "potion" | "sun" | "book";
 
 export interface TextRun {
   kind: "text";
@@ -88,6 +88,8 @@ function parseToken(name: string, arg: string | undefined, bold: boolean, italic
       return { kind: "sym", sym: "potion", sign, value, bold, italic };
     case "sun":
       return { kind: "sym", sym: "sun", sign, value, bold, italic };
+    case "book":
+      return { kind: "sym", sym: "book", sign, value, bold, italic };
     case "card":
       return { kind: "text", text: a, bold, italic };
     case "br":

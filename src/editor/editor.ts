@@ -16,7 +16,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, mirrorCorner, settleCorners, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+  chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
@@ -437,6 +437,10 @@ export class Editor {
       fillCorners(this.doc);
       this.mirror = cornersMatch(this.doc);
     }
+    if (t.kind === "field" && t.id === "heirloom" && scrollOf(this.doc) === "study" && !this.doc.heirloom.length) {
+      this.doc.heirloom.push(...chars(SCROLL_START.study)); // only the name is left to type
+      caret = undefined;
+    }
     const nodes = this.nodesOf(t)!;
     this.focus = t;
     const c = caret && caret.i <= nodes.length ? caret : { i: nodes.length };
@@ -473,6 +477,7 @@ export class Editor {
   private finalize(t: Target): void {
     if (t.kind === "field") {
       if (t.id === "types") normalizeTypes(this.doc.types);
+      if (t.id === "heirloom" && plain(this.doc.heirloom).trim() === SCROLL_START.study.trim()) this.doc.heirloom.length = 0; // no name was typed
       if (RULES[t.id] === "value" || RULES[t.id] === "cost") normalizeValue(this.doc[t.id]);
       if (isCorner(t.id)) {
         if (this.mirror) mirrorCorner(this.doc, t.id);
@@ -527,7 +532,7 @@ export class Editor {
   takes(sym: Sym): boolean {
     if (!this.focus) return true;
     const rules = this.rulesOf(this.focus);
-    return rules === "para" || ((rules === "cost" || rules === "value") && sym !== "vp" && sym !== "sun");
+    return rules === "para" || ((rules === "cost" || rules === "value") && sym !== "vp" && sym !== "sun" && sym !== "book");
   }
 
   addSymbol(sym: Sym): void {
@@ -1709,7 +1714,7 @@ export class Editor {
       const hovered = this.hover?.kind === "field" && this.hover.id === id;
       if ((id === "creditLeft" || id === "creditRight") && !focused && !hovered) continue;
       const f = info[id];
-      if (!f) continue; // no Heirloom scroll
+      if (!f) continue; // no scroll
       const l = f.lines[0]!;
       const credit = id === "creditLeft" || id === "creditRight";
       const size = l.ascent / 0.8;
@@ -1721,7 +1726,7 @@ export class Editor {
       ctx.fillStyle = light ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.28)";
       ctx.textBaseline = "alphabetic";
       ctx.textAlign = id === "creditLeft" ? "left" : id === "creditRight" ? "right" : "center";
-      ctx.fillText(PLACEHOLDER[id]!, f.stops[0]!.x, 0);
+      ctx.fillText(id === "heirloom" && scrollOf(this.doc) === "study" ? "Study: …" : PLACEHOLDER[id]!, f.stops[0]!.x, 0);
       ctx.restore();
     }
     if (!this.doc.elements.length) {
@@ -1855,9 +1860,9 @@ export class Editor {
       });
       bar.append(b);
     };
-    const NAMES: Record<Sym, string> = { coin: "Coin (type $)", debt: "Debt (type @)", potion: "Potion", vp: "Victory points (type VP)", sun: "Sun" };
+    const NAMES: Record<Sym, string> = { coin: "Coin (type $)", debt: "Debt (type @)", potion: "Potion", vp: "Victory points (type VP)", sun: "Sun", book: "Book (Arcana)" };
     // costs and Treasure corner values take no VP
-    const syms: Sym[] = k === "value" ? ["coin", "debt", "potion"] : ["coin", "debt", "potion", "vp", "sun"];
+    const syms: Sym[] = k === "value" ? ["coin", "debt", "potion"] : ["coin", "debt", "potion", "vp", "sun", "book"];
     for (const sym of syms) {
       button(Object.assign(document.createElement("img"), { src: `${ASSET_BASE}/symbols/${sym}.png`, alt: "", draggable: false }), NAMES[sym], () => this.symbol(sym));
     }
@@ -1920,7 +1925,7 @@ function normalizeValue(nodes: Node[]): void {
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i]!;
     if (n.t === "s") {
-      if (n.s !== "vp" && n.s !== "sun") out.push(n);
+      if (n.s !== "vp" && n.s !== "sun" && n.s !== "book") out.push(n);
       continue;
     }
     if (!/[0-9?]/.test(n.c)) continue;

@@ -32,6 +32,7 @@ A type line lists one or more types ("Action - Attack - Duration"). Only some ca
 | Liaison; Augur, Clash, Fort, Odyssey, Townsfolk, Wizard | Liaisons give Favors; the others are split piles of four cards | Allies |
 | Loot | Special Treasures | Plunder |
 | Omen, Shadow | Omens bring on the Prophecy; Shadows have their own backs | Rising Sun |
+| Learning | Names a Study on its purple banner; its Book symbol gets a player that Study | Arcana |
 | Command | Plays other cards without moving them | Various |
 
 ## Landscape types
@@ -48,6 +49,7 @@ Sideways cards that are not part of anyone's deck. Each type has its own color.
 | Ally | What Favors are spent on | Allies |
 | Trait | Modifies one Kingdom pile | Plunder |
 | Prophecy | Takes effect when the Sun tokens run out | Rising Sun |
+| Study | A lasting ability that goes with a Learning card; no cost | Arcana |
 
 ## Symbols
 
@@ -58,6 +60,7 @@ Sideways cards that are not part of anyone's deck. Each type has its own color.
 | Debt (copper hexagon, white number) | Cost paid later | Empires, Rising Sun |
 | VP shield | Victory points | Everywhere |
 | Sun | Sun tokens on a Prophecy | Rising Sun |
+| Book | On Learning cards, for their Study | Arcana |
 
 Costs can combine: coin + debt (Fortune), coin + Potion (Alchemist), debt alone (Engineer), Potion
 alone (Vineyard). `*` means the card cannot be bought normally, `+` that you may overpay.
@@ -82,6 +85,7 @@ alone (Vineyard). `*` means the card cannot be bought normally, `+` that you may
 | Allies | 2022 | |
 | Plunder | 2022 | |
 | Rising Sun | 2024 | |
+| Arcana | expected early 2027; the previewed cards say 2026 | |
 | Promos | various | |
 
 A second edition drops some cards and adds others. Card *formatting* also changed around 2016, and

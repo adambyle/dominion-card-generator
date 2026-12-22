@@ -43,6 +43,8 @@ export interface CardDoc {
   year?: number;
   /** Text on the yellow Heirloom scroll at the bottom of the text box ("Heirloom: Goat"); absent = no scroll. */
   heirloom?: string;
+  /** Which scroll that is: Nocturne's yellow one, or Arcana's purple banner that names a Learning card's Study. */
+  scroll?: ScrollKind;
   /** The Traveller arrow under the text; absent = when the types include Traveller. */
   arrow?: boolean;
   /** Set icon (a key of assets/icons/icons.json). */
@@ -57,6 +59,8 @@ export interface CardDoc {
   /** Sizes and places set by hand. */
   layout?: PartLayout;
 }
+
+export type ScrollKind = "heirloom" | "study";
 
 export interface TextSpec {
   size: number; // em size in proof px
@@ -97,6 +101,10 @@ export const DEFAULT_LAYOUT: Layout = {
 /** The text box gives way to the Heirloom scroll. */
 const HEIRLOOM_TEXT: Partial<TextBoxStyle> = { bottom: 1672, centerY: 1385 };
 
+/** Arcana's banner is wider and starts higher. */
+const STUDY_TEXT: Partial<TextBoxStyle> = { bottom: 1650, centerY: 1375 };
+const STUDY_LINE: TextSpec = { size: 82.4, x: 635, baseline: 1755, maxWidth: 980 };
+
 /** Title width between Treasure corner values. */
 const TITLE_WIDTH_WITH_CORNERS = 790;
 /** Right edge of a lone cost coin; wider costs push the type line right (Fortune). */
@@ -131,7 +139,7 @@ export interface IconSource {
 export interface Resources {
   compositor: PlateCompositor;
   symbols: SymbolImages & { coin: ImageBitmap };
-  overlays?: { heirloom: Overlay; traveller: Overlay };
+  overlays?: { heirloom: Overlay; study: Overlay; traveller: Overlay };
   icons?: IconSource;
 }
 
@@ -256,13 +264,34 @@ export function valueField(rect: Rect, pieces: ValueField["pieces"], a: CostAnch
   return { rect: r, part, pieces, empty: { x: a.cx, y: a.cy, h: a.d * 0.8 } };
 }
 
+const whites = new WeakMap<ImageBitmap, HTMLCanvasElement>();
+/** The icon's dark parts in white, the rest left out (Studies). */
+function whiteIcon(image: ImageBitmap): HTMLCanvasElement {
+  let c = whites.get(image);
+  if (!c) {
+    c = document.createElement("canvas");
+    c.width = image.width;
+    c.height = image.height;
+    const g = c.getContext("2d")!;
+    g.drawImage(image, 0, 0);
+    const px = g.getImageData(0, 0, c.width, c.height), d = px.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i + 3] = (d[i + 3]! * (255 - (0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!))) / 255;
+      d[i] = d[i + 1] = d[i + 2] = 255;
+    }
+    g.putImageData(px, 0, 0);
+    whites.set(image, c);
+  }
+  return c;
+}
+
 /** Draws the set icon at its printed place, or its own. */
-export async function drawIcon(ctx: CanvasRenderingContext2D, icons: IconSource | undefined, set: string, shape: "portrait" | "landscape" | "way", t?: Tweak): Promise<RenderInfo["icon"]> {
+export async function drawIcon(ctx: CanvasRenderingContext2D, icons: IconSource | undefined, set: string, shape: "portrait" | "landscape" | "way", t?: Tweak, white = false): Promise<RenderInfo["icon"]> {
   const i = await icons?.at(set, shape);
   if (!i) return undefined;
   const h = t?.size ?? i.h, x = i.cx + (t?.dx ?? 0), y = i.cy + (t?.dy ?? 0);
   const w = (h * i.image.width) / i.image.height;
-  drawScaled(ctx, i.image, x - w / 2, y - h / 2, w, h);
+  drawScaled(ctx, white ? whiteIcon(i.image) : i.image, x - w / 2, y - h / 2, w, h);
   return { rect: { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 }, part: { size: h, auto: i.h, x, y } };
 }
 
@@ -294,7 +323,8 @@ export async function renderCard(
   // Travellers (or any card, by hand) carry an arrow under the text; the Heirloom scroll lies over the box
   const arrow = (doc.arrow ?? doc.types.includes("Traveller")) ? res.overlays?.traveller : undefined;
   if (arrow) ctx.drawImage(arrow.image, arrow.x, arrow.y);
-  const scroll = doc.heirloom !== undefined ? res.overlays?.heirloom : undefined;
+  const study = doc.scroll === "study";
+  const scroll = doc.heirloom !== undefined ? res.overlays?.[study ? "study" : "heirloom"] : undefined;
   if (scroll) ctx.drawImage(scroll.image, scroll.x, scroll.y);
 
   // Treasure values in the title banner's corners; the title keeps clear of them
@@ -331,11 +361,11 @@ export async function renderCard(
 
   // Heirloom scroll: italic Times
   const italic = (s: number) => `italic 400 ${s}px "${FONTS.times}"`;
-  ctx.fillStyle = "#000";
-  const heirloom = doc.heirloom === undefined ? undefined : textField(ctx, R.heirloom, doc.heirloom, L.heirloom, italic, "center", T.heirloom);
+  ctx.fillStyle = study ? "#fff" : "#000";
+  const heirloom = doc.heirloom === undefined ? undefined : { ...textField(ctx, R.heirloom, doc.heirloom, study ? STUDY_LINE : L.heirloom, italic, "center", T.heirloom), light: study };
 
   // text box: white text on Night cards
-  const autoStyle = withCardText({ ...withSetSymbols(DEFAULT_TEXT_STYLE, setStyle), ...setStyle?.portrait, ...(doc.heirloom !== undefined ? HEIRLOOM_TEXT : {}) }, doc.textStyle);
+  const autoStyle = withCardText({ ...withSetSymbols(DEFAULT_TEXT_STYLE, setStyle), ...setStyle?.portrait, ...(doc.heirloom !== undefined ? (study ? STUDY_TEXT : HEIRLOOM_TEXT) : {}) }, doc.textStyle);
   const textStyle = withBox(autoStyle, doc.layout?.box);
   const blocks = doc.blocks ?? (doc.text?.trim() ? parseMarkup(doc.text) : []);
   const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx), textStyle) : null;

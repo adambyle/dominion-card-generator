@@ -1,12 +1,12 @@
 // The editor's card document. Every editable part holds a list of content nodes: characters (with
-// optional bold / italic overrides) and symbols (coin, debt, potion, VP, Sun). Coins and debt carry
+// optional bold / italic overrides) and symbols (coin, debt, potion, VP, Sun, Book). Coins and debt carry
 // their number inside them; a VP's number is the digits typed right before it.
 //
 // The document converts to the renderers' CardDoc: text-box elements become layout blocks, value
 // fields become rows of pieces. Content indices travel along (src) so the editor can map the
 // rendered glyphs back to caret positions.
 
-import type { CardDoc } from "../render/card";
+import type { CardDoc, ScrollKind } from "../render/card";
 import { resolveColors, type CardColors, type ColorKey, type ColorName } from "../render/colors";
 import { isOwnColor, type ColorLook, type Looks } from "../render/recolor";
 import type { ValuePiece } from "../render/cost";
@@ -51,10 +51,11 @@ export interface EditorDoc {
   cornerRight: Node[];
   creditLeft: Node[];
   creditRight: Node[];
-  /** Text on the Heirloom scroll. */
+  /** Text on the Heirloom scroll or the Study banner. */
   heirloom: Node[];
-  /** Whether the card has the scroll; absent (real cards, older documents) = when it has text. */
-  scroll?: boolean;
+  /** Which scroll the card has, by hand (true = the Heirloom's, from older documents); absent = by the types and
+   *  the text (see autoScroll). */
+  scroll?: boolean | "study";
   /** The Traveller arrow under the text, by hand; absent = by the types. */
   arrow?: boolean;
   /** Set icon ("" = none): a key of SET_ICONS, or "own:" and the id of a picture in the library. */
@@ -99,7 +100,7 @@ export const SET_ICONS: [key: string, name: string][] = [
   ["dominion", "Dominion"], ["intrigue", "Intrigue"], ["seaside", "Seaside"], ["alchemy", "Alchemy"], ["prosperity", "Prosperity"],
   ["cornucopia-guilds", "Cornucopia & Guilds"], ["cornucopia", "Cornucopia"], ["guilds", "Guilds"], ["hinterlands", "Hinterlands"],
   ["dark-ages", "Dark Ages"], ["adventures", "Adventures"], ["empires", "Empires"], ["nocturne", "Nocturne"], ["renaissance", "Renaissance"],
-  ["menagerie", "Menagerie"], ["allies", "Allies"], ["plunder", "Plunder"], ["rising-sun", "Rising Sun"], ["promo", "Promo"],
+  ["menagerie", "Menagerie"], ["allies", "Allies"], ["plunder", "Plunder"], ["rising-sun", "Rising Sun"], ["arcana", "Arcana"], ["promo", "Promo"],
 ];
 
 export const TYPE_SEP = " - ";
@@ -148,8 +149,32 @@ export function typesOf(doc: EditorDoc): string[] {
   return plain(doc.types).split(TYPE_SEP).map((t) => t.trim()).filter(Boolean);
 }
 
-export function hasScroll(doc: EditorDoc): boolean {
-  return doc.scroll ?? !!plain(doc.heirloom).trim();
+/** What a scroll says before the name. */
+export const SCROLL_START: Record<ScrollKind, string> = { heirloom: "Heirloom: ", study: "Study: " };
+/** Learning cards name their Study on a purple banner; other text belongs on the Heirloom's scroll. */
+function autoScroll(doc: EditorDoc): ScrollKind | null {
+  const text = plain(doc.heirloom).trim();
+  if (/^study\b/i.test(text) || (cardTypes(doc).includes("Learning") && !/^heirloom\b/i.test(text))) return "study";
+  return text ? "heirloom" : null;
+}
+/** The scroll at the bottom of a portrait card's text box. */
+export function scrollOf(doc: EditorDoc): ScrollKind | null {
+  if (doc.scroll === undefined) return autoScroll(doc);
+  return doc.scroll === true ? "heirloom" : doc.scroll || null;
+}
+export const hasScroll = (doc: EditorDoc): boolean => scrollOf(doc) !== null;
+/** Shows a scroll or none, keeping its text for when it comes back. What the card would have anyway leaves no trace. */
+export function setScrollKind(doc: EditorDoc, kind: ScrollKind | null): void {
+  const text = plain(doc.heirloom).trim();
+  if (kind) {
+    const was = /^(heirloom|study):?\s*/i.exec(text);
+    if (!text || (was && !new RegExp(`^${kind}\\b`, "i").test(text))) {
+      const name = chars(SCROLL_START[kind] + text.slice(was?.[0].length ?? 0));
+      doc.heirloom.splice(0, doc.heirloom.length, ...name);
+    }
+  }
+  delete doc.scroll;
+  if (scrollOf(doc) !== kind) doc.scroll = kind === "heirloom" ? true : (kind ?? false);
 }
 
 const autoArrow = (doc: EditorDoc): boolean => cardTypes(doc).includes("Traveller");
@@ -305,7 +330,7 @@ export function isEmpty(el: TextElement): boolean {
 // --- auto bold -----------------------------------------------------------------------------
 
 /** Placeholder characters for symbols, so keyword patterns can be regular expressions. */
-const PH: Record<Sym, string> = { coin: "\uE000", debt: "\uE001", potion: "\uE002", vp: "\uE003", sun: "\uE004" };
+const PH: Record<Sym, string> = { coin: "\uE000", debt: "\uE001", potion: "\uE002", vp: "\uE003", sun: "\uE004", book: "\uE005" };
 
 function flat(nodes: readonly Node[]): string {
   return nodes.map((n) => (n.t === "c" ? n.c : PH[n.s])).join("");
@@ -484,7 +509,7 @@ export function valuePieces(nodes: readonly Node[]): ValuePiece[] {
       return;
     }
     flush();
-    if (n.s === "sun") return;
+    if (n.s === "sun" || n.s === "book") return;
     if (n.s === "vp") {
       const f = fold.get(i);
       out.push({ sym: "vp", value: f?.value ?? "", src: i, valueSrc: f?.valueSrc });
@@ -549,6 +574,7 @@ export function toCardDoc(doc: EditorDoc, looks?: Looks): CardDoc & LandscapeDoc
     creditLeft: plain(doc.creditLeft),
     credit: plain(doc.creditRight),
     heirloom: hasScroll(doc) ? plain(doc.heirloom) : undefined,
+    scroll: scrollOf(doc) ?? undefined,
     arrow: doc.arrow,
     icon: doc.icon || undefined,
     printing: doc.printing,

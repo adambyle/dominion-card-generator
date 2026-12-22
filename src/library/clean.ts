@@ -11,7 +11,7 @@ import { isHex, type ColorLook, type OwnColor } from "../render/recolor";
 import type { Sym } from "../text/markup";
 
 type Raw = Record<string, unknown>;
-const SYMS: Sym[] = ["coin", "debt", "potion", "vp", "sun"];
+const SYMS: Sym[] = ["coin", "debt", "potion", "vp", "sun", "book"];
 const isRaw = (v: unknown): v is Raw => !!v && typeof v === "object" && !Array.isArray(v);
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const oneOf = <T>(v: unknown, list: readonly T[], or: T): T => (list.includes(v as T) ? (v as T) : or);
@@ -105,7 +105,7 @@ export function cleanDoc(v: unknown): EditorDoc | null {
   for (const k of ["title", "types", "cost", "cornerLeft", "cornerRight", "creditLeft", "creditRight", "heirloom"] as const) doc[k] = nodes(v[k]);
   if (typeof v.icon === "string") doc.icon = v.icon;
   if (typeof v.printing === "string") doc.printing = v.printing;
-  if (typeof v.scroll === "boolean") doc.scroll = v.scroll;
+  if (typeof v.scroll === "boolean" || v.scroll === "study") doc.scroll = v.scroll;
   if (typeof v.arrow === "boolean") doc.arrow = v.arrow;
   if (v.noCorners === true) doc.noCorners = true;
   if (v.cornersApart === true) doc.cornersApart = true;

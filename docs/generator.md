@@ -69,7 +69,7 @@ The same as in the randomizer's card data:
 | `{br}` | line break inside a paragraph |
 | `> text` | list line, aligned left |
 | `{coin:+2}`, `{cost:5}` | coin, with an optional sign and number |
-| `{debt:4}`, `{vp:1}`, `{potion}`, `{sun:+}` | other symbols |
+| `{debt:4}`, `{vp:1}`, `{potion}`, `{sun:+}`, `{book}` | other symbols |
 | `{card:Name}` | a card name (plain text) |
 
 A line with only `{cost:N}` or `{vp:N}` becomes a big value. A line that is all bold, or a lone "+coin",
@@ -77,8 +77,8 @@ is a vanilla line. In the editor users don't type markup; it is how real cards a
 
 ## What can be drawn
 
-All ten portrait colors and every pair of them; the eleven landscape types; coin, debt, Potion, VP and
-Sun; every cost arrangement; Treasure corner values; Heirloom scroll; Traveller arrow (when the types
+All ten portrait colors and every pair of them; the twelve landscape types; coin, debt, Potion, VP,
+Sun and Book; every cost arrangement; Treasure corner values; Heirloom scroll or Study banner; Traveller arrow (when the types
 include Traveller, or `CardDoc.arrow`); lists; all set icons.
 
 **Not drawn, on purpose**: base cards with full art, double cards, pile markers, mats, card backs.

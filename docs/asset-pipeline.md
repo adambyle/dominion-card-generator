@@ -28,8 +28,9 @@ Run in this order from the repo root. Intermediates go to `research/out/extract/
 | 8 | `masks.py` | `masks.png` (portrait, landscape and Trait): the painted parts and metal of the finished plates, for own colors. Run again after 9 if that changed |
 | 9 | `landscape_fill.py` | Writes `assets/landscape` (needs 2 and 4) |
 | 10 | `icons.py` | Set icons and where each set prints them → `assets/icons` (needs only 1) |
+| 11 | `arcana.py` | The Study plate, the Study banner, the Book and Arcana's set icon, from the previewed cards. Again after 6, 9 or 10 |
 
-Steps 3 and 6 to 10 take under two minutes together. Run from the same intermediates they reproduce
+Steps 3 and 6 to 11 take under two minutes together. Run from the same intermediates they reproduce
 the committed files exactly, so `git diff` shows precisely what a change did.
 
 - `common.py` holds the paths, color rules and scan selection (`trusted()` follows
@@ -51,12 +52,12 @@ the committed files exactly, so `git diff` shows precisely what a change did.
 | `portrait/split.png`, `box.png`, `fields/*_box.png` | Color line, parchment area, box tints |
 | `portrait/masks.png`, `landscape/masks*.png` | Which pixels are painted or metal, for own colors |
 | `favicon.svg` | The browser tab's icon, drawn by hand |
-| `cards.json` | The real cards to start from: names, types, costs and text, from the randomizer's data (`tools/carddata.py`) |
+| `cards.json` | The real cards to start from: names, types, costs and text, from the randomizer's data and `research/previews.json` (`tools/carddata.py`) |
 | `portrait/plates.json` | Which opacity each plate uses, box constants, overlay positions |
-| `portrait/heirloom.png`, `traveller.png` | Overlays |
+| `portrait/heirloom.png`, `study.png`, `traveller.png` | Overlays |
 | `landscape/<type>.jpg`, `alpha.png`, `alpha_trait.png` | Blank landscapes and their opacity |
 | `icons/<set>.png`, `icons.json` | Set icons, with center and height per card shape |
-| `symbols/*.png` | Coin, VP, Potion (from the wiki); debt and Sun (extracted from scans, as the wiki's don't match print) |
+| `symbols/*.png` | Coin, VP, Potion, Book (from the wiki); debt and Sun (extracted from scans, as the wiki's don't match print) |
 
 ## Older tools in git
 

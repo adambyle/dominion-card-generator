@@ -22,7 +22,7 @@ export interface RealCard {
 export const SET_YEAR: Record<string, number> = {
   dominion: 2016, intrigue: 2016, seaside: 2022, alchemy: 2021, prosperity: 2022, "cornucopia-guilds": 2023,
   hinterlands: 2022, "dark-ages": 2017, adventures: 2022, empires: 2021, nocturne: 2021,
-  renaissance: 2021, menagerie: 2020, allies: 2021, plunder: 2022, "rising-sun": 2024,
+  renaissance: 2021, menagerie: 2020, allies: 2021, plunder: 2022, "rising-sun": 2024, arcana: 2026,
 };
 
 /** Corner coins of Treasures without a fixed value, as printed (the others have none). */
@@ -33,7 +33,7 @@ const CORNERS: Record<string, string> = {
 };
 
 /** Landscape types printed without a cost coin. */
-export const NO_COST = new Set(["Landmark", "Way", "Ally", "Trait", "Prophecy", "State", "Artifact", "Boon", "Hex"]);
+export const NO_COST = new Set(["Landmark", "Way", "Ally", "Trait", "Prophecy", "State", "Artifact", "Boon", "Hex", "Study"]);
 
 /** Repairs slips in the card data: wiki bold marks left in (Inn) and a line break in mid-sentence (Advisor). */
 export function cleanText(t: string): string {
@@ -82,8 +82,8 @@ export function docFor(rec: RealCard): EditorDoc {
   doc.cost = noCost ? [] : costNodes(cost);
   const coin = doc.cost.find((n) => n.t === "s" && n.s === "coin");
   if (coin?.t === "s" && cost.extra) coin.v += cost.extra; // 8*, 4+
-  // "Heirloom: Goat" is printed on its own scroll, not in the text
-  const takeHeirloom = (t: string) => t.replace(/\n?\*(Heirloom: [^*]+)\*\s*$/, (_, h: string) => {
+  // "Heirloom: Goat" and "Study: Hunting" are printed on their own scroll, not in the text
+  const takeHeirloom = (t: string) => t.replace(/\n?\*((?:Heirloom|Study): [^*]+)\*\s*$/, (_, h: string) => {
     doc.heirloom = chars(h);
     return "";
   });

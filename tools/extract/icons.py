@@ -47,8 +47,13 @@ def locate(job):
     way = land and cards_by_file()[f]["types"][0] == "Way"
     x0, y0, x1, y1 = (1770, 890, 1935, 1030) if way else (1770, 890, 1935, 1192) if land else (1060, 1770, 1240, 1935)
     # (landscapes: the whole right edge of the text box; Menagerie prints its Events' icon at the top)
+    return locate_in(a, icon(src), (x0, y0, x1, y1))
+
+
+def locate_in(a, ic, area):
+    """(match, center x, center y, height) of the icon in that area of a card."""
+    x0, y0, x1, y1 = area
     win = a[y0:y1, x0:x1].astype(np.float32).mean(-1)
-    ic = icon(src)
     best = (-1, 0, 0, 0)
     for h in range(40, 112, 2):
         w = round(ic.shape[1] * h / ic.shape[0])

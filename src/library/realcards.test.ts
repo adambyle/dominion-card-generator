@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { plain, toCardDoc } from "../editor/model";
-import { cleanText, docFor, listMarkup, type RealCard } from "./realcards";
+import { newDoc, plain, toCardDoc } from "../editor/model";
+import { cleanText, docFor, listMarkup, startFrom, type RealCard } from "./realcards";
 
 const rec = (o: Partial<RealCard>): RealCard => ({
   name: "X", set: "nocturne", types: ["Action"], cost: { coin: 2, debt: 0, potion: false }, text: "", wikiTitle: "X", ...o,
@@ -47,6 +47,16 @@ describe("docFor", () => {
     const d = docFor(rec({ text: "**+1 Card**\n*Heirloom: Goat*" }));
     expect(plain(d.heirloom)).toBe("Heirloom: Goat");
     expect(d.elements).toHaveLength(1);
+  });
+  it("leaves the credits and the set's printed sizes out of a card started from an Arcana one", () => {
+    const d = startFrom(rec({ set: "arcana", types: ["Study"], cost: null, illustrator: "Someone" }), newDoc());
+    expect([d.creditLeft, d.creditRight, d.printing, d.icon]).toEqual([[], [], undefined, newDoc().icon]);
+  });
+  it("names a Learning card's Study on the purple banner", () => {
+    const d = docFor(rec({ set: "arcana", types: ["Action", "Learning"], text: "Discard a card, {book}.\n*Study: Hunting*" }));
+    expect(toCardDoc(d)).toMatchObject({ heirloom: "Study: Hunting", scroll: "study", icon: "arcana" });
+    expect(d.elements).toHaveLength(1);
+    expect(docFor(rec({ set: "arcana", types: ["Study"], cost: null })).cost).toEqual([]);
   });
   it("fills the corners of fixed-value Treasures and keeps cost marks", () => {
     const d = toCardDoc(docFor(rec({ types: ["Treasure"], text: "{cost:3}\nGain a Curse.", cost: { coin: 0, debt: 0, potion: false, extra: "*" } })));

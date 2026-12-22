@@ -13,7 +13,7 @@ Code: [src/render/colors.ts](../src/render/colors.ts) (tested), mixing in
 | blue | Reaction | red | Shelter |
 | purple | Curse | black box | Night |
 
-All other portrait types are text only (Attack, Command, Looter, Knight, Castle, Heirloom...).
+All other portrait types are text only (Attack, Command, Looter, Knight, Castle, Heirloom, Learning...).
 
 ## Choosing the colors
 

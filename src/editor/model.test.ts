@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import plates from "../../assets/portrait/plates.json";
 import { artAt, lineSize, placeArt, withBox } from "../render/tweak";
 import { DEFAULT_TEXT_STYLE } from "../text/layout";
-import { chars, colorsOf, cornersMatch, elementsFromMarkup, fillCorners, hasArrow, mirrorCorner, newDoc, setTimes, settleCorners, setArrow, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tintOf, toCardDoc, tweakOf, type EditorDoc } from "./model";
+import { bigParts, chars, colorsOf, cornersMatch, elementsFromMarkup, fillCorners, hasArrow, mirrorCorner, newDoc, plain, scrollOf, setScrollKind, setTimes, settleCorners, setArrow, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tintOf, toCardDoc, tweakOf, type EditorDoc } from "./model";
 
 describe("toCardDoc", () => {
   it("doesn't take a set's printed sizes from the chosen icon", () => {
@@ -54,6 +54,33 @@ describe("toCardDoc", () => {
       setTimes(none, "cornerLeft", true);
       expect(shown(none)).toEqual(["coin:×2", "coin:×2"]);
     });
+  });
+
+  it("gives Learning cards the Study banner until it is changed by hand", () => {
+    const d: EditorDoc = { ...newDoc(), types: chars("Action - Learning") };
+    expect(scrollOf(d)).toBe("study");
+    expect(toCardDoc(d)).toMatchObject({ heirloom: "", scroll: "study" });
+    setScrollKind(d, null);
+    expect(d.scroll).toBe(false);
+    setScrollKind(d, "study");
+    expect(d.scroll).toBeUndefined(); // as it would be anyway
+    d.heirloom = chars("Study: Hunting");
+    setScrollKind(d, "heirloom");
+    expect([scrollOf(d), plain(d.heirloom)]).toEqual(["heirloom", "Heirloom: Hunting"]);
+
+    const plainCard: EditorDoc = { ...newDoc(), types: chars("Action") };
+    expect(scrollOf(plainCard)).toBeNull();
+    setScrollKind(plainCard, "study");
+    expect([scrollOf(plainCard), plain(plainCard.heirloom)]).toEqual(["study", "Study: "]);
+    expect(scrollOf({ ...newDoc(), scroll: true })).toBe("heirloom"); // older documents
+  });
+
+  it("knows Studies and the Book", () => {
+    expect(shapeOf({ ...newDoc(), types: chars("Study") })).toBe("landscape");
+    const [el] = elementsFromMarkup("If you did, {book}.");
+    expect(el!.nodes.filter((n) => n.t === "s")).toMatchObject([{ s: "book" }]);
+    const b = elementsFromMarkup("{book}")[0]!;
+    expect(bigParts(b.nodes)).toMatchObject([{ sym: "book" }]);
   });
 
   it("shows the Traveller arrow by the types, unless set by hand", () => {

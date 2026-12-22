@@ -113,6 +113,7 @@ export const SYMBOL_ASPECT: Record<Sym, number> = {
   debt: 159 / 137,
   potion: 167 / 270,
   sun: 97 / 98,
+  book: 128 / 108,
 };
 
 /** Body size the symbol heights are given for, and how a symbol follows the text when it shrinks:
@@ -258,6 +259,12 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
       push({ kind: "sym", sym: "sun", value: "", w: h * SYMBOL_ASPECT.sun, h, dy: -0.31 * size, numberSize: 0, src: run.src });
       break;
     }
+    case "book": {
+      // Archivist, Footman: 100 x 83 px, its foot a little below the line (Potter's stands lower)
+      const h = 1.01 * size;
+      push({ kind: "sym", sym: "book", value: "", w: h * SYMBOL_ASPECT.book, h, dy: -0.42 * size, numberSize: 0, src: run.src });
+      break;
+    }
   }
   return parts;
 }
@@ -400,6 +407,8 @@ function bigPartSize(p: BigPart, d: number, st: TextBoxStyle, bigScale: number):
       return { w: 0.9 * d * SYMBOL_ASPECT.potion, h: 0.9 * d };
     case "sun":
       return { w: 0.9 * d * SYMBOL_ASPECT.sun, h: 0.9 * d };
+    case "book":
+      return { w: 0.8 * d * SYMBOL_ASPECT.book, h: 0.8 * d };
     case "num": // its width is the text's
       return { w: 0, h: BOLD_DIGIT * st.bigVp.numberSize * bigScale };
   }

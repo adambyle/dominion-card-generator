@@ -13,7 +13,7 @@ The numbers in use are the constants in the code, which are medians over hundred
 | Use | Face |
 |---|---|
 | Titles, type line, landscape ribbons | Trajan Pro Bold; its lowercase is small caps |
-| Text, credits, Heirloom scroll | Times New Roman, regular / bold / italic |
+| Text, credits, Heirloom scroll, Study banner | Times New Roman, regular / bold / italic |
 | Numbers in coins and debt | Minion Std Black. Two digits are 5.5 % smaller and nearly touch: "10" is 115 px wide in a 141 px coin |
 
 Printed text uses curly quotes and apostrophes; only Devil's Workshop has a straight one in its title.
@@ -32,6 +32,7 @@ Printed text uses curly quotes and apostrophes; only Devil's Workshop has a stra
 | Set icon | center ≈ (1176, 1855), ≈ 78 px high; measured per set in `assets/icons/icons.json` |
 | Credits | white Times 41.5 px, baseline 1976: "Illustration: Name" from x 75, "© YEAR Rio Grande Games" to x 1190 |
 | Heirloom scroll | yellow, at the bottom of the text box from y 1660; text 74 px. The text area then ends at y 1672 |
+| Study banner (Learning) | purple, in the same place but wider and from y 1646; white text 82.4 px, baseline 1755. The text area then ends at y 1650 |
 | Traveller arrow | pale watermark behind the text, x 449–803, y 1130–1722 |
 
 A type line that is too wide first loses the spaces around its hyphens, then shrinks. Four or more
@@ -61,6 +62,7 @@ Heights beside 82.4 px text:
 | Coin | 103 (some sets 98.5 or 93; Ways 87) | 104 | 246 |
 | Debt | 98.5 | 110 | |
 | VP shield | 86.5, its number in bold text before it | | 240, number 252 px |
+| Book | 83, 100 wide | | 0.8 of a coin |
 
 Numbers sit a hair (1.4 % of the height) above the symbol's middle. `{sun:+}` prints as "+1 ☀".
 
@@ -75,18 +77,19 @@ alone. `*` and `+` are small marks at the number's upper right. Details are at t
 | Part | Where and how |
 |---|---|
 | Title plate | x 579–1416, y 42–131. Title 100 px, centered on (1005, 86.5), shrunk to fit 790 px |
-| Corner ribbon | top right at 45°, center (1830, 168), with the type's name. Size, sideways stretch and position are fixed per type (`RIBBON_WORD`); Ally is in full capitals |
+| Corner ribbon | top right at 45°, center (1830, 168), with the type's name. Size, sideways stretch and position are fixed per type (`RIBBON_WORD`); Ally is in full capitals, Study in small ones only |
 | Cost (Events, Projects) | 141 px coin centered on (136, 140) |
 | Art window | x 80–1935, y 140–896 |
 | Text box | x 80–1929, y 895–1189; text up to 1760 px wide, centered on y 1043 |
 | Set icon | bottom right of the text box; **top right** on Ways and on everything from Menagerie |
-| Credits | bold Times 44 px on the bottom bar, baseline 1218, x 112 and 1906; white on Prophecies |
+| Credits | bold Times 44 px on the bottom bar, baseline 1218, x 112 and 1906; white on Prophecies and Studies |
 
 - **Title sizes by type**: Way 63, Prophecy 91.5, State 83.9, Boon 84.8. Some sets differ too
   (`landscapeTitle`), and 72 cards with hand-squeezed titles are stored in
   `research/cards/_titles.json`.
 - **Traits** have no ribbon: the plate says "Trait" and the name runs down the left panel and up the
   right one, 97 px, with a narrower text box (x 155–1873).
+- **Studies** are white on purple: title, ribbon, text, credits and set icon.
 - States carry no set icon.
 
 ## Sets that differ

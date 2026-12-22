@@ -1,5 +1,5 @@
 // Landscape cards (2016 × 1260): Events, Landmarks, Projects, Ways, Allies, Traits, Prophecies,
-// States, Artifacts, Boons, Hexes. One color per type, like the real cards (user decision), so
+// States, Artifacts, Boons, Hexes, Studies. One color per type, like the real cards (user decision), so
 // each type has its own finished plate (assets/landscape/<type>.jpg, built by
 // tools/extract/landscape_fill.py) drawn over the art through a shared opacity mask.
 //
@@ -28,9 +28,12 @@ export const LANDSCAPE_W = 2016;
 export const LANDSCAPE_H = 1260;
 
 export const LANDSCAPE_TYPES = [
-  "event", "landmark", "project", "way", "ally", "trait", "prophecy", "state", "artifact", "boon", "hex",
+  "event", "landmark", "project", "way", "ally", "trait", "prophecy", "state", "artifact", "boon", "hex", "study",
 ] as const;
 export type LandscapeType = (typeof LANDSCAPE_TYPES)[number];
+
+/** The user's own pictures are drawn as they are. */
+const isOwnIcon = (key: string): boolean => key.startsWith("own:");
 
 const TYPE_OF: Record<string, LandscapeType> = Object.fromEntries(
   LANDSCAPE_TYPES.map((t) => [t[0]!.toUpperCase() + t.slice(1), t]),
@@ -56,6 +59,7 @@ export const LANDSCAPE_LOOKS: Record<LandscapeType, ColorLook> = {
   artifact: { texture: "action", banner: "#e0b98d", wide: "#c5966e" },
   boon: { texture: "action", banner: "#e6d065", wide: "#ead365", metal: "#ad8e2c" },
   hex: { texture: "action", banner: "#8671a2" },
+  study: { texture: "action", banner: "#7267a1", ink: "white", textInk: "white" },
 };
 
 /** The portrait colors, for landscapes that use one. */
@@ -81,6 +85,7 @@ const RIBBON_WORD: Record<Exclude<LandscapeType, "trait">, RibbonWord> = {
   hex: { size: 66.8, stretch: 1.246, along: 2.8, base: 19.8 },
   state: { size: 67.2, stretch: 1.313, along: 9.5, base: 23.3 },
   artifact: { size: 48.2, stretch: 1.234, along: 5.4, base: 15.7 },
+  study: { size: 53.5, stretch: 1.217, along: 5, base: 19 },
 };
 
 export interface LandscapeLayout {
@@ -206,7 +211,8 @@ export async function renderLandscape(
   const look = swap ? undefined : like ? LANDSCAPE_LOOKS[like] : (doc.tint as ColorLook | undefined);
   const plate = await res.plate(swap ?? t, look);
   const inkOf = (ink: string) => (ink === "white" ? "#fff" : "#000");
-  const bannerFill = look ? inkOf(bannerInk(look)) : "#000", boxFill = look ? inkOf(wideInk(look)) : "#000";
+  const printed = LANDSCAPE_LOOKS[swap ?? t]; // black on every type but the Study
+  const bannerFill = inkOf(look ? bannerInk(look) : (printed.ink ?? "black")), boxFill = inkOf(look ? wideInk(look) : (printed.textInk ?? "black"));
 
   ctx.save();
   ctx.fillStyle = "#000";
@@ -219,9 +225,9 @@ export async function renderLandscape(
   ctx.drawImage(plate, 0, 0);
 
   const trajan = (s: number) => `700 ${s}px "${FONTS.trajan}"`;
-  // Allies print theirs in full capitals
+  // Allies print theirs in full capitals, Studies in small ones only
   const typeLine = doc.typeLine ?? t[0]!.toUpperCase() + t.slice(1);
-  const typeName = t === "ally" ? typeLine.toUpperCase() : typeLine;
+  const typeName = t === "ally" ? typeLine.toUpperCase() : t === "study" ? typeLine.toLowerCase() : typeLine;
   ctx.fillStyle = bannerFill;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
@@ -292,7 +298,7 @@ export async function renderLandscape(
   }
 
   ctx.imageSmoothingQuality = "high"; // for the symbols too, with or without an icon
-  const icon = doc.icon ? await drawIcon(ctx, res.icons, doc.icon, t === "way" ? "way" : "landscape", T.icon) : undefined;
+  const icon = doc.icon ? await drawIcon(ctx, res.icons, doc.icon, t === "way" ? "way" : "landscape", T.icon, (swap ?? t) === "study" && !look && !isOwnIcon(doc.icon)) : undefined;
 
   const costAt = ownAnchor(L.cost, T.cost);
   const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols, "left", doc.level);
@@ -303,9 +309,10 @@ export async function renderLandscape(
   const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx), textStyle) : null;
   if (layout) paintText(ctx, layout, res.symbols, boxFill);
 
-  // credits: bold Times on the bar under the box (white on the dark Prophecy bar)
+  // credits: bold Times on the bar under the box (white on Prophecies, whose bar is dark, and on Studies)
   const c = L.credits;
-  ctx.fillStyle = (look ? !!look.metal && lightness(rgbOf(look.metal)) < 90 : (swap ?? t) === "prophecy") ? "#fff" : "#000";
+  const creditFill = (look ? !!look.metal && lightness(rgbOf(look.metal)) < 90 : ["prophecy", "study"].includes(swap ?? t)) ? "#fff" : "#000";
+  ctx.fillStyle = creditFill;
   const times = (s: number) => `700 ${s}px "${FONTS.times}"`;
   const leftText = doc.creditLeft ?? (doc.illustrator ? `Illustration: ${doc.illustrator}` : "");
   const spec = { size: c.size, baseline: c.baseline, maxWidth: c.maxWidth };
@@ -319,10 +326,10 @@ export async function renderLandscape(
   return {
     width: LANDSCAPE_W,
     height: LANDSCAPE_H,
-    title,
-    types,
-    creditLeft,
-    creditRight,
+    title: { ...title, light: bannerFill === "#fff" },
+    types: { ...types, light: bannerFill === "#fff" },
+    creditLeft: { ...creditLeft, light: creditFill === "#fff" },
+    creditRight: { ...creditRight, light: creditFill === "#fff" },
     cost: valueField({ ...REGIONS.cost, x1: costRight }, costBoxes, costAt, L.cost, T.cost),
     icon,
     text: {

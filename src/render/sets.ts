@@ -51,6 +51,7 @@ export const SET_STYLE: Record<string, SetStyle> = {
   // (its Projects and Artifacts have the usual coin)
   renaissance: { typeX: 675, landscape: { coin: DEFAULT_TEXT_STYLE.coin }, symbols: { coin: { inline: 93, big: 226 } }, landscapeTitle: { size: 83, cy: 87.6 } },
   nocturne: { symbols: { coin: { inline: 98.5 } }, landscapeTitle: { size: 83, cy: 84.6 } },
+  arcana: { typeX: 675, landscapeTitle: { size: 83, cy: 88 } },
   allies: { symbols: { bigVp: { shield: 213 } }, landscapeTitle: { size: 91, cy: 86.5 } },
 };
 

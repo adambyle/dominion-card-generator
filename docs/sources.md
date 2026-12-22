@@ -15,6 +15,9 @@ never edit it from here.**
     can never match their scan.
 - `tools/carddata.py` copies the second-edition cards (those in `research/printings.json`) to `assets/cards.json`,
   which the app offers as starting points. Run it again when the randomizer's data changes.
+- `research/previews.json` holds the previewed cards of a coming set (Arcana), in the same form, taken from the wiki by
+  hand. `tools/carddata.py` and the developer tools add those that the randomizer doesn't have yet. Add new
+  previews there; once the randomizer has the set, empty the file.
 - `data/raw/wiki-images.json`: file names, URLs and sizes of the wiki's images.
 
 ## Scans: the Dominion Strategy Wiki
@@ -50,11 +53,12 @@ Data only; the scripts are in `tools/`.
 
 | Path | In git | Contents |
 |---|---|---|
-| `cards/_fits.json` | yes | Line breaks, sizes and spacing read off 636 scans |
+| `cards/_fits.json` | yes | Line breaks, sizes and spacing read off 654 scans |
 | `cards/_titles.json` | yes | Lettering of 72 landscape titles |
 | `cards/<Name>.json`, `cards/_marks.json` | yes | Hand-corrected cards and the user's marks, once there are any |
 | `icons/` | yes | The wiki's set icons, the source of `assets/icons` |
 | `printings.json`, `wiki_versions.txt` | yes | Chosen printings; all versions on the wiki |
+| `previews.json` | yes | Previewed cards of a coming set |
 | `ref/` | no | The scans in use (≈ 840, 560 MB) |
 | `ref_old/` | no | Scans that were replaced by a better printing |
 | `ref_history/` | no | All full-size printings of the base-set cards |
@@ -74,7 +78,8 @@ python tools/wiki/editions.py
 
 The second replaces wrong printings and rewrites `printings.json`; `--dry` only reports.
 `fetch_history.py [set]` fetches every printing of a set. If a new set comes out, update the
-randomizer's data first, then `wiki_versions.txt`.
+randomizer's data first, then `wiki_versions.txt`. Previewed
+cards have no printing year in their file names yet and are not in `printings.json`.
 
 ## Fonts
 

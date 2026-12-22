@@ -71,8 +71,11 @@ a card.
 ## Editing on the card
 
 - **Parts**: hovering outlines each editable part; clicking puts a caret in it. Title, type line, cost,
-  Treasure corner values, credits, art, and the text box. The Heirloom scroll is an option in the
-  properties pane, off for new cards; turning it off keeps its text.
+  Treasure corner values, credits, art, and the text box. 
+- **Scroll**: *Scroll* in the properties pane chooses the Heirloom's yellow one, the Study's purple banner or none
+  (`EditorDoc.scroll`). By itself a Learning card has the Study banner, other cards none, and text that starts with
+  "Study:" or "Heirloom:" its own kind (`scrollOf`). Turning it off keeps its text; changing the kind changes the first word.
+  Clicking an empty Study banner starts it with "Study: ".
 - **Traveller arrow**: there by itself when the types include Traveller. *Traveller arrow* in the properties pane turns
   it on or off by hand (`EditorDoc.arrow`), on portrait cards.
 - **Text box**: a stack of *elements*: paragraphs, large values and dividing lines (type `---`). Click an
@@ -168,10 +171,11 @@ colors, or an own one. It changes only the color: type, lettering and layout sta
 
 ## Linked cards
 
-Cards that belong together (`CardRecord.link`): an Heirloom, a Traveller line, a split pile. *Linked cards* in the
+Cards that belong together (`CardRecord.link`): an Heirloom, a Study, a Traveller line, a split pile. *Linked cards* in the
 properties pane opens the others and has the menu to link and unlink.
 
 - **Making one**: *Heirloom* puts its name on the scroll (or uses the one there) and makes the Treasure - Heirloom card;
+  *Study* does the same with the purple banner, adds the type Learning, and makes the Study;
   *Next Traveller* adds the exchange text and the type, and makes a Traveller that costs $1 more; *Other card of a
   split pile* makes one with the same types.
 - They stand together in the set, with a bar beside them, and move together, to other sets too. Dragging one next to

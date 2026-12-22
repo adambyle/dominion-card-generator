@@ -3,7 +3,7 @@
 
 import { ASSET_BASE } from "../assets/paths";
 import type { Editor } from "../editor/editor";
-import { bigParts, cornerNodes, hasArrow, hasScroll, isCorner, isTimes, isValueField, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
+import { bigParts, cornerNodes, hasArrow, isCorner, isTimes, isValueField, scrollOf, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
 import type { Sym } from "../text/markup";
 import { alignElement, editElement, multiply, setLevel, setScroll, showArrow, sizeElement } from "./inspector";
 import type { MenuItem } from "./ui";
@@ -23,7 +23,7 @@ export interface MenuActions {
   exportImage(): void;
 }
 
-const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"]];
+const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"], ["book", "Book"]];
 
 const symbolRow = (editor: Editor): MenuItem => ({
   row: SYMBOLS.filter(([s]) => editor.takes(s)).map(([s, name, keys]) => ({ label: keys ? `${name} (type ${keys})` : name, src: `${ASSET_BASE}/symbols/${s}.png`, on: () => editor.addSymbol(s) })),
@@ -97,7 +97,7 @@ const newCards = (act: MenuActions): MenuItem[] => [
 /** `card`: false in the overview, where there is no card to insert into. */
 export function insertMenu(editor: Editor, act: MenuActions, card: boolean): MenuItem[] {
   if (!card) return newCards(act);
-  const scroll = hasScroll(editor.doc);
+  const scroll = scrollOf(editor.doc);
   return [
     { label: "Dividing line", hint: "type ---", on: () => editor.addRule() },
     { label: "Paragraph", hint: "Enter", on: () => editor.addParagraph() },
@@ -105,7 +105,7 @@ export function insertMenu(editor: Editor, act: MenuActions, card: boolean): Men
     ...SYMBOLS.map(([s, label, keys]): MenuItem => ({ label, hint: keys && `type ${keys}`, disabled: !editor.takes(s), on: () => editor.addSymbol(s) })),
     "line",
     { label: editor.doc.art ? "Replace art…" : "Art…", on: act.pickArt },
-    ...(shapeOf(editor.doc) === "portrait" ? [{ label: "Heirloom scroll", disabled: scroll, on: () => setScroll(editor, true) }, { label: "Traveller arrow", disabled: hasArrow(editor.doc), on: () => showArrow(editor, true) }] : []),
+    ...(shapeOf(editor.doc) === "portrait" ? [{ label: "Heirloom scroll", disabled: scroll === "heirloom", on: () => setScroll(editor, "heirloom") }, { label: "Study banner", disabled: scroll === "study", on: () => setScroll(editor, "study") }, { label: "Traveller arrow", disabled: hasArrow(editor.doc), on: () => showArrow(editor, true) }] : []),
     "line",
     ...newCards(act),
   ];

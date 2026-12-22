@@ -80,10 +80,10 @@ export function landscapePlates(dir = `${ASSET_BASE}/landscape`): (t: LandscapeT
 
 /** Symbol images for costs and the text box. */
 export async function loadSymbols() {
-  const [coin, vp, debt, potion, sun] = await Promise.all(
-    ["coin", "vp", "debt", "potion", "sun"].map((n) => loadBitmap(`${ASSET_BASE}/symbols/${n}.png`)),
+  const [coin, vp, debt, potion, sun, book] = await Promise.all(
+    ["coin", "vp", "debt", "potion", "sun", "book"].map((n) => loadBitmap(`${ASSET_BASE}/symbols/${n}.png`)),
   );
-  return { coin: coin!, vp: vp!, debt: debt!, potion: potion!, sun: sun! };
+  return { coin: coin!, vp: vp!, debt: debt!, potion: potion!, sun: sun!, book: book! };
 }
 
 /** Loads each thing once; one that failed (a dropped connection) is tried again when next needed. */
@@ -118,12 +118,12 @@ export async function loadPlates(dir = `${ASSET_BASE}/portrait`): Promise<PlateS
   };
 }
 
-/** The text-box overlays (Heirloom scroll, Traveller arrow). */
+/** The text-box overlays (Heirloom scroll, Study banner, Traveller arrow). */
 export async function loadOverlays(dir = `${ASSET_BASE}/portrait`) {
-  const spec = (await (await fetchOk(`${dir}/plates.json`)).json()) as { overlays: Record<"heirloom" | "traveller", { file: string; x: number; y: number }> };
+  const spec = (await (await fetchOk(`${dir}/plates.json`)).json()) as { overlays: Record<"heirloom" | "study" | "traveller", { file: string; x: number; y: number }> };
   const get = async (o: { file: string; x: number; y: number }) => ({ image: await loadBitmap(`${dir}/${o.file}`), x: o.x, y: o.y });
-  const [heirloom, traveller] = await Promise.all([get(spec.overlays.heirloom), get(spec.overlays.traveller)]);
-  return { heirloom, traveller };
+  const [heirloom, study, traveller] = await Promise.all([get(spec.overlays.heirloom), get(spec.overlays.study), get(spec.overlays.traveller)]);
+  return { heirloom, study, traveller };
 }
 
 /** Set icons and their measured places (assets/icons); images load on first use. `own` finds the

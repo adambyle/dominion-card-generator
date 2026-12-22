@@ -18,7 +18,7 @@ export interface Hint {
   now: string;
 }
 
-const SIGN: Record<Sym, string> = { coin: "$", debt: "debt", potion: "potion", vp: "VP", sun: "Sun" };
+const SIGN: Record<Sym, string> = { coin: "$", debt: "debt", potion: "potion", vp: "VP", sun: "Sun", book: "Book" };
 /** One character per node, so that places in the text are places in the nodes. */
 const flat = (nodes: readonly Node[]) => nodes.map((n) => (n.t === "c" ? n.c[0]! : "\uE000")).join("");
 const say = (nodes: readonly Node[]) => nodes.map((n) => (n.t === "c" ? n.c : n.s === "coin" ? `$${n.v}` : `${n.v}${SIGN[n.s]}`)).join("");

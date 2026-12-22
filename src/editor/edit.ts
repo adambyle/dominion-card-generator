@@ -225,7 +225,7 @@ function vpShortcut(st: EditState): void {
 }
 
 export function insertSymbol(st: EditState, sym: Sym, rules: Rules): void {
-  if ((rules === "value" || rules === "cost") && (sym === "vp" || sym === "sun")) return; // costs and corners: no VP
+  if ((rules === "value" || rules === "cost") && (sym === "vp" || sym === "sun" || sym === "book")) return; // costs and corners: no VP
   deleteSelection(st);
   const n = st.nodes;
   if (st.caret.inner !== undefined) {

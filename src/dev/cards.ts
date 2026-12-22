@@ -13,15 +13,15 @@ export async function loadCardData(): Promise<{ byFile: Map<string, RealCard>; s
     fetch("/dev/cards.json").then((r) => (r.ok ? r.json() : { cards: [] })).catch(() => ({ cards: [] })),
     fetch("/dev/scans.json").then((r) => (r.ok ? r.json() : [])).catch(() => []),
     fetch("/research/printings.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
-  ])) as [{ cards: RealCard[] }, string[], Record<string, unknown> | null];
-  const byFile = new Map<string, RealCard>();
+  ])) as [{ cards: (RealCard & { preview?: boolean })[] }, string[], Record<string, unknown> | null];
+  const byFile = new Map<string, RealCard & { preview?: boolean }>();
   for (const c of cards.cards) {
     const f = c.image ?? `${c.wikiTitle}.jpg`;
     c.text = cleanText(c.text);
     if (c.text2) c.text2 = cleanText(c.text2);
     if (!byFile.has(f)) byFile.set(f, c);
   }
-  return { byFile, scans: printings ? scans.filter((f) => f in printings) : scans };
+  return { byFile, scans: printings ? scans.filter((f) => f in printings || byFile.get(f)?.preview) : scans };
 }
 
 /** A hand-corrected version of a card (research/cards), saved from the editor's ?ref= view. */

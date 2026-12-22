@@ -1,13 +1,13 @@
 // Cards that belong with another one: what a new one starts with, and what the first gets for it.
 
-import { cardTypes, chars, costNodes, elementsFromMarkup, newElement, plain, TYPE_SEP, type EditorDoc } from "../editor/model";
+import { cardTypes, chars, costNodes, elementsFromMarkup, newElement, plain, SCROLL_START, scrollOf, setScrollKind, TYPE_SEP, type EditorDoc } from "../editor/model";
+import type { ScrollKind } from "../render/card";
 import { costOf } from "./stats";
 
-export type Partner = "heirloom" | "traveller" | "pile";
-const HEIRLOOM = /^\s*Heirloom:\s*/i;
+export type Partner = "heirloom" | "study" | "traveller" | "pile";
 
-/** The name on a card's Heirloom scroll. */
-export const heirloomOf = (doc: EditorDoc): string => plain(doc.heirloom).replace(HEIRLOOM, "").trim();
+/** The name on a card's Heirloom scroll or Study banner, "" if it has another one or none. */
+export const scrollName = (doc: EditorDoc, kind: ScrollKind): string => (scrollOf(doc) === kind ? plain(doc.heirloom).replace(/^\s*(Heirloom|Study):\s*/i, "").trim() : "");
 
 const curly = (s: string) => s.replace(/'/g, "’");
 const withType = (doc: EditorDoc, type: string) => {
@@ -19,6 +19,7 @@ const withType = (doc: EditorDoc, type: string) => {
 export function partnerOf(doc: EditorDoc, kind: Partner, name: string, blank: EditorDoc): EditorDoc {
   const title = chars(curly(name));
   if (kind === "heirloom") return { ...blank, title, types: chars("Treasure - Heirloom"), cost: costNodes({ coin: 2, debt: 0, potion: false }) };
+  if (kind === "study") return { ...blank, title, types: chars("Study"), cost: [] };
   if (kind === "pile") return { ...blank, title, types: structuredClone(doc.types) };
   // each Traveller costs $1 more than the one before
   const { coin } = costOf(doc);
@@ -27,9 +28,10 @@ export function partnerOf(doc: EditorDoc, kind: Partner, name: string, blank: Ed
 
 /** Makes the first card name the new one, unless it does already. */
 export function mention(doc: EditorDoc, kind: Partner, name: string): void {
-  if (kind === "heirloom") {
-    doc.scroll = true;
-    if (!heirloomOf(doc)) doc.heirloom = chars(`Heirloom: ${curly(name)}`);
+  if (kind === "heirloom" || kind === "study") {
+    if (kind === "study") doc.types = withType(doc, "Learning");
+    if (!scrollName(doc, kind)) doc.heirloom = chars(SCROLL_START[kind] + curly(name));
+    setScrollKind(doc, kind);
   } else if (kind === "traveller") {
     doc.types = withType(doc, "Traveller");
     if (doc.elements.some((e) => /exchange (it|this) for/.test(plain(e.nodes)))) return;

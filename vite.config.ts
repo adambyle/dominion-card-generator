@@ -22,7 +22,11 @@ function devData(): Plugin {
       server.middlewares.use("/dev/cards.json", (_req, res) => {
         const f = resolve(RANDOMIZER, "src/data/cards.json");
         res.setHeader("content-type", "application/json");
-        res.end(existsSync(f) ? readFileSync(f) : JSON.stringify({ cards: [] }));
+        type Data = { cards: { name: string; set: string; preview?: boolean }[] };
+        const data: Data = existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : { cards: [] };
+        // cards of a coming set, until the randomizer has them
+        const previews = (JSON.parse(readFileSync("research/previews.json", "utf8")) as Data).cards.filter((p) => !data.cards.some((c) => c.name === p.name && c.set === p.set));
+        res.end(JSON.stringify({ ...data, cards: [...data.cards, ...previews.map((p) => ({ ...p, preview: true }))] }));
       });
       server.middlewares.use("/dev/scans.json", (_req, res) => {
         res.setHeader("content-type", "application/json");

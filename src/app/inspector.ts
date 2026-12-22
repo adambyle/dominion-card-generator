@@ -2,11 +2,12 @@
 
 import type { Editor } from "../editor/editor";
 import type { PartId } from "../editor/snap";
-import { autoCorners, bigParts, CARD_COLORS, cardTypes, chars, cornerNodes, cornersMatch, fillCorners, hasArrow, hasScroll, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, ownIconId, plain, SET_ICONS, setArrow, setArtPlace, setPieceMove, setShape, setTextBox, setTimes, settleCorners, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
+import { autoCorners, bigParts, CARD_COLORS, cardTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, ownIconId, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
 import { textOf } from "../editor/edit";
 import { resolveColors, type ColorKey } from "../render/colors";
 import { isOwnColor, ownColorKey, type OwnColor } from "../render/recolor";
 import type { Rect } from "../render/info";
+import type { ScrollKind } from "../render/card";
 import { LANDSCAPE_TYPES, landscapeType, type LandscapeType } from "../render/landscape";
 import { wordingHints } from "../editor/wording";
 import { checkCard, type Issue } from "../library/check";
@@ -41,12 +42,13 @@ export const ADD_ICON = "+";
 
 export const LEVEL_HINT = "Real cards print debt a little higher than the coin beside it; Level lines them up";
 
-/** Shows or hides the Heirloom scroll; hiding keeps its text for when it comes back. */
-export function setScroll(editor: Editor, on: boolean): void {
-  if (on === hasScroll(editor.doc)) return;
-  editor.change(on ? "Add Heirloom scroll" : "Remove Heirloom scroll", (d) => {
-    d.scroll = on;
-    if (on && !plain(d.heirloom).trim()) d.heirloom = chars("Heirloom: ");
+const SCROLLS: Record<ScrollKind, string> = { heirloom: "Heirloom scroll", study: "Study banner" };
+/** Shows the Heirloom scroll, the Study banner or neither; hiding keeps the text for when it comes back. */
+export function setScroll(editor: Editor, on: ScrollKind | null): void {
+  const was = scrollOf(editor.doc);
+  if (on === was) return;
+  editor.change(on ? `Add ${SCROLLS[on]}` : `Remove ${SCROLLS[was!]}`, (d) => {
+    setScrollKind(d, on);
   });
   if (on) editor.setFocus({ kind: "field", id: "heirloom" });
   else if (editor.focus?.kind === "field" && editor.focus.id === "heirloom") editor.setFocus(null);
@@ -159,8 +161,8 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   });
   if (portrait) {
     card.push({
-      id: "scroll", type: "segments", label: "Heirloom scroll", title: "The yellow scroll that names a card's Heirloom", value: hasScroll(doc) ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
-      set: (v) => setScroll(editor, v === "on"),
+      id: "scroll", type: "select", label: "Scroll", title: "At the bottom of the text: the yellow scroll that names a card's Heirloom, or the purple banner that names a Learning card's Study", value: scrollOf(doc) ?? "off", options: [["off", "None"], ["heirloom", "Heirloom (yellow)"], ["study", "Study (purple)"]],
+      set: (v) => setScroll(editor, v === "off" ? null : (v as ScrollKind)),
     }, {
       id: "arrow", type: "segments", label: "Traveller arrow", title: "The pale arrow behind the text; by itself on cards with the type Traveller", value: hasArrow(doc) ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
       set: (v) => showArrow(editor, v === "on"),
@@ -171,7 +173,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   out.push({
     title: "Linked cards", controls: [
       ...(act.linked.length ? [{ id: "links", type: "hints" as const, items: act.linked.map(({ id, name }) => ({ text: name, button: "Open", title: `Edit ${name}`, on: () => act.openCard(id) })) }] : []),
-      { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together: an Heirloom, the next Traveller, a split pile", on: act.linkMenu }] },
+      { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together: an Heirloom, a Study, the next Traveller, a split pile", on: act.linkMenu }] },
     ],
   });
 
@@ -274,7 +276,7 @@ function elementSection(editor: Editor): Section | null {
 
 const PART_NAMES: Record<PartId, string> = {
   title: "Title", types: "Types", cost: "Cost", cornerLeft: "Left corner value", cornerRight: "Right corner value",
-  creditLeft: "Illustration credit", creditRight: "Copyright", heirloom: "Heirloom scroll", icon: "Set icon", text: "Text box",
+  creditLeft: "Illustration credit", creditRight: "Copyright", heirloom: "Scroll", icon: "Set icon", text: "Text box",
 };
 
 /** The numbers of a line, value row, icon or the text box. */

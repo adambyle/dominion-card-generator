@@ -26,7 +26,7 @@ import { wordingHints } from "./editor/wording";
 import { checkCard } from "./library/check";
 import { cleanDoc } from "./library/clean";
 import { memoryStore, openStore } from "./library/db";
-import { heirloomOf, mention, partnerOf, type Partner } from "./library/partners";
+import { mention, partnerOf, scrollName, type Partner } from "./library/partners";
 import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { copiesOf } from "./library/sheet";
 import { applyDefaults, cardName, Library, type Bundle, type VersionRecord } from "./library/library";
@@ -563,13 +563,13 @@ async function newFrom(real: RealCard): Promise<void> {
 /** Makes a card that belongs with the open one: the open one names it, and they are linked. */
 async function makePartner(kind: Partner): Promise<void> {
   const from = openId;
-  const given = kind === "heirloom" ? heirloomOf(editor.doc) : "";
-  const name = given || (await askText(kind === "heirloom" ? "Name the Heirloom" : kind === "traveller" ? "Name the next Traveller" : "Name the other card of the pile", "", "Make card"));
+  const given = kind === "heirloom" || kind === "study" ? scrollName(editor.doc, kind) : "";
+  const name = given || (await askText(kind === "heirloom" ? "Name the Heirloom" : kind === "study" ? "Name the Study" : kind === "traveller" ? "Name the next Traveller" : "Name the other card of the pile", "", "Make card"));
   if (!name || openId !== from) return;
   const doc = partnerOf(editor.doc, kind, name, lib.blankCard(setOf()));
   const next = structuredClone(editor.doc);
   mention(next, kind, name);
-  if (JSON.stringify(next) !== JSON.stringify(editor.doc)) editor.change(kind === "heirloom" ? "Add Heirloom" : "Lead to the next Traveller", (d) => mention(d, kind, name));
+  if (JSON.stringify(next) !== JSON.stringify(editor.doc)) editor.change(kind === "heirloom" ? "Add Heirloom" : kind === "study" ? "Add Study" : "Lead to the next Traveller", (d) => mention(d, kind, name));
   await flush();
   const made = await lib.addCard(setOf(), doc, from);
   await lib.link(made.id, from);
@@ -596,10 +596,11 @@ function linkMenu(at: HTMLElement): void {
   if (detached) return;
   const group = lib.linked(openId).map((c) => c.id);
   const others = lib.cardsOf(setOf()).filter((c) => c.id !== openId && !group.includes(c.id));
-  const given = heirloomOf(editor.doc);
+  const given = scrollName(editor.doc, "heirloom"), study = scrollName(editor.doc, "study");
   openMenu(at, [
     { heading: "Make a card that belongs to this one" },
     { label: given ? `Heirloom: ${given}` : "Heirloom", on: () => run(makePartner("heirloom")) },
+    { label: study ? `Study: ${study}` : "Study", on: () => run(makePartner("study")) },
     { label: "Next Traveller", on: () => run(makePartner("traveller")) },
     { label: "Other card of a split pile", on: () => run(makePartner("pile")) },
     ...(others.length ? ["line", {
@@ -640,6 +641,7 @@ function quickSearch(): void {
       cmd("Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
       cmd("Delete card", () => run(deleteCards([openId])), undefined, "remove"),
       cmd("Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
+      cmd("Make a Study", () => run(makePartner("study")), undefined, "link learning"),
       cmd("Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
     ]),
     ...(PRINTING ? [cmd("Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper")] : []),
