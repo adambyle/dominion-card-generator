@@ -1,5 +1,5 @@
 // Browser loaders: frame assets as pixel arrays, images as bitmaps, fonts via the FontFace API.
-import { FONTS } from "../render/fonts";
+import { FONT_FILES } from "../render/fonts";
 import type { IconSource } from "../render/card";
 import type { LandscapeType } from "../render/landscape";
 import type { ColorName } from "../render/colors";
@@ -130,15 +130,6 @@ export async function loadIcons(dir = `${ASSET_BASE}/icons`): Promise<IconSource
     },
   };
 }
-
-const FONT_FILES: [family: string, file: string, desc: FontFaceDescriptors][] = [
-  [FONTS.trajan, "Trajan Pro Bold.ttf", { weight: "700" }],
-  [FONTS.times, "times.ttf", { weight: "400", style: "normal" }],
-  [FONTS.times, "timesbd.ttf", { weight: "700", style: "normal" }],
-  [FONTS.times, "timesi.ttf", { weight: "400", style: "italic" }],
-  [FONTS.times, "timesbi.ttf", { weight: "700", style: "italic" }],
-  [FONTS.minion, "MinionStd-Black.otf", { weight: "900" }],
-];
 
 /**
  * Loads the real card fonts from the git-ignored fonts/ folder. Rendering waits for this, so the

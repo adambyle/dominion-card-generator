@@ -73,6 +73,13 @@ include Traveller); lists; all set icons.
 **Small known differences from print**: Sacrifice's aligned second column (the user said not now), Gold
 Mine's larger debt number, and brightness differences between print runs.
 
+## Building
+
+`npm run build` writes a self-contained site to `dist/` (git-ignored, since it includes the fonts): the
+bundle in `app/`, the card images in `assets/` and the six fonts the app loads in `fonts/`. It fails if a
+font is missing. It expects to be served from the root of a domain. `npm run preview` serves it on port
+5181 ("built" in `.claude/launch.json`). The developer tools are left out.
+
 ## Checks
 
 ```powershell

@@ -21,8 +21,8 @@ history is in git, and decisions and preferences are in Claude's memory.
   783 second-edition cards were compared with their scans. What still differs is mostly the vertical
   position of the text; ours is centered, which the user prefers to the print.
 - **Prototype**: the editor. The next work is there.
-- **Local use only**: the fonts are licensed and not in the repo, and `npm run build` does not copy
-  `assets/` or `fonts/`, so its output cannot run by itself yet.
+- **Not published yet.** `npm run build` makes a complete app in `dist/`. The fonts are not in the repo,
+  so a build for publishing must be made on a computer that has them.
 
 ## Settled decisions
 

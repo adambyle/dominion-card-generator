@@ -76,6 +76,6 @@ randomizer's data first, then `wiki_versions.txt`.
 
 ## Fonts
 
-`fonts/` is git-ignored: the user holds the licenses and the app is for local use for now. **Never
-commit them.** The app needs `Trajan Pro Bold.ttf`, `times.ttf`, `timesbd.ttf`, `timesi.ttf`,
+`fonts/` is git-ignored: the user holds the licenses. **Never commit them**; the published build
+bundles them instead (the user's decision). The app needs `Trajan Pro Bold.ttf`, `times.ttf`, `timesbd.ttf`, `timesi.ttf`,
 `timesbi.ttf` and `MinionStd-Black.otf`, and names any that are missing.

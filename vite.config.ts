@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { FONT_FILES } from "./src/render/fonts";
 
 // The app is served from the repo root: assets/ (committed frame plates) and fonts/ (git-ignored,
-// licensed, local use only) are fetched at runtime from /assets/... and /fonts/....
+// licensed) are fetched at runtime from /assets/... and /fonts/...; the build copies both to dist/.
 
 const RANDOMIZER = resolve(process.env.RANDOMIZER_DIR ?? "../dominion-randomizer");
 const REF = resolve("research/ref");
@@ -77,8 +78,25 @@ function devData(): Plugin {
   };
 }
 
+/** Makes dist/ complete: the card images, and the fonts the app loads (not the rest of fonts/). */
+function copyRuntimeFiles(): Plugin {
+  return {
+    name: "dcg-copy-runtime-files",
+    apply: "build",
+    writeBundle({ dir }) {
+      const out = dir ?? "dist";
+      cpSync("assets", resolve(out, "assets"), { recursive: true });
+      const missing = FONT_FILES.map(([, f]) => f).filter((f) => !existsSync(resolve("fonts", f)));
+      if (missing.length) this.error(`missing in fonts/: ${missing.join(", ")} (see docs/sources.md)`);
+      mkdirSync(resolve(out, "fonts"), { recursive: true });
+      for (const [, f] of FONT_FILES) copyFileSync(resolve("fonts", f), resolve(out, "fonts", f));
+    },
+  };
+}
+
 export default defineConfig({
   publicDir: false,
-  plugins: [devData()],
+  plugins: [devData(), copyRuntimeFiles()],
+  build: { assetsDir: "app" }, // the bundle; assets/ holds the card images
   server: { port: 5180 },
 });
