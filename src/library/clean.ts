@@ -1,0 +1,141 @@
+// Reads a card document that came from outside (a set file, old storage): keeps what is well formed
+// and drops the rest, so a damaged or hand-edited file can't break the editor.
+
+import { CARD_COLORS, newDoc, newId, type EditorDoc, type Node, type TextElement } from "../editor/model";
+import type { CardDefaults } from "./library";
+import type { Rect } from "../render/info";
+import { LANDSCAPE_TYPES } from "../render/landscape";
+import type { FieldPart, PartLayout, Tweak } from "../render/tweak";
+import type { ColorKey } from "../render/colors";
+import { isHex, type ColorLook, type OwnColor } from "../render/recolor";
+import type { Sym } from "../text/markup";
+
+type Raw = Record<string, unknown>;
+const SYMS: Sym[] = ["coin", "debt", "potion", "vp", "sun"];
+const isRaw = (v: unknown): v is Raw => !!v && typeof v === "object" && !Array.isArray(v);
+const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const oneOf = <T>(v: unknown, list: readonly T[], or: T): T => (list.includes(v as T) ? (v as T) : or);
+
+function nodes(v: unknown): Node[] {
+  if (!Array.isArray(v)) return [];
+  const out: Node[] = [];
+  for (const n of v) {
+    if (!isRaw(n)) continue;
+    const style = { ...(typeof n.b === "boolean" ? { b: n.b } : {}), ...(typeof n.i === "boolean" ? { i: n.i } : {}) };
+    if (n.t === "c" && typeof n.c === "string") for (const c of n.c) out.push({ t: "c", c, ...style });
+    else if (n.t === "s" && SYMS.includes(n.s as Sym)) {
+      out.push({ t: "s", s: n.s as Sym, v: typeof n.v === "string" ? n.v : "", ...style, ...(n.auto === true ? { auto: true } : {}) });
+    }
+  }
+  return out;
+}
+
+function element(v: unknown): TextElement | null {
+  if (!isRaw(v)) return null;
+  return {
+    id: num(v.id) ?? newId(),
+    kind: oneOf(v.kind, ["para", "value", "rule"] as const, "para"),
+    nodes: nodes(v.nodes),
+    mt: num(v.mt) ?? 0,
+    mb: num(v.mb) ?? 0,
+    ...present({ k: between(v.k, 0.2, 4) }),
+    ...(v.small === true ? { small: true } : {}),
+    ...(v.align === "left" ? { align: "left" as const } : {}),
+  };
+}
+
+const between = (v: unknown, min: number, max: number): number | undefined => {
+  const n = num(v);
+  return n === undefined ? undefined : Math.min(max, Math.max(min, n));
+};
+/** Keeps the values that are there. */
+const present = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+
+const PARTS: FieldPart[] = ["title", "types", "cost", "cornerLeft", "cornerRight", "creditLeft", "creditRight", "heirloom", "icon"];
+
+function partLayout(v: unknown): PartLayout | undefined {
+  if (!isRaw(v)) return undefined;
+  const parts: PartLayout["parts"] = {};
+  for (const id of PARTS) {
+    const t = isRaw(v.parts) ? v.parts[id] : undefined;
+    if (!isRaw(t)) continue;
+    const own: Tweak = present({ size: between(t.size, 5, 1500), dx: between(t.dx, -2000, 2000), dy: between(t.dy, -2000, 2000), w: between(t.w, 20, 2000) });
+    if (Object.keys(own).length) parts[id] = own;
+  }
+  let box: Rect | undefined;
+  if (isRaw(v.box)) {
+    const [x0, y0, x1, y1] = [v.box.x0, v.box.y0, v.box.x1, v.box.y1].map((n) => between(n, -2000, 4000));
+    if (x0 !== undefined && y0 !== undefined && x1 !== undefined && y1 !== undefined && x1 - x0 >= 50 && y1 - y0 >= 50) box = { x0, y0, x1, y1 };
+  }
+  if (!box && !Object.keys(parts).length) return undefined;
+  return { ...(Object.keys(parts).length ? { parts } : {}), ...(box ? { box } : {}) };
+}
+
+export function cleanDefaults(v: unknown): CardDefaults | undefined {
+  if (!isRaw(v)) return undefined;
+  const text = (x: unknown) => (nodes(x).length ? nodes(x) : undefined);
+  const d: CardDefaults = present({ icon: typeof v.icon === "string" && v.icon ? v.icon : undefined, creditLeft: text(v.creditLeft), creditRight: text(v.creditRight) });
+  return Object.keys(d).length ? d : undefined;
+}
+
+/** A set's own colors; those without a usable banner color are dropped. */
+export function cleanColors(v: unknown): OwnColor[] {
+  const out: OwnColor[] = [];
+  for (const c of Array.isArray(v) ? v : []) {
+    if (!isRaw(c) || typeof c.id !== "string" || !OWN_ID.test(c.id) || !isRaw(c.look) || !isHex(c.look.banner) || out.some((o) => o.id === c.id)) continue;
+    const l = c.look;
+    const hex = (x: unknown) => (isHex(x) ? x : undefined);
+    const ink = (x: unknown) => (x === "black" || x === "white" ? x : undefined);
+    const look: ColorLook = present({
+      texture: oneOf(l.texture, CARD_COLORS, "action"), banner: l.banner as string, grain: between(l.grain, 0, 2.5), edge: hex(l.edge), center: hex(l.center),
+      spread: between(l.spread, 0.2, 4), metal: hex(l.metal), wide: hex(l.wide), ink: ink(l.ink), textInk: ink(l.textInk),
+    });
+    out.push({ id: c.id, name: typeof c.name === "string" && c.name.trim() ? c.name : "Own color", look });
+  }
+  return out;
+}
+
+const OWN_ID = /^[\w-]{1,64}$/;
+const colorKey = (v: unknown): ColorKey | undefined =>
+  (typeof v === "string" && v.startsWith("own:") && OWN_ID.test(v.slice(4)) ? (v as ColorKey) : CARD_COLORS.find((c) => c === v));
+
+export function cleanDoc(v: unknown): EditorDoc | null {
+  if (!isRaw(v) || v.v !== 1) return null;
+  const doc = newDoc();
+  for (const k of ["title", "types", "cost", "cornerLeft", "cornerRight", "creditLeft", "creditRight", "heirloom"] as const) doc[k] = nodes(v[k]);
+  if (typeof v.icon === "string") doc.icon = v.icon;
+  if (typeof v.printing === "string") doc.printing = v.printing;
+  if (typeof v.scroll === "boolean") doc.scroll = v.scroll;
+  const seen = new Set<number>();
+  for (const e of Array.isArray(v.elements) ? v.elements : []) {
+    const el = element(e);
+    if (!el) continue;
+    if (seen.has(el.id)) el.id = Math.max(...seen) + 1;
+    seen.add(el.id);
+    doc.elements.push(el);
+  }
+  if (isRaw(v.text)) {
+    const body = num(v.text.body), lead = num(v.text.lead), pitch = num(v.text.pitch);
+    if (body ?? lead ?? pitch) doc.text = { ...(body ? { body } : {}), ...(lead ? { lead } : {}), ...(pitch ? { pitch } : {}) };
+  }
+  if (isRaw(v.titleStyle)) {
+    const [size, stretch, x, cy] = [v.titleStyle.size, v.titleStyle.stretch, v.titleStyle.x, v.titleStyle.cy].map(num);
+    if (size && stretch && x !== undefined && cy !== undefined) doc.titleStyle = { size, stretch, x, cy };
+  }
+  if (isRaw(v.art) && typeof v.art.id === "string") {
+    doc.art = present({ id: v.art.id, zoom: between(v.art.zoom, 1, 20), x: between(v.art.x, 0, 1), y: between(v.art.y, 0, 1) });
+  }
+  if (v.shape === "portrait" || v.shape === "landscape") doc.shape = v.shape;
+  const plate = LANDSCAPE_TYPES.find((t) => t === v.plate);
+  if (plate) doc.plate = plate;
+  if (isRaw(v.layout)) {
+    const all = present({ portrait: partLayout(v.layout.portrait), landscape: partLayout(v.layout.landscape) });
+    if (Object.keys(all).length) doc.layout = all;
+  }
+  const ignore = (Array.isArray(v.ignore) ? v.ignore : []).filter((k) => typeof k === "string");
+  if (ignore.length) doc.ignore = ignore;
+  doc.boxStyle = oneOf(v.boxStyle, ["auto", "half", "edges"] as const, "auto");
+  doc.color1 = colorKey(v.color1) ?? LANDSCAPE_TYPES.find((t) => t === v.color1) ?? "auto";
+  doc.color2 = v.color2 === "none" ? "none" : colorKey(v.color2) ?? "auto";
+  return doc;
+}

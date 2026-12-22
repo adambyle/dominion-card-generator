@@ -58,6 +58,8 @@ export interface BigPart {
 export interface Margins {
   mt?: number;
   mb?: number;
+  /** The block's size compared to the automatic one (a divider's length). */
+  k?: number;
 }
 
 export type Block = Margins & (

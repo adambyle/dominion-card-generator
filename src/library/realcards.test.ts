@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { plain, toCardDoc } from "../editor/model";
-import { cleanText, docFor, listMarkup, type CardRecord } from "./cards";
+import { cleanText, docFor, listMarkup, type RealCard } from "./realcards";
 
-const rec = (o: Partial<CardRecord>): CardRecord => ({
+const rec = (o: Partial<RealCard>): RealCard => ({
   name: "X", set: "nocturne", types: ["Action"], cost: { coin: 2, debt: 0, potion: false }, text: "", wikiTitle: "X", ...o,
 });
 

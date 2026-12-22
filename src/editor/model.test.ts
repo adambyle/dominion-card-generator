@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import plates from "../../assets/portrait/plates.json";
+import { artAt, lineSize, placeArt, withBox } from "../render/tweak";
+import { DEFAULT_TEXT_STYLE } from "../text/layout";
+import { chars, colorsOf, newDoc, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tintOf, toCardDoc, tweakOf, type EditorDoc } from "./model";
+
+describe("toCardDoc", () => {
+  it("doesn't take a set's printed sizes from the chosen icon", () => {
+    const doc = { ...newDoc(), icon: "seaside" };
+    expect(toCardDoc(doc)).toMatchObject({ icon: "seaside", printing: undefined });
+    expect(toCardDoc({ ...doc, printing: "seaside" }).printing).toBe("seaside");
+  });
+
+  it("shows the Heirloom scroll by its option, else when it has text", () => {
+    const doc = newDoc();
+    expect(toCardDoc(doc).heirloom).toBeUndefined();
+    expect(toCardDoc({ ...doc, scroll: true }).heirloom).toBe("");
+    const goat = { ...doc, heirloom: chars("Heirloom: Goat") };
+    expect(toCardDoc(goat).heirloom).toBe("Heirloom: Goat");
+    expect(toCardDoc({ ...goat, scroll: false }).heirloom).toBeUndefined();
+  });
+});
+
+describe("sizes and places set by hand", () => {
+  it("leaves no trace once everything is automatic again", () => {
+    const doc = newDoc();
+    setTweak(doc, "title", { size: 80, dx: 5 });
+    setTweak(doc, "title", { dy: 3, dx: 0 });
+    expect(tweakOf(doc, "title")).toEqual({ size: 80, dy: 3 });
+    setTweak(doc, "title", { size: undefined, dy: 0 });
+    expect(doc).toEqual(newDoc());
+    const auto = { x0: 95, y0: 1100, x1: 1165, y1: 1735 };
+    setTextBox(doc, { ...auto, x0: 200 }, auto);
+    expect(toCardDoc(doc).layout?.box?.x0).toBe(200);
+    setTextBox(doc, auto, auto);
+    expect(doc).toEqual(newDoc());
+  });
+
+  it("keeps portrait and landscape apart", () => {
+    const doc = { ...newDoc(), types: chars("Action") };
+    setTweak(doc, "cost", { dx: 9 });
+    setShape(doc, "landscape");
+    expect(tweakOf(doc, "cost")).toEqual({});
+    setShape(doc, "portrait");
+    expect(doc.shape).toBeUndefined();
+    expect(shapeOf(doc)).toBe("portrait");
+    expect(tweakOf(doc, "cost")).toEqual({ dx: 9 });
+  });
+
+  it("uses an own size as it is, and shrinks to an own width", () => {
+    expect(lineSize(100, 900, 1800)).toEqual({ size: 50, auto: 50, room: 900, autoRoom: 900 });
+    expect(lineSize(100, 900, 1800, { size: 70 }).size).toBe(70);
+    expect(lineSize(100, 900, 1800, { w: 1200 }).size).toBeCloseTo(66.7, 1);
+    expect(lineSize(100, 900, 1800, { size: 70, w: 900 }).size).toBe(50);
+  });
+
+  it("keeps the art over its window", () => {
+    const win = { x0: 60, y0: 200, x1: 1060, y1: 1000 }, art = { width: 500, height: 800 };
+    expect(placeArt(art, win)).toEqual({ x0: 60, y0: -200, x1: 1060, y1: 1400 });
+    expect(placeArt(art, win, { y: 0 }).y0).toBe(200);
+    const p = placeArt(art, win, { zoom: 2, x: 0.3, y: 0.6 });
+    expect(artAt(p, win)).toEqual({ x: 0.3, y: 0.6 });
+    const doc = { ...newDoc(), art: { id: "a" } };
+    setArtPlace(doc, { zoom: 2, x: 0.3 });
+    setArtPlace(doc, { zoom: 1, x: 0.5 });
+    expect(doc.art).toEqual({ id: "a" });
+  });
+
+  it("moves the text with its box", () => {
+    const st = withBox(DEFAULT_TEXT_STYLE, { x0: 200, y0: 1200, x1: 700, y1: 1500 });
+    expect(st).toMatchObject({ centerX: 450, maxWidth: 500, top: 1200, bottom: 1500, dividerWidth: 450 });
+    expect(st.centerY).toBeCloseTo(1350 + 7.5);
+  });
+});
+
+it("tints only the edges of an Action-Victory box, as the newest printings do", () => {
+  expect(plates.box.fillPairs).not.toContainEqual(["action", "victory"]);
+  expect(plates.box.fillPairs).toContainEqual(["treasure", "victory"]);
+});
+
+describe("landscape colors", () => {
+  const event = (color1: EditorDoc["color1"]) => ({ ...newDoc(), types: chars("Event"), color1 });
+  it("follow the type until one is chosen", () => {
+    expect(tintOf(event("auto"))).toBeUndefined();
+    expect(tintOf(event("landmark"))).toBe("landmark");
+    expect(tintOf(event("victory"))).toMatchObject({ banner: "#accb96" });
+  });
+  it("an own color the set no longer has counts as automatic, and so does a landscape's on a portrait card", () => {
+    const look = { texture: "action" as const, banner: "#123456" };
+    expect(tintOf(event("own:x"), { "own:x": look })).toBe(look);
+    expect(tintOf(event("own:x"))).toBeUndefined();
+    expect(colorsOf({ ...newDoc(), types: chars("Victory"), color1: "hex" }, ["Victory"], {}).banner1).toBe("victory");
+  });
+});

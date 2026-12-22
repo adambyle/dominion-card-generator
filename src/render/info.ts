@@ -22,11 +22,26 @@ export interface TextLine {
   descent: number;
 }
 
+/** A part's numbers in effect, for the editor's controls. */
+export interface PartInfo {
+  /** Em size, coin diameter or icon height; `auto` is what it would be by itself. */
+  size: number;
+  auto: number;
+  /** The point it grows around. */
+  x: number;
+  y: number;
+  /** The width the text may take, and the side it is aligned on (only level lines). */
+  room?: number;
+  autoRoom?: number;
+  align?: "left" | "center" | "right";
+}
+
 /** A plain text field: title, type line, credits. `stops[i]` is the caret position before character i. */
 export interface LineField {
   rect: Rect;
   lines: TextLine[];
   stops: { line: number; x: number }[];
+  part: PartInfo;
   /** Drawn in white (Night banners, the portrait credit margin). */
   light?: boolean;
 }
@@ -34,6 +49,7 @@ export interface LineField {
 /** A value row: cost, Treasure corner values. */
 export interface ValueField {
   rect: Rect;
+  part: PartInfo;
   pieces: PieceBox[];
   /** Where the caret goes when the row is empty. */
   empty: { x: number; y: number; h: number };
@@ -41,6 +57,9 @@ export interface ValueField {
 
 export interface TextAreaInfo {
   rect: Rect;
+  /** The area itself, without the room around it, and what it would be by itself. */
+  box: Rect;
+  autoBox: Rect;
   layout: TextLayout | null;
   style: TextBoxStyle;
 }
@@ -57,8 +76,11 @@ export interface RenderInfo {
   cornerRight?: ValueField;
   /** The Heirloom scroll's text (portrait). */
   heirloom?: LineField;
+  icon?: { rect: Rect; part: PartInfo };
   text: TextAreaInfo;
   art: Rect;
+  /** The window the art shows through, and where the whole picture lies behind it. */
+  picture?: { window: Rect; rect: Rect };
 }
 
 /** Card names are printed without kerning around the apostrophe (the font would tuck it in), so
@@ -103,7 +125,23 @@ export function lineField(
   const x0 = align === "left" ? 0 : align === "center" ? -w / 2 : -w;
   const stops = prefixStops(ctx, text, x0).map((sx) => ({ line: 0, x: sx * stretch }));
   const line: TextLine = { x, y: baseline, angle, ascent: 0.8 * size, descent: 0.2 * size };
-  return { rect, lines: [line], stops };
+  return { rect, lines: [line], stops, part: { size, auto: size, x, y: baseline } };
+}
+
+/** The box around a line's letters. */
+export function inkOf(f: LineField): Rect {
+  const r: Rect = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const s of f.stops) {
+    const l = f.lines[s.line] ?? f.lines[0]!;
+    for (const y of [-0.85 * l.ascent, 0]) {
+      const [px, py] = linePoint(l, s.x, y);
+      r.x0 = Math.min(r.x0, px);
+      r.y0 = Math.min(r.y0, py);
+      r.x1 = Math.max(r.x1, px);
+      r.y1 = Math.max(r.y1, py);
+    }
+  }
+  return r;
 }
 
 /** Reads a TextLine back into page coordinates. */

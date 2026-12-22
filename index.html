@@ -4,27 +4,49 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Dominion Card Generator</title>
+    <meta name="description" content="Make your own Dominion cards that look like the real ones: click a part of the card and type. An unofficial fan project." />
+    <meta property="og:title" content="Dominion Card Generator" />
+    <meta property="og:description" content="Make your own Dominion cards that look like the real ones: click a part of the card and type." />
+    <meta property="og:url" content="https://dominion-generator.pages.dev/" />
+    <link rel="canonical" href="https://dominion-generator.pages.dev/" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
-    <nav id="bar">
-      <button id="art-btn" type="button" title="Choose the card's art (or drop an image on the card)">Replace card art</button>
-      <button id="download" type="button" title="Save the card as a PNG image">Download card</button>
-      <button id="new" type="button" title="Start over with a blank card">Reset card</button>
-    </nav>
-    <main id="stage">
+  <body class="starting">
+    <header id="topbar" data-keep-focus>
+      <button id="undo" class="icon-button" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"></button>
+      <button id="redo" class="icon-button" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"></button>
+      <p><strong id="name"></strong><span id="saved" role="status"></span></p>
+      <button id="find" class="icon-button" type="button" title="Quick search (Ctrl+K)" aria-label="Quick search"></button>
+      <button id="zoom" type="button" title="Zoom (Ctrl+wheel)"><span id="zoom-label"></span></button>
+      <button id="cards" class="icon-button" type="button" title="Show all cards of the set (Ctrl+G)" aria-label="Show all cards of the set" aria-pressed="false"></button>
+      <button id="panes" class="icon-button" type="button" title="Show or hide the panes (Ctrl+\)" aria-label="Show or hide the panes"></button>
+      <button id="copy" type="button" title="Copy the card as an image (Ctrl+Shift+C)">Copy image</button>
+      <button id="export" class="primary" type="button" title="Save the card as a PNG image (Ctrl+Shift+E)">Export</button>
+    </header>
+    <aside id="sidebar" aria-label="Cards"></aside>
+    <div id="split-left" data-keep-focus></div>
+    <main id="stage" class="fit">
       <div id="wrap">
         <canvas id="card" width="1260" height="2016"></canvas>
         <canvas id="overlay"></canvas>
         <div id="boxes"></div>
         <div id="caret"></div>
         <textarea id="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Card text input"></textarea>
-        <div id="toolbar" data-keep-focus></div>
       </div>
+      <div id="toolbar" data-keep-focus></div>
       <p id="loading">Loading…</p>
     </main>
+    <footer id="links" data-keep-focus>
+      <a href="https://github.com/adambyle/dominion-card-generator" target="_blank" rel="noopener">GitHub</a>
+      <button id="disclosure" type="button" aria-haspopup="dialog">Disclosure</button>
+    </footer>
+    <div id="overview" tabindex="-1" hidden></div>
+    <div id="split-right" data-keep-focus></div>
+    <aside id="inspector" aria-label="Properties" data-keep-focus></aside>
     <input id="art" type="file" accept="image/*" hidden />
-    <p id="status"></p>
+    <input id="own-icon" type="file" accept="image/*" hidden />
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

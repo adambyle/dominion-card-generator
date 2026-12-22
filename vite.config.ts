@@ -1,7 +1,7 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
-import { FONT_FILES } from "./src/render/fonts";
+import { FONT_FILES } from "./src/render/fonts.ts";
 
 // The app is served from the repo root: assets/ (committed frame plates) and fonts/ (git-ignored,
 // licensed) are fetched at runtime from /assets/... and /fonts/...; the build copies both to dist/.
@@ -78,7 +78,15 @@ function devData(): Plugin {
   };
 }
 
-/** Makes dist/ complete: the card images, and the fonts the app loads (not the rest of fonts/). */
+/** For the host (Cloudflare Pages): what browsers may keep. Files in app/ get a new name when they change;
+ *  everything else is checked again on each visit. */
+const HEADERS = `/app/*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/*
+  Cache-Control: public, max-age=604800
+`;
+
+/** Makes dist/ complete: the card images, the host's settings, and the fonts the app loads (not the rest of fonts/). */
 function copyRuntimeFiles(): Plugin {
   return {
     name: "dcg-copy-runtime-files",
@@ -86,6 +94,7 @@ function copyRuntimeFiles(): Plugin {
     writeBundle({ dir }) {
       const out = dir ?? "dist";
       cpSync("assets", resolve(out, "assets"), { recursive: true });
+      writeFileSync(resolve(out, "_headers"), HEADERS);
       const missing = FONT_FILES.map(([, f]) => f).filter((f) => !existsSync(resolve("fonts", f)));
       if (missing.length) this.error(`missing in fonts/: ${missing.join(", ")} (see docs/sources.md)`);
       mkdirSync(resolve(out, "fonts"), { recursive: true });
@@ -95,6 +104,7 @@ function copyRuntimeFiles(): Plugin {
 }
 
 export default defineConfig({
+  base: "./", // runs from any folder of a site
   publicDir: false,
   plugins: [devData(), copyRuntimeFiles()],
   build: { assetsDir: "app" }, // the bundle; assets/ holds the card images

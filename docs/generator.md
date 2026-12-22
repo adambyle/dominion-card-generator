@@ -15,7 +15,9 @@ PNG and the comparison with scans are the same picture.
 
 | Folder | Contents |
 |---|---|
-| `src/main.ts` | Starts the app: loading, render loop, art, download, saving to the browser's storage |
+| `src/main.ts` | Starts the app and ties it together: render loop, art, saving, actions |
+| `src/app/` | Panes, menus, zoom, files ([editor.md](editor.md)) |
+| `src/library/` | Sets, cards, versions and art in the browser, and set files ([editor.md](editor.md)) |
 | `src/editor/` | The document model and the on-card editor ([editor.md](editor.md)) |
 | `src/render/` | Drawing a card |
 | `src/text/` | Text markup, layout and painting |
@@ -26,15 +28,23 @@ PNG and the comparison with scans are the same picture.
 ## Rendering (`src/render/`)
 
 - `card.ts`: portrait cards. Art → frame → overlays and icon → title, corner values, cost, type line,
-  text, credits. `DEFAULT_LAYOUT` holds the positions; `CardDoc.overrides` can change any of them.
+  text, credits. `DEFAULT_LAYOUT` holds the positions; `CardDoc.layout` changes single parts.
+- `bitmap.ts`: composed pixels as a drawable image. Goes through a canvas because Safari ignores the opacity of
+  bitmaps made with `premultiplyAlpha: "none"`; don't use that option.
+- `recolor.ts`: a real color's plate in one of the user's own colors.
 - `plates.ts`: the blank frame for a color scheme. One color is a finished plate; two colors mix two
   plates ([colors.md](colors.md)). Works on plain pixel arrays; `card.ts` caches the result.
-- `landscape.ts`: landscape cards, one finished plate per type. Used when the type line has a landscape
-  type; `CardDoc.landscape` overrides positions.
+- `landscape.ts`: landscape cards, one finished plate per type, or one recolored (`tint`). Used when the type line has a landscape
+  type, or when the editor forces the shape; `CardDoc.landscape` overrides positions.
+- `tweak.ts`: the user's own size, place and width of a part (`Tweak`), its own text box, and where the art
+  lies (`ArtPlacement`: zoom, and which point of the picture is in the middle of the window). Both card
+  shapes use it. Without them a card is drawn exactly by the templates.
 - `cost.ts`: rows of coins, debt, Potions and VP, for costs and corner values.
-- `sets.ts`: what differs per set, keyed by set icon.
-- `info.ts`: `RenderInfo` (where each part and each character went), and `drawLine` / `lineWidth` for
+- `sets.ts`: what differs per set. Only used to reproduce real cards (`CardDoc.printing`).
+- `info.ts`: `RenderInfo` (where each part and each character went, and the size in effect next to the automatic one), and `drawLine` / `lineWidth` for
   Trajan lines. They draw around apostrophes in pieces, because the browser kerns them too tightly.
+- `scale.ts`: draws pictures that are shrunk a lot (symbols, icons, large art) by halving them first. Leaving
+  that to the browser gave jagged coins once a page had several canvases.
 - `resample.ts`: bicubic upsampling of the small tint fields.
 
 ## Text (`src/text/`)
@@ -42,7 +52,9 @@ PNG and the comparison with scans are the same picture.
 - `markup.ts`: markup → blocks. `layout.ts`: blocks → placed text, symbols and lines; pure, and tested
   with a fake measurer. `paint.ts`: onto the canvas.
 - Fitting: tighten the gaps, then shrink the text, unless the document fixes its size.
-- Everything adjustable is in `TextBoxStyle`. Defaults → set style → `CardDoc.textStyle`.
+- A block can have its own size factor `k` (for a dividing line: its length).
+- Everything adjustable is in `TextBoxStyle`. Defaults → set style → `CardDoc.textStyle` (which also wins over
+  a set's size steps, see `withCardText`).
 
 ### Text markup
 

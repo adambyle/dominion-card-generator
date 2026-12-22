@@ -1,0 +1,63 @@
+// Facts about the cards of a set: what they cost, how many there are of each kind, and orders to
+// look at them in.
+
+import { cardTypes, shapeOf, valuePieces, type EditorDoc } from "../editor/model";
+import { cardName, type CardRecord } from "./library";
+
+export type Sort = "set" | "name" | "cost" | "type";
+
+export interface Cost {
+  coin: number;
+  debt: number;
+  potion: number;
+  /** "4", "3P", "8D", "4 8D"; "None" without a cost. */
+  label: string;
+}
+
+export function costOf(doc: EditorDoc): Cost {
+  const pieces = valuePieces(doc.cost).filter((p) => p.sym !== "vp");
+  const sum = (sym: string) => pieces.filter((p) => p.sym === sym).reduce((n, p) => n + (parseInt(p.value.replace(/^\D+/, ""), 10) || 0), 0);
+  const potion = pieces.filter((p) => p.sym === "potion").length;
+  const [coin, debt] = [sum("coin"), sum("debt")];
+  const has = (sym: string) => pieces.some((p) => p.sym === sym);
+  // costs that go together are one label: "3P"; debt stands apart: "4 8D"
+  const label = [`${has("coin") ? coin : ""}${"P".repeat(potion)}`, has("debt") ? `${debt}D` : ""].filter(Boolean).join(" ");
+  return { coin, debt, potion, label: label || "None" };
+}
+
+const byCost = (a: Cost, b: Cost) => Number(a.label === "None") - Number(b.label === "None") || a.coin - b.coin || a.potion - b.potion || a.debt - b.debt;
+const byName = (a: EditorDoc, b: EditorDoc) => cardName(a).localeCompare(cardName(b), undefined, { numeric: true, sensitivity: "base" });
+
+export function sortCards(cards: readonly CardRecord[], sort: Sort): CardRecord[] {
+  if (sort === "set") return [...cards];
+  const key = new Map(cards.map((c) => [c, { cost: costOf(c.doc), land: Number(shapeOf(c.doc) === "landscape"), types: cardTypes(c.doc).join(" - ") }]));
+  return [...cards].sort((a, b) => {
+    const [x, y] = [key.get(a)!, key.get(b)!];
+    const first = sort === "cost" ? x.land - y.land || byCost(x.cost, y.cost) : sort === "type" ? x.land - y.land || x.types.localeCompare(y.types) || byCost(x.cost, y.cost) : 0;
+    return first || byName(a.doc, b.doc);
+  });
+}
+
+export interface Stats {
+  portrait: number;
+  landscape: number;
+  /** Portrait cards per cost, cheapest first. */
+  costs: [label: string, count: number][];
+  /** Cards per type, most common first; a card with two types counts for both. */
+  types: [label: string, count: number][];
+}
+
+export function statsOf(docs: readonly EditorDoc[]): Stats {
+  const portrait = docs.filter((d) => shapeOf(d) === "portrait");
+  const count = (labels: string[]) => {
+    const n = new Map<string, number>();
+    for (const l of labels) n.set(l, (n.get(l) ?? 0) + 1);
+    return [...n];
+  };
+  return {
+    portrait: portrait.length,
+    landscape: docs.length - portrait.length,
+    costs: count(portrait.map((d) => costOf(d)).sort(byCost).map((c) => c.label)),
+    types: count(docs.flatMap((d) => [...new Set(cardTypes(d))])).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+  };
+}

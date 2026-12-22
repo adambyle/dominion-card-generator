@@ -1,5 +1,6 @@
 // What differs between the sets' printings, measured on their scans (src/dev/fit.ts,
-// src/dev/symbols.ts). Keyed by set icon.
+// src/dev/symbols.ts). Keyed by set icon, but only used to reproduce real cards
+// (`CardDoc.printing`): choosing a set icon in the editor doesn't change the text.
 
 import { DEFAULT_TEXT_STYLE, type TextBoxStyle } from "../text/layout";
 
@@ -57,4 +58,10 @@ export const SET_STYLE: Record<string, SetStyle> = {
 export function withSetSymbols(st: TextBoxStyle, set: SetStyle | undefined): TextBoxStyle {
   const s = set?.symbols;
   return s ? { ...st, coin: { ...st.coin, ...s.coin }, vp: { ...st.vp, ...s.vp }, bigVp: { ...st.bigVp, ...s.bigVp } } : st;
+}
+
+/** Adds a card's own text settings. They also win over a set's size steps (Empires). */
+export function withCardText(st: TextBoxStyle, own: Partial<TextBoxStyle> | undefined): TextBoxStyle {
+  if (!own) return st;
+  return { ...st, ...own, ...(st.steps ? { steps: st.steps.map((x) => ({ ...x, ...own })) } : {}) };
 }

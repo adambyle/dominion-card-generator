@@ -1,0 +1,333 @@
+// What the properties pane shows: the selected part first, then the settings of the whole card.
+
+import type { Editor } from "../editor/editor";
+import type { PartId } from "../editor/snap";
+import { bigParts, CARD_COLORS, cardTypes, chars, hasScroll, ownIconId, plain, SET_ICONS, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type EditorDoc, type TextElement } from "../editor/model";
+import { resolveColors, type ColorKey } from "../render/colors";
+import { isOwnColor, ownColorKey, type OwnColor } from "../render/recolor";
+import type { Rect } from "../render/info";
+import { LANDSCAPE_TYPES, landscapeType, type LandscapeType } from "../render/landscape";
+import { wordingHints } from "../editor/wording";
+import { checkCard, type Issue } from "../library/check";
+import type { Control, Section } from "./controls";
+import { COLOR_NAMES } from "./tuner";
+
+export interface PaneActions {
+  pickArt(): void;
+  linkArt(url: string): void;
+  /** The user's own set icons this card can choose from. */
+  icons: [key: string, name: string][];
+  addIcon(): void;
+  renameIcon(key: string): void;
+  removeIcon(key: string): void;
+  /** The set's own colors. */
+  colors: OwnColor[];
+  /** Makes a color that starts out like `from`, and puts it on the card. */
+  newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType): void;
+  tuneColor(key: string): void;
+  /** The cards linked with this one. */
+  linked: { id: string; name: string }[];
+  openCard(id: string): void;
+  linkMenu(at: HTMLElement): void;
+  /** The size of the art on the card. */
+  art?: { width: number; height: number };
+}
+
+/** Menu entry that is an action rather than an icon or color. */
+export const ADD_ICON = "+";
+
+const cap = (c: string) => c[0]!.toUpperCase() + c.slice(1);
+
+export function inspect(editor: Editor, act: PaneActions): Section[] {
+  const { doc, info } = editor;
+  const part = editor.artActive ? artSection(editor, act) : editor.part ? partSection(editor, editor.part, act) : elementSection(editor);
+  const out: Section[] = part ? [part] : [];
+
+  const portrait = shapeOf(doc) === "portrait";
+  const types = cardTypes(doc);
+  const card: Control[] = [{
+    id: "shape", type: "select", label: "Shape", title: "Automatic: by the types, so an Event is landscape", value: doc.shape ?? "auto", own: !!doc.shape,
+    options: [["auto", landscapeType(types) ? "Auto (wide)" : "Auto (tall)"], ["portrait", "Portrait"], ["landscape", "Landscape"]],
+    set: (v) => editor.change("Shape", (d) => {
+      if (v === "auto") delete d.shape;
+      else setShape(d, v as Shape);
+    }),
+    reset: () => editor.change("Automatic shape", (d) => delete d.shape),
+  }];
+  if (!portrait && !landscapeType(types)) {
+    card.push({
+      id: "plate", type: "select", label: "Frame", title: "Which landscape frame to use, as these types have none", value: doc.plate ?? "event",
+      options: LANDSCAPE_TYPES.map((t) => [t, cap(t)]), set: (v) => editor.change("Frame", (d) => (d.plate = v as LandscapeType)),
+    });
+  }
+  card.push(...colorControls(editor, types, act, portrait));
+  card.push({
+    id: "icon", type: "select", label: "Set icon", value: doc.icon, options: [["", "None"], ...act.icons, ...SET_ICONS, [ADD_ICON, "Add your own…"]],
+    set: (v) => {
+      if (v !== ADD_ICON) return editor.change("Set icon", (d) => (d.icon = v));
+      act.addIcon();
+      editor.draw(); // the menu shows the card's icon again
+    },
+  });
+  if (portrait) {
+    card.push({
+      id: "scroll", type: "segments", label: "Heirloom scroll", title: "The yellow scroll that names a card's Heirloom", value: hasScroll(doc) ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
+      set: (v) => {
+        if ((v === "on") === hasScroll(doc)) return;
+        editor.change(v === "on" ? "Add Heirloom scroll" : "Remove Heirloom scroll", (d) => {
+          d.scroll = v === "on";
+          if (d.scroll && !plain(d.heirloom).trim()) d.heirloom = chars("Heirloom: ");
+        });
+        // the text is kept for when the scroll comes back
+        if (v === "on") editor.setFocus({ kind: "field", id: "heirloom" });
+        else if (editor.focus?.kind === "field" && editor.focus.id === "heirloom") editor.setFocus(null);
+      },
+    });
+  }
+  out.push({ title: "Card", controls: card });
+  out.push({
+    title: "Linked cards", controls: [
+      ...(act.linked.length ? [{ id: "links", type: "hints" as const, items: act.linked.map(({ id, name }) => ({ text: name, button: "Open", title: `Edit ${name}`, on: () => act.openCard(id) })) }] : []),
+      { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together: an Heirloom, the next Traveller, a split pile", on: act.linkMenu }] },
+    ],
+  });
+
+  const now = editor.textSizes();
+  const own = doc.text ?? {};
+  const setText = (key: keyof typeof own, label: string, v: number | undefined) => editor.change(label, (d) => {
+    const next = { ...d.text, [key]: v };
+    if (v === undefined) delete next[key];
+    d.text = Object.keys(next).length ? next : undefined;
+    if (!d.text) delete d.text;
+  }, `text.${key}`);
+  const text: Control[] = [
+    {
+      id: "body", type: "number", label: "Size", title: "Size of the rules text. Drag to change (Ctrl+Shift+< and > while typing)", min: 36, max: 110, step: 0.5,
+      value: own.body ?? now.body, own: own.body !== undefined, set: (v) => setText("body", "Text size", v), reset: () => setText("body", "Automatic text size", undefined),
+    },
+    {
+      id: "lead", type: "number", label: "Bonus lines", title: "Size of lines such as +1 Card. Drag to change", min: 36, max: 130, step: 0.5,
+      value: own.lead ?? now.lead, own: own.lead !== undefined, set: (v) => setText("lead", "Bonus line size", v), reset: () => setText("lead", "Automatic bonus line size", undefined),
+    },
+    {
+      id: "pitch", type: "number", label: "Line spacing", title: "Distance between lines, as a multiple of the size. Drag to change", min: 0.8, max: 2, step: 0.01,
+      value: own.pitch ?? now.pitch, own: own.pitch !== undefined, set: (v) => setText("pitch", "Line spacing", v), reset: () => setText("pitch", "Automatic line spacing", undefined),
+    },
+  ];
+  if (info?.text.layout && !info.text.layout.fits) {
+    text.push({ id: "fit", type: "note", warn: true, text: own.body ? "The text doesn't fit at this size." : "The text doesn't fit, even at the smallest size." });
+  }
+  if (editor.part !== "text") {
+    text.push({ id: "box-edit", type: "buttons", buttons: [{ label: "Adjust text box", title: "Move or resize the area of the text on the card", on: () => editor.selectPart("text") }] });
+  }
+  out.push({ title: "Card text", controls: text });
+  out.push(checkSection(editor, act));
+  return out;
+}
+
+/** Wording to bring in line with real cards, and what else to look at. */
+function checkSection(editor: Editor, act: PaneActions): Section {
+  const { doc, info } = editor;
+  const hints = wordingHints(doc, editor.st ? editor.element?.id : undefined);
+  const issues = checkCard(doc, info ? { info, art: act.art } : undefined);
+  const show = (at: Issue["at"]) => {
+    if (at === "art") editor.setArtActive(true);
+    else if (at === "text") editor.selectPart("text");
+    else if (at) editor.setFocus({ kind: "field", id: at });
+  };
+  const controls: Control[] = [];
+  if (hints.length) {
+    controls.push({
+      id: "wording", type: "hints", items: hints.map((x) => ({
+        was: x.was, now: x.now, button: "Change", title: "Word it as real cards do", on: () => editor.reword([x]),
+        ignore: () => editor.change("Ignore a suggestion", (d) => (d.ignore = [...(d.ignore ?? []), x.key])),
+      })),
+    });
+    if (hints.length > 1) controls.push({ id: "wording-all", type: "buttons", buttons: [{ label: "Change all", title: "Take all of these suggestions", on: () => editor.reword(hints) }] });
+  }
+  if (issues.length) controls.push({ id: "issues", type: "hints", items: issues.map(({ text, at }) => ({ text, ...(at ? { title: "Go to that part of the card", on: () => show(at) } : {}) })) });
+  if (!controls.length) controls.push({ id: "fine", type: "note", text: "Nothing to fix." });
+  return { title: "Check", controls };
+}
+
+function elementSection(editor: Editor): Section | null {
+  const el = editor.element;
+  if (!el) return null;
+  const at = editor.doc.elements.indexOf(el);
+  const edit = (label: string, f: (e: TextElement) => void, merge?: string) => editor.change(label, (d) => {
+    const e = d.elements.find((x) => x.id === el.id);
+    if (e) f(e);
+  }, merge && `${merge}:${el.id}`);
+  const controls: Control[] = [{
+    id: "k", type: "number", label: el.kind === "rule" ? "Length %" : "Size %", title: "Compared to the automatic size. Drag to change", min: 20, max: 400, step: 1,
+    value: (el.k ?? 1) * 100, own: el.k !== undefined,
+    set: (v) => edit("Change size", (e) => {
+      if (v === 100) delete e.k;
+      else e.k = v / 100;
+    }, "k"),
+    reset: () => edit("Automatic size", (e) => delete e.k),
+  }];
+  if (el.kind === "para") {
+    controls.push({
+      id: "align", type: "segments", label: "Lines", value: el.align ?? "center", options: [["center", "Centered"], ["left", "List"]],
+      title: "A list lines up on the left, with the whole block centered",
+      set: (v) => edit(v === "left" ? "Make a list" : "Center lines", (e) => {
+        if (v === "left") e.align = "left";
+        else delete e.align;
+      }),
+    });
+  }
+  if (el.kind === "value" || (el.kind === "para" && bigParts(el.nodes))) {
+    controls.push({
+      id: "large", type: "segments", label: "Show as", value: el.kind === "value" ? "large" : "text", options: [["text", "Text"], ["large", "Large"]],
+      set: (v) => editor.setLarge(el.id, v === "large"),
+    });
+  }
+  for (const [key, label] of [["mt", "Space above"], ["mb", "Space below"]] as const) {
+    controls.push({
+      id: key, type: "number", label, title: "Extra space. Drag to change", min: -60, max: 600, step: 1, value: el[key], own: el[key] !== 0,
+      set: (v) => edit("Change spacing", (e) => (e[key] = v), key), reset: () => edit("Reset spacing", (e) => (e[key] = 0)),
+    });
+  }
+  const buttons = [
+    ...(at > 0 ? [{ label: "Move up", title: "Move up (Alt+↑ when selected)", on: () => editor.moveElement(el.id, -1) }] : []),
+    ...(at < editor.doc.elements.length - 1 ? [{ label: "Move down", title: "Move down (Alt+↓ when selected)", on: () => editor.moveElement(el.id, 1) }] : []),
+    { label: "Delete", title: "Delete (Del when selected)", danger: true, on: () => { editor.setFocus(null); editor.deleteElement(el.id); } },
+  ];
+  controls.push({ id: "element", type: "buttons", buttons });
+  return { title: el.kind === "para" ? "Paragraph" : el.kind === "value" ? "Large value" : "Dividing line", controls };
+}
+
+const PART_NAMES: Record<PartId, string> = {
+  title: "Title", types: "Types", cost: "Cost", cornerLeft: "Left corner value", cornerRight: "Right corner value",
+  creditLeft: "Illustration credit", creditRight: "Copyright", heirloom: "Heirloom scroll", icon: "Set icon", text: "Text box",
+};
+
+/** The numbers of a line, value row, icon or the text box. */
+function partSection(editor: Editor, id: PartId, act: PaneActions): Section | null {
+  const { doc, info } = editor;
+  if (!info) return null;
+  const title = PART_NAMES[id];
+  if (id === "text") return { title, controls: boxControls(editor, info.text.box, info.text.autoBox) };
+  const part = info[id]?.part;
+  if (!part) return null;
+  const t = tweakOf(doc, id);
+  const name = title.toLowerCase();
+  const number = (key: keyof typeof t, label: string, value: number, min: number, max: number, step: number, what: string, hint: string): Control => ({
+    id: `part.${key}`, type: "number", label, title: `${hint}. Drag to change`, value, min, max, step, own: t[key] !== undefined,
+    set: (v) => editor.change(`${what} ${name}`, (d) => setTweak(d, id, { [key]: v }), `${key}:${id}`),
+    reset: () => editor.change(`Automatic ${name}`, (d) => setTweak(d, id, { [key]: undefined })),
+  });
+  const controls: Control[] = [number("size", "Size", part.size, 12, 600, 0.5, "Resize", "An own size stays as it is, however long the text")];
+  if (part.room !== undefined) controls.push(number("w", "Width", part.room, 60, 2000, 1, "Resize", "Longer text shrinks to this width"));
+  controls.push(
+    number("dx", "Move right", t.dx ?? 0, -2000, 2000, 1, "Move", "From the automatic place; less than 0 is left"),
+    number("dy", "Move down", t.dy ?? 0, -2000, 2000, 1, "Move", "From the automatic place; less than 0 is up"),
+  );
+  if (id === "icon" && ownIconId(doc.icon)) {
+    controls.push({
+      id: "own-icon", type: "buttons", buttons: [
+        { label: "Rename", title: "Rename this icon in the set's list", on: () => act.renameIcon(doc.icon) },
+        { label: "Remove from set", title: "Take this icon off the set's list; cards that have it keep it", danger: true, on: () => act.removeIcon(doc.icon) },
+      ],
+    });
+  }
+  return { title, controls };
+}
+
+function boxControls(editor: Editor, box: Rect, auto: Rect): Control[] {
+  type Side = { mid: number; size: number };
+  const read = (r: Rect) => ({ x: { mid: (r.x0 + r.x1) / 2, size: r.x1 - r.x0 }, y: { mid: (r.y0 + r.y1) / 2, size: r.y1 - r.y0 } });
+  const now = read(box), usual = read(auto);
+  const control = (id: string, label: string, axis: "x" | "y", key: keyof Side, min: number, max: number): Control => {
+    const zero = key === "mid" ? usual[axis].mid : 0;
+    const put = (what: string, v: number, merge?: string) => editor.change(what, (d) => {
+      const r = { ...now, [axis]: { ...now[axis], [key]: v } };
+      setTextBox(d, { x0: r.x.mid - r.x.size / 2, x1: r.x.mid + r.x.size / 2, y0: r.y.mid - r.y.size / 2, y1: r.y.mid + r.y.size / 2 }, auto);
+    }, merge);
+    return {
+      id, type: "number", label, title: "Drag to change", min, max, step: 1, value: now[axis][key] - zero, own: Math.abs(now[axis][key] - usual[axis][key]) >= 0.5,
+      set: (v) => put(key === "mid" ? "Move text box" : "Resize text box", v + zero, id), reset: () => put("Automatic text box", usual[axis][key]),
+    };
+  };
+  return [
+    control("box.w", "Width", "x", "size", 200, 2000), control("box.h", "Height", "y", "size", 100, 2000),
+    control("box.x", "Move right", "x", "mid", -1500, 1500), control("box.y", "Move down", "y", "mid", -1500, 1500),
+  ];
+}
+
+function placeControls(editor: Editor): Control[] {
+  const pic = editor.info?.picture, art = editor.doc.art;
+  if (!pic || !art) return [];
+  const { rect: r, window: w } = pic;
+  // where the middle of the window falls on the picture
+  const at = { x: ((w.x0 + w.x1) / 2 - r.x0) / (r.x1 - r.x0), y: ((w.y0 + w.y1) / 2 - r.y0) / (r.y1 - r.y0) };
+  const side = (key: "x" | "y", label: string, hint: string): Control => ({
+    id: `art.${key}`, type: "number", label, title: `${hint}. Drag to change`, min: 0, max: 100, step: 0.5, value: at[key] * 100, own: art[key] !== undefined,
+    set: (v) => editor.change("Move art", (d) => setArtPlace(d, { [key]: v / 100 }), `art.${key}`),
+    reset: () => editor.change("Center art", (d) => setArtPlace(d, { [key]: 0.5 })),
+  });
+  return [
+    {
+      id: "art.zoom", type: "number", label: "Zoom %", title: "100 just fills the window. Drag to change, or turn the wheel over the art", min: 100, max: 800, step: 1,
+      value: (art.zoom ?? 1) * 100, own: art.zoom !== undefined,
+      set: (v) => editor.change("Zoom art", (d) => setArtPlace(d, { zoom: v / 100 }), "art.zoom"), reset: () => editor.change("Automatic art zoom", (d) => setArtPlace(d, { zoom: 1 })),
+    },
+    side("x", "Across %", "Which part of the picture is in the middle: 0 is its left edge"),
+    side("y", "Down %", "Which part of the picture is in the middle: 0 is its top edge"),
+  ];
+}
+
+function artSection(editor: Editor, act: PaneActions): Section {
+  const has = !!editor.doc.art;
+  return {
+    title: "Art",
+    controls: [
+      ...placeControls(editor),
+      { id: "art-link", type: "entry", placeholder: "Paste an image link", button: "Load", submit: act.linkArt },
+      {
+        id: "art", type: "buttons",
+        buttons: [
+          { label: has ? "Replace" : "Choose file", title: "Choose an image file (or double-click the art)", on: act.pickArt },
+          ...(has ? [{ label: "Remove", title: "Remove the art", danger: true, on: () => editor.change("Remove art", (d: EditorDoc) => delete d.art) }] : []),
+        ],
+      },
+      { id: "art-note", type: "note", text: has ? "Drag the art to move it, and turn the wheel to zoom." : "You can also drop an image anywhere, or paste one." },
+    ],
+  };
+}
+
+function colorControls(editor: Editor, types: string[], act: PaneActions, portrait: boolean): Control[] {
+  const { doc } = editor;
+  type Built = ColorKey | LandscapeType;
+  const own = act.colors.map((c): [string, string] => [ownColorKey(c.id), c.name]);
+  const wide = portrait ? [] : LANDSCAPE_TYPES.map((t): [string, string] => [t, cap(t)]);
+  const colors: [string, string][] = [...own, ...wide, ...CARD_COLORS.map((c): [string, string] => [c, COLOR_NAMES[c]]), [ADD_ICON, "New color…"]];
+  const slot = (id: "color1" | "color2", label: string, now: Built | null, first: [string, string][]): Control[] => {
+    // a color that this shape or the set doesn't have counts as automatic
+    const chosen = [...first, ...colors].some(([k]) => k === doc[id]) ? doc[id] : "auto";
+    const put = (what: string, v: string) => editor.change(what, (d) => ((d as { [k in typeof id]: string })[id] = v));
+    return [
+      {
+        id, type: "select", label, value: chosen, own: chosen !== "auto", options: [...first, ...colors],
+        set: (v) => (v === ADD_ICON ? act.newColor(id, (chosen === "auto" || chosen === "none" ? now : chosen) ?? "action") : put(label, v)),
+        reset: () => put(`Automatic ${label.toLowerCase()}`, "auto"),
+      },
+      ...(isOwnColor(chosen) ? [{ id: `${id}.tune`, type: "buttons" as const, buttons: [{ label: `Adjust ${own.find(([k]) => k === chosen)![1]}`, title: "Change this color, on every card of the set that has it", on: () => act.tuneColor(chosen) }] }] : []),
+    ];
+  };
+  if (!portrait) {
+    const type = landscapeType(types) ?? doc.plate ?? "event";
+    return slot("color1", "Color", type, [["auto", `Auto (${cap(type)})`]]);
+  }
+  const auto = resolveColors(types);
+  return [
+    ...slot("color1", "Color 1", auto.banner1, [["auto", `Auto (${cap(auto.banner1)})`]]),
+    ...slot("color2", "Color 2", auto.banner2, [["auto", `Auto (${auto.banner2 ? cap(auto.banner2) : "none"})`], ["none", "None"]]),
+    {
+      id: "box", type: "select", label: "Two colors", title: "How two colors share the text box", value: doc.boxStyle, own: doc.boxStyle !== "auto",
+      options: [["auto", "Auto"], ["half", "Half and half"], ["edges", "Edges"]],
+      set: (v) => editor.change("Two-color style", (d) => (d.boxStyle = v as BoxStyleChoice)), reset: () => editor.change("Automatic two-color style", (d) => (d.boxStyle = "auto")),
+    },
+  ];
+}

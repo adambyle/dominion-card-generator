@@ -4,18 +4,18 @@
 //   one color:   the plate itself
 //   two colors:  banners and ribbons switch from plate 1 to plate 2 at the printed line (split.png);
 //                metal, rods and margins come from plate 1
+//   own colors   a plate recolored first (recolor.ts), then used like the others
 //   text box     (box.png): Action's parchment + each color's tint field, "edge" or "fill" style;
 //                Night cards take the Night box, tinted at the edges by their other color
 //
 // Pure: works on pixel arrays, so it runs the same in the browser and in Node.
 
-import type { CardColors, ColorName } from "./colors";
+import type { CardColors, ColorKey, ColorName } from "./colors";
+import { bannerColor, boxColors, frameKey, hexOf, isOwnColor, PARCHMENT, recolorPlate, type ColorLook, type Looks, type RGB } from "./recolor";
 import { UpsampledField } from "./resample";
 
 export const CARD_W = 1260;
 export const CARD_H = 2016;
-
-type RGB = [number, number, number];
 
 export interface SmallImage {
   width: number;
@@ -28,6 +28,8 @@ export type BoxStyle = "edge" | "fill";
 export interface FrameOptions {
   /** Two-color text box style; default depends on the color pair (spec.box.fillPairs). */
   boxStyle?: BoxStyle;
+  /** The user's own colors, by key. */
+  looks?: Looks;
 }
 
 export interface PlateSpec {
@@ -52,6 +54,8 @@ export interface PlateSource {
   fields: Record<string, SmallImage>;
   plate(c: ColorName): Promise<ArrayLike<number>>; // RGBA
   alpha(file: string): Promise<Uint8Array>;
+  /** RGBA: which pixels are banner (red) and metal (green). */
+  masks(): Promise<ArrayLike<number>>;
 }
 
 /** Below this row nothing shows through the frame, and the banner layouts no longer differ. */
@@ -61,6 +65,11 @@ function smoothstep(v: number, a: number, b: number): number {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 }
+
+/** Rows the text box lies in, with room to spare. */
+const BOX_ROWS: [number, number] = [1051, 1830];
+/** Real colors whose text box has the usual tinted edges. */
+const EDGED: ColorName[] = ["treasure", "victory", "duration", "reaction"];
 
 /** Piecewise-linear curve through [y, share] points. */
 function curveAt(pts: readonly [number, number][], y: number): number {
@@ -72,17 +81,94 @@ function curveAt(pts: readonly [number, number][], y: number): number {
   return pts[pts.length - 1]![1];
 }
 
+/** A small image averaged over 5 × 5 pixels. */
+function smooth(w: Float32Array, width: number, height: number): Float32Array {
+  const at = (x: number, y: number) => w[Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))]!;
+  return w.map((_, i) => {
+    let s = 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) s += at((i % width) + dx, Math.floor(i / width) + dy);
+    return s / 25;
+  });
+}
+
 export class PlateCompositor {
   private readonly fieldCache = new Map<string, UpsampledField>();
+
+  /** The last recolored plates: colors in use together, and the one being tuned. */
+  private readonly recolored = new Map<string, Promise<ArrayLike<number>>>();
+  private readonly means = new Map<ColorName, Promise<RGB>>();
+  private reach: { width: number; height: number; w: Float32Array } | null = null;
 
   constructor(private readonly src: PlateSource) {}
 
   /** The color itself, or Action for one without a plate. */
-  private known(c: ColorName): ColorName {
-    return this.src.spec.plates[c] ? c : "action";
+  private known(c: ColorKey, looks: Looks): ColorKey {
+    return (isOwnColor(c) ? looks[c] : this.src.spec.plates[c]) ? c : "action";
   }
 
-  private tint(c: ColorName | null) {
+  /** The values an own color starts with to look like a built-in one. */
+  async lookOf(c: ColorName): Promise<ColorLook> {
+    const look: ColorLook = { texture: c, banner: hexOf(await this.mean(c)) };
+    if (c === "night") return { ...look, center: "#3c3c3c", edge: "#383838" };
+    const e = this.src.spec.box.colors[c];
+    // the others' boxes follow from the banner color
+    if (e && !EDGED.includes(c)) Object.assign(look, { center: hexOf(PARCHMENT.map((p, i) => p + e.center[i]!)), edge: hexOf(PARCHMENT.map((p, i) => p + e.edge[i]!)) });
+    return look;
+  }
+
+  private mean(c: ColorName): Promise<RGB> {
+    let m = this.means.get(c);
+    if (!m) this.means.set(c, (m = Promise.all([this.src.plate(c), this.src.masks()]).then(([p, k]) => bannerColor(p, k))));
+    return m;
+  }
+
+  private plate(c: ColorKey, looks: Looks): Promise<ArrayLike<number>> {
+    if (!isOwnColor(c)) return this.src.plate(c);
+    const look = looks[c]!, key = frameKey(look);
+    let p = this.recolored.get(key);
+    if (!p) {
+      p = Promise.all([this.src.plate(look.texture), this.src.plate("action"), this.src.masks(), this.mean(look.texture)]).then(([plate, parchment, masks, from]) => {
+        const { f, row } = this.ownTint(look);
+        return recolorPlate(plate, parchment, masks, from, look, CARD_W, (y) => (f.row(y, row), row), BOX_ROWS);
+      });
+      if (this.recolored.size > 2) this.recolored.delete(this.recolored.keys().next().value!);
+      this.recolored.set(key, p);
+    }
+    return p;
+  }
+
+  /** How far each place of the text box belongs to its edges (0..1), averaged over the real plates. */
+  private edges() {
+    if (this.reach) return this.reach;
+    const real = EDGED.map((c) => this.src.spec.box.colors[c]!).map((e) => ({ e, img: this.src.fields[e.field]! }));
+    const { width, height } = real[0]!.img;
+    const w = new Float32Array(width * height);
+    const same = real.filter(({ img }) => img.width === width && img.height === height);
+    for (const { e, img } of same) {
+      const d = e.edge.map((v, c) => v - e.center[c]!);
+      const len = d.reduce((s, v) => s + v * v, 0) * same.length;
+      for (let i = 0; i < w.length; i++) for (let c = 0; c < 3; c++) w[i]! += ((img.rgb[i * 3 + c]! - 128 - e.center[c]!) * d[c]!) / len;
+    }
+    // the scans' unevenness in the middle would show once the edges are made wider
+    const soft = smooth(smooth(w, width, height), width, height);
+    return (this.reach = { width, height, w: soft.map((v) => Math.min(1, Math.max(0, (v - 0.1) / 0.9))) });
+  }
+
+  private ownTint(look: ColorLook) {
+    const { width, height, w } = this.edges();
+    const own = boxColors(look);
+    const center = own.center.map((v, i) => v - PARCHMENT[i]!) as RGB, edge = own.edge.map((v, i) => v - PARCHMENT[i]!) as RGB;
+    const field = new Float32Array(w.length * 3);
+    const reach = 1 / (look.spread ?? 1);
+    for (let i = 0; i < w.length; i++) {
+      const s = w[i]! ** reach;
+      for (let c = 0; c < 3; c++) field[i * 3 + c] = center[c]! + s * (edge[c]! - center[c]!);
+    }
+    return { f: new UpsampledField(field, width, height, CARD_W, CARD_H), center, edge, row: new Float32Array(CARD_W * 3) };
+  }
+
+  private tint(c: ColorKey | null, looks: Looks) {
+    if (c && isOwnColor(c)) return looks[c] ? this.ownTint(looks[c]) : null;
     const e = c ? this.src.spec.box.colors[c] : undefined;
     if (!e) return null;
     let f = this.fieldCache.get(e.field);
@@ -96,8 +182,8 @@ export class PlateCompositor {
     return { f, center: e.center, edge: e.edge, row: new Float32Array(CARD_W * 3) };
   }
 
-  private async opacity(c: ColorName): Promise<(x: number, y: number) => number> {
-    const { alpha, dy } = this.src.spec.plates[c]!;
+  private async opacity(c: ColorKey, looks: Looks): Promise<(x: number, y: number) => number> {
+    const { alpha, dy } = this.src.spec.plates[isOwnColor(c) ? looks[c]!.texture : c]!;
     const a = await this.src.alpha(alpha);
     return (x, y) => a[(y < ALPHA_MOVE_END ? Math.max(0, y - dy) : y) * CARD_W + x]!;
   }
@@ -105,12 +191,24 @@ export class PlateCompositor {
   async compose(colors: CardColors, opts: FrameOptions = {}): Promise<Uint8ClampedArray> {
     const { spec, split, box } = this.src;
     const b = spec.box;
-    const k1 = this.known(colors.banner1);
-    const k2 = colors.banner2 ? this.known(colors.banner2) : null;
+    const looks = opts.looks ?? {};
+    const k1 = this.known(colors.banner1, looks);
+    const k2 = colors.banner2 ? this.known(colors.banner2, looks) : null;
     const box1 = colors.box1, box2 = colors.box2;
     const [p1, p2, a1, a2] = await Promise.all([
-      this.src.plate(k1), k2 ? this.src.plate(k2) : null, this.opacity(k1), k2 ? this.opacity(k2) : null,
+      this.plate(k1, looks), k2 ? this.plate(k2, looks) : null, this.opacity(k1, looks), k2 ? this.opacity(k2, looks) : null,
     ]);
+
+    // one color all over: its plate as it is
+    if (!p2 && box1 === colors.banner1 && !box2 && (!colors.night || k1 === "night")) {
+      const out = new Uint8ClampedArray(p1);
+      for (let y = 0, i = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++, i++) out[i * 4 + 3] = a1(x, y);
+      return out;
+    }
+
+    // the split takes in the rods' feet, and the box mask the metal corners and a bit
+    // of the lower banner; all of that only shows beside an own color
+    const masks = isOwnColor(k1) || (k2 && isOwnColor(k2)) ? await this.src.masks() : null;
 
     // the parchment: a plate's own box where one color fills it, else Action (Night) plus tints
     let base: ArrayLike<number>;
@@ -120,17 +218,20 @@ export class PlateCompositor {
     const night = colors.night || box1 === "night";
     if (night) {
       base = await this.src.plate("night");
-      t1 = this.tint([box1, box2].find((c) => c && c !== "night" && c !== "action") ?? null);
+      t1 = this.tint([box1, box2].find((c) => c && c !== "night" && c !== "action") ?? null, looks);
     } else if (!box2 || box2 === "night") {
-      base = await this.src.plate(this.known(box1));
+      base = await this.plate(this.known(box1, looks), looks);
     } else {
       base = await this.src.plate("action");
-      t1 = this.tint(box1);
-      t2 = this.tint(box2);
+      t1 = this.tint(box1, looks);
+      t2 = this.tint(box2, looks);
       style = opts.boxStyle ?? (b.fillPairs.some(([x, y]) => x === box1 && y === box2) ? "fill" : "edge");
     }
 
-    const flat = (c: ColorName | null): RGB => (c && (b.fill.flat[c] ?? b.colors[c]?.edge)) || [0, 0, 0];
+    const flat = (c: ColorKey | null): RGB => {
+      if (!c || !isOwnColor(c)) return (c && (b.fill.flat[c] ?? b.colors[c]?.edge)) || [0, 0, 0];
+      return looks[c] ? (boxColors(looks[c]).edge.map((v, i) => v - PARCHMENT[i]!) as RGB) : [0, 0, 0];
+    };
     const flat1 = flat(box1), flat2 = flat(box2);
     const ramp = b.fill.ramp[box2 === "shelter" ? "shelter" : box1] ?? b.fill.ramp.other!;
 
@@ -147,8 +248,8 @@ export class PlateCompositor {
       const rFill = curveAt(ramp, y);
       for (let x = 0; x < W; x++) {
         const i = y * W + x, p = i * 4, x3 = x * 3;
-        const s = p2 ? split[i]! / 255 : 0;
-        const m = inBox ? box[i]! / 255 : 0;
+        const s = p2 ? (split[i]! / 255) * (masks ? 1 - masks[p + 1]! / 255 : 1) : 0;
+        const m = inBox ? (box[i]! / 255) * (masks ? Math.max(0, 1 - (masks[p]! + masks[p + 1]!) / 255) : 1) : 0;
         if (m > 0) {
           for (let c = 0; c < 3; c++) {
             const v1 = t1 ? t1.row[x3 + c]! : 0, v2 = t2 ? t2.row[x3 + c]! : 0;

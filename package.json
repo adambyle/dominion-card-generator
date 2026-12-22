@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview --port 5181 --strictPort",
+    "deploy": "npm run typecheck && npm test && npm run build && npx wrangler@4 pages deploy dist --project-name=dominion-generator --branch=master",
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },

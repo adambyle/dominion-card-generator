@@ -8,7 +8,8 @@ import { renderCard } from "../render/card";
 import type { RenderInfo } from "../render/info";
 import { landscapeType, renderLandscape } from "../render/landscape";
 import { PlateCompositor } from "../render/plates";
-import { applyFit, applyTitle, loadFits, loadTitles, type SavedFit, alignedScan, docFor, loadCardData, loadReg, savedDoc, scanArt, type CardRecord } from "./cards";
+import { applyFit, applyTitle, loadFits, loadTitles, type SavedFit, alignedScan, loadCardData, loadReg, savedDoc, scanArt } from "./cards";
+import { docFor, type RealCard } from "../library/realcards";
 import { fitText, scanLines, SKIP_LANDSCAPE, SKIP_LANDSCAPE_TOP, SKIP_PORTRAIT } from "./fit";
 import { canvasMeasurer } from "../text/paint";
 import { DEFAULT_TEXT_STYLE } from "../text/layout";
@@ -17,7 +18,7 @@ import { fitTitle, type TitleStyle } from "./titles";
 import { score, textScore, type Scores } from "./score";
 
 interface Result extends Scores { at: number }
-interface Item { file: string; name: string; rec: CardRecord }
+interface Item { file: string; name: string; rec: RealCard }
 type Key = keyof Scores;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;

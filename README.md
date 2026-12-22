@@ -1,11 +1,17 @@
 # Dominion Card Generator
 
+**Use it at [dominion-generator.pages.dev](https://dominion-generator.pages.dev).**
+
 Makes [Dominion](https://wiki.dominionstrategy.com) cards that look like the printed ones. You edit
-directly on the card: click a part, type, and download a PNG.
+directly on the card: click a part and type. Cards are kept in sets in your browser, with versions and undo;
+sets can be saved as files, and cards copied or exported as PNG.
 
 It is a rewrite of [shardofhonor's generator](https://github.com/shardofhonor/dominion-card-generator),
-whose code is in git history (up to commit `b39ae96`). The card templates and text layout are done and checked against real
-cards; the editor is still a prototype.
+whose code is in git history (up to commit `b39ae96`). The card templates and text layout are checked against real
+cards. It runs in desktop browsers, tested in Chrome and Firefox.
+
+AI assistance was used to develop it, both for the code and for assets such as the card backgrounds. The app
+itself uses no AI and sends nothing anywhere: cards stay in your browser.
 
 ## Run it
 

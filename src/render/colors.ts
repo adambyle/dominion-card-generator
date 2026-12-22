@@ -1,6 +1,8 @@
 // Card color rules (docs/colors.md). tools/extract/common.py has the same
 // rules for sorting the scans by color.
 
+import type { OwnColorKey } from "./recolor";
+
 export type ColorName =
   | "action" | "treasure" | "victory" | "curse" | "reaction" | "duration" | "reserve"
   | "ruins" | "shelter" | "night";
@@ -15,13 +17,16 @@ const PRIORITY: ColorName[] = [
   "action", "treasure", "duration", "reserve", "victory", "reaction", "curse", "ruins", "shelter",
 ];
 
+/** A built-in color or one of the user's own (recolor.ts). */
+export type ColorKey = ColorName | OwnColorKey;
+
 export interface CardColors {
   /** Banners and ribbons: color 1 on top, color 2 below the split line. */
-  banner1: ColorName;
-  banner2: ColorName | null;
+  banner1: ColorKey;
+  banner2: ColorKey | null;
   /** Text box: color 1 at the top, color 2 lower down. Usually the banner colors. */
-  box1: ColorName;
-  box2: ColorName | null;
+  box1: ColorKey;
+  box2: ColorKey | null;
   /** Night turns the text box black (white text) without coloring the banners. */
   night: boolean;
 }

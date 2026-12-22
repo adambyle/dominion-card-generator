@@ -3,9 +3,9 @@
 // origin, an angle, and the caret's extent above / below) and a list of stops along them.
 
 import type { LineField, ValueField } from "../render/info";
-import { minionFont, timesFont } from "../render/fonts";
+import { timesFont } from "../render/fonts";
 import type { TextLayout } from "../text/layout";
-import { NUMERAL } from "../text/paint";
+import { NUMERAL, placeNumber } from "../text/paint";
 import type { Pos } from "./edit";
 import type { Node } from "./model";
 
@@ -140,10 +140,8 @@ export function elementStops(layout: TextLayout, bi: number, nodes: readonly Nod
       const n = nodes[it.src];
       if (n && n.t === "s" && (n.s === "coin" || n.s === "debt")) {
         if (n.v && it.numberSize > 0) {
-          ctx.font = minionFont(it.numberSize);
-          const total = ctx.measureText(n.v).width;
-          const x0 = it.cx + it.w * NUMERAL[n.s].dx - total / 2;
-          for (let k = 0; k <= n.v.length; k++) add({ i: it.src, inner: k }, line, x0 + ctx.measureText(n.v.slice(0, k)).width);
+          const { x0, advances } = placeNumber(ctx, n.v, it.numberSize, it.cx + it.w * NUMERAL[n.s].dx, it.cy);
+          advances.forEach((a, k) => add({ i: it.src!, inner: k }, line, x0 + a));
         } else add({ i: it.src, inner: 0 }, line, it.cx);
       }
       add({ i: it.src + 1 }, line, it.cx + it.w / 2);

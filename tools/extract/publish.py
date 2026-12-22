@@ -35,8 +35,9 @@ SIDE = {"y0": 1340, "y1": 1490}   # where edge-tinted boxes pass from color 1 to
 NIGHT_EDGE = 0.314               # strength of the other color at the edges of a Night box
 # Two-color boxes, measured on the scans: which pairs are filled right to the center (the rest are
 # tinted at the edges only), each color's flat tint over Action's parchment, and how much of color 2
-# shows by row. The blend depends on color 1 (or on a Shelter below).
-FILL_PAIRS = [["treasure", "victory"], ["duration", "victory"], ["reserve", "victory"], ["action", "victory"],
+# shows by row. Action-Victory follows the newest printings (Mill and Nobles 2021, Demesne 2024: edges),
+# though the older scans are filled. The blend depends on color 1 (or on a Shelter below).
+FILL_PAIRS = [["treasure", "victory"], ["duration", "victory"], ["reserve", "victory"],
               ["treasure", "reserve"], ["treasure", "reaction"], ["victory", "reaction"],
               ["duration", "reaction"], ["action", "reaction"], ["action", "shelter"], ["reaction", "shelter"], ["victory", "shelter"]]
 FILL = {"flat": {"treasure": [4, -12, -52], "duration": [4, -30, -67], "reaction": [-45, -27, -16], "victory": [-35, -9, -42], "reserve": [-13, -22, -49], "shelter": [8, -58, -62]},

@@ -14,7 +14,7 @@ The numbers in use are the constants in the code, which are medians over hundred
 |---|---|
 | Titles, type line, landscape ribbons | Trajan Pro Bold; its lowercase is small caps |
 | Text, credits, Heirloom scroll | Times New Roman, regular / bold / italic |
-| Numbers in coins and debt | Minion Std Black |
+| Numbers in coins and debt | Minion Std Black. Two digits are 5.5 % smaller and nearly touch: "10" is 115 px wide in a 141 px coin |
 
 Printed text uses curly quotes and apostrophes; only Devil's Workshop has a straight one in its title.
 
@@ -94,4 +94,5 @@ alone. `*` and `+` are small marks at the number's upper right. Details are at t
   sizes (82 or 66 px) instead of gradual shrinking. It is kept out of all averages.
 - **Coins** come in three sizes depending on the set (93, 98.5, 103 px).
 - Menagerie, Renaissance, Nocturne and Allies have small differences of their own. All are in
-  `SET_STYLE`, and apply when that set's icon is chosen.
+  `SET_STYLE`, and apply only to real cards (`CardDoc.printing`); choosing a set icon in the
+  editor never changes the text.

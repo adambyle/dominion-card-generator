@@ -2,6 +2,9 @@ node_modules/
 dist/
 __pycache__/
 
+# the user's own notes
+prompt.md
+
 # licensed fonts and copyrighted card scans: never commit
 fonts/
 research/ref/

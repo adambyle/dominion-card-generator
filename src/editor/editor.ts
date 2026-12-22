@@ -1,36 +1,47 @@
 // The card editor: an overlay on the rendered card. Hovering shows each editable part's outline;
 // clicking one puts a caret in it. The text box holds a stack of elements (paragraphs, big values,
 // dividers); their outlines can be clicked to select them, then dragged to reorder, resized at the
-// top / bottom edge (extra margins), or deleted. A context toolbar below the active part offers
-// symbols, bold / italic, and the card colors (on the type line).
+// top / bottom edge (extra margins), or deleted. While text is being edited a small toolbar beside the
+// card offers symbols, bold and italic; everything else is in the properties pane (src/app/).
 
+import { ASSET_BASE } from "../assets/paths";
+import { applyHints, type Hint } from "./wording";
 import { FONTS } from "../render/fonts";
-import type { Rect, RenderInfo } from "../render/info";
-import { resolveColors } from "../render/colors";
+import type { PartInfo, Rect, RenderInfo } from "../render/info";
+import { artAt, placeArt } from "../render/tweak";
 import type { Sym } from "../text/markup";
 import {
   deleteBack, deleteForward, deleteSelection, insertNodes, insertSymbol, insertText, moveH, normalizeTypes,
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  bigParts, CARD_COLORS, SET_ICONS, isEmpty, newElement, plain, typesOf, type BoxStyleChoice, type ColorChoice, type EditorDoc,
-  type FieldId, type Node, type TextElement,
+  bigParts, isEmpty, newElement, noteIds, plain, setArtPlace, setTextBox, setTweak, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type TextElement,
 } from "./model";
+import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
 
 export type Target = { kind: "field"; id: FieldId } | { kind: "el"; id: number };
+
+/** A handle of a part's outline: corners change its size, sides its width. */
+type Edge = "nw" | "ne" | "sw" | "se" | "n" | "s" | "w" | "e";
 
 type Hit =
   | { kind: "field"; id: FieldId }
   | { kind: "el"; id: number; border: boolean }
   | { kind: "handle"; id: number; edge: "top" | "bottom" }
   | { kind: "area"; at: "start" | "end" }
+  | { kind: "part"; id: PartId }
+  | { kind: "partHandle"; id: PartId; edge: Edge }
   | { kind: "art" };
 
 type Drag =
   | { kind: "text"; target: Target; anchor: number }
   | { kind: "move"; id: number; x: number; y: number; moved: boolean; edit: Pos | null; drop: number | null }
-  | { kind: "resize"; id: number; edge: "top" | "bottom"; y: number; start: number };
+  | { kind: "resize"; id: number; edge: "top" | "bottom"; y: number; start: number; recorded?: boolean }
+  /** `again`: the part was selected before, so a click without a move goes to what is under it. */
+  | { kind: "part"; id: PartId; x: number; y: number; dx: number; dy: number; ink: Rect; lines: Guide[]; moved: boolean; again: boolean }
+  | { kind: "partSize"; id: PartId; edge: Edge; x: number; y: number; rect: Rect; part: PartInfo | null; lines: Guide[]; moved: boolean }
+  | { kind: "pan"; x: number; y: number; rect: Rect; moved: boolean };
 
 const RULES: Record<FieldId, Rules> = {
   title: "plain", types: "types", cost: "cost", cornerLeft: "value", cornerRight: "value", creditLeft: "credit", creditRight: "credit", heirloom: "credit",
@@ -42,13 +53,20 @@ const PLACEHOLDER: Partial<Record<FieldId, string>> = {
 
 /** Screen-px sizes of the editing chrome. */
 const BORDER = 7;
-const HANDLE = { w: 44, h: 8, hit: 10 };
+const HANDLE = { w: 24, hit: 8 };
 const SLOT_PAD = 16;
+/** Outline that moves a line of text (thinner than a text-box element's: these are small). */
+const FIELD_BORDER = 4;
+/** How near (screen px) the corners and sides react, and lines attract. */
+const GRIP = 7;
+const REACH = 6;
+const GUIDE = "#f0329b";
 /** A resized edge snaps to its natural position within this many screen px. */
 const SNAP = 10;
 
-/** Bronze, like the cards' metal fittings: drop indicator and text selection. */
-const ACCENT = "#b08436";
+/** Drop indicator and text selection; matches --select in style.css. */
+const ACCENT = "#1f7fe8";
+const SELECTION = "rgba(31,127,232,0.3)";
 /** Outline fade (ms); matches .box in style.css. */
 const FADE = 140;
 
@@ -61,13 +79,15 @@ export interface EditorHost {
   input: HTMLTextAreaElement;
   caret: HTMLElement;
   toolbar: HTMLElement;
+  /** The part of the window the card is shown in; the toolbar stays inside it. */
+  stage: HTMLElement;
   /** The document changed: re-render. */
   onChange(): void;
-  /** Art: open the file picker, load a link (rejects with a message), remove it. */
+  /** Something the panes show may have changed (the document, the selection, the layout). */
+  onState(): void;
+  /** Art: open the file picker, or take what was pasted (an image or a link to one). */
   pickArt(): void;
-  artFromUrl(url: string): Promise<void>;
-  artFromFile(f: File): Promise<void>;
-  clearArt(): void;
+  pasteArt(data: DataTransfer): boolean;
   hasArt(): boolean;
 }
 
@@ -76,7 +96,41 @@ interface Snapshot {
   focus: Target | null;
   caret: Pos;
   selected: number | null;
+  /** The change made right after this state (undo) or leading to it (redo). */
+  label: string;
+  /** When that change was made. */
+  time: number;
 }
+
+/** A card's undo and redo steps. */
+export interface History {
+  opened: number;
+  undo: Snapshot[];
+  redo: Snapshot[];
+}
+
+/** Adds a step to a card that isn't open; `before` is its document before the change. */
+export function recordIn(history: History = newHistory(), label: string, before: EditorDoc): History {
+  history.undo.push({ doc: JSON.stringify(before), focus: null, caret: { i: 0 }, selected: null, label, time: Date.now() });
+  history.redo = [];
+  return history;
+}
+
+const newHistory = (): History => ({ opened: Date.now(), undo: [], redo: [] });
+
+export interface Steps {
+  opened: number;
+  changes: { label: string; time: number }[];
+  at: number;
+}
+
+/** A stop of the Tab key: a part of the card, or the empty text box. */
+type Area = Target | { kind: "art" } | { kind: "icon" } | { kind: "text" };
+
+const FIELD_NAMES: Record<FieldId, string> = {
+  title: "title", types: "types", cost: "cost", cornerLeft: "left corner value", cornerRight: "right corner value",
+  creditLeft: "illustration credit", creditRight: "copyright", heirloom: "Heirloom",
+};
 
 export class Editor {
   doc: EditorDoc;
@@ -87,28 +141,39 @@ export class Editor {
   private hover: Hit | null = null;
   private drag: Drag | null = null;
   private maps = new Map<string, StopMap>();
-  private undoStack: Snapshot[] = [];
-  private redoStack: Snapshot[] = [];
-  private lastEdit = { kind: "", time: 0 };
+  private history: History = newHistory();
+  /** The last key was Tab: focus that arrives now came from the keyboard. */
+  private tabbing = false;
+  private lastEdit = { key: "", time: 0 };
   private clip: { text: string; nodes: Node[] } | null = null;
   private measure = document.createElement("canvas").getContext("2d")!;
   private toolbarKey = "";
   private lastClick = { time: 0, x: 0, y: 0 };
-  /** The art window is the active part (its toolbar: link / upload / remove). */
+  /** The art window is the active part. */
   artActive = false;
+  /** The part whose frame is selected (not its text). */
+  private frame: PartId | null = null;
+  private guides: Guide[] = [];
   private hoverQuiet = false;
   private lastPointer = { x: NaN, y: NaN };
   private boxEls = new Map<string, HTMLDivElement>();
-  private coinImg = new Image();
+  /** The hint for an empty cost, once loaded. */
+  private greyCoin: OffscreenCanvas | null = null;
 
   constructor(doc: EditorDoc, private readonly host: EditorHost) {
     this.doc = doc;
-    this.coinImg.src = "/assets/symbols/coin.png";
-    this.coinImg.onload = () => this.draw();
+    const coin = new Image();
+    coin.src = `${ASSET_BASE}/symbols/coin.png`;
+    coin.onload = () => {
+      this.greyCoin = greyOf(coin);
+      this.draw();
+    };
     const o = host.overlay;
     o.addEventListener("pointerdown", (e) => this.onPointerDown(e));
     o.addEventListener("pointermove", (e) => this.onPointerMove(e));
     o.addEventListener("pointerup", (e) => this.onPointerUp(e));
+    o.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
+    o.addEventListener("pointercancel", () => this.endDrag());
     o.addEventListener("pointerleave", () => {
       if (!this.drag) this.setHover(null);
     });
@@ -121,21 +186,51 @@ export class Editor {
     host.input.addEventListener("copy", (e) => this.onCopy(e, false));
     host.input.addEventListener("cut", (e) => this.onCopy(e, true));
     host.input.addEventListener("paste", (e) => this.onPaste(e));
+    // Tab reaches the card from the panes: start at its first part
+    document.addEventListener("keydown", (e) => (this.tabbing = e.key === "Tab"), true);
+    host.input.addEventListener("focus", () => {
+      if (this.tabbing && !this.focus && this.selected === null && !this.artActive && !this.frame) this.goToArea(this.areas()[0]!);
+    });
     // clicks outside the card end editing
     document.addEventListener("pointerdown", (e) => {
+      this.tabbing = false;
       const t = e.target as globalThis.Node;
       if (host.overlay.contains(t) || host.toolbar.contains(t)) return;
       if ((t as HTMLElement).closest?.("[data-keep-focus]")) return;
-      this.setFocus(null);
-      this.select(null);
-      this.setArtActive(false);
+      this.clear();
     });
+  }
+
+  /** Selects nothing. */
+  clear(): void {
+    this.setFocus(null);
+    this.select(null);
+    this.setArtActive(false);
+    this.selectPart(null);
+  }
+
+  /** The line, value row, icon or text box being edited or selected. */
+  get part(): PartId | null {
+    return this.frame ?? (this.focus?.kind === "field" ? this.focus.id : null);
+  }
+
+  selectPart(id: PartId | null): void {
+    if (this.frame === id) return;
+    this.frame = id;
+    if (id) {
+      this.artActive = false;
+      this.selected = null;
+      this.setFocus(null);
+      this.host.input.focus({ preventScroll: true });
+    }
+    this.draw();
   }
 
   setArtActive(on: boolean): void {
     if (this.artActive === on) return;
     this.artActive = on;
     if (on) {
+      this.frame = null;
       this.setFocus(null);
       this.select(null);
       this.host.input.focus({ preventScroll: true });
@@ -158,12 +253,30 @@ export class Editor {
     return t.kind === "field" ? RULES[t.id] : "para";
   }
 
-  /** Replaces the document (new card, undo, dev tools). */
+  /** The text-box element being edited or selected. */
+  get element(): TextElement | undefined {
+    if (this.focus?.kind === "el") return this.el(this.focus.id);
+    return this.selected !== null ? this.el(this.selected) : undefined;
+  }
+
+  /** Opens another document, with the undo steps it had. Returns the steps of the one before. */
+  open(doc: EditorDoc, history: History = newHistory()): History {
+    const old = this.history;
+    this.history = history;
+    this.lastEdit = { key: "", time: 0 };
+    this.artActive = false;
+    this.load(doc);
+    return old;
+  }
+
+  /** Shows a document, leaving the undo steps alone. */
   load(doc: EditorDoc): void {
+    noteIds(doc);
     this.doc = doc;
     this.focus = null;
     this.st = null;
     this.selected = null;
+    this.frame = null;
     this.changed();
   }
 
@@ -172,21 +285,70 @@ export class Editor {
     this.draw();
   }
 
-  // --- history --------------------------------------------------------------------------------
-
-  /** Saves an undo point before a change; consecutive typing merges into one. */
-  private record(kind: string): void {
-    const now = Date.now();
-    const merge = kind === "type" && this.lastEdit.kind === "type" && now - this.lastEdit.time < 1500;
-    this.lastEdit = { kind, time: now };
-    if (merge) return;
-    this.undoStack.push(this.snapshot());
-    if (this.undoStack.length > 200) this.undoStack.shift();
-    this.redoStack = [];
+  /** Returns the keyboard to the card after a control elsewhere was used. */
+  refocus(): void {
+    if (this.focus || this.selected !== null || this.artActive || this.frame) this.host.input.focus({ preventScroll: true });
   }
 
-  private snapshot(): Snapshot {
-    return { doc: JSON.stringify(this.doc), focus: this.focus, caret: this.st?.caret ?? { i: 0 }, selected: this.selected };
+  // --- history --------------------------------------------------------------------------------
+
+  /** Any change to the document from outside the editor, as one undo step. Changes in quick
+   *  succession with the same `merge` key (dragging a number) make a single step. */
+  change(label: string, edit: (doc: EditorDoc) => void, merge = ""): void {
+    this.record(label, merge);
+    edit(this.doc);
+    const { st } = this;
+    if (st && st.caret.i > st.nodes.length) st.caret = { i: st.nodes.length };
+    if (st?.anchor && st.anchor > st.nodes.length) st.anchor = null;
+    this.changed();
+  }
+
+  /** Takes wording suggestions; the caret stays where it is in the words. */
+  reword(hints: readonly Hint[]): void {
+    this.change(hints.length === 1 ? "Wording" : "Wording suggestions", (d) => {
+      applyHints(d, hints);
+      const { st, element } = this;
+      if (!st || !element) return;
+      const before = hints.filter((h) => h.el === element.id && h.to <= st.caret.i);
+      st.caret = { i: st.caret.i + before.reduce((n, h) => n + h.put.length - (h.to - h.from), 0) };
+      st.anchor = null;
+    });
+  }
+
+  /** Replaces the whole document as one undo step (restoring a version). */
+  replace(label: string, doc: EditorDoc): void {
+    this.record(label);
+    this.load(JSON.parse(JSON.stringify(doc)) as EditorDoc);
+  }
+
+  /** Saves an undo point before a change. */
+  private record(label: string, merge = ""): void {
+    const now = Date.now();
+    const same = !!merge && this.lastEdit.key === merge && now - this.lastEdit.time < 1500;
+    this.lastEdit = { key: merge, time: now };
+    const { undo } = this.history;
+    if (same) {
+      const last = undo[undo.length - 1];
+      if (last) last.time = now;
+      return;
+    }
+    const next = this.snapshot(label, now);
+    // the step before changed nothing (a click that added an empty paragraph): forget it
+    if (undo[undo.length - 1]?.doc === next.doc) undo.pop();
+    undo.push(next);
+    if (undo.length > 200) undo.shift();
+    this.history.redo = [];
+  }
+
+  /** An undo point for typing or deleting in the active part. */
+  private recordText(what: "type" | "delete"): void {
+    const t = this.focus;
+    const part = t?.kind === "field" ? FIELD_NAMES[t.id] : "text";
+    this.record(`${what === "type" ? "Edit" : "Delete from"} ${part}`, `${what}:${t?.kind}:${t?.id}`);
+  }
+
+  private snapshot(label: string, time: number): Snapshot {
+    return { doc: JSON.stringify(this.doc), focus: this.focus, caret: this.st?.caret ?? { i: 0 }, selected: this.selected, label, time };
   }
 
   private restore(s: Snapshot): void {
@@ -195,22 +357,39 @@ export class Editor {
     this.focus = null;
     this.st = null;
     if (s.focus && this.nodesOf(s.focus)) this.bind(s.focus, s.caret);
-    this.lastEdit = { kind: "", time: 0 };
+    this.lastEdit = { key: "", time: 0 };
     this.changed();
   }
 
-  undo(): void {
-    const s = this.undoStack.pop();
-    if (!s) return;
-    this.redoStack.push(this.snapshot());
+  private step(from: Snapshot[], to: Snapshot[]): void {
+    const now = JSON.stringify(this.doc);
+    let s = from.pop();
+    while (s && s.doc === now) s = from.pop(); // steps that changed nothing
+    if (!s) return this.draw();
+    to.push(this.snapshot(s.label, s.time));
     this.restore(s);
   }
 
+  undo(): void {
+    this.step(this.history.undo, this.history.redo);
+  }
+
   redo(): void {
-    const s = this.redoStack.pop();
-    if (!s) return;
-    this.undoStack.push(this.snapshot());
-    this.restore(s);
+    this.step(this.history.redo, this.history.undo);
+  }
+
+  /** The changes made to this card, oldest first; the first `at` of them are in effect. */
+  steps(): Steps {
+    const { opened, undo, redo } = this.history;
+    const step = ({ label, time }: Snapshot) => ({ label, time });
+    return { opened, changes: [...undo.map(step), ...redo.map(step).reverse()], at: undo.length };
+  }
+
+  /** Goes back or forward until `at` changes are in effect. */
+  goTo(at: number): void {
+    const { undo, redo } = this.history;
+    while (undo.length > at) this.undo();
+    while (undo.length < at && redo.length) this.redo();
   }
 
   // --- focus ----------------------------------------------------------------------------------
@@ -237,8 +416,9 @@ export class Editor {
     if (t && this.nodesOf(t)) {
       this.selected = null;
       this.artActive = false;
+      this.frame = null;
       this.bind(t, caret);
-    } else if (!this.selected && !this.artActive) this.host.input.blur();
+    } else if (!this.selected && !this.artActive && !this.frame) this.host.input.blur();
     this.changed();
   }
 
@@ -258,10 +438,51 @@ export class Editor {
     if (el.kind === "para" && !el.small && bigParts(el.nodes)) el.kind = "value";
   }
 
+  /** The parts of the card in reading order, for the Tab key. */
+  private areas(): Area[] {
+    const field = (id: FieldId): Target => ({ kind: "field", id });
+    const { cornerLeft, cornerRight, elements } = this.doc;
+    // corner values are for Treasures
+    const corners = !!this.info?.cornerLeft && (cornerLeft.length > 0 || cornerRight.length > 0 || typesOf(this.doc).includes("Treasure"));
+    return [
+      field("title"), ...(corners ? [field("cornerLeft"), field("cornerRight")] : []), { kind: "art" },
+      ...(elements.length ? elements.map((e): Area => ({ kind: "el", id: e.id })) : [{ kind: "text" } as const]),
+      ...(this.info?.heirloom ? [field("heirloom")] : []), field("cost"), field("types"), ...(this.info?.icon ? [{ kind: "icon" } as const] : []), field("creditLeft"), field("creditRight"),
+    ];
+  }
+
+  private goToArea(a: Area): void {
+    if (a.kind === "art") this.setArtActive(true);
+    else if (a.kind === "icon") this.selectPart("icon");
+    else if (a.kind === "text") this.addText("end");
+    else if (a.kind === "el" && this.el(a.id)?.kind === "rule") this.select(a.id);
+    else this.setFocus(a);
+  }
+
+  /** Tab: the next or previous part. False at either end, where the browser moves on to the panes. */
+  private moveArea(dir: -1 | 1): boolean {
+    const list = this.areas();
+    const f = this.frame;
+    const cur: Area = this.focus ?? (f === "icon" ? { kind: "icon" } : f === "text" ? { kind: "text" } : f ? { kind: "field", id: f } : this.selected !== null ? { kind: "el", id: this.selected } : { kind: "art" });
+    // the text box itself is followed by its first text
+    const next = list[list.findIndex((a) => JSON.stringify(a) === JSON.stringify(cur)) + dir];
+    if (next) this.goToArea(next);
+    return !!next;
+  }
+
+  private addText(at: "start" | "end"): void {
+    this.record("Add text");
+    const el = newElement();
+    if (at === "start") this.doc.elements.unshift(el);
+    else this.doc.elements.push(el);
+    this.setFocus({ kind: "el", id: el.id }, { i: 0 });
+  }
+
   select(id: number | null): void {
     if (this.selected === id) return;
     this.selected = id;
     if (id !== null) {
+      this.frame = null;
       this.artActive = false;
       this.setFocus(null);
       this.host.input.focus({ preventScroll: true });
@@ -330,11 +551,34 @@ export class Editor {
     return [(e.clientX - r.left) / s, (e.clientY - r.top) / s];
   }
 
-  private hit(x: number, y: number): Hit | null {
+  /** The outline of a part, and the handles it has. */
+  private partFrame(id: PartId): { rect: Rect; edges: Edge[]; part: PartInfo | null } | null {
+    const info = this.info;
+    if (!info) return null;
+    if (id === "text") return { rect: info.text.rect, edges: ["nw", "ne", "sw", "se", "n", "s", "w", "e"], part: null };
+    const f = info[id];
+    if (!f) return null;
+    const { part } = f;
+    const sides: Edge[] = part.align === "center" ? ["w", "e"] : part.align === "left" ? ["e"] : part.align === "right" ? ["w"] : [];
+    return { rect: f.rect, edges: ["nw", "ne", "sw", "se", ...sides], part };
+  }
+
+  /** `through`: ignore the selected part, to find what is under it. */
+  private hit(x: number, y: number, through = false): Hit | null {
     const info = this.info;
     if (!info) return null;
     const s = this.scale();
     const inside = (r: Rect, pad = 0) => x >= r.x0 - pad && x <= r.x1 + pad && y >= r.y0 - pad && y <= r.y1 + pad;
+    const cur = through ? null : this.part;
+    const frame = cur && this.partFrame(cur);
+    if (cur && frame) {
+      const g = GRIP / s;
+      for (const edge of frame.edges) {
+        const [hx, hy] = edgePoint(frame.rect, edge);
+        if (Math.abs(x - hx) <= g && Math.abs(y - hy) <= g) return { kind: "partHandle", id: cur, edge };
+      }
+      if (this.frame ? inside(frame.rect) : inside(frame.rect, FIELD_BORDER / s) && !inside(frame.rect, -FIELD_BORDER / s)) return { kind: "part", id: cur };
+    }
     const slots = this.slots();
     if (this.selected !== null) {
       const sl = slots.find((q) => q.id === this.selected);
@@ -358,8 +602,14 @@ export class Editor {
     }
     for (const id of FIELDS) {
       const f = info[id];
-      if (f && inside(f.rect)) return { kind: "field", id };
+      if (!f || !inside(f.rect)) continue;
+      // only a sliver of a small line moves it: clicking still means typing
+      const b = Math.min(FIELD_BORDER / s, 0.12 * (f.rect.y1 - f.rect.y0));
+      return !through && !inside(f.rect, -b) ? { kind: "part", id } : { kind: "field", id };
     }
+    if (!through && info.icon && inside(info.icon.rect, 4)) return { kind: "part", id: "icon" };
+    // just outside the text box: the box itself
+    if (!through && inside(info.text.rect, BORDER / s)) return { kind: "part", id: "text" };
     if (inside(info.art)) return { kind: "art" };
     return null;
   }
@@ -370,8 +620,9 @@ export class Editor {
     const o = this.host.overlay;
     o.style.cursor = !h ? "default"
       : h.kind === "handle" ? "ns-resize"
-      : h.kind === "el" && (h.border || h.id === this.selected) ? "move"
-      : h.kind === "art" ? "pointer"
+      : h.kind === "partHandle" ? `${h.edge}-resize`
+      : h.kind === "part" || (h.kind === "el" && (h.border || h.id === this.selected)) ? "move"
+      : h.kind === "art" ? (this.artActive && this.info?.picture ? "grab" : "pointer")
       : "text";
     this.draw();
   }
@@ -387,18 +638,37 @@ export class Editor {
     const double = now - this.lastClick.time < 400 && Math.hypot(e.clientX - this.lastClick.x, e.clientY - this.lastClick.y) < 6;
     this.lastClick = { time: now, x: e.clientX, y: e.clientY };
     this.host.overlay.setPointerCapture(e.pointerId);
-    if (!h) {
-      this.setFocus(null);
-      this.select(null);
-      this.setArtActive(false);
-      return;
-    }
+    if (!h) return this.clear();
+    this.press(h, x, y, e, double);
+  }
+
+  private press(h: Hit, x: number, y: number, e: PointerEvent, double: boolean): void {
+    const info = this.info!;
     if (h.kind !== "art") this.setArtActive(false);
+    if (h.kind !== "part" && h.kind !== "partHandle") this.selectPart(null);
     switch (h.kind) {
+      case "part": {
+        const again = this.frame === h.id;
+        if (this.part !== h.id) this.selectPart(h.id);
+        const { x0, y0 } = info.text.box, a = info.text.autoBox;
+        const own = h.id === "text" ? { dx: x0 - a.x0, dy: y0 - a.y0 } : tweakOf(this.doc, h.id);
+        const rect = this.partFrame(h.id)!.rect;
+        this.drag = {
+          kind: "part", id: h.id, x, y, dx: own.dx ?? 0, dy: own.dy ?? 0, ink: inkOfPart(info, h.id) ?? rect,
+          lines: snapLines(info, h.id), moved: false, again,
+        };
+        return;
+      }
+      case "partHandle": {
+        const { rect, part } = this.partFrame(h.id)!;
+        if (double) return this.automaticSize(h.id, h.edge);
+        this.drag = { kind: "partSize", id: h.id, edge: h.edge, x, y, rect: h.id === "text" ? info.text.box : rect, part, lines: snapLines(info, h.id), moved: false };
+        return;
+      }
       case "handle": {
         const el = this.el(h.id)!;
-        this.record("resize");
         if (double) {
+          this.record("Reset spacing");
           // double-click a handle: that edge goes back to its natural position
           if (h.edge === "top") el.mt = 0;
           else el.mb = 0;
@@ -422,16 +692,13 @@ export class Editor {
       case "field":
         this.clickText({ kind: "field", id: h.id }, x, y, e.shiftKey, double);
         return;
-      case "area": {
-        this.record("add");
-        const el = newElement();
-        if (h.at === "start") this.doc.elements.unshift(el);
-        else this.doc.elements.push(el);
-        this.setFocus({ kind: "el", id: el.id }, { i: 0 });
+      case "area":
+        this.addText(h.at);
         return;
-      }
       case "art":
         this.setArtActive(true);
+        if (double) this.host.pickArt();
+        else if (info.picture) this.drag = { kind: "pan", x, y, rect: info.picture.rect, moved: false };
         return;
     }
   }
@@ -493,6 +760,15 @@ export class Editor {
         this.host.overlay.style.cursor = "move";
         this.draw();
       }
+    } else if (d.kind === "part" || d.kind === "partSize" || d.kind === "pan") {
+      if (!d.moved && Math.hypot(x - d.x, y - d.y) * this.scale() < 3) return;
+      const free = e.altKey; // Alt: no snapping
+      if (!d.moved) this.record(d.kind === "part" ? `Move ${partName(d.id)}` : d.kind === "pan" ? "Move art" : `Resize ${partName(d.id)}`);
+      d.moved = true;
+      if (d.kind === "part") this.movePart(d, x, y, free);
+      else if (d.kind === "partSize") this.sizePart(d, x, y, free);
+      else this.panTo(d.rect, x - d.x, y - d.y, free);
+      this.changed();
     } else if (d.kind === "resize") {
       const el = this.el(d.id);
       if (!el) return;
@@ -500,16 +776,124 @@ export class Editor {
       let v = Math.round(Math.max(-60, Math.min(600, d.edge === "top" ? d.start - dy : d.start + dy)));
       // snap back to the natural position when dragged near it
       if (Math.abs(v) < SNAP / this.scale()) v = 0;
+      if (v === (d.edge === "top" ? el.mt : el.mb)) return;
+      if (!d.recorded) this.record("Change spacing");
+      d.recorded = true;
       if (d.edge === "top") el.mt = v;
       else el.mb = v;
       this.changed();
     }
   }
 
+  private endDrag(): void {
+    this.drag = null;
+    if (!this.guides.length) return;
+    this.guides = [];
+    this.draw();
+  }
+
+  private movePart(d: Extract<Drag, { kind: "part" }>, x: number, y: number, free: boolean): void {
+    const reach = free ? 0 : REACH / this.scale();
+    const m = snapMove(d.ink, x - d.x, y - d.y, { dx: -d.dx, dy: -d.dy }, d.lines, reach);
+    this.guides = m.guides;
+    const dx = Math.round(d.dx + m.dx), dy = Math.round(d.dy + m.dy);
+    if (d.id === "text") {
+      const r = d.ink, a = this.info!.text.autoBox;
+      const [mx, my] = [dx - d.dx, dy - d.dy];
+      setTextBox(this.doc, { x0: r.x0 + mx, y0: r.y0 + my, x1: r.x1 + mx, y1: r.y1 + my }, a);
+    } else setTweak(this.doc, d.id, { dx, dy });
+  }
+
+  private sizePart(d: Extract<Drag, { kind: "partSize" }>, x: number, y: number, free: boolean): void {
+    const reach = free ? 0 : REACH / this.scale();
+    this.guides = [];
+    const r = { ...d.rect };
+    if (d.id === "text") {
+      const auto = this.info!.text.autoBox;
+      for (const [on, key, by, axis] of [["w", "x0", x - d.x, "x"], ["e", "x1", x - d.x, "x"], ["n", "y0", y - d.y, "y"], ["s", "y1", y - d.y, "y"]] as const) {
+        if (!d.edge.includes(on)) continue;
+        const s = snapEdge(r[key] + by, axis, auto[key], d.lines, reach);
+        if (s.guide) this.guides.push(s.guide);
+        r[key] = Math.round(s.at);
+      }
+      const W = 200, H = 100;
+      if (d.edge.includes("w")) r.x0 = Math.min(r.x0, r.x1 - W);
+      if (d.edge.includes("e")) r.x1 = Math.max(r.x1, r.x0 + W);
+      if (d.edge.includes("n")) r.y0 = Math.min(r.y0, r.y1 - H);
+      if (d.edge.includes("s")) r.y1 = Math.max(r.y1, r.y0 + H);
+      setTextBox(this.doc, r, auto);
+      return;
+    }
+    const p = d.part!;
+    if (d.edge === "w" || d.edge === "e") {
+      const w = Math.max(60, Math.abs(x - p.x) * (p.align === "center" ? 2 : 1));
+      setTweak(this.doc, d.id, { w: Math.abs(w - (p.autoRoom ?? 0)) <= reach ? undefined : Math.round(w) });
+      return;
+    }
+    // a corner: as far from the middle as the pointer is, along the diagonal
+    const [cx, cy] = edgePoint(d.rect, d.edge);
+    const vx = cx - p.x, vy = cy - p.y;
+    const k = ((cx + x - d.x - p.x) * vx + (cy + y - d.y - p.y) * vy) / (vx * vx + vy * vy || 1);
+    const size = Math.max(12, p.size * k);
+    setTweak(this.doc, d.id, { size: Math.abs(size / p.auto - 1) < (free ? 0 : 0.02) ? undefined : +size.toFixed(1) });
+  }
+
+  /** Double-click on a handle: that size is automatic again. */
+  private automaticSize(id: PartId, edge: Edge): void {
+    this.change(`Automatic ${partName(id)} size`, (d) => {
+      if (id !== "text") return setTweak(d, id, edge === "w" || edge === "e" ? { w: undefined } : { size: undefined });
+      const { box, autoBox } = this.info!.text;
+      const r = { ...box };
+      for (const [on, key] of [["w", "x0"], ["e", "x1"], ["n", "y0"], ["s", "y1"]] as const) if (edge.includes(on)) r[key] = autoBox[key];
+      setTextBox(d, r, autoBox);
+    });
+  }
+
+  /** Puts the picture, lying at `from`, elsewhere behind its window. */
+  private panTo(from: Rect, dx: number, dy: number, free = true): void {
+    const win = this.info?.picture?.window;
+    if (!win) return;
+    const at = artAt({ x0: from.x0 + dx, y0: from.y0 + dy, x1: from.x1 + dx, y1: from.y1 + dy }, win);
+    const near = (v: number, size: number) => !free && Math.abs(v - 0.5) * size <= REACH / this.scale();
+    this.guides = [];
+    if (near(at.x, from.x1 - from.x0)) at.x = 0.5;
+    if (near(at.y, from.y1 - from.y0)) at.y = 0.5;
+    setArtPlace(this.doc, at);
+  }
+
+  /** The wheel enlarges the selected art around the pointer. */
+  private onWheel(e: WheelEvent): void {
+    const pic = this.info?.picture;
+    if (!this.artActive || !pic || e.ctrlKey || e.metaKey) return;
+    const box = this.host.overlay.getBoundingClientRect(), s = this.scale();
+    const x = (e.clientX - box.left) / s, y = (e.clientY - box.top) / s;
+    const { rect: r, window: w } = pic;
+    if (x < w.x0 || x > w.x1 || y < w.y0 || y > w.y1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const was = this.doc.art?.zoom ?? 1;
+    const zoom = Math.min(8, Math.max(1, was * Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.0012)));
+    if (zoom === was) return;
+    const u = (x - r.x0) / (r.x1 - r.x0), v = (y - r.y0) / (r.y1 - r.y0);
+    const k = zoom / was, pw = (r.x1 - r.x0) * k, ph = (r.y1 - r.y0) * k;
+    const x0 = x - u * pw, y0 = y - v * ph;
+    this.change("Zoom art", (d) => setArtPlace(d, { zoom: +zoom.toFixed(3), ...artAt({ x0, y0, x1: x0 + pw, y1: y0 + ph }, w) }), "art.zoom");
+    // more wheel steps may come before the card is drawn again
+    pic.rect = placeArt({ width: r.x1 - r.x0, height: r.y1 - r.y0 }, w, this.doc.art);
+  }
+
   private onPointerUp(e: PointerEvent): void {
     const d = this.drag;
-    this.drag = null;
+    this.endDrag();
     if (!d) return;
+    if (d.kind === "part" && !d.moved && d.again) {
+      const [px, py] = this.toProof(e);
+      const under = this.hit(px, py, true);
+      if (under && under.kind !== "art") {
+        this.press(under, px, py, e, false);
+        this.drag = null;
+      }
+    }
     if (d.kind === "move") {
       if (d.moved && d.drop !== null) {
         const els = this.doc.elements;
@@ -517,7 +901,7 @@ export class Editor {
         let to = d.drop;
         if (to > from) to--;
         if (to !== from) {
-          this.record("move");
+          this.record("Move text");
           const [el] = els.splice(from, 1);
           els.splice(to, 0, el!);
           this.changed();
@@ -562,11 +946,32 @@ export class Editor {
         return;
       }
     }
+    if (e.key === "Tab" && !mod && !e.altKey) {
+      if (this.moveArea(e.shiftKey ? -1 : 1)) e.preventDefault();
+      return;
+    }
     // a selected element (not editing)
     if (!this.st || !this.focus) {
       if (this.artActive && e.key === "Escape") {
         e.preventDefault();
         this.setArtActive(false);
+        return;
+      }
+      const arrow = ARROWS[e.key];
+      if (arrow && !e.altKey && !mod && (this.artActive || this.frame)) {
+        e.preventDefault();
+        this.nudge(arrow[0] * (e.shiftKey ? 10 : 1), arrow[1] * (e.shiftKey ? 10 : 1));
+        return;
+      }
+      if (this.frame) {
+        const id = this.frame;
+        if (e.key === "Escape") this.selectPart(null);
+        else if (e.key === "Enter" && id !== "icon" && id !== "text") this.setFocus({ kind: "field", id });
+        else if ((e.key === "Delete" || e.key === "Backspace") && id === "icon") {
+          this.frame = null;
+          this.change("Remove set icon", (doc) => (doc.icon = ""));
+        } else return;
+        e.preventDefault();
         return;
       }
       if (this.selected === null) return;
@@ -604,7 +1009,7 @@ export class Editor {
           return;
         }
         if (e.shiftKey && el.kind === "para") {
-          this.record("type");
+          this.recordText("type");
           insertText(st, "\n", rules);
           this.afterEdit();
           return;
@@ -618,7 +1023,7 @@ export class Editor {
       case "Backspace":
       case "Delete": {
         e.preventDefault();
-        this.record("delete");
+        this.recordText("delete");
         const back = e.key === "Backspace";
         if (mod && !selection(st)) moveH(st, back ? -1 : 1, true, true, rules);
         const ok = back ? deleteBack(st, rules) : deleteForward(st, rules);
@@ -646,24 +1051,45 @@ export class Editor {
         this.lineEdge(e.key === "Home" ? -1 : 1, e.shiftKey);
         return;
       }
-      case "Tab":
-        e.preventDefault();
-        return;
     }
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
-      if (k === "a") {
+      if (k === "a" && !e.shiftKey) {
         e.preventDefault();
         selectAll(st);
         this.draw();
-      } else if ((k === "b" || k === "i") && rules === "para") {
+      } else if (e.shiftKey && (e.code === "Period" || e.code === "Comma") && rules === "para") {
+        e.preventDefault();
+        this.resizeText(e.code === "Period" ? 2 : -2);
+      } else if ((k === "b" || k === "i") && rules === "para" && !e.shiftKey) {
         e.preventDefault();
         this.style(k);
       }
     }
   }
 
-  /** Text arrived in the hidden input. */
+  /** Arrow keys: moves the selected part, or the picture in its window. */
+  private nudge(dx: number, dy: number): void {
+    const id = this.frame;
+    if (!id) {
+      const pic = this.info?.picture;
+      if (!pic) return;
+      this.record("Move art", "art.move");
+      this.panTo(pic.rect, dx, dy);
+      this.changed();
+      return;
+    }
+    this.change(`Move ${partName(id)}`, (d) => {
+      if (id === "text") {
+        const { box: b, autoBox } = this.info!.text;
+        setTextBox(d, { x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy }, autoBox);
+      } else {
+        const t = tweakOf(d, id);
+        setTweak(d, id, { dx: (t.dx ?? 0) + dx, dy: (t.dy ?? 0) + dy });
+      }
+    }, `move:${id}`);
+  }
+
   /** While typing, a resting pointer doesn't outline what's under it (until it moves). */
   private quietHover(): void {
     if (this.hoverQuiet || !this.hover) {
@@ -674,13 +1100,14 @@ export class Editor {
     this.draw();
   }
 
+  /** Text arrived in the hidden input. */
   private typed(): void {
     this.quietHover();
     const input = this.host.input;
     const text = input.value;
     input.value = "";
     if (!text || !this.st || !this.focus) return;
-    this.record("type");
+    this.recordText("type");
     insertText(this.st, this.focus.kind === "field" ? text.replace(/\n/g, " ") : text, this.rulesOf(this.focus));
     this.afterEdit();
   }
@@ -708,7 +1135,7 @@ export class Editor {
   /** Enter in a text-box element: a new element below (the text after the caret moves into it). */
   private splitElement(el: TextElement): void {
     const st = this.st!;
-    this.record("split");
+    this.record("New paragraph");
     deleteSelection(st);
     let i = st.caret.inner !== undefined ? st.caret.i + 1 : st.caret.i;
     const els = this.doc.elements;
@@ -723,6 +1150,7 @@ export class Editor {
     }
     const tail = el.nodes.splice(i);
     const fresh = newElement("para", tail);
+    if (el.k && el.kind === "para") fresh.k = el.k;
     els.splice(at + 1, 0, fresh);
     this.setFocus({ kind: "el", id: fresh.id }, { i: 0 });
   }
@@ -813,18 +1241,9 @@ export class Editor {
     const els = this.doc.elements;
     const i = els.findIndex((x) => x.id === id);
     if (i < 0) return;
-    this.record("delete");
+    this.record(els[i]!.kind === "rule" ? "Delete line" : "Delete text");
     els.splice(i, 1);
     this.selected = els[Math.min(i, els.length - 1)]?.id ?? null;
-    this.changed();
-  }
-
-  resetMargins(id: number): void {
-    const el = this.el(id);
-    if (!el || (!el.mt && !el.mb)) return;
-    this.record("resize");
-    el.mt = 0;
-    el.mb = 0;
     this.changed();
   }
 
@@ -833,55 +1252,44 @@ export class Editor {
     const i = els.findIndex((x) => x.id === id);
     const j = i + dir;
     if (i < 0 || j < 0 || j >= els.length) return;
-    this.record("move");
+    this.record("Move text");
     [els[i], els[j]] = [els[j]!, els[i]!];
     this.changed();
   }
 
   private style(key: "b" | "i"): void {
     if (!this.st) return;
-    this.record("style");
+    this.record(key === "b" ? "Bold" : "Italic");
     toggleStyle(this.st, key);
     this.changed();
   }
 
   private symbol(sym: Sym): void {
     if (!this.st || !this.focus) return;
-    this.record("symbol");
+    this.record("Add symbol");
     insertSymbol(this.st, sym, this.rulesOf(this.focus));
     this.afterEdit();
   }
 
-  /** Choice lists: lines flush left, the block centered (Ironworks). */
-  private toggleList(): void {
-    const t = this.focus;
-    const el = t?.kind === "el" ? this.el(t.id) : undefined;
-    if (!el) return;
-    this.record("list");
-    el.align = el.align ? undefined : "left";
-    this.changed();
-  }
-
-  /** Fixes the card's text size, starting from the automatic one; 0 = automatic again. */
+  /** Makes the text larger or smaller, starting from the automatic size. */
   private resizeText(by: number): void {
-    this.record("text size");
-    if (!by) this.doc.text = undefined;
-    else {
-      const a = this.info?.text;
-      const cur = this.doc.text ?? (a ? autoSize(a) : { body: 82.4 });
-      const body = Math.min(110, Math.max(36, Math.round(cur.body + by)));
-      const k = body / cur.body;
-      this.doc.text = { ...cur, body, ...(cur.lead ? { lead: Math.round(cur.lead * k * 10) / 10 } : {}) };
-    }
-    this.changed();
+    const cur = this.doc.text?.body ?? this.textSizes().body;
+    const body = Math.min(110, Math.max(36, Math.round(cur + by)));
+    this.change("Text size", (d) => (d.text = { ...d.text, body }), "text.body");
   }
 
-  /** "To small text" / "To large text". */
-  private setSize(big: boolean): void {
-    const t = this.focus;
-    if (t?.kind !== "el") return;
-    const el = this.el(t.id)!;
-    this.record("size");
+  /** The text sizes in effect: the automatic ones, or the card's own. */
+  textSizes(): { body: number; lead: number; pitch: number } {
+    if (!this.info) return { body: 82.4, lead: 84.5, pitch: 1.1165 };
+    const { style, layout } = this.info.text;
+    const st = layout?.style ?? style, k = layout?.scale ?? 1;
+    return { body: st.bodySize * k, lead: st.vanillaSize * Math.sqrt(k), pitch: st.bodyPitch };
+  }
+
+  /** Shows an element of symbols as a large value, or as a line of text. */
+  setLarge(id: number, big: boolean): void {
+    this.record(big ? "Large value" : "Normal text");
+    const el = this.el(id)!;
     el.kind = big ? "value" : "para";
     el.small = big ? undefined : true;
     if (this.st) this.st.anchor = null;
@@ -900,7 +1308,7 @@ export class Editor {
     e.clipboardData?.setData("text/plain", text);
     this.clip = { text, nodes };
     if (cut) {
-      this.record("cut");
+      this.record("Cut");
       deleteSelection(st);
       this.afterEdit();
     }
@@ -908,11 +1316,13 @@ export class Editor {
 
   private onPaste(e: ClipboardEvent): void {
     const st = this.st, t = this.focus;
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    // a picture, or a link while the art is selected
+    if (e.clipboardData && (!st || !text) && this.host.pasteArt(e.clipboardData)) return e.preventDefault();
     if (!st || !t) return;
     e.preventDefault();
-    const text = e.clipboardData?.getData("text/plain") ?? "";
     if (!text) return;
-    this.record("paste");
+    this.record("Paste");
     const rules = this.rulesOf(t);
     if (this.clip && this.clip.text === text && rules === "para") insertNodes(st, this.clip.nodes);
     else insertText(st, rules === "para" ? text : text.replace(/\s*\n\s*/g, " "), rules);
@@ -926,7 +1336,8 @@ export class Editor {
     const o = this.host.overlay;
     const ctx = o.getContext("2d")!;
     const cssW = this.host.canvas.clientWidth, cssH = this.host.canvas.clientHeight;
-    const dpr = devicePixelRatio || 1;
+    // a zoomed-in card doesn't need more pixels than this
+    const dpr = Math.min(devicePixelRatio || 1, 4096 / Math.max(cssW, cssH, 1));
     if (o.width !== Math.round(cssW * dpr) || o.height !== Math.round(cssH * dpr)) {
       o.width = Math.round(cssW * dpr);
       o.height = Math.round(cssH * dpr);
@@ -949,22 +1360,29 @@ export class Editor {
       const slots = this.slots();
       const y = d.drop < slots.length ? slots[d.drop]!.rect.y0 : (slots[slots.length - 1]?.rect.y1 ?? info.text.rect.y0);
       ctx.fillStyle = ACCENT;
-      ctx.fillRect(info.text.rect.x0, y - 2 * px, info.text.rect.x1 - info.text.rect.x0, 4 * px);
+      ctx.fillRect(info.text.rect.x0, y - px, info.text.rect.x1 - info.text.rect.x0, 2 * px);
+    }
+
+    ctx.fillStyle = GUIDE;
+    for (const g of this.guides) {
+      if (g.axis === "x") ctx.fillRect(g.at - px / 2, 0, px, info.height);
+      else ctx.fillRect(0, g.at - px / 2, info.width, px);
     }
 
     this.drawBoxes();
     this.placeCaret();
     this.updateToolbar();
+    this.host.onState();
   }
 
   /**
    * Outlines as DOM boxes, one per part, so each fades in and out on its own:
-   * hover (grey), active / selected (white), and faint outlines of the other text-box
+   * hover (thin), active / selected (with handles), and faint outlines of the other text-box
    * elements while one is being edited.
    */
   private drawBoxes(): void {
     const info = this.info!;
-    const want = new Map<string, { rect: Rect; cls: string; rank: number }>();
+    const want = new Map<string, { rect: Rect; cls: string; rank: number; edges?: Edge[] }>();
     const put = (key: string, rect: Rect | null, cls: string, rank: number) => {
       if (!rect) return;
       const cur = want.get(key);
@@ -977,6 +1395,7 @@ export class Editor {
     if (h && !this.drag && !this.hoverQuiet) {
       if (h.kind === "field") put(`field:${h.id}`, this.targetRect({ kind: "field", id: h.id }), "hover", 1);
       else if (h.kind === "el" || h.kind === "handle") put(`el:${h.id}`, this.targetRect({ kind: "el", id: h.id }), h.kind === "el" && h.border ? "hover strong" : "hover", 1);
+      else if (h.kind === "part") put(h.id === "text" ? "area" : `field:${h.id}`, this.partFrame(h.id)?.rect ?? null, "hover strong", 1);
       else if (h.kind === "area") put("area", info.text.rect, "hover", 1);
       else if (h.kind === "art") put("art", info.art, "hover", 1);
     }
@@ -985,10 +1404,13 @@ export class Editor {
       put(key, this.targetRect(this.focus), "active", 2);
     }
     if (this.artActive) put("art", info.art, "active", 2);
+    const part = this.part, frame = part && this.partFrame(part);
+    // no handles in the way while typing
+    if (part && frame) want.set(part === "text" ? "area" : `field:${part}`, { rect: frame.rect, cls: "active", rank: 3, edges: this.frame || !this.hoverQuiet ? frame.edges : [] });
     if (this.selected !== null) put(`el:${this.selected}`, this.targetRect({ kind: "el", id: this.selected }), "active selected", 3);
 
     const s = this.scale();
-    for (const [key, { rect, cls }] of want) {
+    for (const [key, { rect, cls, edges = [] }] of want) {
       let el = this.boxEls.get(key);
       const fresh = !el;
       if (!el) {
@@ -996,12 +1418,21 @@ export class Editor {
         this.host.boxes.append(el);
         this.boxEls.set(key, el);
       }
+      const handles = edges.join(" ");
+      if ((el.dataset.edges ?? "") !== handles) {
+        el.dataset.edges = handles;
+        el.replaceChildren(...edges.map((edge) => {
+          const i = document.createElement("i");
+          i.className = edge;
+          return i;
+        }));
+      }
       el.className = `box ${cls}${fresh ? "" : " on"}`;
       Object.assign(el.style, {
-        left: `${rect.x0 * s - 2}px`,
-        top: `${rect.y0 * s - 2}px`,
-        width: `${(rect.x1 - rect.x0) * s + 4}px`,
-        height: `${(rect.y1 - rect.y0) * s + 4}px`,
+        left: `${Math.round(rect.x0 * s)}px`,
+        top: `${Math.round(rect.y0 * s)}px`,
+        width: `${Math.round((rect.x1 - rect.x0) * s)}px`,
+        height: `${Math.round((rect.y1 - rect.y0) * s)}px`,
       });
       if (fresh) {
         void el.offsetWidth; // start from transparent so it fades in
@@ -1027,9 +1458,9 @@ export class Editor {
       if (this.doc[id].length) continue;
       const focused = this.focus?.kind === "field" && this.focus.id === id;
       const hovered = this.hover?.kind === "field" && this.hover.id === id;
-      if (id !== "title" && id !== "types" && !focused && !hovered) continue;
+      if ((id === "creditLeft" || id === "creditRight") && !focused && !hovered) continue;
       const f = info[id];
-      if (!f) continue; // landscapes have no Heirloom scroll
+      if (!f) continue; // no Heirloom scroll
       const l = f.lines[0]!;
       const credit = id === "creditLeft" || id === "creditRight";
       const size = l.ascent / 0.8;
@@ -1066,14 +1497,13 @@ export class Editor {
       ctx.restore();
     }
     // empty cost: a faint grey coin
-    if (!this.doc.cost.length && this.coinImg.complete && this.coinImg.naturalWidth) {
+    if (!this.doc.cost.length && this.greyCoin) {
       const e = info.cost.empty;
       const dh = e.h / 0.8;
-      const dw = dh * (this.coinImg.naturalWidth / this.coinImg.naturalHeight);
+      const dw = dh * (this.greyCoin.width / this.greyCoin.height);
       ctx.save();
-      ctx.filter = "grayscale(1)";
       ctx.globalAlpha = 0.35;
-      ctx.drawImage(this.coinImg, e.x - dw / 2, e.y - dh / 2, dw, dh);
+      ctx.drawImage(this.greyCoin, e.x - dw / 2, e.y - dh / 2, dw, dh);
       ctx.restore();
     }
   }
@@ -1085,7 +1515,7 @@ export class Editor {
     const m = this.map(t);
     if (!m) return;
     ctx.save();
-    ctx.fillStyle = "rgba(176,132,54,0.32)";
+    ctx.fillStyle = SELECTION;
     m.frames.forEach((f, li) => {
       const on = m.stops.filter((s) => s.line === li && s.pos.inner === undefined && s.pos.i >= sel[0] && s.pos.i <= sel[1]);
       if (on.length < 2) return;
@@ -1126,219 +1556,88 @@ export class Editor {
 
   // --- context toolbar ------------------------------------------------------------------------
 
-  private updateToolbar(): void {
+  /** Symbols, bold and italic, in a strip beside the card so that it never covers the text. */
+  updateToolbar(): void {
     const bar = this.host.toolbar;
     const t = this.focus;
     let k = "none";
-    let rect: Rect | null = null;
-    if (t) {
-      rect = this.targetRect(t);
-      if (t.kind === "field") {
-        // card colors: portrait only (landscapes have one color per type)
-        const portrait = !!this.info && this.info.height > this.info.width;
-        if (t.id === "types" && !portrait) k = `icon:${this.doc.icon}`;
-        else if (t.id === "types") k = `types:${this.doc.icon}:${this.doc.boxStyle}:${this.doc.color1}:${this.doc.color2}:${typesOf(this.doc).slice(0, 2).join(",")}`;
-        else if (RULES[t.id] === "cost" || RULES[t.id] === "value") k = "value";
-      } else {
-        const el = this.el(t.id);
-        if (el?.kind === "value") k = "big";
-        else if (el?.kind === "para") {
-          const st = this.st!;
-          k = `para:${styleState(st, "b")}:${styleState(st, "i")}:${!!bigParts(el.nodes)}:${el.align ?? ""}:${!!this.doc.text}`;
-        }
-      }
-    } else if (this.selected !== null) {
-      const el = this.el(this.selected);
-      k = `selected:${this.selected}:${el && (el.mt || el.mb) ? "margins" : ""}`;
-      rect = this.targetRect({ kind: "el", id: this.selected });
-    } else if (this.artActive && this.info) {
-      k = `art:${this.host.hasArt()}`;
-      rect = this.info.art;
+    if (t?.kind === "field") {
+      if (RULES[t.id] === "cost" || RULES[t.id] === "value") k = "value";
+    } else if (t) {
+      const el = this.el(t.id);
+      if (el?.kind === "value") k = "big";
+      else if (el?.kind === "para") k = `para:${styleState(this.st!, "b")}:${styleState(this.st!, "i")}`;
     }
-    if (k !== this.toolbarKey) {
-      this.toolbarKey = k;
-      // a hidden toolbar keeps its old content while it fades out
-      if (k !== "none") {
-        bar.replaceChildren();
-        this.buildToolbar(k);
-      }
-    }
-    if (k === "none" || !rect || !bar.childElementCount) {
+    const rect = t && this.targetRect(t);
+    if (k === "none" || !rect) {
       bar.classList.remove("show");
       return;
     }
-    // below the part, so new lines stay visible; above it when there's no room below
+    if (k !== this.toolbarKey) {
+      this.toolbarKey = k;
+      bar.replaceChildren();
+      this.buildToolbar(k);
+    }
     const s = this.scale();
+    const card = this.host.canvas.getBoundingClientRect();
+    const stage = this.host.stage.getBoundingClientRect();
     const bw = bar.offsetWidth, bh = bar.offsetHeight;
-    const wr = this.host.wrap.getBoundingClientRect();
-    let x = ((rect.x0 + rect.x1) / 2) * s - bw / 2;
-    x = Math.max(8 - wr.left, Math.min(innerWidth - 8 - bw - wr.left, x));
-    let y = rect.y1 * s + 10;
-    if (wr.top + y + bh > innerHeight - 8) y = rect.y0 * s - bh - 10;
-    const shown = bar.classList.contains("show");
-    if (!shown) bar.classList.add("instant"); // appear in place, don't slide from the old spot
+    const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+    const x = clamp(card.right + 8, stage.left + 8, stage.right - bw - 8);
+    const y = clamp(card.top + ((rect.y0 + rect.y1) / 2) * s - bh / 2, stage.top + 8, stage.bottom - bh - 8);
     bar.style.left = `${Math.round(x)}px`;
     bar.style.top = `${Math.round(y)}px`;
-    if (!shown) {
-      void bar.offsetWidth;
-      bar.classList.remove("instant");
-      bar.classList.add("show");
-    }
+    bar.classList.add("show");
   }
 
   private buildToolbar(k: string): void {
     const bar = this.host.toolbar;
-    const button = (label: string | HTMLElement, title: string, on: () => void, pressed?: boolean) => {
+    const button = (label: HTMLElement, title: string, on: () => void, pressed?: boolean) => {
       const b = document.createElement("button");
       b.type = "button";
       b.title = title;
-      if (typeof label === "string") b.textContent = label;
-      else b.append(label);
-      if (pressed) b.classList.add("on");
+      b.setAttribute("aria-label", title);
+      b.append(label);
+      if (pressed !== undefined) b.setAttribute("aria-pressed", String(pressed));
       b.addEventListener("pointerdown", (e) => e.preventDefault());
-      b.addEventListener("click", (e) => {
-        e.preventDefault();
+      b.addEventListener("click", () => {
         on();
-        this.host.input.focus({ preventScroll: true });
+        this.refocus();
       });
       bar.append(b);
-      return b;
     };
-    const sep = () => bar.append(Object.assign(document.createElement("span"), { className: "sep" }));
-    const icon = (sym: Sym) => Object.assign(document.createElement("img"), { src: `/assets/symbols/${sym}.png`, alt: sym, draggable: false });
-    const NAMES: Record<Sym, string> = { coin: "Coin ($)", debt: "Debt", potion: "Potion", vp: "Victory points (VP)", sun: "Sun" };
-    const palette = (syms: Sym[]) => syms.forEach((s) => button(icon(s), NAMES[s], () => this.symbol(s)).classList.add("sym"));
-
-    if (k === "value" || k === "big") {
-      // costs and Treasure corner values take no VP
-      palette(k === "value" ? ["coin", "debt", "potion"] : ["coin", "debt", "potion", "vp"]);
-      if (k === "big") {
-        sep();
-        button("To small text", "Show as a normal line of text", () => this.setSize(false));
-      }
-    } else if (k.startsWith("para:")) {
-      const [, b, i, canBig, align] = k.split(":");
-      palette(["coin", "debt", "potion", "vp", "sun"]);
-      sep();
-      button(Object.assign(document.createElement("b"), { textContent: "B" }), "Bold (Ctrl+B)", () => this.style("b"), b === "true");
-      button(Object.assign(document.createElement("i"), { textContent: "I" }), "Italic (Ctrl+I)", () => this.style("i"), i === "true");
-      sep();
-      button("List", "Line up the lines on the left, with the whole block centered (Shift+Enter starts a new line)", () => this.toggleList(), align === "left");
-      sep();
-      button("A−", "Smaller text on this card", () => this.resizeText(-2));
-      button("A+", "Larger text on this card", () => this.resizeText(2));
-      if (this.doc.text) button("Auto size", "Size the text to fit again", () => this.resizeText(0));
-      if (canBig === "true") {
-        sep();
-        button("To large text", "Show as a large value", () => this.setSize(true));
-      }
-    } else if (k.startsWith("icon:")) {
-      this.dropdown("Set icon", this.doc.icon, [["", "None"], ...SET_ICONS], (v) => (this.doc.icon = v));
-    } else if (k.startsWith("types:")) {
-      this.buildColorControls();
-    } else if (k.startsWith("selected:")) {
-      // act on whatever is selected when clicked (the toolbar may outlive one selection)
-      const act = (f: (id: number) => void) => () => {
-        if (this.selected !== null) f(this.selected);
-      };
-      button("↑", "Move up (Alt+↑)", act((id) => this.moveElement(id, -1)));
-      button("↓", "Move down (Alt+↓)", act((id) => this.moveElement(id, 1)));
-      sep();
-      if (k.endsWith(":margins")) {
-        button("Reset margins", "Put the top and bottom edges back where they were", act((id) => this.resetMargins(id)));
-      }
-      button("Delete", "Delete (Del)", act((id) => this.deleteElement(id)));
-    } else if (k.startsWith("art:")) {
-      this.buildArtControls(k === "art:true", button, sep);
+    const NAMES: Record<Sym, string> = { coin: "Coin (type $)", debt: "Debt", potion: "Potion", vp: "Victory points (type VP)", sun: "Sun" };
+    // costs and Treasure corner values take no VP
+    const syms: Sym[] = k === "value" ? ["coin", "debt", "potion"] : k === "big" ? ["coin", "debt", "potion", "vp"] : ["coin", "debt", "potion", "vp", "sun"];
+    for (const sym of syms) {
+      button(Object.assign(document.createElement("img"), { src: `${ASSET_BASE}/symbols/${sym}.png`, alt: "", draggable: false }), NAMES[sym], () => this.symbol(sym));
     }
-  }
-
-  /** Art window: paste a link, upload a file, or remove the art. */
-  private buildArtControls(
-    has: boolean,
-    button: (label: string, title: string, on: () => void) => HTMLButtonElement,
-    sep: () => void,
-  ): void {
-    const bar = this.host.toolbar;
-    const url = Object.assign(document.createElement("input"), {
-      type: "url",
-      placeholder: "Paste an image link…",
-      className: "url",
-      spellcheck: false,
-    });
-    const msg = Object.assign(document.createElement("span"), { className: "msg" });
-    const load = async () => {
-      const v = url.value.trim();
-      if (!v) return;
-      msg.textContent = "Loading…";
-      try {
-        await this.host.artFromUrl(v);
-        msg.textContent = "";
-        url.value = "";
-        this.setArtActive(false);
-      } catch (e) {
-        msg.textContent = e instanceof Error ? e.message : String(e);
-      }
-    };
-    url.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        void load();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        this.setArtActive(false);
-      }
-    });
-    // pasting an image itself (not a link) works too
-    url.addEventListener("paste", (e) => {
-      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/"));
-      if (!f) return;
-      e.preventDefault();
-      void this.host.artFromFile(f).then(() => this.setArtActive(false));
-    });
-    bar.append(url);
-    button("Use link", "Load the image from this link", () => void load());
-    sep();
-    button("Upload file…", "Choose an image file", () => this.host.pickArt());
-    if (has) button("Remove", "Remove the art", () => this.host.clearArt());
-    bar.append(msg);
-    requestAnimationFrame(() => url.focus({ preventScroll: true }));
-  }
-
-  /** A labelled drop-down in the toolbar that edits the document. */
-  private dropdown(label: string, value: string, options: [string, string][], set: (v: string) => void): void {
-    const wrap = document.createElement("label");
-    wrap.textContent = label;
-    const sel = document.createElement("select");
-    for (const [v, text] of options) sel.append(new Option(text, v, false, v === value));
-    sel.addEventListener("change", () => {
-      this.record("choice");
-      set(sel.value);
-      this.changed();
-      this.host.input.focus({ preventScroll: true });
-    });
-    wrap.append(sel);
-    this.host.toolbar.append(wrap);
-  }
-
-  private buildColorControls(): void {
-    const types = typesOf(this.doc).map((t) => t[0]!.toUpperCase() + t.slice(1));
-    const auto = resolveColors(types);
-    const cap = (c: string) => c[0]!.toUpperCase() + c.slice(1);
-    const select = this.dropdown.bind(this);
-    select("Two colors", this.doc.boxStyle, [["auto", "Auto"], ["half", "Half and half"], ["edges", "Edges"]], (v) => (this.doc.boxStyle = v as BoxStyleChoice));
-    const colors: [string, string][] = CARD_COLORS.map((c) => [c, cap(c)]);
-    select(`${types[0] ?? "Color 1"}`, this.doc.color1, [["auto", `Auto (${cap(auto.banner1)})`], ...colors], (v) => (this.doc.color1 = v as ColorChoice));
-    select(`${types[1] ?? "Color 2"}`, this.doc.color2, [["auto", `Auto (${auto.banner2 ? cap(auto.banner2) : "none"})`], ["none", "None"], ...colors], (v) => (this.doc.color2 = v as ColorChoice | "none"));
-    select("Set icon", this.doc.icon, [["", "None"], ...SET_ICONS], (v) => (this.doc.icon = v));
+    if (!k.startsWith("para:")) return;
+    const [, b, i] = k.split(":");
+    bar.append(Object.assign(document.createElement("span"), { className: "sep" }));
+    button(Object.assign(document.createElement("b"), { textContent: "B" }), "Bold (Ctrl+B)", () => this.style("b"), b === "true");
+    button(Object.assign(document.createElement("i"), { textContent: "I" }), "Italic (Ctrl+I)", () => this.style("i"), i === "true");
   }
 }
 
-/** The sizes the automatic layout chose. */
-function autoSize({ style, layout }: RenderInfo["text"]): { body: number; lead: number; pitch: number } {
-  const s = layout?.style ?? style, k = layout?.scale ?? 1;
-  return { body: s.bodySize * k, lead: s.vanillaSize * Math.sqrt(k), pitch: s.bodyPitch };
+/** An image without its colors (Safari has no canvas filters). */
+function greyOf(img: HTMLImageElement): OffscreenCanvas {
+  const c = new OffscreenCanvas(img.naturalWidth, img.naturalHeight), g = c.getContext("2d")!;
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = 0.2126 * p[i]! + 0.7152 * p[i + 1]! + 0.0722 * p[i + 2]!;
+  g.putImageData(d, 0, 0);
+  return c;
 }
+
+/** Where a handle sits on an outline. */
+function edgePoint(r: Rect, e: Edge): [number, number] {
+  return [e.includes("w") ? r.x0 : e.includes("e") ? r.x1 : (r.x0 + r.x1) / 2, e.includes("n") ? r.y0 : e.includes("s") ? r.y1 : (r.y0 + r.y1) / 2];
+}
+
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+const partName = (id: PartId) => (id === "text" ? "text box" : id === "icon" ? "set icon" : FIELD_NAMES[id]);
 
 function sameTarget(a: Target, b: Target): boolean {
   return a.kind === b.kind && a.id === b.id;

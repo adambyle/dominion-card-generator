@@ -1,0 +1,171 @@
+// Small building blocks for the app's own interface: elements, icons, menus, dialogs, messages.
+
+type Child = globalThis.Node | string | null | false;
+
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { data?: Record<string, string> } = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
+  const { data, ...rest } = props;
+  const el = Object.assign(document.createElement(tag), rest);
+  if (data) Object.assign(el.dataset, data);
+  if (tag === "button" && !("type" in props)) (el as HTMLButtonElement).type = "button";
+  el.append(...kids.filter((k): k is globalThis.Node | string => k !== null && k !== false));
+  return el;
+}
+
+/** 16 × 16 line icons. */
+const ICONS = {
+  undo: "M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H6",
+  redo: "m10.5 3 3 3-3 3M13.5 6H6a3.5 3.5 0 0 0 0 7h4",
+  more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
+  plus: "M8 3v10M3 8h10",
+  down: "m4.5 6.5 3.5 3.5 3.5-3.5",
+  panes: "M2.5 3h11v10h-11zM6 3v10M10.5 3v10",
+  grid: "M2.5 3h4.5v4.5h-4.5zM9 3h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z",
+  close: "m4.5 4.5 7 7M11.5 4.5l-7 7",
+  search: "M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M10.3 10.3l3.2 3.2",
+  reset: "M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3",
+};
+export type IconName = keyof typeof ICONS;
+
+export function icon(name: IconName): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("class", `icon icon-${name}`);
+  svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", ICONS[name]);
+  svg.append(p);
+  return svg;
+}
+
+export function iconButton(name: IconName, title: string, on: (b: HTMLButtonElement) => void): HTMLButtonElement {
+  const b = h("button", { className: "icon-button", title, onclick: () => on(b) }, icon(name));
+  b.setAttribute("aria-label", title);
+  return b;
+}
+
+// --- menus -----------------------------------------------------------------------------------------
+
+export type MenuItem = { label: string; hint?: string; checked?: boolean; danger?: boolean; on: () => void } | "line" | { heading: string };
+
+let closeMenu: (() => void) | null = null;
+
+/** Opens a menu under a button, or at a point. A second click on the same button closes it. */
+export function openMenu(at: HTMLElement | { x: number; y: number }, items: MenuItem[]): void {
+  const again = at instanceof HTMLElement && at.getAttribute("aria-expanded") === "true";
+  closeMenu?.();
+  if (again) return;
+  const anchor = at instanceof HTMLElement ? at : null;
+  const back = document.activeElement as HTMLElement | null;
+  const menu = h("div", { className: "menu", data: { keepFocus: "" } });
+  menu.setAttribute("role", "menu");
+  for (const it of items) {
+    if (it === "line") menu.append(h("hr"));
+    else if ("heading" in it) menu.append(h("p", { className: "heading" }, it.heading));
+    else {
+      const b = h("button", { className: it.danger ? "danger" : "", onclick: () => { close(true); it.on(); } },
+        h("span", { className: "check" }, it.checked ? "✓" : ""), h("span", { className: "label" }, it.label), it.hint ? h("kbd", {}, it.hint) : null);
+      b.setAttribute("role", it.checked === undefined ? "menuitem" : "menuitemradio");
+      if (it.checked !== undefined) b.setAttribute("aria-checked", String(it.checked));
+      menu.append(b);
+    }
+  }
+  document.body.append(menu);
+  const r = anchor?.getBoundingClientRect() ?? { left: (at as { x: number }).x, bottom: (at as { y: number }).y, top: (at as { y: number }).y };
+  const [w, hh] = [menu.offsetWidth, menu.offsetHeight];
+  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  menu.style.top = `${r.bottom + 4 + hh > innerHeight - 8 ? Math.max(8, r.top - hh - 4) : r.bottom + 4}px`;
+  anchor?.setAttribute("aria-expanded", "true");
+
+  const buttons = [...menu.querySelectorAll("button")];
+  const outside = (e: PointerEvent) => {
+    const t = e.target as globalThis.Node;
+    if (!menu.contains(t) && !anchor?.contains(t)) close(false);
+  };
+  const key = (e: KeyboardEvent) => {
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "Escape" || e.key === "Tab") close(true);
+    else if (e.key === "ArrowDown") buttons[(i + 1) % buttons.length]?.focus();
+    else if (e.key === "ArrowUp") buttons[(i <= 0 ? buttons.length : i) - 1]?.focus();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const close = (restore: boolean) => {
+    closeMenu = null;
+    menu.remove();
+    anchor?.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside, true);
+    if (restore) back?.focus({ preventScroll: true });
+  };
+  closeMenu = () => close(false);
+  document.addEventListener("pointerdown", outside, true);
+  menu.addEventListener("keydown", key);
+  buttons[0]?.focus({ preventScroll: true });
+}
+
+// --- dialogs ---------------------------------------------------------------------------------------
+
+/** Shows a dialog and resolves with the value of the button pressed (null when dismissed). */
+function dialog(title: string, body: Child[], buttons: { label: string; value: string; primary?: boolean }[]): Promise<string | null> {
+  return new Promise((ok) => {
+    const form = h("form", { method: "dialog" },
+      h("h2", {}, title), ...body,
+      h("div", { className: "buttons" }, ...buttons.map((b) => h("button", { type: "submit", value: b.value, className: b.primary ? "primary" : "" }, b.label)),
+        h("button", { onclick: () => d.close("") }, "Cancel")));
+    const d = h("dialog", { data: { keepFocus: "" } }, form);
+    d.addEventListener("close", () => {
+      d.remove();
+      ok(d.returnValue || null);
+    });
+    document.body.append(d);
+    d.showModal();
+  });
+}
+
+export async function askText(title: string, value: string, button: string): Promise<string | null> {
+  const input = h("input", { type: "text", value, maxLength: 80, required: true, autofocus: true });
+  input.setAttribute("aria-label", title);
+  const r = dialog(title, [input], [{ label: button, value: "ok", primary: true }]);
+  input.select();
+  return (await r) === "ok" ? input.value.trim() || null : null;
+}
+
+export function askChoice(title: string, text: string, buttons: { label: string; value: string; primary?: boolean }[]): Promise<string | null> {
+  return dialog(title, [h("p", {}, text)], buttons);
+}
+
+// --- messages --------------------------------------------------------------------------------------
+
+let toastTimer = 0;
+/** Undoes what the message on screen offers to undo (Ctrl+Z where there is no card to undo in). */
+export function undoToast(): void {
+  const b = document.querySelector<HTMLButtonElement>(".toast button");
+  if (b?.textContent === "Undo") b.click();
+}
+
+/** A message that stays while something long runs. `update` returns false once it was cancelled. */
+export function progress(text: string): { update(text: string): boolean; done(): void } {
+  let running = true;
+  toast(text, { label: "Cancel", on: () => (running = false) });
+  clearTimeout(toastTimer);
+  const t = document.querySelector(".toast")!;
+  return {
+    update: (s) => {
+      if (running && t.isConnected) t.firstElementChild!.textContent = s;
+      return running;
+    },
+    done: () => t.remove(),
+  };
+}
+
+/** A short message at the bottom, optionally with something to do about it. */
+export function toast(text: string, action?: { label: string; on: () => void }): void {
+  document.querySelector(".toast")?.remove();
+  clearTimeout(toastTimer);
+  const t = h("div", { className: "toast", data: { keepFocus: "" } }, h("span", {}, text));
+  t.setAttribute("role", "status");
+  if (action) t.append(h("button", { onclick: () => { t.remove(); action.on(); } }, action.label));
+  document.body.append(t);
+  toastTimer = window.setTimeout(() => t.remove(), action ? 9000 : 3500);
+}

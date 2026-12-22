@@ -408,7 +408,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
   // vanilla lines and big symbols shrink less than body text (Caravan Guard, Black Market), and
   // big symbols also shrink as the gaps tighten (Coin of the Realm's coin: 201 px instead of 240)
   const vanillaScale = Math.sqrt(scale);
-  const bigScale = Math.sqrt(scale) * sp.bigScale;
+  const ownScale = Math.sqrt(scale) * sp.bigScale;
   const items: Item[] = [];
   const lines: LineBox[] = [];
   const boxes: BlockBox[] = [];
@@ -420,12 +420,12 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
   let carry = 0; // the previous block's bottom margin
 
   blocks.forEach((b, bi) => {
-    const mt = b.mt ?? 0, mb = b.mb ?? 0;
+    const mt = b.mt ?? 0, mb = b.mb ?? 0, k = b.k ?? 1;
     const extra = carry + mt; // editor margins between this block and the previous one
     carry = mb;
     if (b.kind === "divider") {
       const y = prevBottom === null ? extra + st.dividerThickness / 2 : prevBottom + sp.dividerAbove * scale + extra;
-      const half = st.dividerWidth / 2;
+      const half = (st.dividerWidth * k) / 2;
       items.push({ kind: "rule", x0: st.centerX - half, x1: st.centerX + half, y, thickness: st.dividerThickness });
       boxes.push({ inkTop: y - st.dividerThickness / 2, inkBottom: y + st.dividerThickness / 2, mt, mb });
       pendingRuleY = y;
@@ -439,6 +439,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
       if (prevKind === null) top = extra;
       else if (prevKind === "divider") top = pendingRuleY! + sp.dividerBelow * scale + extra;
       else top = prevBottom! + sp.bigGap * scale + extra;
+      const bigScale = ownScale * k;
       const d = st.coin.big * bigScale;
       const gap = 0.15 * d;
       // each part's width (a VP's includes its number) and height
@@ -484,7 +485,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
     }
 
     // paragraph
-    const size = b.vanilla ? st.vanillaSize * vanillaScale : st.bodySize * scale;
+    const size = (b.vanilla ? st.vanillaSize * vanillaScale : st.bodySize * scale) * k;
     const pitch = (b.vanilla ? sp.vanillaPitch : st.bodyPitch) * size;
     const brk = splitAtBreaks(b.runs).flatMap((seg) => {
       const ls = breakLines(words(seg.runs, size, b.vanilla, st, m), st.maxWidth, st.lastLineWeight);

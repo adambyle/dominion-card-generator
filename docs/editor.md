@@ -1,49 +1,219 @@
-# The editor (prototype)
+# The editor
 
-**Nothing here is final.** The user will pick the editor up again; treat this page as a description of
-what exists, not a specification. What is settled is the direction: the card fills the window and is
-edited in place, with as little around it as possible. No side panel, no menus, no zoom.
+An editor for Dominion cards with the feel of a desktop graphics program. The card is still edited in
+place, by clicking a part and typing; panes around it hold the fine tuning, the user's sets, versions
+and history. It is built in steps ([what comes next](#what-comes-next)); desktop browsers only.
 
-## What it does now
+**The rule for every setting**: automatic until the user overrides it. The properties pane shows the value
+in effect; an overridden one is highlighted and has a button that makes it automatic again.
+
+## The workspace
+
+- **Left**: the current set (its button opens the menu for sets and files), its cards (drag to reorder;
+  right-click or ⋯ for duplicate, move to another set, delete), and below them the open card's
+  **Versions** and undo **History**.
+- **Middle**: the card. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
+  button (or Space while not typing) drags the view.
+- **Right**: properties of the selected part, then of the whole card.
+- In a window under 900 px wide the panes start hidden.
+- Drag the edges of the panes, or the line above Versions, to resize them; double-click for the usual size.
+- **Bottom left of the middle**: links to the GitHub repository and to the *Disclosure* (`src/app/about.ts`): who owns
+  Dominion, the use of AI, and where to report bugs. The overview covers them.
+- The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
+  room.
+- **Top**: undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
+
+## Quick search
+
+Ctrl+K (or the magnifier) finds cards of every set, commands, sets and real cards by a few letters; accents and
+apostrophes don't matter. Enter runs the marked one.
+
+**Start from a real card**: picking one of the 793 real cards (second edition only) makes a card with its title,
+text, cost, types and corner values. Art, illustrator, set icon and the set's printed sizes are left out; the
+set's defaults apply instead. A card that is still empty is filled in, otherwise a new one is made. Also in the
+set menu.
+
+## All cards of a set
+
+The grid button (Ctrl+G) shows the whole set in place of the card; Esc, Enter or a double-click goes back to
+a card.
+
+- **Select** with a click, Ctrl or Shift+click, arrows, Space, Ctrl+A. The selected cards can be exported,
+  duplicated, moved to another (or a new) set, or deleted, from the properties pane or with a right-click.
+- **Order**: drag cards to change the set's order. Sorting by cost, type or name is only a view: it doesn't
+  change that order, and dragging is off meanwhile.
+- **Images** dropped or pasted here make a new card each.
+- The properties pane shows the set: its name, what new cards start with, and how many cards there are of each
+  cost and type.
+- **New cards start with** (`SetRecord.defaults`): a set icon, an illustration credit and a copyright line. They
+  are copied into a card when it is made. Cards that exist change only with *Use on all cards* or *Use on
+  selected*, which is one undo step on each card.
+- **Export all** saves every card as a PNG in one ZIP file, or only the selected ones when there are two or
+  more. It is also in the set menu. Cards with the same name get a number.
+- Ctrl+Z here undoes what the message at the bottom offers to undo.
+
+## Editing on the card
 
 - **Parts**: hovering outlines each editable part; clicking puts a caret in it. Title, type line, cost,
-  Treasure corner values, credits, Heirloom scroll, art, and the text box.
-- **Text box**: a stack of *elements*: paragraphs, big values and dividing lines (type `---`). Click an
-  element's outline to select it, then drag to reorder, drag its top or bottom edge to change the
-  spacing, or delete it.
+  Treasure corner values, credits, art, and the text box. The Heirloom scroll is an option in the
+  properties pane, off for new cards; turning it off keeps its text.
+- **Text box**: a stack of *elements*: paragraphs, large values and dividing lines (type `---`). Click an
+  element's outline to select it, then drag to reorder, or drag its top or bottom handle to change the
+  spacing.
 - **Typing**: `$` makes a coin and `VP` a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
   turn bold; in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
-- **Toolbar** under the active part:
-  - text: symbols, B, I, List, A− / A+ / Auto size, To large / small text
-  - type line: set icon, and on portrait cards the two colors and the box style
-  - selected element: move, reset margins, delete
-  - art: link, upload, remove
-- **Keys**: Ctrl+Z / Ctrl+Y, Ctrl+B / Ctrl+I, Ctrl+A, copy / cut / paste, Enter (new paragraph),
-  Shift+Enter (new line), Alt+↑ / ↓ (move the selected element), Del, Esc.
-- **Corner buttons**: replace art (or drop an image anywhere), download as PNG, reset.
-- The card is kept in the browser's `localStorage` (art up to about 4.5 MB).
+- **Symbols, B and I** are in a strip beside the card while text is edited, so nothing covers the card.
+- **Art**: drop an image anywhere, paste one, double-click the art to choose a file, or load a link.
 
-## Code (`src/editor/`)
+| Keys | |
+|---|---|
+| Tab, Shift+Tab | next or previous part of the card, then on to the panes |
+| Ctrl+Z, Ctrl+Y | undo, redo |
+| Ctrl+K | quick search: cards, commands, real cards |
+| Ctrl+G | all cards of the set, and back |
+| Ctrl+Shift+C, Ctrl+Shift+E | copy the image, export it |
+| Ctrl+S, Ctrl+Shift+S, Ctrl+O | save the set to its file, to a new file, open a set file |
+| Ctrl+0, Ctrl+1, Ctrl+= / - | fit, 100%, zoom |
+| Ctrl+\\ | show or hide the panes |
+| Ctrl+B / I, Ctrl+Shift+< / > | bold, italic, smaller or larger text |
+| Enter, Shift+Enter | new paragraph, new line |
+| Alt+↑ / ↓, Del, Esc | move or delete the selected element, stop editing |
+| Arrows, Shift+arrows | move the selected line, icon, text box or art by 1 or 10 px (the card is 1260 × 2016) |
+| Enter on a selected line | edit its text |
+
+## Fine tuning
+
+Every line, value row, the set icon and the text box can be moved and resized, on the card or with numbers
+in the properties pane. The place and size are kept separately for portrait and landscape.
+
+- **Move**: drag the thin edge of a line's outline, or press it to select the line and drag anywhere inside.
+  The set icon is dragged directly. The text box is selected just outside its left or right edge, or with
+  *Adjust text box*. Clicking a selected line puts the caret in it.
+- **Resize**: corners change the size, side handles the width that longer text shrinks to. The text box
+  has all eight handles. Double-click a handle to make that size automatic. Handles hide while typing.
+- **An own size is exact**: it no longer shrinks for long text, unless the line has an own width too.
+- **Snapping**: to the automatic place and size first, then to the middle of the card and the edges and
+  middles of other parts, with a guide line. Alt turns it off.
+- **Paragraphs, large values and lines** have a size (or length) in % of the automatic one.
+- **Art**: click it, then drag to move and turn the wheel to zoom. It always fills its window, so this is
+  also how it is cropped.
+- **Shape**: automatic by the types, or forced. A landscape whose types have no landscape frame gets a
+  *Frame* choice.
+- **Own set icons**: *Set icon → Add your own…* takes any image, SVG included. Margins are trimmed, and
+  white becomes clear if the picture has no clear parts. The icon joins the set's list, goes along when a
+  card is moved to another set, and is kept in the set file. Removing it from the list leaves it on the
+  cards that have it.
+
+## Own colors
+
+*Color 1* or *Color 2 → New color…* (on landscapes, *Color*) makes a color for the set. It starts as a copy of the color the card has, and
+the properties pane becomes the **color tuner** while the card shows the result.
+
+- **Values**: banner color; which real color's texture, and how strong; the text box's edges, middle and edge
+  width; metal and wood; black or white lettering. While a landscape is open: banner, text box, metal and lettering.
+  The text box of landscapes is a value of its own (`wide`), so one color can serve both shapes. All but the banner color and texture are automatic until set.
+- Colors are picked with the browser's picker (which has an eyedropper) or typed as `#rrggbb`.
+- **Now / Before** compares with the color as it was when the tuner opened. Ctrl+Z and Ctrl+Y step through the
+  changes to the color. *Cancel* puts everything back; a new color is then not made.
+- *Adjust …* under the color menu opens the tuner again. A change shows on every card of the set with that color.
+- Deleting a color can be undone from the message. Without it, its cards show their automatic color.
+- Colors go along when a card is moved to another set (one that is there already is used as it is there), and
+  are kept in the set file.
+
+## Landscape colors
+
+*Color* on a landscape card is its type's until another is chosen: another landscape type's, one of the portrait
+colors, or an own one. It changes only the color: type, lettering and layout stay. *Auto* brings the type's back.
+
+## Linked cards
+
+Cards that belong together (`CardRecord.link`): an Heirloom, a Traveller line, a split pile. *Linked cards* in the
+properties pane opens the others and has the menu to link and unlink.
+
+- **Making one**: *Heirloom* puts its name on the scroll (or uses the one there) and makes the Treasure - Heirloom card;
+  *Next Traveller* adds the exchange text and the type, and makes a Traveller that costs $1 more; *Other card of a
+  split pile* makes one with the same types.
+- They stand together in the set, with a bar beside them, and move together, to other sets too. Dragging one next to
+  its partners changes the order within the group; nothing lands in between. Deleting one leaves the others.
+
+## Checks
+
+The *Check* section of the properties pane:
+
+- **Wording**: suggestions to word the text as current cards do ("graveyard" → "trash", "+2 card" → "+2 Cards",
+  a missing period). Nothing changes until *Change* or *Change all* is pressed; × stops a suggestion for that card
+  (`EditorDoc.ignore`). A rule may only exist if it finds nothing on any real card; a test checks all of them.
+- **The card**: missing parts, text that doesn't fit, art too small to be sharp (under 200 dots per inch at the size of a real card), and types the text
+  asks for (Duration, Attack, Reaction).
+- *Check all cards* in the overview lists what it finds in the whole set, and titles used twice. The list
+  follows changes until another set is checked.
+
+## Printing (hidden)
+
+Built, but hidden for now by the user's decision: `PRINTING` in `src/app/print.ts` brings back the menu entries and
+Ctrl+P. *Print* makes a PDF with cards at 59 × 91 mm, nine to a page on A4 or Letter without extra black. Landscapes lie on their side.
+Options: paper, copies (a number, or as many as the game has), cut marks, 2 mm of black around each card. The
+card's picture is slightly narrower than a real card; its black border fills the rest. The game's numbers
+(`copiesInGame`): 10; Victory 12; Heirloom 6; later Travellers 5; split piles 5 or 4 each; landscapes 1.
+
+## Saving
+
+- Everything is saved to the browser's IndexedDB (database `dcg`) 0.4 s after a change. A card belongs to
+  one set. Tabs that show the same library follow each other.
+- **Versions** are named copies of a card. Restoring one first keeps the current state as "Before …" if no
+  version has it, because undo steps last only until the page is closed.
+- **Undo** covers every change to a card, art included; the history shows when each was made. Each card keeps its own steps. Deleting a card, set or
+  version is undone from the message that appears.
+- **Set files** (`.dcgset`, JSON) hold a set with its cards, versions, links, art, own icons, own colors and defaults. Chrome and Edge write back to
+  the same file; other browsers download a new one. Opening a file whose set is already in the library asks
+  whether to replace it or keep both. A card that was moved to another set since then stays there too.
+- Art and own icons are stored once per picture under a hash of its bytes (`EditorDoc.art.id`, `icon: "own:<hash>"`). Pictures that nothing uses
+  are removed at startup after a day.
+- The single card of the app's first version (`localStorage`) is moved into the library once; the old entry
+  is left alone.
+
+## Code
 
 | File | Contents |
 |---|---|
-| `model.ts` | `EditorDoc` (every part is a list of characters and symbols), auto bold, conversion to `CardDoc` |
-| `edit.ts` | Editing operations and typing rules per kind of field; pure, tested |
-| `stops.ts` | Caret positions from `RenderInfo`, including rotated text |
-| `editor.ts` | Pointer, keyboard, selection, outlines, toolbar |
+| `src/main.ts` | Ties it together: render loop, art, autosave, actions on cards, versions and sets, shortcuts |
+| `src/editor/model.ts` | `EditorDoc` (every part is a list of characters and symbols), auto bold, conversion to `CardDoc` |
+| `src/editor/edit.ts` | Editing operations and typing rules per kind of field; pure, tested |
+| `src/editor/stops.ts` | Caret positions from `RenderInfo`, including rotated text |
+| `src/editor/editor.ts` | Pointer, keyboard, selection, outlines, undo steps, symbol strip |
+| `src/editor/snap.ts` | What a dragged part snaps to; pure, tested |
+| `src/editor/wording.ts` | Wording suggestions; pure, tested on all real cards |
+| `src/library/` | `library.ts` sets, cards, links, versions, art; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` set files; `clean.ts` checks documents from outside; tested |
+| `src/app/splitter.ts` | Resizing the panes |
+| `src/app/inspector.ts` | What the properties pane shows, as data |
+| `src/app/controls.ts` | Draws those controls and updates them in place |
+| `src/app/overview.ts` | All cards of a set: pictures, selection, dragging |
+| `src/app/setpane.ts` | The properties pane for a set, as data |
+| `src/app/tuner.ts` | The color tuner: the color being changed, its undo steps, its controls as data |
+| `src/app/palette.ts` | Quick search: ranking and the dialog |
+| `src/app/print.ts`, `pdf.ts` | The print dialog and sheets, and the PDF writer |
+| `src/app/zip.ts`, `encoder.ts` | The ZIP file, and PNG and JPEG encoding in workers |
+| `src/app/icons.ts` | Turns a picture into a set icon |
+| `src/app/` (others) | Left pane, zoom, files on disk, menus, dialogs and messages |
 
-The editor never lays out text itself: it renders the card, then reads from `RenderInfo` where every
-character went.
+- The editor never lays out text itself: it renders the card, then reads from `RenderInfo` where every
+  character went.
+- A change from outside the editor goes through `editor.change(label, edit, merge)`, which makes it one undo
+  step with that label. Changes with the same `merge` key in quick succession (a drag) are one step.
+- The overview draws cards that are in view, one at a time, apart from the open card (`paint()` in `main.ts`), and
+  again only when their document changes.
+- A new property: add an optional field to `EditorDoc`, keep it in `clean.ts`, use it in `toCardDoc()`, and
+  describe its control in `inspector.ts`.
+
+## What comes next
+
+Every planned step is built. Decided against: a test hand, and any sharing or social features.
 
 ## Known gaps
 
-- Art can't be moved or zoomed. The portrait renderer supports it (`CardDoc.art`); the landscape one does
-  not yet, and the editor has no control for it.
-- No way to save several cards, export or share one, or undo a reset.
-- No control for the title's size, the type line's spacing, or a landscape title's lettering
-  (`EditorDoc.titleStyle` is only filled for real cards).
-- No warning when text no longer fits even at the smallest size.
-- Colors are the ten built-in ones; there are no custom colors, set icons or symbols.
-- Editing the landscape ribbon and landscape titles has not been checked since their lettering was
-  reworked.
+- Phones: the card shows, with a note that the app is for computers, but touch editing isn't supported.
+- Type-line spacing and landscape title lettering have no controls (`EditorDoc.titleStyle` is
+  only filled for real cards).
+- Symbols are the built-in ones only.
+- Print sheets have no card backs.
 - Long illustrator names are not condensed the way printed ones are.

@@ -11,14 +11,18 @@
 //   1892–1993, y 214–1075); cost coin like the portrait one, centered (136, 140)
 //   credits: bold Times on the bar below the box, baseline ≈ 1218, x 112 … 1906
 
+import { drawScaled } from "./scale";
 import { DEFAULT_TEXT_STYLE, layoutText, type TextBoxStyle } from "../text/layout";
 import { parseMarkup, type Block } from "../text/markup";
 import { canvasMeasurer, paintText, type SymbolImages } from "../text/paint";
 import { costPieces, drawValueRow, type Cost, type CostAnchor, type ValuePiece } from "./cost";
-import { drawIcon, type IconSource } from "./card";
-import { SET_STYLE, withSetSymbols } from "./sets";
+import { drawIcon, ownAnchor, valueField, type IconSource } from "./card";
+import { SET_STYLE, withCardText, withSetSymbols } from "./sets";
 import { FONTS } from "./fonts";
+import type { ColorName } from "./colors";
+import { bannerInk, lightness, rgbOf, wideInk, type ColorLook } from "./recolor";
 import { lineField, drawLine, lineWidth, type LineField, type RenderInfo } from "./info";
+import { asPart, boxOf, lineSize, placeArt, textField, withBox, type ArtPlacement, type PartLayout, type Tweak } from "./tweak";
 
 export const LANDSCAPE_W = 2016;
 export const LANDSCAPE_H = 1260;
@@ -37,6 +41,28 @@ export function landscapeType(types: readonly string[]): LandscapeType | null {
   for (const t of types) if (TYPE_OF[t]) return TYPE_OF[t]!;
   return null;
 }
+
+/** Main colors of the types' plates (title plate, text box, metal where it isn't silver), for frames that
+ *  have no plate in that color and for colors that start from one. */
+export const LANDSCAPE_LOOKS: Record<LandscapeType, ColorLook> = {
+  event: { texture: "action", banner: "#b9bdbd" },
+  landmark: { texture: "action", banner: "#7daa79" },
+  project: { texture: "action", banner: "#dea9a4", wide: "#dd958f" },
+  way: { texture: "action", banner: "#afdbf3", wide: "#94d3ed" },
+  ally: { texture: "action", banner: "#c7bda4" },
+  trait: { texture: "action", banner: "#b8b1cc" },
+  prophecy: { texture: "action", banner: "#32a1b8", wide: "#3ea6bd" },
+  state: { texture: "action", banner: "#e7e4e0", metal: "#b67e65" },
+  artifact: { texture: "action", banner: "#e0b98d", wide: "#c5966e" },
+  boon: { texture: "action", banner: "#e6d065", wide: "#ead365", metal: "#ad8e2c" },
+  hex: { texture: "action", banner: "#8671a2" },
+};
+
+/** The portrait colors, for landscapes that use one. */
+export const CARD_LOOKS: Record<ColorName, ColorLook> = Object.fromEntries(Object.entries({
+  action: "#e9e6da", treasure: "#f1da8d", victory: "#accb96", curse: "#b193b9", reaction: "#93abcf", duration: "#dead69",
+  reserve: "#ceb380", ruins: "#845c38", shelter: "#e47c69", night: "#4d4d4e",
+}).map(([c, banner]) => [c, { texture: c, banner }])) as Record<ColorName, ColorLook>;
 
 interface RibbonWord { size: number; stretch: number; along: number; base: number }
 
@@ -102,8 +128,10 @@ export interface LandscapeDoc {
   types: string[];
   /** Ribbon text (default: the landscape type, e.g. "Event"). */
   typeLine?: string;
-  /** Overrides the plate color (default: from the types). */
-  color?: LandscapeType;
+  /** The frame, for types that have none of their own. */
+  frame?: LandscapeType;
+  /** Colors the frame like another type, or in an own color (default: as the type is). */
+  tint?: LandscapeType | ColorLook;
   cost: Cost;
   /** The cost as a row of pieces (editor); overrides `cost`. */
   costRow?: ValuePiece[];
@@ -118,22 +146,20 @@ export interface LandscapeDoc {
   year?: number;
   /** Set icon (a key of assets/icons/icons.json). */
   icon?: string;
+  /** Follow this set's printed sizes (real cards; a key of SET_STYLE). */
+  printing?: string;
+  art?: ArtPlacement;
+  /** Sizes and places set by hand. */
+  layout?: PartLayout;
   /** Fine control over landscape positions and sizes (portrait cards use `overrides`). */
   landscape?: Partial<LandscapeLayout>;
 }
 
 export interface LandscapeResources {
-  /** Finished plate per type, with the art window transparent. */
-  plate(t: LandscapeType): Promise<ImageBitmap>;
+  /** Finished plate per type, with the art window transparent; or a frame in another color. */
+  plate(t: LandscapeType, look?: ColorLook): Promise<ImageBitmap>;
   symbols: SymbolImages & { coin: ImageBitmap };
   icons?: IconSource;
-}
-
-/** The size at which `text` fits `maxWidth` (never larger than `size`). */
-function fitSize(ctx: CanvasRenderingContext2D, text: string, size: number, maxWidth: number, font: (s: number) => string): number {
-  ctx.font = font(size);
-  const w = lineWidth(ctx, text);
-  return w > maxWidth ? (size * maxWidth) / w : size;
 }
 
 /** Hover / click regions of the editable parts. */
@@ -160,9 +186,9 @@ export async function renderLandscape(
   res: LandscapeResources,
   art?: CanvasImageSource & { width: number; height: number },
 ): Promise<RenderInfo> {
-  const t = doc.color ?? landscapeType(doc.types) ?? "event";
+  const t = doc.frame ?? landscapeType(doc.types) ?? "event";
   const o = doc.landscape ?? {};
-  const setStyle = doc.icon ? SET_STYLE[doc.icon] : undefined;
+  const setStyle = doc.printing ? SET_STYLE[doc.printing] : undefined;
   const L: LandscapeLayout = {
     title: { ...LANDSCAPE_LAYOUT.title, ...(t === "trait" ? {} : setStyle?.landscapeTitle), ...TYPE_TITLE[t], ...o.title },
     ribbon: { ...LANDSCAPE_LAYOUT.ribbon, ...(t === "trait" ? {} : RIBBON_WORD[t]), ...o.ribbon },
@@ -171,16 +197,22 @@ export async function renderLandscape(
     credits: { ...LANDSCAPE_LAYOUT.credits, ...o.credits },
     art: { ...LANDSCAPE_LAYOUT.art, ...o.art },
   };
-  const plate = await res.plate(t);
+  const T = doc.layout?.parts ?? {};
+  // a type's own plate where the frames are alike (all but the Trait's), else this frame recolored
+  const like = typeof doc.tint === "string" ? doc.tint : undefined;
+  const swap = like && (like === t || (like !== "trait" && t !== "trait")) ? like : undefined;
+  const look = swap ? undefined : like ? LANDSCAPE_LOOKS[like] : (doc.tint as ColorLook | undefined);
+  const plate = await res.plate(swap ?? t, look);
+  const inkOf = (ink: string) => (ink === "white" ? "#fff" : "#000");
+  const bannerFill = look ? inkOf(bannerInk(look)) : "#000", boxFill = look ? inkOf(wideInk(look)) : "#000";
 
   ctx.save();
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, LANDSCAPE_W, LANDSCAPE_H);
-  if (art) {
-    const a = L.art;
-    const ww = a.x1 - a.x0, wh = a.y1 - a.y0;
-    const s = Math.max(ww / art.width, wh / art.height);
-    ctx.drawImage(art, a.x0 + (ww - art.width * s) / 2, a.y0 + (wh - art.height * s) / 2, art.width * s, art.height * s);
+  const picture = art && { window: L.art, rect: placeArt(art, L.art, doc.art) };
+  if (art && picture) {
+    const { x0, y0, x1, y1 } = picture.rect;
+    drawScaled(ctx, art, x0, y0, x1 - x0, y1 - y0);
   }
   ctx.drawImage(plate, 0, 0);
 
@@ -188,7 +220,7 @@ export async function renderLandscape(
   // Allies print theirs in full capitals
   const typeLine = doc.typeLine ?? t[0]!.toUpperCase() + t.slice(1);
   const typeName = t === "ally" ? typeLine.toUpperCase() : typeLine;
-  ctx.fillStyle = "#000";
+  ctx.fillStyle = bannerFill;
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
 
@@ -196,43 +228,56 @@ export async function renderLandscape(
   // the letters are centered vertically on the plate (cap height 0.78 em), so a title shrunk to
   // fit stays centered; Ways use a smaller title on every card
   const plateText = t === "trait" ? typeName : doc.title;
-  const titleSize = fitSize(ctx, plateText, L.title.size, L.title.maxWidth / L.title.stretch, trajan);
-  const titleBase = L.title.cy + 0.39 * titleSize;
+  const fit = (text: string, spec: { size: number; stretch: number; maxWidth: number }, own?: Tweak) => {
+    ctx.font = trajan(spec.size);
+    return lineSize(spec.size, spec.maxWidth, lineWidth(ctx, text) * spec.stretch, own);
+  };
+  const plateOwn = t === "trait" ? T.types : T.title;
+  const plateFit = fit(plateText, L.title, plateOwn);
+  const titleSize = plateFit.size, titleX = L.title.x + (plateOwn?.dx ?? 0), titleY = L.title.cy + (plateOwn?.dy ?? 0);
+  const titleBase = titleY + 0.39 * titleSize;
   ctx.font = trajan(titleSize);
   ctx.save();
-  ctx.translate(L.title.x, titleBase);
+  ctx.translate(titleX, titleBase);
   ctx.scale(L.title.stretch, 1);
   drawLine(ctx, plateText, 0, 0, "center");
   ctx.restore();
-  const plateField = lineField(ctx, REGIONS.titlePlate, plateText, L.title.x, titleBase, titleSize, "center", 0, L.title.stretch);
+  const plateField = asPart(lineField(ctx, REGIONS.titlePlate, plateText, titleX, titleBase, titleSize, "center", 0, L.title.stretch), plateOwn, { ...plateFit, x: titleX, y: titleY, align: "center" });
 
   let title: LineField = plateField;
   let types: LineField;
   if (t === "trait") {
     const p = L.traitPanel;
-    for (const [x, angle] of [[p.left, Math.PI / 2], [p.right, -Math.PI / 2]] as const) {
+    const own = T.title;
+    const f = fit(doc.title, p, own);
+    const { size } = f;
+    const cy = p.cy + (own?.dy ?? 0);
+    // both panels move alike, toward or away from the middle
+    for (const [x, angle] of [[p.left + (own?.dx ?? 0), Math.PI / 2], [p.right - (own?.dx ?? 0), -Math.PI / 2]] as const) {
       ctx.save();
-      ctx.translate(x, p.cy);
+      ctx.translate(x, cy);
       ctx.rotate(angle);
-      const size = fitSize(ctx, doc.title, p.size, p.maxWidth / p.stretch, trajan);
       ctx.font = trajan(size);
       ctx.scale(p.stretch, 1);
       drawLine(ctx, doc.title, 0, 0.39 * size, "center");
       ctx.restore();
-      if (x === p.left) {
+      if (angle > 0) {
         // the baseline origin: (x, cy) moved 0.39 em along the rotated y axis
         ctx.font = trajan(size);
-        const ox = x - Math.sin(angle) * 0.39 * size, oy = p.cy + Math.cos(angle) * 0.39 * size;
-        title = lineField(ctx, REGIONS.traitPanel, doc.title, ox, oy, size, "center", angle, p.stretch);
+        const ox = x - Math.sin(angle) * 0.39 * size, oy = cy + Math.cos(angle) * 0.39 * size;
+        title = asPart(lineField(ctx, REGIONS.traitPanel, doc.title, ox, oy, size, "center", angle, p.stretch), own, { ...f, x, y: cy });
       }
     }
     types = plateField;
   } else {
     // corner ribbon: the type, reading down at 45°
     const r = L.ribbon;
-    const size = fitSize(ctx, typeName, r.size, r.maxWidth / r.stretch, trajan);
+    const f = fit(typeName, r, T.types);
+    const { size } = f;
+    const base = (r.base * size) / f.auto; // larger letters stay centered on the ribbon
+    const rx = r.cx + (T.types?.dx ?? 0), ry = r.cy + (T.types?.dy ?? 0);
     const cos = Math.cos(r.angle), sin = Math.sin(r.angle);
-    const ox = r.cx + r.along * cos - r.base * sin, oy = r.cy + r.along * sin + r.base * cos;
+    const ox = rx + r.along * cos - base * sin, oy = ry + r.along * sin + base * cos;
     ctx.save();
     ctx.translate(ox, oy);
     ctx.rotate(r.angle);
@@ -241,38 +286,34 @@ export async function renderLandscape(
     ctx.fillText(typeName, 0, 0);
     ctx.restore();
     ctx.font = trajan(size);
-    types = lineField(ctx, REGIONS.ribbon, typeName, ox, oy, size, "center", r.angle, r.stretch);
+    types = asPart(lineField(ctx, REGIONS.ribbon, typeName, ox, oy, size, "center", r.angle, r.stretch), T.types, { ...f, x: rx, y: ry });
   }
 
-  if (doc.icon) await drawIcon(ctx, res.icons, doc.icon, t === "way" ? "way" : "landscape");
+  ctx.imageSmoothingQuality = "high"; // for the symbols too, with or without an icon
+  const icon = doc.icon ? await drawIcon(ctx, res.icons, doc.icon, t === "way" ? "way" : "landscape", T.icon) : undefined;
 
-  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), L.cost, res.symbols);
+  const costAt = ownAnchor(L.cost, T.cost);
+  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols);
 
-  const textStyle = { ...withSetSymbols({ ...DEFAULT_TEXT_STYLE, ...landscapeStyleFor(t) }, setStyle), ...setStyle?.landscape, ...doc.textStyle };
+  const autoStyle = withCardText({ ...withSetSymbols({ ...DEFAULT_TEXT_STYLE, ...landscapeStyleFor(t) }, setStyle), ...setStyle?.landscape }, doc.textStyle);
+  const textStyle = withBox(autoStyle, doc.layout?.box);
   const blocks = doc.blocks ?? (doc.text?.trim() ? parseMarkup(doc.text) : []);
   const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx), textStyle) : null;
-  if (layout) paintText(ctx, layout, res.symbols, "#000");
+  if (layout) paintText(ctx, layout, res.symbols, boxFill);
 
   // credits: bold Times on the bar under the box (white on the dark Prophecy bar)
   const c = L.credits;
-  ctx.fillStyle = t === "prophecy" ? "#fff" : "#000";
+  ctx.fillStyle = (look ? !!look.metal && lightness(rgbOf(look.metal)) < 90 : (swap ?? t) === "prophecy") ? "#fff" : "#000";
   const times = (s: number) => `700 ${s}px "${FONTS.times}"`;
   const leftText = doc.creditLeft ?? (doc.illustrator ? `Illustration: ${doc.illustrator}` : "");
-  ctx.textAlign = "left";
-  const ls = fitSize(ctx, leftText, c.size, c.maxWidth, times);
-  ctx.font = times(ls);
-  drawLine(ctx, leftText, c.left, c.baseline, "left");
-  const creditLeft = lineField(ctx, REGIONS.creditLeft, leftText, c.left, c.baseline, ls, "left");
+  const spec = { size: c.size, baseline: c.baseline, maxWidth: c.maxWidth };
+  const creditLeft = textField(ctx, REGIONS.creditLeft, leftText, { ...spec, x: c.left }, times, "left", T.creditLeft);
   const credit = doc.credit ?? `© ${doc.year ?? new Date().getFullYear()} Rio Grande Games`;
-  ctx.textAlign = "right";
-  const rs = fitSize(ctx, credit, c.size, c.maxWidth, times);
-  ctx.font = times(rs);
-  drawLine(ctx, credit, c.right, c.baseline, "right");
-  const creditRight = lineField(ctx, REGIONS.creditRight, credit, c.right, c.baseline, rs, "right");
+  const creditRight = textField(ctx, REGIONS.creditRight, credit, { ...spec, x: c.right }, times, "right", T.creditRight);
   ctx.restore();
 
   const half = textStyle.maxWidth / 2;
-  const costRight = Math.max(REGIONS.cost.x1, ...costBoxes.map((b) => b.x1 + 8));
+  const costRight = Math.max(REGIONS.cost.x1, ...costBoxes.map((b) => b.x1 + 8 - (T.cost?.dx ?? 0)));
   return {
     width: LANDSCAPE_W,
     height: LANDSCAPE_H,
@@ -280,12 +321,16 @@ export async function renderLandscape(
     types,
     creditLeft,
     creditRight,
-    cost: { rect: { ...REGIONS.cost, x1: costRight }, pieces: costBoxes, empty: { x: L.cost.cx, y: L.cost.cy, h: L.cost.d * 0.8 } },
+    cost: valueField({ ...REGIONS.cost, x1: costRight }, costBoxes, costAt, L.cost, T.cost),
+    icon,
     text: {
       rect: { x0: textStyle.centerX - half - 10, y0: textStyle.top - 8, x1: textStyle.centerX + half + 10, y1: textStyle.bottom + 10 },
+      box: boxOf(textStyle),
+      autoBox: boxOf(autoStyle),
       layout,
       style: textStyle,
     },
     art: { x0: L.art.x0 + 4, y0: L.art.y0 + 4, x1: L.art.x1 - 4, y1: L.art.y1 - 4 },
+    picture,
   };
 }

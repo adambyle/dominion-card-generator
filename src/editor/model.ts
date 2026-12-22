@@ -7,9 +7,12 @@
 // rendered glyphs back to caret positions.
 
 import type { CardDoc } from "../render/card";
-import type { CardColors, ColorName } from "../render/colors";
+import { resolveColors, type CardColors, type ColorKey, type ColorName } from "../render/colors";
+import { isOwnColor, type ColorLook, type Looks } from "../render/recolor";
 import type { ValuePiece } from "../render/cost";
-import { LANDSCAPE_LAYOUT, type LandscapeDoc } from "../render/landscape";
+import type { Rect } from "../render/info";
+import { CARD_LOOKS, LANDSCAPE_LAYOUT, LANDSCAPE_TYPES, landscapeType, type LandscapeDoc, type LandscapeType } from "../render/landscape";
+import type { ArtPlacement, FieldPart, PartLayout, Tweak } from "../render/tweak";
 import { isVanilla, parseMarkup, type BigPart, type Block, type Run, type Sym } from "../text/markup";
 
 export type CharNode = { t: "c"; c: string; b?: boolean; i?: boolean };
@@ -27,12 +30,16 @@ export interface TextElement {
   mb: number;
   /** Set by "To small text": the element stays a paragraph even if it is only symbols. */
   small?: boolean;
+  /** Size compared to the automatic one (1 = the same); a dividing line's length. */
+  k?: number;
   /** "left": the lines share a left edge and the block is centered (choice lists). */
   align?: "left";
 }
 
+export type Shape = "portrait" | "landscape";
 export type BoxStyleChoice = "auto" | "half" | "edges";
-export type ColorChoice = "auto" | ColorName;
+/** A color forced by hand; an own color the set no longer has counts as "auto". */
+export type ColorChoice = "auto" | ColorKey | LandscapeType;
 
 export interface EditorDoc {
   v: 1;
@@ -43,19 +50,34 @@ export interface EditorDoc {
   cornerRight: Node[];
   creditLeft: Node[];
   creditRight: Node[];
-  /** Text on the Heirloom scroll; empty = no scroll. */
+  /** Text on the Heirloom scroll. */
   heirloom: Node[];
-  /** Set icon key ("" = none). */
+  /** Whether the card has the scroll; absent (real cards, older documents) = when it has text. */
+  scroll?: boolean;
+  /** Set icon ("" = none): a key of SET_ICONS, or "own:" and the id of a picture in the library. */
   icon: string;
+  /** Real cards: the set whose printed sizes to follow. */
+  printing?: string;
   elements: TextElement[];
-  /** Fixed text sizes (px) and body line pitch (em); absent = automatic. */
-  text?: { body: number; lead?: number; pitch?: number };
+  /** Card art, by its id in the library, and how it sits in its window. */
+  art?: { id: string } & ArtPlacement;
+  /** Portrait or landscape by hand; absent = by the types. */
+  shape?: Shape;
+  /** The frame of a landscape card whose types have none. */
+  plate?: LandscapeType;
+  /** Sizes and places set by hand, for each shape. */
+  layout?: Partial<Record<Shape, PartLayout>>;
+  /** Wording suggestions the user doesn't want for this card. */
+  ignore?: string[];
+  /** Text sizes (px) and body line pitch (em); whatever is absent is automatic. A body size also
+   *  stops the text from shrinking to fit. */
+  text?: { body?: number; lead?: number; pitch?: number };
   /** Landscape title lettering (a real card's); absent = the type's usual. */
   titleStyle?: { size: number; stretch: number; x: number; cy: number };
   boxStyle: BoxStyleChoice;
   color1: ColorChoice;
-  /** "none" forces a single-color card. */
-  color2: ColorChoice | "none";
+  /** Portrait cards only. "none" forces a single-color card. */
+  color2: "auto" | "none" | ColorKey;
 }
 
 export type FieldId = "title" | "types" | "cost" | "cornerLeft" | "cornerRight" | "creditLeft" | "creditRight" | "heirloom";
@@ -115,6 +137,64 @@ export function newDoc(): EditorDoc {
 
 export function typesOf(doc: EditorDoc): string[] {
   return plain(doc.types).split(TYPE_SEP).map((t) => t.trim()).filter(Boolean);
+}
+
+export function hasScroll(doc: EditorDoc): boolean {
+  return doc.scroll ?? !!plain(doc.heirloom).trim();
+}
+
+const autoShape = (doc: EditorDoc): Shape => (landscapeType(cardTypes(doc)) ? "landscape" : "portrait");
+export const shapeOf = (doc: EditorDoc): Shape => doc.shape ?? autoShape(doc);
+/** Types as the renderers know them ("action" → "Action"). */
+export const cardTypes = (doc: EditorDoc): string[] => typesOf(doc).map((t) => t[0]!.toUpperCase() + t.slice(1));
+
+export function setShape(doc: EditorDoc, shape: Shape): void {
+  if (shape === autoShape(doc)) delete doc.shape;
+  else doc.shape = shape;
+}
+
+const OWN = "own:";
+export const ownIconKey = (id: string): string => OWN + id;
+/** The library picture behind a set icon of the user's own. */
+export const ownIconId = (key: string): string | undefined => (key.startsWith(OWN) ? key.slice(OWN.length) : undefined);
+
+// --- sizes and places set by hand ------------------------------------------------------------
+
+export const layoutFor = (doc: EditorDoc): PartLayout => doc.layout?.[shapeOf(doc)] ?? {};
+export const tweakOf = (doc: EditorDoc, id: FieldPart): Tweak => layoutFor(doc).parts?.[id] ?? {};
+
+function putLayout(doc: EditorDoc, l: PartLayout): void {
+  const all = { ...doc.layout };
+  const shape = shapeOf(doc);
+  if (l.box || l.parts) all[shape] = l;
+  else delete all[shape];
+  if (Object.keys(all).length) doc.layout = all;
+  else delete doc.layout;
+}
+
+/** Changes a part's own numbers; undefined (or no move) makes one automatic again. */
+export function setTweak(doc: EditorDoc, id: FieldPart, change: Tweak): void {
+  const { box, parts } = layoutFor(doc);
+  const t: Tweak = { ...tweakOf(doc, id), ...change };
+  for (const k of Object.keys(t) as (keyof Tweak)[]) if (!t[k]) delete t[k];
+  const next = { ...parts, [id]: t };
+  if (!Object.keys(t).length) delete next[id];
+  putLayout(doc, { ...(Object.keys(next).length ? { parts: next } : {}), ...(box ? { box } : {}) });
+}
+
+/** Sets the area of the rules text; the automatic one clears it. */
+export function setTextBox(doc: EditorDoc, box: Rect, auto: Rect): void {
+  const { parts } = layoutFor(doc);
+  const same = (["x0", "y0", "x1", "y1"] as const).every((k) => Math.abs(box[k] - auto[k]) < 0.5);
+  putLayout(doc, { ...(parts ? { parts } : {}), ...(same ? {} : { box }) });
+}
+
+/** Changes how the art sits; the usual placement leaves no trace. */
+export function setArtPlace(doc: EditorDoc, p: ArtPlacement): void {
+  if (!doc.art) return;
+  const { id, ...was } = doc.art;
+  const { zoom = 1, x = 0.5, y = 0.5 } = { ...was, ...p };
+  doc.art = { id, ...(zoom > 1 ? { zoom } : {}), ...(Math.abs(x - 0.5) > 1e-4 ? { x } : {}), ...(Math.abs(y - 0.5) > 1e-4 ? { y } : {}) };
 }
 
 /** True when an element has nothing visible (it is removed when it loses focus). */
@@ -256,7 +336,7 @@ export function bigParts(nodes: readonly Node[]): BigPart[] | null {
 }
 
 export function toBlock(el: TextElement): Block {
-  const m = { mt: el.mt, mb: el.mb };
+  const m = { mt: el.mt, mb: el.mb, ...(el.k ? { k: el.k } : {}) };
   if (el.kind === "rule") return { kind: "divider", ...m };
   if (el.kind === "value") {
     const parts = bigParts(el.nodes);
@@ -299,27 +379,45 @@ export function valuePieces(nodes: readonly Node[]): ValuePiece[] {
   return out;
 }
 
-export function colorOverrides(doc: EditorDoc, types: string[]): Partial<CardColors> | undefined {
+/** The keys of the user's own colors on a card. */
+export const ownColorsOf = (doc: EditorDoc): string[] => [...new Set([doc.color1, doc.color2])].filter(isOwnColor);
+
+/** What colors a landscape card: a type, or a look; undefined = as its frame is. */
+export function tintOf(doc: EditorDoc, looks: Looks = {}): LandscapeType | ColorLook | undefined {
+  const c = doc.color1;
+  if (c === "auto") return undefined;
+  if (isOwnColor(c)) return looks[c];
+  return isLandscapeColor(c) ? c : CARD_LOOKS[c];
+}
+const isLandscapeColor = (c: string): c is LandscapeType => (LANDSCAPE_TYPES as readonly string[]).includes(c);
+
+/** The colors a portrait card shows. */
+export const colorsOf = (doc: EditorDoc, types: string[], looks: Looks): CardColors => ({ ...resolveColors(types), ...colorOverrides(doc, types, looks) });
+
+export function colorOverrides({ color1, color2 }: EditorDoc, types: string[], looks: Looks = {}): Partial<CardColors> | undefined {
   const o: Partial<CardColors> = {};
-  if (doc.color1 !== "auto") {
-    o.banner1 = doc.color1;
-    o.box1 = doc.color1;
+  if (isOwnColor(color1) && !looks[color1]) color1 = "auto";
+  if (isOwnColor(color2) && !looks[color2]) color2 = "auto";
+  if (isLandscapeColor(color1)) color1 = "auto"; // set while the card was a landscape
+  if (color1 !== "auto") {
+    o.banner1 = color1;
+    o.box1 = color1;
   }
-  if (doc.color2 === "none") {
+  if (color2 === "none") {
     o.banner2 = null;
     o.box2 = null;
-  } else if (doc.color2 !== "auto") {
-    o.banner2 = doc.color2;
-    o.box2 = doc.color2;
+  } else if (color2 !== "auto") {
+    o.banner2 = color2;
+    o.box2 = color2;
   }
-  if (doc.color1 === "night" || doc.color2 === "night") o.night = true;
-  else if (doc.color1 !== "auto" || doc.color2 !== "auto") o.night = types.includes("Night");
+  if (color1 === "night" || color2 === "night") o.night = true;
+  else if (color1 !== "auto" || color2 !== "auto") o.night = types.includes("Night");
   return Object.keys(o).length ? o : undefined;
 }
 
 /** The renderers' input (portrait and landscape share it). */
-export function toCardDoc(doc: EditorDoc): CardDoc & LandscapeDoc {
-  const types = typesOf(doc).map((t) => t[0]!.toUpperCase() + t.slice(1));
+export function toCardDoc(doc: EditorDoc, looks?: Looks): CardDoc & LandscapeDoc {
+  const types = cardTypes(doc);
   return {
     title: plain(doc.title),
     types,
@@ -334,15 +432,21 @@ export function toCardDoc(doc: EditorDoc): CardDoc & LandscapeDoc {
     blocks: doc.elements.map(toBlock),
     creditLeft: plain(doc.creditLeft),
     credit: plain(doc.creditRight),
-    heirloom: plain(doc.heirloom).trim() ? plain(doc.heirloom) : undefined,
+    heirloom: hasScroll(doc) ? plain(doc.heirloom) : undefined,
     icon: doc.icon || undefined,
+    printing: doc.printing,
     textStyle: doc.text && {
-      fixed: true, bodySize: doc.text.body,
-      vanillaSize: doc.text.lead ?? doc.text.body * 1.025,
+      ...(doc.text.body ? { fixed: true, bodySize: doc.text.body, vanillaSize: doc.text.body * 1.025 } : {}),
+      ...(doc.text.lead ? { vanillaSize: doc.text.lead } : {}),
       ...(doc.text.pitch ? { bodyPitch: doc.text.pitch } : {}),
     },
+    art: doc.art && { zoom: doc.art.zoom, x: doc.art.x, y: doc.art.y },
+    layout: doc.layout?.[shapeOf(doc)],
+    frame: landscapeType(types) ? undefined : doc.plate,
+    tint: tintOf(doc, looks),
     landscape: doc.titleStyle && { title: { ...LANDSCAPE_LAYOUT.title, maxWidth: 870, ...doc.titleStyle } },
-    colors: colorOverrides(doc, types),
+    colors: colorOverrides(doc, types, looks),
+    looks,
     boxStyle: doc.boxStyle === "half" ? "fill" : doc.boxStyle === "edges" ? "edge" : undefined,
   };
 }

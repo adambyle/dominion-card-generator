@@ -25,10 +25,11 @@ Run in this order from the repo root. Intermediates go to `research/out/extract/
 | 5 | `split.py` | The line between the colors on two-color banners |
 | 6 | `publish.py` | Writes `assets/portrait`: plates, opacity, split, box tints, `plates.json`; derives Shelter and Curse |
 | 7 | `overlays.py` | Heirloom scroll and Traveller arrow. **Always after `publish.py`**, which rewrites `plates.json` |
-| 8 | `landscape_fill.py` | Writes `assets/landscape` (needs 2 and 4) |
-| 9 | `icons.py` | Set icons and where each set prints them → `assets/icons` (needs only 1) |
+| 8 | `masks.py` | `masks.png` (portrait, landscape and Trait): the painted parts and metal of the finished plates, for own colors. Run again after 9 if that changed |
+| 9 | `landscape_fill.py` | Writes `assets/landscape` (needs 2 and 4) |
+| 10 | `icons.py` | Set icons and where each set prints them → `assets/icons` (needs only 1) |
 
-Steps 3, 6, 7, 8 and 9 take under two minutes together. Run from the same intermediates they reproduce
+Steps 3 and 6 to 10 take under two minutes together. Run from the same intermediates they reproduce
 the committed files exactly, so `git diff` shows precisely what a change did.
 
 - `common.py` holds the paths, color rules and scan selection (`trusted()` follows
@@ -48,6 +49,9 @@ the committed files exactly, so `git diff` shows precisely what a change did.
 | `portrait/plates/<color>.jpg` | Blank card per color |
 | `portrait/alpha_a.png`, `alpha_b.png` | Art-window opacity for the two banner shapes |
 | `portrait/split.png`, `box.png`, `fields/*_box.png` | Color line, parchment area, box tints |
+| `portrait/masks.png`, `landscape/masks*.png` | Which pixels are painted or metal, for own colors |
+| `favicon.svg` | The browser tab's icon, drawn by hand |
+| `cards.json` | The real cards to start from: names, types, costs and text, from the randomizer's data (`tools/carddata.py`) |
 | `portrait/plates.json` | Which opacity each plate uses, box constants, overlay positions |
 | `portrait/heirloom.png`, `traveller.png` | Overlays |
 | `landscape/<type>.jpg`, `alpha.png`, `alpha_trait.png` | Blank landscapes and their opacity |

@@ -1,17 +1,21 @@
 // Portrait card renderer: art → frame → title, Treasure corner values, type line, cost, text box,
 // credits. All coordinates are in proof space (1260 × 2016, the wiki scan size); constants were
-// measured on 2nd-edition scans (docs/card-formatting.md) and can be nudged per card via `overrides`.
+// measured on 2nd-edition scans (docs/card-formatting.md); `CardDoc.layout` holds what the user changed.
 // Returns where everything went (RenderInfo), which the editor uses for hit testing and the caret.
 
+import { drawScaled } from "./scale";
 import { layoutText, DEFAULT_TEXT_STYLE, type TextBoxStyle } from "../text/layout";
 import { parseMarkup, type Block } from "../text/markup";
 import { canvasMeasurer, paintText, type SymbolImages } from "../text/paint";
 import { resolveColors, type CardColors, type ColorName } from "./colors";
+import { bannerInk, boxInk, frameKey, type Looks } from "./recolor";
+import { bitmapOf } from "./bitmap";
 import { costPieces, drawValueRow, PORTRAIT_COST, type Cost, type CostAnchor, type ValuePiece } from "./cost";
-import { SET_STYLE, withSetSymbols } from "./sets";
+import { SET_STYLE, withCardText, withSetSymbols } from "./sets";
 import { FONTS } from "./fonts";
 import { CARD_H, CARD_W, type BoxStyle, type PlateCompositor } from "./plates";
-import { lineField, prefixStops, drawLine, lineWidth, type LineField, type Rect, type RenderInfo, type ValueField } from "./info";
+import { prefixStops, type LineField, type PartInfo, type Rect, type RenderInfo, type ValueField } from "./info";
+import { asPart, boxOf, lineSize, MIDDLE, partRect, placeArt, textField, withBox, type ArtPlacement, type PartLayout, type Tweak } from "./tweak";
 
 export interface CardDoc {
   title: string;
@@ -35,21 +39,19 @@ export interface CardDoc {
   /** Right-hand credit; default "© <year> Rio Grande Games". */
   credit?: string;
   year?: number;
-  /** Text on the yellow Heirloom scroll at the bottom of the text box ("Heirloom: Goat"). */
+  /** Text on the yellow Heirloom scroll at the bottom of the text box ("Heirloom: Goat"); absent = no scroll. */
   heirloom?: string;
   /** Set icon (a key of assets/icons/icons.json). */
   icon?: string;
+  /** Follow this set's printed sizes (real cards; a key of SET_STYLE). */
+  printing?: string;
   colors?: Partial<CardColors>;
+  /** The user's own colors it uses, by key. */
+  looks?: Looks;
   boxStyle?: BoxStyle;
   art?: ArtPlacement;
-  overrides?: Partial<Layout>;
-}
-
-/** Art is scaled to cover the art window, then zoomed and shifted (in proof px). */
-export interface ArtPlacement {
-  zoom: number;
-  dx: number;
-  dy: number;
+  /** Sizes and places set by hand. */
+  layout?: PartLayout;
 }
 
 export interface TextSpec {
@@ -109,8 +111,6 @@ export const PORTRAIT_REGIONS = {
   creditRight: { x0: 632, y0: 1936, x1: 1198, y1: 1998 },
   art: { x0: 62, y0: 214, x1: 1195, y1: 1060 },
   heirloom: { x0: 180, y0: 1698, x1: 1080, y1: 1784 },
-  // without a scroll only this strip under the text reacts
-  heirloomEmpty: { x0: 340, y0: 1748, x1: 920, y1: 1790 },
 };
 
 export interface Overlay {
@@ -132,17 +132,20 @@ export interface Resources {
 }
 
 const frameCache = new Map<string, ImageBitmap>();
+/** Tuning a color makes many frames of 10 MB each. */
+const MAX_FRAMES = 24;
 
 /** The tinted frame for a color scheme, composited once and cached as a bitmap. */
-export async function frameFor(res: Resources, colors: CardColors, boxStyle?: BoxStyle): Promise<ImageBitmap> {
-  const key = JSON.stringify([colors, boxStyle ?? null]);
+export async function frameFor(res: Resources, colors: CardColors, boxStyle?: BoxStyle, looks?: Looks): Promise<ImageBitmap> {
+  // own colors by what they look like, so a change of theirs makes a new frame
+  const names = [colors.banner1, colors.banner2, colors.box1, colors.box2];
+  const own = names.map((c) => (c && looks?.[c] ? frameKey(looks[c]) : c));
+  const key = JSON.stringify([own, colors.night, boxStyle ?? null]);
   let bmp = frameCache.get(key);
   if (!bmp) {
-    const px = await res.compositor.compose(colors, { boxStyle });
-    bmp = await createImageBitmap(new ImageData(new Uint8ClampedArray(px), CARD_W, CARD_H), {
-      premultiplyAlpha: "none",
-      colorSpaceConversion: "none",
-    });
+    const px = await res.compositor.compose(colors, { boxStyle, looks });
+    bmp = bitmapOf(new Uint8ClampedArray(px), CARD_W, CARD_H);
+    if (frameCache.size >= MAX_FRAMES) frameCache.delete(frameCache.keys().next().value!);
     frameCache.set(key, bmp);
   }
   return bmp;
@@ -150,39 +153,6 @@ export async function frameFor(res: Resources, colors: CardColors, boxStyle?: Bo
 
 export function cardColors(doc: CardDoc): CardColors {
   return { ...resolveColors(doc.types), ...doc.colors };
-}
-
-function layoutOf(doc: CardDoc, res: Resources): Layout {
-  const o = doc.overrides ?? {};
-  const L = DEFAULT_LAYOUT;
-  return {
-    title: { ...L.title, ...o.title },
-    type: { ...L.type, ...o.type },
-    cost: { ...L.cost, ...o.cost },
-    cornerLeft: { ...L.cornerLeft, ...o.cornerLeft },
-    cornerRight: { ...L.cornerRight, ...o.cornerRight },
-    creditLeft: { ...L.creditLeft, ...o.creditLeft },
-    creditRight: { ...L.creditRight, ...o.creditRight },
-    heirloom: { ...L.heirloom, ...o.heirloom },
-    art: { ...L.art, ...o.art },
-  };
-}
-
-type Align = "center" | "left" | "right";
-
-/** Draws one line, shrinking the font size until it fits maxWidth. Returns the size used. */
-function fitText(ctx: CanvasRenderingContext2D, text: string, spec: TextSpec, font: (size: number) => string, align: Align): number {
-  let size = spec.size;
-  ctx.font = font(size);
-  const w = lineWidth(ctx, text);
-  if (w > spec.maxWidth) {
-    size = (size * spec.maxWidth) / w;
-    ctx.font = font(size);
-  }
-  ctx.textAlign = align;
-  ctx.textBaseline = "alphabetic";
-  drawLine(ctx, text, spec.x, spec.baseline, align);
-  return size;
 }
 
 const SEP = " - ";
@@ -223,7 +193,7 @@ export function typeLineDisplay(model: string, compact: boolean, wrap: boolean):
 const SINGLE_TYPE_X = 630;
 const TYPES_RIGHT = 1111;
 
-function drawTypeLine(ctx: CanvasRenderingContext2D, model: string, spec: TextSpec, rect: Rect, singleX = SINGLE_TYPE_X): LineField {
+function drawTypeLine(ctx: CanvasRenderingContext2D, model: string, spec: TextSpec, rect: Rect, singleX = SINGLE_TYPE_X, t?: Tweak): LineField {
   const trajan = (s: number) => `700 ${s}px "${FONTS.trajan}"`;
   const typeCount = model.split(SEP).filter((t) => t.trim()).length;
   const wrap = typeCount >= 4;
@@ -232,15 +202,19 @@ function drawTypeLine(ctx: CanvasRenderingContext2D, model: string, spec: TextSp
   const widest = (lines: { text: string }[]) => Math.max(...lines.map((l) => ctx.measureText(l.text).width));
   const lines = typeLineDisplay(model, false, wrap);
   const w = widest(lines);
-  const size = w > spec.maxWidth ? (size0 * spec.maxWidth) / w : size0;
+  const fit = lineSize(size0, spec.maxWidth, w, t);
+  const { size, auto } = fit;
   ctx.font = trajan(size);
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   // smaller lines stay centered on the banner; wide ones make room for the set icon
-  const baselines = wrap ? TWO_LINE_TYPES.baselines : [spec.baseline - 0.31 * (size0 - size)];
-  const right = Math.min(w, spec.maxWidth) / 2;
-  const x = typeCount <= 1 && Math.abs(spec.x - DEFAULT_LAYOUT.type.x) < 3 ? singleX : Math.min(spec.x, Math.max(TYPES_RIGHT, spec.x) - right);
-  const field: LineField = { rect, lines: [], stops: [] };
+  const two = TWO_LINE_TYPES.baselines, mid = (two[0]! + two[1]!) / 2 - MIDDLE * auto;
+  const dy = t?.dy ?? 0;
+  const baselines = wrap ? two.map((b) => mid + (b - mid) * (size / auto) + dy) : [spec.baseline - 0.31 * (size0 - size) + dy];
+  const right = (w * size) / size0 / 2;
+  const x = (t?.dx ?? 0) + (typeCount <= 1 && Math.abs(spec.x - DEFAULT_LAYOUT.type.x) < 3 ? singleX : Math.min(spec.x, Math.max(TYPES_RIGHT, spec.x) - right));
+  const part: PartInfo = { ...fit, x, y: (baselines[0]! + baselines[baselines.length - 1]!) / 2 - MIDDLE * size, align: "center" };
+  const field: LineField = { rect, lines: [], stops: [], part };
   const stopAt = new Array<{ line: number; x: number } | undefined>(model.length + 1);
   lines.forEach((l, li) => {
     const baseline = baselines[li] ?? baselines[baselines.length - 1]!;
@@ -256,20 +230,33 @@ function drawTypeLine(ctx: CanvasRenderingContext2D, model: string, spec: TextSp
   // hidden characters (dropped spaces) take the next visible stop
   for (let i = model.length; i >= 0; i--) stopAt[i] ??= stopAt[i + 1] ?? { line: 0, x };
   field.stops = stopAt as { line: number; x: number }[];
-  return field;
+  return asPart(field, t, part);
 }
 
-function valueField(rect: Rect, pieces: ValueField["pieces"], a: CostAnchor): ValueField {
-  return { rect, pieces, empty: { x: a.cx, y: a.cy, h: a.d * 0.8 } };
+/** A value row's anchor with the row's own size and place. */
+export function ownAnchor(a: CostAnchor, t: Tweak | undefined): CostAnchor {
+  if (!t) return a;
+  const d = t.size ?? a.d;
+  return { cx: a.cx + (t.dx ?? 0), cy: a.cy + (t.dy ?? 0), d, numberSize: (a.numberSize * d) / a.d };
 }
 
-/** The set icon at its printed place. */
-export async function drawIcon(ctx: CanvasRenderingContext2D, icons: IconSource | undefined, set: string, shape: "portrait" | "landscape" | "way"): Promise<void> {
+/** A drawn value row for the editor; `a` is its anchor in effect. */
+export function valueField(rect: Rect, pieces: ValueField["pieces"], a: CostAnchor, auto: CostAnchor, t: Tweak | undefined): ValueField {
+  const part: PartInfo = { size: a.d, auto: auto.d, x: a.cx, y: a.cy };
+  const ink = pieces.length
+    ? { x0: Math.min(...pieces.map((b) => b.x0)), y0: Math.min(...pieces.map((b) => b.y0)), x1: Math.max(...pieces.map((b) => b.x1)), y1: Math.max(...pieces.map((b) => b.y1)) }
+    : null;
+  return { rect: partRect(rect, t, part, ink), part, pieces, empty: { x: a.cx, y: a.cy, h: a.d * 0.8 } };
+}
+
+/** Draws the set icon at its printed place, or its own. */
+export async function drawIcon(ctx: CanvasRenderingContext2D, icons: IconSource | undefined, set: string, shape: "portrait" | "landscape" | "way", t?: Tweak): Promise<RenderInfo["icon"]> {
   const i = await icons?.at(set, shape);
-  if (!i) return;
-  const w = (i.h * i.image.width) / i.image.height;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(i.image, i.cx - w / 2, i.cy - i.h / 2, w, i.h);
+  if (!i) return undefined;
+  const h = t?.size ?? i.h, x = i.cx + (t?.dx ?? 0), y = i.cy + (t?.dy ?? 0);
+  const w = (h * i.image.width) / i.image.height;
+  drawScaled(ctx, i.image, x - w / 2, y - h / 2, w, h);
+  return { rect: { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 }, part: { size: h, auto: i.h, x, y } };
 }
 
 export async function renderCard(
@@ -278,10 +265,11 @@ export async function renderCard(
   res: Resources,
   art?: CanvasImageSource & { width: number; height: number },
 ): Promise<RenderInfo> {
-  const L = layoutOf(doc, res);
+  const L = DEFAULT_LAYOUT;
+  const T = doc.layout?.parts ?? {};
   const R = PORTRAIT_REGIONS;
   const colors = cardColors(doc);
-  const frame = await frameFor(res, colors, doc.boxStyle);
+  const frame = await frameFor(res, colors, doc.boxStyle, doc.looks);
 
   ctx.save();
   ctx.clearRect(0, 0, CARD_W, CARD_H);
@@ -289,73 +277,72 @@ export async function renderCard(
   ctx.fillRect(0, 0, CARD_W, CARD_H);
 
   // art, covering the art window
-  if (art) {
-    const a = L.art;
-    const ww = a.x1 - a.x0, wh = a.y1 - a.y0;
-    const p = doc.art ?? { zoom: 1, dx: 0, dy: 0 };
-    const s = Math.max(ww / art.width, wh / art.height) * p.zoom;
-    const w = art.width * s, h = art.height * s;
-    ctx.drawImage(art, a.x0 + (ww - w) / 2 + p.dx, a.y0 + (wh - h) / 2 + p.dy, w, h);
+  const picture = art && { window: L.art, rect: placeArt(art, L.art, doc.art) };
+  if (art && picture) {
+    const { x0, y0, x1, y1 } = picture.rect;
+    drawScaled(ctx, art, x0, y0, x1 - x0, y1 - y0);
   }
 
   ctx.drawImage(frame, 0, 0);
   // Travellers carry an arrow under the text; the Heirloom scroll lies over the box
   const arrow = doc.types.includes("Traveller") ? res.overlays?.traveller : undefined;
   if (arrow) ctx.drawImage(arrow.image, arrow.x, arrow.y);
-  const scroll = doc.heirloom ? res.overlays?.heirloom : undefined;
+  const scroll = doc.heirloom !== undefined ? res.overlays?.heirloom : undefined;
   if (scroll) ctx.drawImage(scroll.image, scroll.x, scroll.y);
 
   // Treasure values in the title banner's corners; the title keeps clear of them
   const left = doc.corners?.left ?? [];
   const right = doc.corners?.right ?? [];
-  const leftBoxes = drawValueRow(ctx, left, L.cornerLeft, res.symbols, "left");
-  const rightBoxes = drawValueRow(ctx, right, L.cornerRight, res.symbols, "right");
+  const leftAt = ownAnchor(L.cornerLeft, T.cornerLeft), rightAt = ownAnchor(L.cornerRight, T.cornerRight);
+  const leftBoxes = drawValueRow(ctx, left, leftAt, res.symbols, "left");
+  const rightBoxes = drawValueRow(ctx, right, rightAt, res.symbols, "right");
 
   // title and type line: Trajan, lowercase renders as small caps; white on Night's dark banners
   // (Monastery, Night Watchman), black otherwise (Night-Duration cards keep orange banners)
-  const ink = colors.banner1 === "night" ? "#fff" : "#000";
+  const look1 = doc.looks?.[colors.banner1], boxLook = doc.looks?.[colors.box1];
+  const ink = (look1 ? bannerInk(look1) === "white" : colors.banner1 === "night") ? "#fff" : "#000";
   ctx.fillStyle = ink;
   const trajan = (s: number) => `700 ${s}px "${FONTS.trajan}"`;
   const titleSpec = left.length || right.length ? { ...L.title, maxWidth: Math.min(L.title.maxWidth, TITLE_WIDTH_WITH_CORNERS) } : L.title;
-  const titleSize = fitText(ctx, doc.title, titleSpec, trajan, "center");
-  const title = { ...lineField(ctx, R.title, doc.title, titleSpec.x, titleSpec.baseline, titleSize, "center"), light: ink === "#fff" };
+  const title = { ...textField(ctx, R.title, doc.title, titleSpec, trajan, "center", T.title), light: ink === "#fff" };
 
-  const setStyle = doc.icon ? SET_STYLE[doc.icon] : undefined;
+  const setStyle = doc.printing ? SET_STYLE[doc.printing] : undefined;
 
   // cost, then the type line centered in the room the cost leaves (Fortune's coin + debt)
-  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), L.cost, res.symbols);
-  const costRight = Math.max(COIN_RIGHT, ...costBoxes.map((b) => b.x1));
+  const costAt = ownAnchor(L.cost, T.cost);
+  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols);
+  const costRight = Math.max(COIN_RIGHT, ...costBoxes.map((b) => b.x1 - (T.cost?.dx ?? 0)));
   const push = costRight - COIN_RIGHT;
   const typeSpec: TextSpec = { ...L.type, x: L.type.x + 0.42 * push, maxWidth: L.type.maxWidth - push };
   ctx.fillStyle = ink;
   const costRect = { ...R.cost, x1: Math.max(R.cost.x1, costRight + 8) };
-  const types = drawTypeLine(ctx, doc.typeLine ?? doc.types.join(SEP), typeSpec, { x0: costRect.x1, y0: R.cost.y0, x1: R.typesRight, y1: R.cost.y1 }, setStyle?.typeX);
+  const types = drawTypeLine(ctx, doc.typeLine ?? doc.types.join(SEP), typeSpec, { x0: costRect.x1, y0: R.cost.y0, x1: R.typesRight, y1: R.cost.y1 }, setStyle?.typeX, T.types);
   types.light = ink === "#fff";
 
-  if (doc.icon) await drawIcon(ctx, res.icons, doc.icon, "portrait");
+  ctx.imageSmoothingQuality = "high"; // for the symbols too, with or without an icon
+  const icon = doc.icon ? await drawIcon(ctx, res.icons, doc.icon, "portrait", T.icon) : undefined;
 
   // Heirloom scroll: italic Times
-  const hs = L.heirloom;
   const italic = (s: number) => `italic 400 ${s}px "${FONTS.times}"`;
   ctx.fillStyle = "#000";
-  const hsize = fitText(ctx, doc.heirloom ?? "", hs, italic, "center");
-  const heirloom = lineField(ctx, doc.heirloom ? R.heirloom : R.heirloomEmpty, doc.heirloom ?? "", hs.x, hs.baseline, hsize, "center");
+  const heirloom = doc.heirloom === undefined ? undefined : textField(ctx, R.heirloom, doc.heirloom, L.heirloom, italic, "center", T.heirloom);
 
   // text box: white text on Night cards
-  const textStyle = { ...withSetSymbols(DEFAULT_TEXT_STYLE, setStyle), ...setStyle?.portrait, ...(doc.heirloom ? HEIRLOOM_TEXT : {}), ...doc.textStyle };
+  const autoStyle = withCardText({ ...withSetSymbols(DEFAULT_TEXT_STYLE, setStyle), ...setStyle?.portrait, ...(doc.heirloom !== undefined ? HEIRLOOM_TEXT : {}) }, doc.textStyle);
+  const textStyle = withBox(autoStyle, doc.layout?.box);
   const blocks = doc.blocks ?? (doc.text?.trim() ? parseMarkup(doc.text) : []);
   const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx), textStyle) : null;
-  if (layout) paintText(ctx, layout, res.symbols, colors.night ? "#fff" : "#000");
+  // a second color leaves the middle of the box pale, unless the lettering is set by hand
+  const whiteText = colors.night || (boxLook && (colors.box2 ? boxLook.textInk === "white" : boxInk(boxLook) === "white"));
+  if (layout) paintText(ctx, layout, res.symbols, whiteText ? "#fff" : "#000");
 
   // credits: white Times in the black margin
   ctx.fillStyle = "#fff";
   const times = (s: number) => `400 ${s}px "${FONTS.times}"`;
   const leftText = doc.creditLeft ?? (doc.illustrator ? `Illustration: ${doc.illustrator}` : "");
-  const lsize = fitText(ctx, leftText, L.creditLeft, times, "left");
-  const creditLeft = lineField(ctx, R.creditLeft, leftText, L.creditLeft.x, L.creditLeft.baseline, lsize, "left");
+  const creditLeft = textField(ctx, R.creditLeft, leftText, L.creditLeft, times, "left", T.creditLeft);
   const credit = doc.credit ?? `© ${doc.year ?? new Date().getFullYear()} Rio Grande Games`;
-  const rsize = fitText(ctx, credit, L.creditRight, times, "right");
-  const creditRight = lineField(ctx, R.creditRight, credit, L.creditRight.x, L.creditRight.baseline, rsize, "right");
+  const creditRight = textField(ctx, R.creditRight, credit, L.creditRight, times, "right", T.creditRight);
 
   ctx.restore();
   const half = textStyle.maxWidth / 2;
@@ -366,16 +353,20 @@ export async function renderCard(
     types,
     creditLeft,
     creditRight,
-    cost: valueField(costRect, costBoxes, L.cost),
-    cornerLeft: valueField(R.cornerLeft, leftBoxes, L.cornerLeft),
-    cornerRight: valueField(R.cornerRight, rightBoxes, L.cornerRight),
+    cost: valueField(costRect, costBoxes, costAt, L.cost, T.cost),
+    cornerLeft: valueField(R.cornerLeft, leftBoxes, leftAt, L.cornerLeft, T.cornerLeft),
+    cornerRight: valueField(R.cornerRight, rightBoxes, rightAt, L.cornerRight, T.cornerRight),
     heirloom,
+    icon,
     text: {
       rect: { x0: textStyle.centerX - half - 10, y0: textStyle.top - 8, x1: textStyle.centerX + half + 10, y1: textStyle.bottom + 10 },
+      box: boxOf(textStyle),
+      autoBox: boxOf(autoStyle),
       layout,
       style: textStyle,
     },
     art: R.art,
+    picture,
   };
 }
 

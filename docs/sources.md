@@ -13,6 +13,8 @@ never edit it from here.**
   - `text` uses the markup described in [generator.md](generator.md#text-markup). It holds the
     *current* wording, which sometimes differs from the scanned printing (Caravan Guard). Those cards
     can never match their scan.
+- `tools/carddata.py` copies the second-edition cards (those in `research/printings.json`) to `assets/cards.json`,
+  which the app offers as starting points. Run it again when the randomizer's data changes.
 - `data/raw/wiki-images.json`: file names, URLs and sizes of the wiki's images.
 
 ## Scans: the Dominion Strategy Wiki

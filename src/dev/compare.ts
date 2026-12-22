@@ -10,7 +10,8 @@
 
 import type { Editor } from "../editor/editor";
 import { toCardDoc } from "../editor/model";
-import { alignedScan, docFor, loadCardData, loadReg, applyFit, applyTitle, loadFits, loadTitles, savedDoc, saveDoc, scanArt } from "./cards";
+import { alignedScan, loadCardData, loadReg, applyFit, applyTitle, loadFits, loadTitles, savedDoc, saveDoc, scanArt } from "./cards";
+import { docFor } from "../library/realcards";
 import { renderCard, type Resources } from "../render/card";
 import { CARD_H, CARD_W } from "../render/plates";
 import type { RenderInfo } from "../render/info";
@@ -28,6 +29,8 @@ export interface DevApp {
   getArt(): Art | undefined;
   setArt(a: Art | undefined): void;
   setAfterRender(f: ((ctx: CanvasRenderingContext2D, info: RenderInfo) => void) | null): void;
+  /** Stops saving, so that a real card doesn't replace the user's open one. */
+  detach(): Promise<void>;
   render(): Promise<void>;
 }
 
@@ -64,6 +67,7 @@ export async function installDevTools(app: DevApp): Promise<void> {
     const file = name.endsWith(".jpg") ? name : `${name}.jpg`;
     scan = alignedScan(await loadBitmap(`/research/ref/${encodeURIComponent(file)}`), reg[file]?.M);
     const rec = byFile.get(file);
+    await app.detach();
     const saved = await savedDoc(file.replace(/\.jpg$/, ""));
     if (saved ?? rec) app.editor.load(saved ?? applyTitle(applyFit(docFor(rec!), fits[file.replace(/\.jpg$/, "")]), titles[file.replace(/\.jpg$/, "")]));
     app.setArt(scanArt(scan));

@@ -1,13 +1,11 @@
 // Browser loaders: frame assets as pixel arrays, images as bitmaps, fonts via the FontFace API.
 import { FONT_FILES } from "../render/fonts";
 import type { IconSource } from "../render/card";
+import { bitmapOf } from "../render/bitmap";
 import type { LandscapeType } from "../render/landscape";
-import type { ColorName } from "../render/colors";
+import { frameKey, recolorLandscape, type ColorLook } from "../render/recolor";
 import type { PlateSource, PlateSpec, SmallImage } from "../render/plates";
-
-/** Served from the repo root by Vite in dev (see vite.config.ts). */
-export const ASSET_BASE = "/assets";
-export const FONT_BASE = "/fonts";
+import { ASSET_BASE, FONT_BASE } from "./paths";
 
 async function fetchOk(url: string): Promise<Response> {
   const r = await fetch(url);
@@ -17,7 +15,7 @@ async function fetchOk(url: string): Promise<Response> {
 
 export async function loadBitmap(url: string): Promise<ImageBitmap> {
   const blob = await (await fetchOk(url)).blob();
-  return createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  return createImageBitmap(blob, { colorSpaceConversion: "none" });
 }
 
 async function pixels(url: string): Promise<{ width: number; height: number; data: Uint8ClampedArray }> {
@@ -50,24 +48,31 @@ function rgb(p: { width: number; height: number; data: Uint8ClampedArray }): Sma
  * Landscape plates: each type's JPEG with the shared art-window opacity mask applied (Traits have
  * their own mask), combined once per type and cached.
  */
-export function landscapePlates(dir = `${ASSET_BASE}/landscape`): (t: LandscapeType) => Promise<ImageBitmap> {
-  const masks = new Map<string, Promise<Uint8ClampedArray>>();
-  const plates = new Map<LandscapeType, Promise<ImageBitmap>>();
-  const mask = (name: string) => {
-    let m = masks.get(name);
-    if (!m) masks.set(name, (m = pixels(`${dir}/${name}.png`).then((p) => p.data)));
-    return m;
+export function landscapePlates(dir = `${ASSET_BASE}/landscape`): (t: LandscapeType, look?: ColorLook) => Promise<ImageBitmap> {
+  const image = once((file) => pixels(`${dir}/${file}`));
+  const finish = async (d: Uint8ClampedArray, t: LandscapeType, width: number, height: number) => {
+    const a = (await image(t === "trait" ? "alpha_trait.png" : "alpha.png")).data;
+    for (let i = 0; i < d.length; i += 4) d[i + 3] = a[i]!;
+    return bitmapOf(d, width, height);
   };
-  return (t) => {
-    let p = plates.get(t);
+  const plain = once(async (t) => {
+    const img = await image(`${t}.jpg`);
+    return finish(new Uint8ClampedArray(img.data), t as LandscapeType, img.width, img.height);
+  });
+  /** The last few recolored ones. */
+  const colored = new Map<string, Promise<ImageBitmap>>();
+  return (t, look) => {
+    if (!look) return plain(t);
+    // Event's grey is the most neutral texture; Traits have a frame of their own
+    const base: LandscapeType = t === "trait" ? "trait" : "event";
+    const key = `${base} ${frameKey(look)}`;
+    let p = colored.get(key);
     if (!p) {
-      p = (async () => {
-        const [img, a] = await Promise.all([pixels(`${dir}/${t}.jpg`), mask(t === "trait" ? "alpha_trait" : "alpha")]);
-        const d = img.data;
-        for (let i = 0; i < d.length; i += 4) d[i + 3] = a[i]!;
-        return createImageBitmap(new ImageData(new Uint8ClampedArray(d), img.width, img.height), { premultiplyAlpha: "none" });
-      })();
-      plates.set(t, p);
+      p = Promise.all([image(`${base}.jpg`), image(base === "trait" ? "masks_trait.png" : "masks.png")])
+        .then(([img, masks]) => finish(recolorLandscape(img.data, masks.data, look), base, img.width, img.height));
+      p.catch(() => colored.delete(key));
+      if (colored.size >= 12) colored.delete(colored.keys().next().value!);
+      colored.set(key, p);
     }
     return p;
   };
@@ -81,11 +86,15 @@ export async function loadSymbols() {
   return { coin: coin!, vp: vp!, debt: debt!, potion: potion!, sun: sun! };
 }
 
+/** Loads each thing once; one that failed (a dropped connection) is tried again when next needed. */
 function once<T>(f: (key: string) => Promise<T>): (key: string) => Promise<T> {
   const seen = new Map<string, Promise<T>>();
   return (k) => {
     let p = seen.get(k);
-    if (!p) seen.set(k, (p = f(k)));
+    if (!p) {
+      seen.set(k, (p = f(k)));
+      p.catch(() => seen.delete(k));
+    }
     return p;
   };
 }
@@ -97,12 +106,14 @@ export async function loadPlates(dir = `${ASSET_BASE}/portrait`): Promise<PlateS
   const [split, box, ...px] = await Promise.all([
     pixels(`${dir}/split.png`), pixels(`${dir}/box.png`), ...files.map((f) => pixels(`${dir}/${f}`)),
   ]);
+  const masks = once((file) => pixels(`${dir}/${file}`)); // only own colors need them
   return {
     spec,
     split: channel(split!.data, 0),
     box: channel(box!.data, 0),
     fields: Object.fromEntries(files.map((f, i) => [f, rgb(px[i]!)])),
     plate: once(async (c) => (await pixels(`${dir}/plates/${c}.jpg`)).data),
+    masks: () => masks("masks.png").then((p) => p.data),
     alpha: once(async (f) => channel((await pixels(`${dir}/${f}`)).data, 0)),
   };
 }
@@ -115,8 +126,9 @@ export async function loadOverlays(dir = `${ASSET_BASE}/portrait`) {
   return { heirloom, traveller };
 }
 
-/** Set icons and their measured places (assets/icons); images load on first use. */
-export async function loadIcons(dir = `${ASSET_BASE}/icons`): Promise<IconSource> {
+/** Set icons and their measured places (assets/icons); images load on first use. `own` finds the
+ *  user's. */
+export async function loadIcons(own?: (key: string) => Promise<ImageBitmap | undefined> | undefined, dir = `${ASSET_BASE}/icons`): Promise<IconSource> {
   type Place = [cx: number, cy: number, h: number];
   const spec = (await (await fetchOk(`${dir}/icons.json`)).json()) as Record<string, Partial<Record<"portrait" | "landscape" | "way", Place>>>;
   const image = once((s) => loadBitmap(`${dir}/${s}.png`));
@@ -124,6 +136,12 @@ export async function loadIcons(dir = `${ASSET_BASE}/icons`): Promise<IconSource
   const usual = { portrait: [1176, 1855, 78], landscape: [1874, 1150, 70], way: [1877, 946, 90] } as const;
   return {
     async at(set, shape) {
+      const mine = await own?.(set);
+      if (mine) {
+        // as high as the others, unless it is very wide
+        const [cx, cy, h] = usual[shape];
+        return { image: mine, cx, cy, h: Math.min(h, (1.25 * h * mine.height) / mine.width) };
+      }
       if (!spec[set]) return null;
       const [cx, cy, h] = spec[set]![shape] ?? usual[shape];
       return { image: await image(set), cx, cy, h };

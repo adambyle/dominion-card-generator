@@ -1,0 +1,335 @@
+// All cards of a set at once, in place of the open card: small pictures to select, reorder and open.
+
+import type { EditorDoc } from "../editor/model";
+import { shapeOf } from "../editor/model";
+import { cardName, type CardRecord } from "../library/library";
+import { sortCards, type Sort } from "../library/stats";
+import { h } from "./ui";
+
+/** Height of the stored pictures, in px; they are shown smaller. */
+export const THUMB_H = 640;
+const PREF = { size: "dcg.thumbs", sort: "dcg.sort" };
+const SORTS: [Sort, string][] = [["set", "Set order"], ["cost", "Cost"], ["type", "Type"], ["name", "Name"]];
+
+export interface OverviewActions {
+  open(id: string): void;
+  close(): void;
+  menu(ids: string[], at: { x: number; y: number }): void;
+  /** Puts cards at an index among the cards that stay. */
+  move(ids: string[], index: number): void;
+  remove(ids: string[]): void;
+  /** Whatever else decides how a card looks (its own colors). */
+  look(doc: EditorDoc): unknown;
+  /** Draws a card into a canvas, THUMB_H high. */
+  draw(doc: EditorDoc, into: HTMLCanvasElement): Promise<void>;
+  /** The selection changed. */
+  onSelect(): void;
+}
+
+interface Tile {
+  id: string;
+  el: HTMLElement;
+  canvas: HTMLCanvasElement;
+  name: HTMLElement;
+  doc: EditorDoc;
+  /** What the tile must show, and what its picture shows. */
+  want: string;
+  drawn: string;
+  near: boolean;
+}
+
+export class Overview {
+  readonly selected = new Set<string>();
+  private tiles = new Map<string, Tile>();
+  /** Ids in the order shown. */
+  private order: string[] = [];
+  private setId = "";
+  private anchor = "";
+  private sort: Sort = "set";
+  private drawing = false;
+  private dragged: string[] | null = null;
+  private drop: { id: string; after: boolean } | null = null;
+  private readonly grid = h("div", { className: "tiles" });
+  private readonly title = h("p");
+  private readonly sorter = h("select", {}, ...SORTS.map(([v, t]) => new Option(t, v)));
+  private readonly seen: IntersectionObserver;
+
+  constructor(private readonly root: HTMLElement, private readonly act: OverviewActions) {
+    this.seen = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        const t = this.tiles.get((e.target as HTMLElement).dataset.id!);
+        if (t) t.near = e.isIntersecting;
+      }
+      void this.drawNext();
+    }, { root, rootMargin: "600px" });
+    const saved = localStorage.getItem(PREF.sort) as Sort | null;
+    if (SORTS.some(([v]) => v === saved)) this.sort = saved!;
+    this.sorter.value = this.sort;
+    this.sorter.addEventListener("change", () => {
+      this.sort = this.sorter.value as Sort;
+      localStorage.setItem(PREF.sort, this.sort);
+      this.show(this.setId, this.cards);
+    });
+    const size = h("input", { type: "range", min: "140", max: "520", step: "10", value: localStorage.getItem(PREF.size) ?? "280", title: "Size of the cards (Ctrl+wheel)" });
+    size.setAttribute("aria-label", "Size of the cards");
+    const resize = () => {
+      this.grid.style.setProperty("--tile", `${size.value}px`);
+      localStorage.setItem(PREF.size, size.value);
+    };
+    size.addEventListener("input", resize);
+    resize();
+    root.append(
+      h("header", {}, this.title, h("label", {}, "Order", this.sorter), size, h("button", { title: "Back to the open card (Esc)", onclick: () => act.close() }, "Back to card")),
+      this.grid,
+    );
+    this.grid.setAttribute("role", "listbox");
+    this.grid.setAttribute("aria-multiselectable", "true");
+    this.grid.setAttribute("aria-label", "Cards of the set");
+    root.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      size.valueAsNumber *= Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.0015);
+      resize();
+    }, { passive: false });
+    root.addEventListener("keydown", (e) => this.onKey(e));
+    this.grid.addEventListener("click", (e) => {
+      if (e.target === this.grid && !e.ctrlKey && !e.shiftKey) this.select([]);
+    });
+    this.grid.addEventListener("dragover", (e) => this.onDragOver(e));
+    this.grid.addEventListener("drop", (e) => {
+      if (!this.dragged) return;
+      e.preventDefault();
+      if (this.drop) {
+        const rest = this.order.filter((id) => !this.dragged!.includes(id));
+        act.move(this.dragged, rest.indexOf(this.drop.id) + Number(this.drop.after));
+      }
+      this.mark(null);
+    });
+  }
+
+  private cards: readonly CardRecord[] = [];
+
+  get isOpen(): boolean {
+    return !this.root.hidden;
+  }
+
+  /** Opens with one card selected, scrolled into view. */
+  open(id: string): void {
+    this.root.hidden = false;
+    this.anchor = id;
+    this.selected.clear();
+    this.selected.add(id);
+  }
+
+  close(): void {
+    this.root.hidden = true;
+  }
+
+  /** Puts the keyboard on the selected card. */
+  focus(): void {
+    const t = this.tiles.get(this.anchor) ?? this.tiles.get(this.order[0] ?? "");
+    t?.el.focus({ preventScroll: true });
+    t?.el.scrollIntoView({ block: "nearest" });
+  }
+
+  /** The selected cards in set order. */
+  get ids(): string[] {
+    return this.cards.filter((c) => this.selected.has(c.id)).map((c) => c.id);
+  }
+
+  show(setId: string, cards: readonly CardRecord[]): void {
+    const other = setId !== this.setId;
+    this.setId = setId;
+    this.cards = cards;
+    const list = sortCards(cards, this.sort);
+    const ids = new Set(list.map((c) => c.id));
+    for (const id of this.selected) if (!ids.has(id)) this.selected.delete(id);
+    for (const [id, t] of this.tiles) {
+      if (ids.has(id)) continue;
+      this.seen.unobserve(t.el);
+      if (t.el.contains(document.activeElement)) this.root.focus();
+      t.el.remove();
+      this.tiles.delete(id);
+    }
+    list.forEach((c, i) => {
+      const t = this.tiles.get(c.id) ?? this.tile(c.id, c.doc);
+      t.doc = c.doc;
+      t.want = JSON.stringify([c.doc, this.act.look(c.doc)]);
+      const name = cardName(c.doc);
+      if (t.name.textContent !== name) t.name.textContent = name;
+      t.el.setAttribute("aria-label", name);
+      if (this.grid.children[i] !== t.el) this.grid.insertBefore(t.el, this.grid.children[i] ?? null);
+      t.el.draggable = this.sort === "set";
+      t.el.classList.toggle("link-next", this.sort === "set" && !!c.link && list[i + 1]?.link === c.link);
+      t.el.classList.toggle("land", shapeOf(c.doc) === "landscape");
+    });
+    this.order = list.map((c) => c.id);
+    if (other) this.root.scrollTop = 0;
+    this.marks();
+    void this.drawNext();
+  }
+
+  private marks(): void {
+    const tab = this.tiles.has(this.anchor) ? this.anchor : this.order[0];
+    for (const [id, t] of this.tiles) {
+      t.el.setAttribute("aria-selected", String(this.selected.has(id)));
+      t.el.tabIndex = id === tab ? 0 : -1;
+    }
+    const n = this.cards.length, s = this.selected.size;
+    this.title.textContent = `${n} ${n === 1 ? "card" : "cards"}${s ? `, ${s} selected` : ""}`;
+  }
+
+  private tile(id: string, doc: EditorDoc): Tile {
+    const canvas = h("canvas", { width: 1, height: 1 });
+    const name = h("span", { className: "name" });
+    const el = h("div", { className: "tile", data: { id } }, canvas, name);
+    el.setAttribute("role", "option");
+    const t: Tile = { id, el, canvas, name, doc, want: "", drawn: "", near: false };
+    el.addEventListener("click", (e) => {
+      if (e.shiftKey) this.extend(id, e.ctrlKey || e.metaKey);
+      else if (e.ctrlKey || e.metaKey) this.toggle(id);
+      else this.select([id], id);
+    });
+    el.addEventListener("dblclick", (e) => {
+      if (!e.ctrlKey && !e.shiftKey && !e.metaKey) this.act.open(id);
+    });
+    el.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (!this.selected.has(id)) this.select([id], id);
+      this.act.menu(this.ids, { x: e.clientX, y: e.clientY });
+    });
+    el.addEventListener("dragstart", (e) => {
+      if (!this.selected.has(id)) this.select([id], id);
+      this.dragged = this.ids;
+      e.dataTransfer?.setData("text/plain", this.ids.map((i) => this.tiles.get(i)!.name.textContent).join(", "));
+    });
+    el.addEventListener("dragend", () => {
+      this.dragged = null;
+      this.mark(null);
+    });
+    this.tiles.set(id, t);
+    this.seen.observe(el);
+    return t;
+  }
+
+  // --- selecting -----------------------------------------------------------------------------------
+
+  select(ids: readonly string[], anchor = this.anchor): void {
+    this.selected.clear();
+    for (const id of ids) this.selected.add(id);
+    this.anchor = anchor;
+    this.changed();
+  }
+
+  private toggle(id: string): void {
+    if (!this.selected.delete(id)) this.selected.add(id);
+    this.anchor = id;
+    this.changed();
+  }
+
+  /** Selects from the last clicked card to this one. */
+  private extend(id: string, add: boolean): void {
+    const [a, b] = [Math.max(0, this.order.indexOf(this.anchor)), this.order.indexOf(id)];
+    if (!add) this.selected.clear();
+    for (const x of this.order.slice(Math.min(a, b), Math.max(a, b) + 1)) this.selected.add(x);
+    this.changed();
+  }
+
+  private changed(): void {
+    this.marks();
+    this.act.onSelect();
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      return this.act.close();
+    }
+    const at = (e.target as HTMLElement).closest<HTMLElement>(".tile")?.dataset.id;
+    if (!at) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const i = this.order.indexOf(at);
+    const to = e.key === "ArrowLeft" ? i - 1 : e.key === "ArrowRight" ? i + 1 : e.key === "Home" ? 0 : e.key === "End" ? this.order.length - 1
+      : e.key === "ArrowUp" ? this.beside(at, -1) : e.key === "ArrowDown" ? this.beside(at, 1) : null;
+    if (to !== null) {
+      const id = this.order[to];
+      if (id) {
+        if (e.shiftKey) this.extend(id, false);
+        else if (!mod) this.select([id], id);
+        const el = this.tiles.get(id)!.el;
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: "nearest" });
+      }
+    } else if (e.key === "Enter") this.act.open(at);
+    else if (e.key === " ") this.toggle(at);
+    else if (mod && e.key.toLowerCase() === "a") this.select(this.order);
+    else if (e.key === "Delete" && this.selected.size) this.act.remove(this.ids);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  /** The card above or below: the nearest one in the next row. */
+  private beside(id: string, dir: 1 | -1): number {
+    const from = this.tiles.get(id)!.el.getBoundingClientRect();
+    const x = from.left + from.width / 2;
+    let best = -1, bestRow = Infinity, bestX = Infinity;
+    this.order.forEach((o, i) => {
+      const r = this.tiles.get(o)!.el.getBoundingClientRect();
+      const row = (r.top - from.top) * dir;
+      if (row < 5 || row > bestRow + 5) return;
+      const off = Math.abs(r.left + r.width / 2 - x);
+      if (row < bestRow - 5 || off < bestX) [best, bestRow, bestX] = [i, row, off];
+    });
+    return best;
+  }
+
+  // --- dragging ------------------------------------------------------------------------------------
+
+  private onDragOver(e: DragEvent): void {
+    if (!this.dragged) return;
+    e.preventDefault();
+    let best: { id: string; after: boolean } | null = null, dist = Infinity;
+    for (const id of this.order) {
+      if (this.dragged.includes(id)) continue;
+      const r = this.tiles.get(id)!.el.getBoundingClientRect();
+      const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right), dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
+      const d = dx + 4 * dy; // the row under the pointer first
+      if (d < dist) [best, dist] = [{ id, after: e.clientX > r.left + r.width / 2 }, d];
+    }
+    this.mark(best);
+  }
+
+  private mark(at: { id: string; after: boolean } | null): void {
+    this.drop = at;
+    for (const [id, t] of this.tiles) {
+      t.el.classList.toggle("drop-before", at?.id === id && !at.after);
+      t.el.classList.toggle("drop-after", at?.id === id && at.after);
+    }
+  }
+
+  // --- pictures ------------------------------------------------------------------------------------
+
+  /** Draws the cards in view that changed, one at a time so the app stays responsive. */
+  private async drawNext(): Promise<void> {
+    if (this.drawing) return;
+    this.drawing = true;
+    try {
+      for (;;) {
+        if (!this.isOpen) return;
+        const t = this.order.map((id) => this.tiles.get(id)!).find((x) => x.near && x.drawn !== x.want);
+        if (!t) return;
+        t.drawn = t.want; // also when it fails: trying again would fail again
+        try {
+          await this.act.draw(t.doc, t.canvas);
+          t.el.classList.add("ready");
+        } catch (e) {
+          console.error(e);
+        }
+        await new Promise((ok) => setTimeout(ok));
+      }
+    } finally {
+      this.drawing = false;
+    }
+  }
+}

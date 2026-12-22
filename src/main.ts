@@ -1,118 +1,137 @@
+// Starts the app and ties its parts together: the library (sets, cards, art), the editor on the
+// card, the renderer, and the panes around it.
+
 import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadSymbols } from "./assets/browser";
-import { Editor } from "./editor/editor";
-import { newDoc, noteIds, toCardDoc, type EditorDoc } from "./editor/model";
+import { showDisclosure } from "./app/about";
+import { ControlPane } from "./app/controls";
+import { download, fileName, pickSetFile, remember, saveSetFile } from "./app/files";
+import { makeIcon } from "./app/icons";
+import { inspect } from "./app/inspector";
+import { Sidebar } from "./app/sidebar";
+import { EncoderPool } from "./app/encoder";
+import { openPalette, type Entry } from "./app/palette";
+import { askPrint, makeSheets, PRINTING } from "./app/print";
+import { inspectSet } from "./app/setpane";
+import { splitter } from "./app/splitter";
+import { Tuner } from "./app/tuner";
+import { Overview, THUMB_H } from "./app/overview";
+import { askChoice, askText, icon, openMenu, progress, toast, undoToast, type MenuItem } from "./app/ui";
+import { Viewport } from "./app/viewport";
+import { uniqueNames, Zip } from "./app/zip";
+import { Editor, recordIn, type History } from "./editor/editor";
+import { cardTypes, newDoc, ownColorsOf, ownIconId, ownIconKey, shapeOf, toCardDoc, type EditorDoc } from "./editor/model";
+import { wordingHints } from "./editor/wording";
+import { checkCard } from "./library/check";
+import { cleanDoc } from "./library/clean";
+import { memoryStore, openStore } from "./library/db";
+import { heirloomOf, mention, partnerOf, type Partner } from "./library/partners";
+import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
+import { copiesOf } from "./library/sheet";
+import { applyDefaults, cardName, Library, type Bundle, type VersionRecord } from "./library/library";
+import { importSet, readSetFile, SET_FILE_EXT, writeSetFile } from "./library/setfile";
 import { renderCard, type Resources } from "./render/card";
 import { CARD_H, CARD_W, PlateCompositor } from "./render/plates";
+import type { ColorKey, ColorName } from "./render/colors";
 import type { RenderInfo } from "./render/info";
-import { LANDSCAPE_H, LANDSCAPE_W, landscapeType, renderLandscape, type LandscapeResources } from "./render/landscape";
+import { isOwnColor, ownColorKey, type Looks, type OwnColor } from "./render/recolor";
+import { drawScaled } from "./render/scale";
+import { LANDSCAPE_H, LANDSCAPE_LOOKS, LANDSCAPE_W, renderLandscape, type LandscapeResources, type LandscapeType } from "./render/landscape";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("card");
 const ctx = canvas.getContext("2d")!;
-const status = $<HTMLParagraphElement>("status");
-const wrap = $<HTMLDivElement>("wrap");
-
-const DOC_KEY = "dcg.doc";
-const ART_KEY = "dcg.art";
+const stage = $("stage");
 
 type Art = ImageBitmap | HTMLCanvasElement;
 let res: Resources;
 let landRes: LandscapeResources;
-let art: Art | undefined;
+let lib: Library;
 let editor: Editor;
-/** Dev tools draw on the card after each render (the hidden compare view). */
+let viewport: Viewport;
+let sidebar: Sidebar;
+let pane: ControlPane;
+let overview: Overview;
+/** Open while the user adjusts one of the set's colors. */
+let tuner: Tuner | null = null;
+
+let openId = "";
+let versions: VersionRecord[] = [];
+/** Undo steps of the cards opened in this visit. */
+const histories = new Map<string, History>();
+/** Dev tools show real cards: those are never saved, and bring their own art. */
+let detached = false;
+let devArt: Art | undefined;
+/** The art on the card as last drawn. */
+let shownArt: Art | undefined;
 let afterRender: ((ctx: CanvasRenderingContext2D, info: RenderInfo) => void) | null = null;
 
-// --- rendering -------------------------------------------------------------------------------
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Runs something the user asked for; a failure is shown, not swallowed. */
+function run(p: Promise<unknown>): void {
+  p.catch((e: unknown) => {
+    console.error(e);
+    toast(errorText(e));
+  });
+}
 
-let rendering = false;
-let dirty = false;
-async function render(): Promise<void> {
-  if (rendering) {
-    dirty = true;
-    return;
-  }
-  rendering = true;
+// --- art -----------------------------------------------------------------------------------------
+
+/** Decoded art and icons of the last few cards. */
+const bitmaps = new Map<string, Promise<ImageBitmap | undefined>>();
+
+function artFor(id: string): Promise<ImageBitmap | undefined> {
+  let p = bitmaps.get(id);
+  if (!p) p = lib.art(id).then((b) => (b ? createImageBitmap(b) : undefined)).catch(() => undefined);
+  bitmaps.delete(id);
+  bitmaps.set(id, p); // most recently used last
+  if (bitmaps.size > 10) bitmaps.delete(bitmaps.keys().next().value!);
+  return p;
+}
+
+const iconInput = $<HTMLInputElement>("own-icon");
+
+/** Adds a set icon of the user's own to the set, and puts it on the card, or on new cards when it was
+ *  asked for from the overview. */
+async function addIcon(file: File): Promise<void> {
+  const card = openId, forNew = overview.isOpen;
+  const id = await lib.addArt(await makeIcon(file));
+  await lib.addIcon(setOf(card), { id, name: file.name.replace(/\.[^.]*$/, "").trim() || "Your icon" });
+  if (forNew) await lib.updateSet(setOf(card), { defaults: { ...lib.set(setOf(card))?.defaults, icon: ownIconKey(id) } });
+  else if (openId === card) editor.change("Set icon", (d) => (d.icon = ownIconKey(id)));
+  refresh();
+}
+
+async function renameIcon(key: string): Promise<void> {
+  const setId = setOf(), id = ownIconId(key)!;
+  const name = await askText("Rename icon", lib.iconsFor(setId, editor.doc.icon).find(([k]) => k === key)?.[1] ?? "", "Rename");
+  if (!name) return;
+  const others = (lib.set(setId)?.icons ?? []);
+  await lib.updateSet(setId, { icons: others.some((i) => i.id === id) ? others.map((i) => (i.id === id ? { id, name } : i)) : [...others, { id, name }] });
+  refresh();
+}
+
+async function removeIcon(key: string): Promise<void> {
+  const setId = setOf(), was = lib.set(setId)?.icons ?? [];
+  await lib.updateSet(setId, { icons: was.filter((i) => ownIconKey(i.id) !== key) });
+  refresh();
+  toast("Removed the icon from the set's list", { label: "Undo", on: () => run(lib.updateSet(setId, { icons: was }).then(refresh)) });
+}
+
+async function checkImage(blob: Blob): Promise<void> {
   try {
-    do {
-      dirty = false;
-      const doc = toCardDoc(editor.doc);
-      const land = landscapeType(doc.types);
-      const [w, h] = land ? [LANDSCAPE_W, LANDSCAPE_H] : [CARD_W, CARD_H];
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
-        fitStage();
-      }
-      const info = land ? await renderLandscape(ctx, doc, landRes, art) : await renderCard(ctx, doc, res, art);
-      afterRender?.(ctx, info);
-      editor.setInfo(info);
-    } while (dirty);
-  } catch (e) {
-    showError(e);
-  } finally {
-    rendering = false;
-  }
-  scheduleSave();
-}
-
-/** The card fills the window (with room above it for the context toolbar). */
-function fitStage(): void {
-  const stage = $("stage");
-  const availW = stage.clientWidth - 48;
-  const availH = stage.clientHeight - 36 - 40;
-  const aspect = canvas.width / canvas.height;
-  const w = Math.max(120, Math.floor(Math.min(availW, availH * aspect)));
-  canvas.style.width = `${w}px`;
-  canvas.style.height = `${Math.round(w / aspect)}px`;
-  editor?.draw();
-}
-
-// --- saving ------------------------------------------------------------------------------------
-
-let saveTimer = 0;
-function scheduleSave(): void {
-  clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    try {
-      localStorage.setItem(DOC_KEY, JSON.stringify(editor.doc));
-    } catch {
-      /* storage full or unavailable: the card just isn't remembered */
-    }
-  }, 400);
-}
-
-function loadSaved(): EditorDoc | null {
-  try {
-    const raw = localStorage.getItem(DOC_KEY);
-    const doc = raw ? (JSON.parse(raw) as EditorDoc) : null;
-    if (doc?.v !== 1) return null;
-    noteIds(doc);
-    return { ...newDoc(), ...doc };
+    (await createImageBitmap(blob)).close();
   } catch {
-    return null;
+    throw new Error("That isn't an image this browser can open.");
   }
 }
 
-/** Remembers the art across visits (when it fits in storage). */
-function storeArt(blob: Blob): void {
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const url = String(reader.result);
-      if (url.length < 4_500_000) localStorage.setItem(ART_KEY, url);
-      else localStorage.removeItem(ART_KEY);
-    } catch {
-      /* too big to remember */
-    }
-  };
-  reader.readAsDataURL(blob);
-}
-
-async function setArtFromFile(f: File): Promise<void> {
-  art = await createImageBitmap(f);
-  void render();
-  storeArt(f);
+async function setArt(blob: Blob): Promise<void> {
+  const card = openId;
+  await checkImage(blob);
+  const id = await lib.addArt(blob);
+  if (openId !== card) return; // another card was opened meanwhile
+  devArt = undefined;
+  editor.change(editor.doc.art ? "Replace art" : "Add art", (d) => (d.art = { id }));
 }
 
 /** Loads art from a link. The site must allow it (CORS), or the PNG download would break. */
@@ -123,106 +142,1064 @@ async function setArtFromUrl(url: string): Promise<void> {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     blob = await r.blob();
   } catch {
-    throw new Error("Couldn't load that link (the site may not allow it). Download the image and upload the file instead.");
+    throw new Error("Couldn't load that link (the site may not allow it). Download the image and use the file instead.");
   }
+  await setArt(blob);
+}
+
+/** A new card for each image (dropped or pasted in the overview). */
+async function cardsFromImages(files: File[]): Promise<void> {
+  const setId = setOf(), ids: string[] = [];
+  for (const f of files) {
+    await checkImage(f);
+    ids.push((await lib.addCard(setId, { ...lib.blankCard(setId), art: { id: await lib.addArt(f) } })).id);
+  }
+  selectCards(ids);
+  toast(ids.length === 1 ? "Made a card with this art" : `Made ${ids.length} cards with this art`, { label: "Undo", on: () => run(deleteCards(ids, false)) });
+}
+
+const imagesIn = (files: Iterable<File>) => [...files].filter((f) => f.type.startsWith("image/"));
+
+function pasteArt(data: DataTransfer): boolean {
+  const files = imagesIn(data.files);
+  if (files.length) {
+    run(overview.isOpen ? cardsFromImages(files) : setArt(files[0]!));
+    return true;
+  }
+  if (overview.isOpen) return false;
+  const link = data.getData("text/plain").trim();
+  if (!editor.artActive || !/^(https?|data):\S+$/.test(link)) return false;
+  run(setArtFromUrl(link));
+  return true;
+}
+
+// --- rendering -------------------------------------------------------------------------------------
+
+let rendering: Promise<void> | null = null;
+let dirty = false;
+
+/** Draws a document into a canvas, which gets the size of the card. */
+async function paint(target: CanvasRenderingContext2D, doc: EditorDoc, art: Art | undefined, looks: Looks, onSize?: () => void): Promise<RenderInfo> {
+  const card = toCardDoc(doc, looks);
+  const land = shapeOf(doc) === "landscape";
+  const [w, h] = land ? [LANDSCAPE_W, LANDSCAPE_H] : [CARD_W, CARD_H];
+  if (target.canvas.width !== w || target.canvas.height !== h) {
+    target.canvas.width = w;
+    target.canvas.height = h;
+    onSize?.();
+  }
+  return land ? renderLandscape(target, card, landRes, art) : renderCard(target, card, res, art);
+}
+
+/** A card of the library, drawn apart from the open one. */
+async function draw(doc: EditorDoc, looks = looksOf()): Promise<HTMLCanvasElement> {
+  const c = document.createElement("canvas");
+  const art = doc.art ? await artFor(doc.art.id) : undefined;
+  const info = await paint(c.getContext("2d")!, doc, art, looks);
+  drawnIssues.set(doc, checkCard(doc, { info, art }).map((i) => i.text));
+  return c;
+}
+
+async function drawThumb(doc: EditorDoc, into: HTMLCanvasElement): Promise<void> {
+  const full = await draw(doc);
+  into.height = THUMB_H;
+  into.width = Math.round((THUMB_H * full.width) / full.height);
+  const g = into.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  drawScaled(g, full, 0, 0, into.width, into.height);
+  full.width = 0; // gives its memory back at once
+}
+
+/** Draws the card; resolves when the canvas shows the latest document. */
+function render(): Promise<void> {
+  dirty = true;
+  scheduleSave();
+  rendering ??= (async () => {
+    try {
+      while (dirty) {
+        dirty = false;
+        const { art: ref } = editor.doc;
+        const art = devArt ?? (ref ? await artFor(ref.id) : undefined);
+        if (dirty) continue;
+        const info = await paint(ctx, editor.doc, art, looksOf(), () => viewport.layout());
+        shownArt = art;
+        afterRender?.(ctx, info);
+        editor.setInfo(info);
+      }
+    } catch (e) {
+      console.error(e);
+      toast(`Couldn't draw the card: ${errorText(e)}`);
+    } finally {
+      rendering = null;
+    }
+  })();
+  return rendering;
+}
+
+async function cardImage(): Promise<Blob> {
+  await render();
+  return png(canvas);
+}
+
+function png(c: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error("Couldn't make the image."))), "image/png"));
+}
+
+async function copyImage(): Promise<void> {
+  const ids = overview.isOpen ? overview.ids : [openId];
+  if (ids.length !== 1) return toast("Select one card to copy its image");
+  const image = overview.isOpen ? flush().then(() => draw(lib.card(ids[0]!)!.doc)).then(png) : cardImage();
   try {
-    art = await createImageBitmap(blob);
-  } catch {
-    throw new Error("That link isn't an image.");
+    // the promise goes in directly: the browser wants the copy to start with the click
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
+  } catch (e) {
+    console.error(e);
+    throw new Error("The browser didn't allow copying. Use Export instead.");
   }
+  toast("Card image copied");
+}
+
+async function exportImage(): Promise<void> {
+  download(await cardImage(), `${fileName(cardName(editor.doc), "card")}.png`);
+}
+
+/** Saves cards as PNG images: one as it is, more in a ZIP file. */
+async function exportCards(ids = lib.cardsOf(setOf()).map((c) => c.id)): Promise<void> {
+  await flush();
+  const setName = lib.set(setOf())!.name;
+  // as they are now: editing can go on meanwhile
+  const docs = ids.map((id) => structuredClone(lib.card(id)!.doc));
+  const looks = looksOf();
+  const names = uniqueNames(docs.map((d) => fileName(cardName(d), "card")), ".png");
+  if (docs.length === 1) return download(await png(await draw(docs[0]!)), names[0]!);
+  const p = progress(`Exporting ${docs.length} cards…`);
+  const pool = new EncoderPool("image/png");
+  try {
+    const files: Promise<Blob>[] = [];
+    for (const [i, doc] of docs.entries()) {
+      if (!p.update(`Exporting card ${i + 1} of ${docs.length}…`)) return;
+      const c = await draw(doc, looks);
+      files.push((await pool.encode(await createImageBitmap(c))).result);
+      c.width = 0;
+    }
+    const zip = new Zip();
+    for (const [i, file] of files.entries()) await zip.add(names[i]!, await file);
+    if (!p.update("Saving…")) return;
+    download(zip.finish(), `${fileName(setName, "Card set")}.zip`);
+  } finally {
+    pool.close();
+    p.done();
+  }
+  toast(`Exported ${docs.length} cards`);
+}
+
+/** Saves a PDF to print: these cards, or the whole set. */
+async function printCards(ids?: string[]): Promise<void> {
+  await flush();
+  const all = lib.cardsOf(setOf()), setName = lib.set(setOf())!.name;
+  const cards = all.filter((c) => !ids || ids.includes(c.id));
+  const o = await askPrint(cards, all);
+  if (!o) return;
+  const copies = copiesOf(cards, all, o.copies), looks = looksOf();
+  const jobs = cards.map((c, i) => ({ doc: structuredClone(c.doc), copies: copies[i]! }));
+  const p = progress("Making the sheets…");
+  let pdf: Blob | null;
+  try {
+    pdf = await makeSheets(jobs, o, (doc) => draw(doc, looks), (i) => p.update(`Drawing card ${i + 1} of ${jobs.length}…`));
+  } finally {
+    p.done();
+  }
+  if (!pdf) return;
+  download(pdf, `${fileName(jobs.length === 1 ? cardName(jobs[0]!.doc) : setName, "Cards")}.pdf`);
+  toast("Saved the sheets. Print them at 100% size.");
+}
+
+/** What Print means now: the open card, or in the overview the selected cards (all when it's one or none). */
+const printShown = () => printCards(!overview.isOpen ? [openId] : overview.selected.size > 1 ? overview.ids : undefined);
+
+// --- checking a set ------------------------------------------------------------------------------------
+
+/** What was found on cards when they were drawn, by their saved document (a new object after each change). */
+const drawnIssues = new WeakMap<EditorDoc, string[]>();
+/** The set whose check is on show. */
+let checked = "";
+let checking = false;
+
+function foundIn(setId: string): { id: string; name: string; problems: string[] }[] | null {
+  if (checked !== setId) return null;
+  const cards = lib.cardsOf(setId), names = cards.map((c) => cardName(c.doc));
+  return cards.map((c, i) => {
+    const n = wordingHints(c.doc).length;
+    const twin = plainTitle(c.doc) && names.indexOf(names[i]!) !== names.lastIndexOf(names[i]!);
+    return {
+      id: c.id, name: names[i]!,
+      problems: [...(drawnIssues.get(c.doc) ?? []), ...(n ? [`${n} wording ${n === 1 ? "suggestion" : "suggestions"}`] : []), ...(twin ? ["Another card has this title"] : [])],
+    };
+  }).filter((f) => f.problems.length);
+}
+const plainTitle = (doc: EditorDoc) => cardName(doc) !== cardName(newDoc());
+
+/** Draws the cards of the checked set that weren't looked at since they changed. */
+async function checkSet(): Promise<void> {
+  if (checking) return;
+  checking = true;
+  try {
+    for (;;) {
+      const next = overview.isOpen && checked === setOf() ? lib.cardsOf(checked).find((c) => !drawnIssues.has(c.doc)) : undefined;
+      if (!next) return;
+      const { doc } = next;
+      drawnIssues.set(doc, []); // also when it fails: trying again would fail again
+      (await draw(doc)).width = 0;
+      refresh();
+      await new Promise((ok) => setTimeout(ok));
+    }
+  } finally {
+    checking = false;
+    refresh();
+  }
+}
+
+// --- saving ----------------------------------------------------------------------------------------
+
+let saveTimer = 0;
+let saveState: "saved" | "saving" | "failed" | "off" = "saved";
+
+function scheduleSave(): void {
+  if (detached || !openId) return;
+  const saved = lib.card(openId);
+  if (saved && JSON.stringify(saved.doc) !== JSON.stringify(editor.doc)) saveState = "saving";
+  clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => void flush(), 400);
+  refresh();
+}
+
+/** Saves the open card now, and the color being adjusted. */
+async function flush(): Promise<void> {
+  clearTimeout(saveTimer);
+  saveColor();
+  if (detached || !openId) return;
+  try {
+    await lib.saveDoc(openId, editor.doc);
+    saveState = keeps ? "saved" : "off";
+  } catch (e) {
+    console.error(e);
+    if (saveState !== "failed") toast("Couldn't save: the browser's storage may be full. Save the set to a file.");
+    saveState = "failed";
+  }
+  refresh();
+}
+
+/** False when the browser gives no storage (some private windows). */
+let keeps = true;
+
+// --- own colors ------------------------------------------------------------------------------------
+
+/** The looks of a set's own colors, with the one being adjusted as it is now. */
+function looksOf(setId = openId ? setOf() : ""): Looks {
+  const looks = lib.looksOf(setId);
+  if (tuner?.setId === setId) looks[ownColorKey(tuner.now.id)] = tuner.shown.look;
+  return looks;
+}
+
+/** Writes the color being adjusted to the library if it changed. */
+function saveColor(): void {
+  if (!tuner) return;
+  const { setId, now } = tuner;
+  const saved = lib.set(setId)?.colors?.find((c) => c.id === now.id);
+  if (lib.set(setId) && JSON.stringify(saved) !== JSON.stringify(now)) run(lib.putColor(setId, now));
+}
+
+function tune(color: OwnColor, isNew: boolean, cancel: () => void): void {
+  endTuning();
+  editor.clear(); // the pane is the tuner's until it is closed
+  const setId = setOf();
+  tuner = new Tuner(setId, color, isNew, {
+    changed: () => void render(),
+    done: endTuning,
+    cancel: () => {
+      tuner = null;
+      cancel();
+      void render();
+      refresh();
+    },
+    remove: () => {
+      tuner = null;
+      run(removeColor(setId, color.id));
+    },
+  });
+  refresh();
+}
+
+/** Closes the tuner and keeps the color. */
+function endTuning(): void {
+  if (!tuner) return;
+  saveColor();
+  tuner = null;
   void render();
-  storeArt(blob);
+  refresh();
 }
 
-function clearArt(): void {
-  art = undefined;
-  try {
-    localStorage.removeItem(ART_KEY);
-  } catch {
-    /* ignore */
+async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType): Promise<void> {
+  const setId = setOf(), card = openId, was = editor.doc[slot];
+  const names = (lib.set(setId)?.colors ?? []).map((c) => c.name);
+  let name = "Own color";
+  for (let i = 2; names.includes(name); i++) name = `Own color ${i}`;
+  const look = isOwnColor(from) ? structuredClone(looksOf()[from]!) : from in LANDSCAPE_LOOKS ? { ...LANDSCAPE_LOOKS[from as LandscapeType] } : await res.compositor.lookOf(from as ColorName);
+  if (openId !== card) return;
+  const color: OwnColor = { id: crypto.randomUUID(), name, look };
+  await lib.putColor(setId, color);
+  const put = (what: string, v: typeof was) => editor.change(what, (d) => ((d as { [k in typeof slot]: typeof was })[slot] = v));
+  put("New color", ownColorKey(color.id));
+  tune(color, true, () => {
+    put("Cancel new color", was);
+    run(lib.updateSet(setId, { colors: (lib.set(setId)?.colors ?? []).filter((c) => c.id !== color.id) }));
+  });
+}
+
+function tuneColor(key: string): void {
+  const color = lib.set(setOf())?.colors?.find((c) => ownColorKey(c.id) === key);
+  if (color) tune(structuredClone(color), false, () => run(lib.putColor(setOf(), color)));
+}
+
+/** Takes a color out of the set; its cards show their automatic color while it is gone. */
+async function removeColor(setId: string, id: string): Promise<void> {
+  const was = lib.set(setId)?.colors ?? [], color = was.find((c) => c.id === id);
+  if (!color) return;
+  const redraw = () => {
+    void render();
+    refresh();
+  };
+  await lib.updateSet(setId, { colors: was.filter((c) => c.id !== id) });
+  redraw();
+  toast(`Deleted ${color.name}`, { label: "Undo", on: () => run(lib.putColor(setId, color).then(redraw)) });
+}
+
+const cardsWith = (key: string) => lib.cardsOf(setOf()).filter((c) => ownColorsOf(c.id === openId ? editor.doc : c.doc).includes(key)).length;
+
+// --- cards -----------------------------------------------------------------------------------------
+
+const PREF_OPEN = "dcg.open", PREF_PANES = "dcg.panes", MIGRATED = "dcg.migrated";
+const setOf = (id = openId) => lib.card(id)?.setId ?? lib.sets[0]!.id;
+
+async function openCard(id: string): Promise<void> {
+  const card = lib.card(id);
+  if (!card || (id === openId && !detached)) return;
+  endTuning();
+  editor.setFocus(null);
+  await flush();
+  const real = detached;
+  detached = false;
+  devArt = undefined;
+  afterRender = null;
+  const before = openId;
+  openId = id;
+  versions = [];
+  const old = editor.open({ ...newDoc(), ...structuredClone(card.doc) }, histories.get(id));
+  if (before && !real) histories.set(before, old);
+  localStorage.setItem(PREF_OPEN, id);
+  await loadVersions();
+}
+
+async function loadVersions(): Promise<void> {
+  const id = openId;
+  const list = await lib.versions(id);
+  if (id === openId) versions = list;
+  refresh();
+}
+
+async function openFirst(setId: string): Promise<void> {
+  await openCard((lib.cardsOf(setId)[0] ?? (await lib.addCard(setId))).id);
+}
+
+/** Opens a card to edit it, leaving the overview. */
+async function editCard(id: string): Promise<void> {
+  await openCard(id);
+  closeOverview();
+}
+
+async function newCard(): Promise<void> {
+  await flush();
+  await editCard((await lib.addCard(setOf(), undefined, openId)).id);
+  editor.setFocus({ kind: "field", id: "title" }, { i: 0 });
+}
+
+/** A new card that starts out like a real one; an open card that is still empty becomes it. */
+async function newFrom(real: RealCard): Promise<void> {
+  await flush();
+  const setId = setOf(), blank = lib.blankCard(setId), doc = startFrom(real, blank);
+  if (!overview.isOpen && !detached && JSON.stringify(cleanDoc(editor.doc)) === JSON.stringify(cleanDoc(blank))) editor.replace(`Start from ${real.name}`, doc); // nothing on it yet
+  else await editCard((await lib.addCard(setId, doc, openId)).id);
+  toast(`Started from ${real.name}. Everything on it is yours to change.`);
+}
+
+// --- linked cards --------------------------------------------------------------------------------------
+
+/** Makes a card that belongs with the open one: the open one names it, and they are linked. */
+async function makePartner(kind: Partner): Promise<void> {
+  const from = openId;
+  const given = kind === "heirloom" ? heirloomOf(editor.doc) : "";
+  const name = given || (await askText(kind === "heirloom" ? "Name the Heirloom" : kind === "traveller" ? "Name the next Traveller" : "Name the other card of the pile", "", "Make card"));
+  if (!name || openId !== from) return;
+  const doc = partnerOf(editor.doc, kind, name, lib.blankCard(setOf()));
+  const next = structuredClone(editor.doc);
+  mention(next, kind, name);
+  if (JSON.stringify(next) !== JSON.stringify(editor.doc)) editor.change(kind === "heirloom" ? "Add Heirloom" : "Lead to the next Traveller", (d) => mention(d, kind, name));
+  await flush();
+  const made = await lib.addCard(setOf(), doc, from);
+  await lib.link(made.id, from);
+  await editCard(made.id);
+}
+
+async function linkTo(id: string): Promise<void> {
+  const from = openId;
+  await lib.link(id, from);
+  refresh();
+  toast(`Linked with ${cardName(lib.card(id)!.doc)}`, { label: "Undo", on: () => run(lib.unlink(id).then(refresh)) });
+}
+
+async function unlinkCard(): Promise<void> {
+  const id = openId, other = lib.linked(id).find((c) => c.id !== id);
+  if (!other) return;
+  const order = lib.cardsOf(setOf()).map((c) => c.id);
+  await lib.unlink(id);
+  refresh();
+  toast("Unlinked the card", { label: "Undo", on: () => run(lib.link(id, other.id).then(() => lib.moveCards(order, setOf(id), 0)).then(refresh)) });
+}
+
+function linkMenu(at: HTMLElement): void {
+  if (detached) return;
+  const group = lib.linked(openId).map((c) => c.id);
+  const others = lib.cardsOf(setOf()).filter((c) => c.id !== openId && !group.includes(c.id));
+  const given = heirloomOf(editor.doc);
+  openMenu(at, [
+    { heading: "Make a card that belongs to this one" },
+    { label: given ? `Heirloom: ${given}` : "Heirloom", on: () => run(makePartner("heirloom")) },
+    { label: "Next Traveller", on: () => run(makePartner("traveller")) },
+    { label: "Other card of a split pile", on: () => run(makePartner("pile")) },
+    ...(others.length ? ["line", {
+      label: "Link a card of this set…", on: () => openPalette("Link which card?", others.map((c) => ({ ...cardEntry(c.id), on: () => run(linkTo(c.id)) }))),
+    }] as MenuItem[] : []),
+    ...(group.length ? ["line", { label: "Unlink this card", on: () => run(unlinkCard()) }] as MenuItem[] : []),
+  ]);
+}
+
+// --- quick search --------------------------------------------------------------------------------------
+
+function cardEntry(id: string): Entry {
+  const c = lib.card(id)!, doc = id === openId && !detached ? editor.doc : c.doc;
+  return { label: cardName(doc), detail: cardTypes(doc).join(" - "), group: "Cards", on: () => run(editCard(id)) };
+}
+
+async function realEntries(group: string): Promise<Entry[]> {
+  const { cards, sets } = await loadRealCards();
+  return cards.map((c) => ({ label: c.name, detail: `${c.types.join(" - ")}, ${sets[c.set] ?? c.set}`, group, on: () => run(newFrom(c)) }));
+}
+
+const chooseReal = () => openPalette("Start from which real card?", [], realEntries("Real cards"));
+
+function quickSearch(): void {
+  const cur = setOf(), all = overview.isOpen;
+  const cmd = (label: string, on: () => void, keys?: string, also?: string): Entry => ({ label, on, keys, also, group: "Commands" });
+  openPalette("Search cards and commands", [
+    ...lib.cardsOf(cur).map((c) => cardEntry(c.id)),
+    cmd("New card", () => run(newCard())),
+    cmd("Start from a real card…", chooseReal, undefined, "template copy official new"),
+    cmd(all ? "Back to the open card" : "Show all cards", toggleOverview, "Ctrl+G", "overview grid"),
+    ...(all ? [] : [
+      cmd("Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
+      cmd("Export image", () => run(exportImage()), "Ctrl+Shift+E", "png save download"),
+      ...(PRINTING ? [cmd("Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper")] : []),
+      cmd("Save a version", () => run(saveVersion()), undefined, "history draft"),
+      cmd("Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
+      cmd("Delete card", () => run(deleteCards([openId])), undefined, "remove"),
+      cmd("Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
+      cmd("Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
+    ]),
+    ...(PRINTING ? [cmd("Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper")] : []),
+    cmd("Export all images", () => run(exportCards()), undefined, "png zip download"),
+    cmd("Check all cards", () => run(startCheck()), undefined, "problems wording missing"),
+    cmd("Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
+    cmd("Open set file", () => run(openSetFile()), "Ctrl+O", "import load"),
+    cmd("New set", () => run(newSet()), undefined, "expansion collection"),
+    cmd("Show or hide the panes", togglePanes, "Ctrl+\\"),
+    ...lib.sets.filter((s) => s.id !== cur).map((s): Entry => ({ label: s.name, detail: "Open this set", group: "Sets", on: () => run(openFirst(s.id)) })),
+    ...lib.sets.filter((s) => s.id !== cur).flatMap((s) => lib.cardsOf(s.id).map((c): Entry => ({ ...cardEntry(c.id), detail: `in ${s.name}`, group: "Cards of other sets" }))),
+  ], realEntries("Start from a real card"));
+}
+
+async function startCheck(): Promise<void> {
+  if (!overview.isOpen) await openOverview();
+  checked = setOf();
+  refresh();
+  await checkSet();
+}
+
+async function duplicateCards(ids: string[]): Promise<void> {
+  await flush();
+  const made: string[] = [];
+  for (const id of ids) made.push((await lib.addCard(setOf(id), lib.card(id)!.doc, id)).id);
+  if (!overview.isOpen) return openCard(made[0]!);
+  selectCards(made);
+}
+
+/** Before cards leave the set: opens the nearest one that stays. */
+async function stepAside(ids: string[]): Promise<void> {
+  if (!ids.includes(openId)) return;
+  const setId = setOf(), list = lib.cardsOf(setId), at = list.findIndex((c) => c.id === openId);
+  const stays = (c: { id: string }) => !ids.includes(c.id);
+  await openCard((list.slice(at).find(stays) ?? list.slice(0, at).reverse().find(stays) ?? (await lib.addCard(setId))).id);
+}
+
+async function deleteCards(ids: string[], tell = true): Promise<void> {
+  await flush();
+  const name = ids.length === 1 ? cardName(lib.card(ids[0]!)!.doc) : `${ids.length} cards`;
+  await stepAside(ids);
+  const gone = await lib.deleteCards(ids);
+  refresh();
+  if (overview.isOpen) requestAnimationFrame(() => overview.focus());
+  if (!tell) return;
+  toast(`Deleted ${name}`, { label: "Undo", on: () => run(lib.addBundle(gone).then(() => {
+    if (!overview.isOpen) return openCard(ids[0]!);
+    selectCards(ids);
+  })) });
+}
+
+function moveItems(ids: string[]): MenuItem[] {
+  return lib.sets.filter((s) => s.id !== setOf(ids[0])).map((s) => ({ label: s.name, on: () => run(moveToSet(ids, s.id)) }));
+}
+
+function cardMenu(ids: string[], at: HTMLElement | { x: number; y: number }): void {
+  const others = moveItems(ids);
+  openMenu(at, [
+    ...(ids.length === 1 && overview.isOpen ? [{ label: "Open", on: () => run(editCard(ids[0]!)) }] : []),
+    { label: "Duplicate", on: () => run(duplicateCards(ids)) },
+    { label: ids.length === 1 ? "Export image" : `Export ${ids.length} images`, on: () => run(exportCards(ids)) },
+    ...(PRINTING ? [{ label: "Print…", on: () => run(printCards(ids)) }] : []),
+    ...(others.length ? ["line", { heading: "Move to" }, ...others] as MenuItem[] : []),
+    "line",
+    { label: "Delete", danger: true, on: () => run(deleteCards(ids)) },
+  ]);
+}
+
+async function moveToSet(ids: string[], setId: string): Promise<void> {
+  await flush();
+  const from = setOf(ids[0]);
+  const order = lib.cardsOf(from).map((c) => c.id);
+  ids = lib.withLinked(ids);
+  await stepAside(ids); // stay in the set being worked on
+  // their own icons and colors go along; a color the other set has already is used as it is there
+  const colors = lib.set(from)?.colors ?? [];
+  for (const id of ids) {
+    for (const k of ownColorsOf(lib.card(id)!.doc)) {
+      const color = colors.find((c) => ownColorKey(c.id) === k);
+      if (color && !lib.looksOf(setId)[k]) await lib.putColor(setId, structuredClone(color));
+    }
+    const key = lib.card(id)!.doc.icon, own = ownIconId(key);
+    if (own) await lib.addIcon(setId, { id: own, name: lib.iconsFor(from, key).find(([k]) => k === key)![1] });
   }
-  void render();
+  await lib.moveCards(ids, setId);
+  refresh();
+  toast(`Moved ${ids.length === 1 ? "" : `${ids.length} cards `}to ${lib.set(setId)!.name}`, { label: "Undo", on: () => run(lib.moveCards(order, from, 0).then(refresh)) });
 }
 
-async function loadSavedArt(): Promise<void> {
+/** Changes several cards; each gets it as an undo step of its own. */
+async function changeCards(ids: string[], label: string, edit: (d: EditorDoc) => void): Promise<number> {
+  await flush();
+  let n = 0;
+  for (const id of ids) {
+    const card = lib.card(id);
+    if (!card) continue;
+    const before = card.doc, next = structuredClone(before);
+    edit(next);
+    if (JSON.stringify(next) === JSON.stringify(before)) continue;
+    n++;
+    if (id === openId && !detached) editor.change(label, (d) => edit(d));
+    else {
+      histories.set(id, recordIn(histories.get(id), label, before));
+      await lib.saveDoc(id, next);
+    }
+  }
+  await flush();
+  return n;
+}
+
+async function useDefaults(ids = lib.cardsOf(setOf()).map((c) => c.id)): Promise<void> {
+  const d = lib.set(setOf())?.defaults;
+  await flush();
+  const before = new Map(ids.map((id) => [id, structuredClone(lib.card(id)!.doc)]));
+  const n = await changeCards(ids, "Use the set's defaults", (doc) => applyDefaults(doc, d));
+  if (!n) return toast("These cards already have them");
+  // only what this changed goes back, so later edits stay
+  const keys = Object.keys(d!) as ("icon" | "creditLeft" | "creditRight")[];
+  toast(`Changed ${n} ${n === 1 ? "card" : "cards"}`, { label: "Undo", on: () => run((async () => {
+    for (const [id, old] of before) {
+      await changeCards([id], "Undo the set's defaults", (doc) => Object.assign(doc, Object.fromEntries(keys.map((k) => [k, structuredClone(old[k])]))));
+    }
+  })()) });
+}
+
+// --- overview ----------------------------------------------------------------------------------------
+
+/** Selects cards in the overview, and shows the first once they are there. */
+function selectCards(ids: string[]): void {
+  overview.show(setOf(), lib.cardsOf(setOf()));
+  overview.select(ids, ids[0]);
+  overview.focus();
+}
+
+async function openOverview(): Promise<void> {
+  endTuning();
+  editor.clear();
+  await flush();
+  overview.open(openId);
+  document.body.classList.add("overview");
+  overview.show(setOf(), lib.cardsOf(setOf()));
+  overview.focus();
+  refresh();
+}
+
+function closeOverview(): void {
+  if (!overview.isOpen) return;
+  overview.close();
+  document.body.classList.remove("overview");
+  refresh();
+}
+
+const toggleOverview = () => (overview.isOpen ? closeOverview() : run(openOverview()));
+
+// --- versions ----------------------------------------------------------------------------------------
+
+async function saveVersion(): Promise<void> {
+  if (detached) return; // a real card shown for comparison
+  editor.setFocus(null);
+  const [id, doc] = [openId, structuredClone(editor.doc)];
+  const name = await askText("Name this version", `Version ${versions.length + 1}`, "Save version");
+  if (!name) return;
+  await lib.addVersion(id, name, doc);
+  await loadVersions();
+}
+
+async function restoreVersion(v: VersionRecord): Promise<void> {
+  if (detached) return; // a real card shown for comparison
+  editor.setFocus(null);
+  const now = JSON.stringify(cleanDoc(editor.doc));
+  const same = (d: EditorDoc) => JSON.stringify(cleanDoc(d)) === now;
+  if (same(v.doc)) return toast(`The card is already the same as ${v.name}`);
+  // undo only lasts for this visit, so work that has no name yet is kept as a version
+  if (!versions.some((x) => same(x.doc))) await lib.addVersion(v.cardId, `Before ${v.name}`, editor.doc);
+  if (openId !== v.cardId) return;
+  editor.replace(`Restore ${v.name}`, v.doc);
+  await loadVersions();
+}
+
+function versionMenu(v: VersionRecord, at: HTMLElement): void {
+  openMenu(at, [
+    { label: "Restore", on: () => run(restoreVersion(v)) },
+    { label: "Make a new card from it", on: () => run(flush().then(() => lib.addCard(setOf(v.cardId), v.doc, v.cardId)).then((c) => editCard(c.id))) },
+    {
+      label: "Rename", on: () => run(askText("Rename version", v.name, "Rename").then(async (name) => {
+        if (name) await lib.renameVersion(v, name).then(loadVersions);
+      })),
+    },
+    "line",
+    {
+      label: "Delete", danger: true, on: () => run(lib.deleteVersion(v.id).then(loadVersions).then(() => {
+        toast(`Deleted ${v.name}`, { label: "Undo", on: () => run(lib.putVersion(v).then(loadVersions)) });
+      })),
+    },
+  ]);
+}
+
+// --- sets and files ------------------------------------------------------------------------------------
+
+function setMenu(at: HTMLElement): void {
+  const cur = setOf();
+  openMenu(at, [
+    ...lib.sets.map((s): MenuItem => ({ label: s.name, checked: s.id === cur, on: () => { if (s.id !== cur) run(openFirst(s.id)); } })),
+    "line",
+    { label: "Show all cards", hint: "Ctrl+G", on: () => { if (!overview.isOpen) run(openOverview()); } },
+    { label: "Start from a real card…", on: chooseReal },
+    "line",
+    ...(PRINTING ? [{ label: "Print the set…", on: () => run(printCards()) }] : []),
+    { label: "Export all images", on: () => run(exportCards()) },
+    "line",
+    { label: "New set", on: () => run(newSet()) },
+    { label: "Rename set", on: () => run(askText("Rename set", lib.set(cur)!.name, "Rename").then(async (name) => { if (name) await lib.updateSet(cur, { name }).then(refresh); })) },
+    "line",
+    { label: "Open set file", hint: "Ctrl+O", on: () => run(openSetFile()) },
+    { label: "Save set to file", hint: "Ctrl+S", on: () => run(saveSet(false)) },
+    { label: "Save set as a new file", hint: "Ctrl+Shift+S", on: () => run(saveSet(true)) },
+    "line",
+    { label: "Delete set", danger: true, on: () => run(deleteSet(cur)) },
+  ]);
+}
+
+async function moveToNewSet(ids: string[]): Promise<void> {
+  const name = await askText("Name the new set", "", "Create set");
+  if (name) await moveToSet(ids, (await lib.addSet(name)).id);
+}
+
+async function newSet(): Promise<void> {
+  const name = await askText("Name your set", "", "Create set");
+  if (name) await openFirst((await lib.addSet(name)).id);
+}
+
+async function deleteSet(id: string): Promise<void> {
+  await flush();
+  const { name } = lib.set(id)!;
+  const other = lib.sets.find((s) => s.id !== id) ?? (await lib.addSet("My cards"));
+  await openFirst(other.id);
+  const gone = await lib.deleteSet(id);
+  refresh();
+  toast(`Deleted ${name}`, { label: "Undo", on: () => run(lib.addBundle(gone).then(() => openFirst(id))) });
+}
+
+async function saveSet(ask: boolean): Promise<void> {
+  const id = setOf();
+  const { name } = lib.set(id)!;
+  const saved = await saveSetFile(lib.store, id, name, async () => {
+    await flush();
+    return writeSetFile(lib, id);
+  }, ask);
+  if (!saved) return;
+  await lib.updateSet(id, { filed: Date.now() });
+  toast(`Saved ${name} to a file`);
+}
+
+async function openSetFile(): Promise<void> {
+  const picked = await pickSetFile();
+  if (picked) await addSetFile(picked.file, picked.handle);
+}
+
+async function addSetFile(file: File, handle?: FileSystemFileHandle): Promise<void> {
+  endTuning();
+  await flush();
+  const text = await file.text();
+  let read = await readSetFile(text);
+  const { id, name } = read.bundle.sets[0]!;
+  let old: Bundle | null = null;
+  let linked = true;
+  if (lib.set(id)) {
+    const pick = await askChoice(`${name} is already in your library`, "You can replace it with the version in this file, or keep both.", [
+      { label: "Replace", value: "replace" }, { label: "Keep both", value: "copy", primary: true },
+    ]);
+    if (!pick) return;
+    if (pick === "copy") {
+      read = await readSetFile(text, true);
+      read.bundle.sets[0]!.name += " (copy)";
+      linked = false;
+    } else old = await lib.bundle(id);
+  }
+  const leave = async () => {
+    // leave the set while its cards are swapped
+    editor.setFocus(null);
+    openId = "";
+    histories.clear();
+    await lib.deleteSet(id);
+  };
   try {
-    const url = localStorage.getItem(ART_KEY);
-    if (url) art = await createImageBitmap(await (await fetch(url)).blob());
-  } catch {
-    /* ignore */
+    await importSet(lib, read, old ? leave : undefined);
+  } catch (e) {
+    if (old && !openId) {
+      await lib.addBundle(old); // the set as it was
+      await openFirst(id);
+    }
+    throw e;
+  }
+  const set = read.bundle.sets[0]!;
+  if (handle && linked) await remember(lib.store, set.id, handle);
+  await openFirst(set.id);
+  if (!old) return toast(`Opened ${set.name}`);
+  const before = old;
+  toast(`Replaced ${set.name}`, {
+    label: "Undo", on: () => run((async () => {
+      openId = "";
+      histories.clear();
+      await lib.deleteSet(id);
+      await lib.addBundle(before);
+      await openFirst(id);
+    })()),
+  });
+}
+
+// --- the panes -------------------------------------------------------------------------------------------
+
+let refreshing = 0;
+/** Updates everything around the card, once per frame. */
+function refresh(): void {
+  refreshing ||= requestAnimationFrame(() => {
+    refreshing = 0;
+    if (!openId || !editor) return;
+    const setId = setOf();
+    const steps = editor.steps();
+    sidebar.show({ setName: lib.set(setId)?.name ?? "", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, looks: looksOf(), steps });
+    const all = overview.isOpen;
+    if (all) {
+      const set = lib.set(setId)!, cards = lib.cardsOf(setId);
+      overview.show(setId, cards);
+      pane.show(inspectSet(set, cards, overview.ids, lib.iconsFor(setId, set.defaults?.icon ?? ""), {
+        rename: (name) => run(lib.updateSet(setId, { name }).then(refresh)),
+        setDefaults: (defaults) => run(lib.updateSet(setId, { defaults }).then(refresh)),
+        addIcon: () => {
+          iconInput.click();
+          pane.reset(); // the menu shows the icon in use again
+          refresh();
+        },
+        useDefaults: (ids) => run(useDefaults(ids)),
+        open: (id) => run(editCard(id)),
+        export: (ids) => run(exportCards(ids)),
+        duplicate: (ids) => run(duplicateCards(ids)),
+        move: (ids, at) => {
+          const items = moveItems(ids);
+          openMenu(at, items.length ? items : [{ label: "New set…", on: () => run(moveToNewSet(ids)) }]);
+        },
+        remove: (ids) => run(deleteCards(ids)),
+        print: PRINTING ? (ids) => run(printCards(ids)) : undefined,
+        found: foundIn(setId), checking, check: () => run(startCheck()),
+      }));
+      if (checked === setId && !checking && cards.some((c) => !drawnIssues.has(c.doc))) run(checkSet());
+    } else if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), shapeOf(editor.doc) === "landscape"));
+    else pane.show(inspect(editor, {
+      pickArt, linkArt: (u) => run(setArtFromUrl(u)),
+      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => iconInput.click(), renameIcon: (k) => run(renameIcon(k)), removeIcon: (k) => run(removeIcon(k)),
+      colors: lib.set(setId)?.colors ?? [], tuneColor,
+      linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
+      art: shownArt,
+      newColor: (slot, from) => {
+        pane.reset(); // the menu shows the color in use again
+        run(newColor(slot, from));
+      },
+    }));
+    const name = all ? lib.set(setId)!.name : cardName(editor.doc);
+    $("name").textContent = name;
+    $("cards").setAttribute("aria-pressed", String(all));
+    $("zoom").hidden = all;
+    $<HTMLButtonElement>("copy").disabled = all && overview.selected.size !== 1;
+    $("export").textContent = !all ? "Export" : overview.selected.size > 1 ? `Export ${overview.selected.size}` : "Export all";
+    $("export").title = all ? "Save the cards as PNG images in a ZIP file (Ctrl+Shift+E)" : "Save the card as a PNG image (Ctrl+Shift+E)";
+    $("saved").textContent = detached ? "Not saved (comparison)" : { saved: "Saved", saving: "Saving…", failed: "Not saved", off: "Not saved in this browser" }[saveState];
+    $("saved").classList.toggle("warn", saveState === "failed" || saveState === "off");
+    $("zoom-label").textContent = `${Math.round(viewport.scale * 100)}%`;
+    $<HTMLButtonElement>("undo").disabled = all || !(tuner ? tuner.canUndo : steps.at);
+    $<HTMLButtonElement>("redo").disabled = all || !(tuner ? tuner.canRedo : steps.at < steps.changes.length);
+    document.title = `${name} - Dominion Card Generator`;
+  });
+}
+
+/** The top bar's Export: the open card, or in the overview the selected cards (all when it's one or none). */
+const exportShown = () => (overview.isOpen ? exportCards(overview.selected.size > 1 ? overview.ids : undefined) : exportImage());
+
+function togglePanes(): void {
+  const off = document.body.classList.toggle("no-panes");
+  localStorage.setItem(PREF_PANES, off ? "off" : "on");
+}
+
+const artInput = $<HTMLInputElement>("art");
+const pickArt = () => artInput.click();
+
+function zoomMenu(at: HTMLElement): void {
+  openMenu(at, [
+    { label: "Fit", hint: "Ctrl+0", checked: viewport.zoom === "fit", on: () => viewport.set("fit") },
+    ...[0.5, 1, 2].map((z): MenuItem => ({ label: `${z * 100}%`, hint: z === 1 ? "Ctrl+1" : undefined, checked: viewport.zoom === z, on: () => viewport.set(z) })),
+    "line",
+    { label: "Zoom in", hint: "Ctrl+=", on: () => viewport.step(1) },
+    { label: "Zoom out", hint: "Ctrl+-", on: () => viewport.step(-1) },
+  ]);
+}
+
+/** Undo steps of the color while one is adjusted, else of the card. */
+const undo = () => (tuner ?? editor).undo();
+const redo = () => (tuner ?? editor).redo();
+
+/** Shortcuts that work wherever the keyboard is; the editor handles its own first. */
+function onKey(e: KeyboardEvent): void {
+  if (e.defaultPrevented || e.altKey || !(e.ctrlKey || e.metaKey) || document.querySelector("dialog[open]")) return;
+  const k = e.key.toLowerCase();
+  const el = e.target as HTMLElement;
+  const field = el.matches?.('input[type="text"]:not(.num)');
+  const keys: Record<string, () => void> = {
+    s: () => run(saveSet(false)), "shift+s": () => run(saveSet(true)), o: () => run(openSetFile()),
+    "shift+c": () => run(copyImage()), "shift+e": () => run(exportShown()),
+    "\\": togglePanes, g: toggleOverview, k: quickSearch, ...(PRINTING ? { p: () => run(printShown()) } : {}),
+    ...(overview.isOpen ? {} : {
+      "0": () => viewport.set("fit"), "1": () => viewport.set(1),
+    "=": () => viewport.step(1), "shift++": () => viewport.step(1), "+": () => viewport.step(1), "-": () => viewport.step(-1),
+    }),
+    // a text field in a pane keeps its own undo
+    ...(field ? {} : overview.isOpen ? { z: undoToast } : { z: undo, "shift+z": redo, y: redo }),
+  };
+  const f = keys[(e.shiftKey ? "shift+" : "") + k];
+  if (!f) return;
+  e.preventDefault();
+  f();
+}
+
+// --- start ------------------------------------------------------------------------------------------------
+
+/** The library, with the card of the app's first version (one card in localStorage) moved into it. */
+async function openLibrary(): Promise<void> {
+  const channel = "BroadcastChannel" in window ? new BroadcastChannel("dcg") : null;
+  const store = await openStore().catch((e: unknown) => {
+    console.error(e);
+    keeps = false;
+    saveState = "off";
+    return memoryStore();
+  });
+  lib = new Library(store, () => channel?.postMessage("changed"));
+  await lib.load();
+  // the same library in another tab: show what it saved
+  channel?.addEventListener("message", () => run(syncTabs()));
+  if (!lib.sets.length) {
+    const set = await lib.addSet("My cards");
+    let doc: EditorDoc | null = null;
+    if (!localStorage.getItem(MIGRATED)) {
+      try {
+        doc = cleanDoc(JSON.parse(localStorage.getItem("dcg.doc") ?? "null"));
+        const art = localStorage.getItem("dcg.art");
+        if (doc && art) doc.art = { id: await lib.addArt(await (await fetch(art)).blob()) };
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    await lib.addCard(set.id, doc ?? newDoc());
+    localStorage.setItem(MIGRATED, "1");
+  }
+  void lib.collectArt().catch(console.error);
+}
+
+let syncing = false;
+async function syncTabs(): Promise<void> {
+  if (syncing || detached || !openId) return;
+  syncing = true;
+  try {
+    const card = lib.card(openId);
+    const edited = !!card && JSON.stringify(card.doc) !== JSON.stringify(editor.doc);
+    await lib.load();
+    const now = lib.card(openId);
+    if (!now) {
+      openId = "";
+      await openFirst((lib.sets[0] ?? (await lib.addSet("My cards"))).id);
+    } else if (!edited && JSON.stringify(now.doc) !== JSON.stringify(editor.doc)) {
+      editor.replace("Change in another tab", now.doc);
+    }
+    await loadVersions();
+    void render(); // the set's colors may have changed
+  } finally {
+    syncing = false;
   }
 }
-
-function showError(e: unknown): void {
-  status.textContent = `Error: ${e instanceof Error ? e.message : String(e)}`;
-  console.error(e);
-}
-
-// --- start -------------------------------------------------------------------------------------
 
 async function init(): Promise<void> {
-  wrap.classList.add("hidden");
-  const [assets, symbols, missing, overlays, icons] = await Promise.all([loadPlates(), loadSymbols(), loadFonts(), loadOverlays(), loadIcons(), loadSavedArt()]);
+  // a narrow window has no room for them beside the card, unless the user wants them
+  if ((localStorage.getItem(PREF_PANES) ?? (innerWidth < 900 ? "off" : "on")) === "off") document.body.classList.add("no-panes");
+  const [assets, symbols, missing, overlays, icons] = await Promise.all([loadPlates(), loadSymbols(), loadFonts(), loadOverlays(), loadIcons((key) => {
+    const id = ownIconId(key);
+    return id ? artFor(id) : undefined;
+  }), openLibrary()]);
   res = { compositor: new PlateCompositor(assets), symbols, overlays, icons };
   landRes = { plate: landscapePlates(), symbols, icons };
-  if (missing.length) status.textContent = `Missing fonts in fonts/: ${missing.join(", ")}`;
 
-  const fileInput = $<HTMLInputElement>("art");
-  editor = new Editor(loadSaved() ?? newDoc(), {
-    wrap,
+  editor = new Editor(newDoc(), {
+    wrap: $("wrap"),
     canvas,
     overlay: $<HTMLCanvasElement>("overlay"),
     boxes: $("boxes"),
     input: $<HTMLTextAreaElement>("input"),
     caret: $("caret"),
     toolbar: $("toolbar"),
+    stage,
     onChange: () => void render(),
-    pickArt: () => fileInput.click(),
-    artFromUrl: setArtFromUrl,
-    artFromFile: setArtFromFile,
-    clearArt,
-    hasArt: () => !!art,
+    onState: refresh,
+    pickArt,
+    pasteArt,
+    hasArt: () => !!(devArt ?? editor.doc.art),
+  });
+  viewport = new Viewport(stage, canvas, () => !!editor.st, () => {
+    editor.draw();
+    refresh();
+  });
+  pane = new ControlPane($("inspector"), () => editor.refocus());
+  sidebar = new Sidebar($("sidebar"), {
+    setMenu,
+    newCard: () => run(newCard()),
+    openCard: (id) => run(editCard(id)),
+    cardMenu: (id, at) => cardMenu([id], at),
+    moveCard: (id, i) => run(flush().then(() => lib.moveCards([id], setOf(id), i)).then(refresh)),
+    saveVersion: () => run(saveVersion()),
+    restoreVersion: (v) => run(restoreVersion(v)),
+    versionMenu,
+    goTo: (i) => editor.goTo(i),
   });
 
-  fileInput.addEventListener("change", () => {
-    const f = fileInput.files?.[0];
-    if (f) void setArtFromFile(f);
-    fileInput.value = "";
-    editor.setArtActive(false);
+  overview = new Overview($("overview"), {
+    open: (id) => run(editCard(id)),
+    close: closeOverview,
+    menu: cardMenu,
+    move: (ids, i) => run(lib.moveCards(ids, setOf(), i).then(refresh)),
+    remove: (ids) => run(deleteCards(ids)),
+    look: (doc) => ownColorsOf(doc).map((k) => lib.looksOf(setOf())[k] ?? null),
+    draw: drawThumb,
+    onSelect: refresh,
   });
-  $("art-btn").addEventListener("click", () => fileInput.click());
-  $("download").addEventListener("click", () => {
-    canvas.toBlob((b) => {
-      if (!b) return;
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(b);
-      a.download = `${toCardDoc(editor.doc).title.trim() || "card"}.png`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    });
+
+  splitter($("split-left"), { name: "--left", pane: $("sidebar"), label: "Resize the cards pane", axis: "x", dir: 1, min: 180, max: () => Math.min(480, innerWidth * 0.35) });
+  splitter($("split-right"), { name: "--right", pane: $("inspector"), label: "Resize the properties pane", axis: "x", dir: -1, min: 230, max: () => Math.min(480, innerWidth * 0.35) });
+  for (const [id, name, on] of [["undo", "undo", undo], ["redo", "redo", redo], ["find", "search", quickSearch], ["cards", "grid", toggleOverview], ["panes", "panes", togglePanes]] as const) {
+    $(id).append(icon(name));
+    $(id).addEventListener("click", on);
+  }
+  $("zoom").append(icon("down"));
+  $("zoom").addEventListener("click", () => zoomMenu($("zoom")));
+  $("disclosure").addEventListener("click", showDisclosure);
+  $("copy").addEventListener("click", () => run(copyImage()));
+  $("export").addEventListener("click", () => run(exportShown()));
+  for (const b of document.querySelectorAll("#topbar button")) b.addEventListener("pointerdown", (e) => e.preventDefault());
+
+  artInput.addEventListener("change", () => {
+    const f = artInput.files?.[0];
+    if (f) run(setArt(f));
+    artInput.value = "";
   });
-  $("new").addEventListener("click", () => {
-    if (!confirm("Reset the card? Everything on it will be cleared.")) return;
-    clearArt();
-    editor.load(newDoc());
+  iconInput.addEventListener("change", () => {
+    const f = iconInput.files?.[0];
+    if (f) run(addIcon(f));
+    iconInput.value = "";
   });
-  // drop an image anywhere to use it as art
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("paste", (e) => {
+    if (e.defaultPrevented || !e.clipboardData || (e.target as HTMLElement).matches?.("#input, dialog input")) return;
+    if (pasteArt(e.clipboardData)) e.preventDefault();
+  });
+  // drop an image anywhere to use it as art, or a set file to open it
   window.addEventListener("dragover", (e) => {
     if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
   });
   window.addEventListener("drop", (e) => {
-    const f = [...(e.dataTransfer?.files ?? [])].find((x) => x.type.startsWith("image/"));
-    if (!f) return;
+    const files = [...(e.dataTransfer?.files ?? [])];
+    if (!files.length) return;
     e.preventDefault();
-    void setArtFromFile(f);
+    const set = files.find((f) => f.name.toLowerCase().endsWith(SET_FILE_EXT));
+    const images = imagesIn(files);
+    if (set) run(addSetFile(set));
+    else if (images.length) run(overview.isOpen ? cardsFromImages(images) : setArt(images[0]!));
+    else toast("Drop an image or a card set file");
   });
-  window.addEventListener("resize", fitStage);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) void flush();
+  });
+  window.addEventListener("pagehide", () => void flush());
 
-  fitStage();
+  const last = localStorage.getItem(PREF_OPEN) ?? "";
+  if (lib.card(last)) await openCard(last);
+  else await openFirst(lib.sets[0]!.id);
   await render();
   $("loading").remove();
-  wrap.classList.remove("hidden");
-  fitStage();
+  document.body.classList.remove("starting");
+  viewport.layout();
+  if (missing.length) toast(`Missing fonts in fonts/: ${missing.join(", ")}`);
+  if (innerWidth < 600) toast("This app is made for a computer: it needs a larger screen, a mouse and a keyboard.", { label: "OK", on: () => {} });
+  if (!keeps) toast("This browser window can't keep your cards. Save your set to a file before closing it.");
+  else void navigator.storage?.persist?.();
 
   if (import.meta.env.DEV) {
     const { installDevTools } = await import("./dev/compare");
@@ -231,12 +1208,19 @@ async function init(): Promise<void> {
       res,
       landRes,
       canvas,
-      getArt: () => art,
-      setArt: (a) => (art = a),
+      getArt: () => devArt,
+      setArt: (a) => (devArt = a),
       setAfterRender: (f) => (afterRender = f),
+      detach: async () => {
+        await flush();
+        detached = true;
+      },
       render,
     });
   }
 }
 
-init().catch(showError);
+init().catch((e: unknown) => {
+  console.error(e);
+  $("loading").textContent = `Couldn't start: ${errorText(e)}`;
+});

@@ -32,8 +32,6 @@ export interface EditState {
   pending: Style | null;
 }
 
-export const samePos = (a: Pos, b: Pos) => a.i === b.i && (a.inner ?? -1) === (b.inner ?? -1);
-
 export const valued = (n: Node | undefined): n is SymNode => !!n && n.t === "s" && (n.s === "coin" || n.s === "debt");
 
 export function selection(st: EditState): [number, number] | null {
