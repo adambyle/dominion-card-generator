@@ -4,7 +4,7 @@ Makes [Dominion](https://wiki.dominionstrategy.com) cards that look like the pri
 directly on the card: click a part, type, and download a PNG.
 
 It is a rewrite of [shardofhonor's generator](https://github.com/shardofhonor/dominion-card-generator),
-whose code is kept in `legacy/`. The card templates and text layout are done and checked against real
+whose code is in git history (up to commit `b39ae96`). The card templates and text layout are done and checked against real
 cards; the editor is still a prototype.
 
 ## Run it
@@ -31,7 +31,6 @@ Tests: `npm test`. Types: `npm run typecheck`.
 | `docs/` | [Reference](docs/README.md): the game, card formatting, sources, code, tools |
 | `tools/` | Python scripts that fetch scans and build the assets |
 | `research/` | Data read off real cards; scans and tool output stay out of git |
-| `legacy/` | The original generator |
 
 ## Disclaimer
 
