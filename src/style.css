@@ -298,6 +298,9 @@ body.overview #toolbar { display: none; }
 .menu .row-items { display: flex; gap: 2px; padding: 2px 4px 2px 20px; }
 .menu .row-items button { justify-content: center; width: 34px; height: 32px; padding: 0; }
 .menu .row-items img { width: 22px; height: 22px; object-fit: contain; }
+.menu .step { align-items: center; padding: 0 6px 0 24px; }
+.menu .step button { width: 28px; height: 28px; }
+.menu .step output { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 .menu .check { width: 20px; text-align: center; }
 .menu .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu kbd { margin-left: 20px; color: var(--muted); font: inherit; font-size: 12px; }

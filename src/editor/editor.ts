@@ -578,9 +578,17 @@ export class Editor {
     return !!this.st && !!selection(this.st);
   }
 
+  /** What bold and italic act on: the text being edited, or all of a selected paragraph. */
+  private styleTarget(): EditState | null {
+    const el = this.element;
+    if (el?.kind !== "para") return null;
+    return this.st ?? (el.nodes.length ? { nodes: el.nodes, caret: { i: el.nodes.length }, anchor: 0, pending: null } : null);
+  }
+
   /** Whether text here can be bold or italic, and is. */
   styled(): { b: boolean; i: boolean } | null {
-    return this.st && this.element?.kind === "para" ? { b: styleState(this.st, "b"), i: styleState(this.st, "i") } : null;
+    const st = this.styleTarget();
+    return st && { b: styleState(st, "b"), i: styleState(st, "i") };
   }
 
   /** Copies or cuts the selected text for a menu (the keys go through onCopy). */
@@ -1179,6 +1187,9 @@ export class Editor {
         e.preventDefault();
         const el = this.el(id);
         if (el && el.kind !== "rule") this.setFocus({ kind: "el", id });
+      } else if (mod && !e.altKey && !e.shiftKey && /^[bi]$/i.test(e.key)) {
+        e.preventDefault();
+        this.style(e.key.toLowerCase() as "b" | "i");
       } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && e.altKey) {
         e.preventDefault();
         this.moveElement(id, e.key === "ArrowUp" ? -1 : 1);
@@ -1457,9 +1468,10 @@ export class Editor {
   }
 
   style(key: "b" | "i"): void {
-    if (!this.st) return;
+    const st = this.styleTarget();
+    if (!st) return;
     this.record(key === "b" ? "Bold" : "Italic");
-    toggleStyle(this.st, key);
+    toggleStyle(st, key);
     this.changed();
   }
 
@@ -1471,7 +1483,7 @@ export class Editor {
   }
 
   /** Makes the text larger or smaller, starting from the automatic size. */
-  private resizeText(by: number): void {
+  resizeText(by: number): void {
     const cur = this.doc.text?.body ?? this.textSizes().body;
     const body = Math.min(110, Math.max(36, Math.round(cur + by)));
     this.change("Text size", (d) => (d.text = { ...d.text, body }), "text.body");

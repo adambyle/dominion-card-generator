@@ -51,6 +51,29 @@ export function setScroll(editor: Editor, on: boolean): void {
   else if (editor.focus?.kind === "field" && editor.focus.id === "heirloom") editor.setFocus(null);
 }
 
+/** Changes a paragraph, large value or dividing line. */
+export function editElement(editor: Editor, id: number, label: string, f: (e: TextElement) => void, merge?: string): void {
+  editor.change(label, (d) => {
+    const e = d.elements.find((x) => x.id === id);
+    if (e) f(e);
+  }, merge && `${merge}:${id}`);
+}
+
+/** Its size compared to the automatic one (1 = the same). */
+export const sizeElement = (editor: Editor, id: number, k: number): void => editElement(editor, id, "Change size", (e) => {
+  if (k === 1) delete e.k;
+  else e.k = k;
+}, "k");
+
+export const alignElement = (editor: Editor, id: number, list: boolean): void => editElement(editor, id, list ? "Make a list" : "Center lines", (e) => {
+  if (list) e.align = "left";
+  else delete e.align;
+});
+
+export function setLevel(editor: Editor, level: boolean): void {
+  if (level !== !!editor.doc.level) editor.change(level ? "Level symbols" : "Symbols as printed", (d) => (d.level = level));
+}
+
 const cap = (c: string) => c[0]!.toUpperCase() + c.slice(1);
 
 export function inspect(editor: Editor, act: PaneActions): Section[] {
@@ -163,27 +186,18 @@ function elementSection(editor: Editor): Section | null {
   const el = editor.element;
   if (!el) return null;
   const at = editor.doc.elements.indexOf(el);
-  const edit = (label: string, f: (e: TextElement) => void, merge?: string) => editor.change(label, (d) => {
-    const e = d.elements.find((x) => x.id === el.id);
-    if (e) f(e);
-  }, merge && `${merge}:${el.id}`);
+  const edit = (label: string, f: (e: TextElement) => void, merge?: string) => editElement(editor, el.id, label, f, merge);
   const controls: Control[] = [{
     id: "k", type: "number", label: el.kind === "rule" ? "Length %" : "Size %", title: "Compared to the automatic size. Drag to change", min: 20, max: 400, step: 1,
     value: (el.k ?? 1) * 100, own: el.k !== undefined,
-    set: (v) => edit("Change size", (e) => {
-      if (v === 100) delete e.k;
-      else e.k = v / 100;
-    }, "k"),
+    set: (v) => sizeElement(editor, el.id, v / 100),
     reset: () => edit("Automatic size", (e) => delete e.k),
   }];
   if (el.kind === "para") {
     controls.push({
       id: "align", type: "segments", label: "Lines", value: el.align ?? "center", options: [["center", "Centered"], ["left", "List"]],
       title: "A list lines up on the left, with the whole block centered",
-      set: (v) => edit(v === "left" ? "Make a list" : "Center lines", (e) => {
-        if (v === "left") e.align = "left";
-        else delete e.align;
-      }),
+      set: (v) => alignElement(editor, el.id, v === "left"),
     });
   }
   if (el.kind === "value" || (el.kind === "para" && bigParts(el.nodes))) {
@@ -254,9 +268,7 @@ function symbolSection(editor: Editor, id: ValueFieldId): Section | null {
   if (pieces.length < 2 && !pieces.some((p) => p.dx || p.dy)) return null;
   const controls: Control[] = [{
     id: "level", type: "segments", label: "Heights", title: LEVEL_HINT, value: doc.level ? "level" : "print", options: [["print", "As printed"], ["level", "Level"]],
-    set: (v) => {
-      if ((v === "level") !== !!doc.level) editor.change(v === "level" ? "Level symbols" : "Symbols as printed", (d) => (d.level = v === "level"));
-    },
+    set: (v) => setLevel(editor, v === "level"),
   }];
   for (const p of pieces) {
     const same = pieces.filter((q) => q.sym === p.sym), src = p.src!, n = doc[id][src] as SymNode;

@@ -28,7 +28,10 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Edit, Insert, Help** in the top bar act on what is being edited or selected; what doesn't apply is grey. In the
   overview, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
 - **Right-click** on the card selects the part under the pointer and shows what can be done with it. The menu key and
-  Shift+F10 open the same menu for the current part.
+  Shift+F10 open the same menu for the current part. It has the formatting of that part too: bold, italic, *Large symbols*
+  (a Treasure's or Victory card's value; only for a paragraph of nothing but symbols), list and size for paragraphs; length for dividing lines;
+  size for other parts and the text; *Level symbols* for costs. − and + leave the menu open.
+- **Bold and italic** act on the selected text, or on all of a paragraph selected by its outline.
 - *Insert → Dividing line* splits the paragraph at the caret, or adds a line under the selected element or at the end.
   Typing goes on below it. The strip beside the card has a button for it too.
 - Pasting from a menu needs the browser's permission; without it a message says to use Ctrl+V.
@@ -73,7 +76,7 @@ a card.
 - **Text box**: a stack of *elements*: paragraphs, large values and dividing lines (type `---`). Click an
   element's outline to select it, then drag to reorder, or drag its top or bottom handle to change the
   spacing.
-- **Typing**: `$` makes a coin, `@` debt and `VP` a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
+- **Typing**: `$` makes a coin, `@` debt and `VP` (or `vp`) a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
   turn bold; in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
 - **The first generator's symbols** `%` (VP) and `^` (potion) work as well, typed or pasted. This is left out of the app's
   own hints on purpose: `VP` is the way to go. No symbol is made in titles, types and credits, nor VP in costs.

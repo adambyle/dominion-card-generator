@@ -51,7 +51,9 @@ export type MenuItem =
   | "line"
   | { heading: string }
   /** Pictures side by side. */
-  | { row: { label: string; src: string; disabled?: boolean; on: () => void }[] };
+  | { row: { label: string; src: string; disabled?: boolean; on: () => void }[] }
+  /** A value with − and +; the menu stays open while it is changed. */
+  | { step: string; value: () => string; on: (dir: -1 | 1) => void };
 
 let closeMenu: (() => void) | null = null;
 /** Where the keyboard was before the open menu. */
@@ -93,6 +95,15 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
         b.setAttribute("role", "menuitem");
         return b;
       })));
+    } else if ("step" in it) {
+      const value = h("output", {}, it.value());
+      const button = (dir: -1 | 1) => {
+        const b = h("button", { onclick: () => { it.on(dir); value.textContent = it.value(); } }, dir < 0 ? "−" : "+");
+        b.setAttribute("aria-label", `${it.step}: ${dir < 0 ? "smaller" : "larger"}`);
+        b.setAttribute("role", "menuitem");
+        return b;
+      };
+      menu.append(h("div", { className: "row-items step" }, h("span", { className: "label" }, it.step), button(-1), value, button(1)));
     } else {
       const b = h("button", { className: it.danger ? "danger" : "", disabled: !!it.disabled, onclick: () => { close(true); it.on(); } },
         h("span", { className: "check" }, it.checked ? "✓" : ""), h("span", { className: "label" }, it.label), it.hint ? h("kbd", {}, it.hint) : null);

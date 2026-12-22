@@ -1,7 +1,7 @@
 // Editing operations on a list of content nodes: typing, deleting, caret moves, symbols, styles.
 // The caret sits between nodes (`i`), or inside a coin / debt symbol at an offset in its number
 // (`inner`). Each field type has its own input rules:
-//   para    text-box paragraphs: "$" makes a coin, "@" debt, "VP" a VP shield, smart quotes, bold / italic
+//   para    text-box paragraphs: "$" makes a coin, "@" debt, "VP" or "vp" a VP shield, smart quotes, bold / italic
 //   plain   title: smart quotes
 //   credit  credits: smart quotes, "(c)" → ©
 //   types   type line: space or "-" inserts " - " between types; types start with a capital
@@ -183,7 +183,7 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
         insertSymbol(st, SHORTCUTS[c], rules);
         return;
       }
-      if (c === "P" && prev && prev.t === "c" && prev.c === "V") {
+      if (/[Pp]/.test(c) && prev && prev.t === "c" && /[Vv]/.test(prev.c)) {
         const before = n[i - 2];
         if (!before || before.t === "s" || !/\p{L}/u.test(before.c)) {
           vpShortcut(st);
@@ -202,7 +202,7 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
   }
 }
 
-/** "V" + "P" → a VP shield (paragraphs). */
+/** "V" + "P", in either case → a VP shield (paragraphs). */
 function vpShortcut(st: EditState): void {
   const i = st.caret.i;
   st.nodes.splice(i - 1, 1, { t: "s", s: "vp", v: "" });

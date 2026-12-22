@@ -57,6 +57,12 @@ describe("typing rules", () => {
     expect(st.nodes.filter((n) => n.t === "s").map((n) => n.t === "s" && `${n.s}:${n.v}`)).toEqual(["coin:2", "vp:"]);
   });
 
+  it("takes vp in lowercase, but not inside a word", () => {
+    for (const vp of ["vp", "Vp", "vP"]) expect(typed(`2 ${vp}`, "para").nodes).toEqual(typed("2 VP", "para").nodes);
+    expect(plain(typed("mvp", "para").nodes)).toBe("mvp");
+    expect(plain(typed("vp", "plain").nodes)).toBe("vp");
+  });
+
   it("takes the first generator's symbols", () => {
     const syms = (st: EditState) => st.nodes.filter((n) => n.t === "s").map((n) => n.t === "s" && `${n.s}:${n.v}`);
     expect(syms(typed("+@8, 2% or ^", "para"))).toEqual(["debt:8", "vp:", "potion:"]);

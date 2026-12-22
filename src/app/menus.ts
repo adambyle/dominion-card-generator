@@ -3,9 +3,9 @@
 
 import { ASSET_BASE } from "../assets/paths";
 import type { Editor } from "../editor/editor";
-import { hasScroll, isValueField, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
+import { bigParts, hasScroll, isValueField, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
 import type { Sym } from "../text/markup";
-import { setScroll } from "./inspector";
+import { alignElement, editElement, setLevel, setScroll, sizeElement } from "./inspector";
 import type { MenuItem } from "./ui";
 
 export interface MenuActions {
@@ -43,11 +43,31 @@ function styles(editor: Editor): MenuItem[] {
   ];
 }
 
+/** How the paragraph, large value or line looks. */
+function format(editor: Editor): MenuItem[] {
+  const el = editor.element!, { id } = el;
+  const size = () => Math.round((editor.element?.k ?? 1) * 100);
+  const large = el.kind === "value";
+  return [
+    ...(el.kind === "para" ? styles(editor) : []),
+    ...(large || (el.kind === "para" && el.nodes.some((n) => n.t === "s"))
+      ? [{ label: "Large symbols", hint: large || bigParts(el.nodes) ? undefined : "only without text", checked: large, disabled: !large && !bigParts(el.nodes), on: () => editor.setLarge(id, !large) }] : []),
+    ...(el.kind === "para" ? [{ label: "List, lined up on the left", checked: el.align === "left", on: () => alignElement(editor, id, el.align !== "left") }] : []),
+    { step: el.kind === "rule" ? "Length" : "Size", value: () => `${size()}%`, on: (dir) => sizeElement(editor, id, Math.min(400, Math.max(20, size() + dir * 5)) / 100) },
+    {
+      label: `Reset ${el.kind === "rule" ? "length" : "size"} and spacing`, on: () => editElement(editor, id, "Automatic size and spacing", (e) => {
+        delete e.k;
+        e.mt = e.mb = 0;
+      }),
+    },
+  ];
+}
+
 /** Moving and deleting the paragraph or line that is edited or selected. */
 function element(editor: Editor): MenuItem[] {
   const el = editor.element, els = editor.doc.elements;
   const at = el ? els.indexOf(el) : -1;
-  const what = el?.kind === "rule" ? "dividing line" : "paragraph";
+  const what = el?.kind === "rule" ? "dividing line" : el?.kind === "value" ? "large value" : "paragraph";
   return [
     { label: `Move ${what} up`, hint: "Alt+↑", disabled: at <= 0, on: () => editor.moveElement(el!.id, -1) },
     { label: `Move ${what} down`, hint: "Alt+↓", disabled: at < 0 || at === els.length - 1, on: () => editor.moveElement(el!.id, 1) },
@@ -101,7 +121,8 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
   const el = editor.element;
   if (el?.kind === "rule" || (el && !editor.st)) {
     return [
-      ...(el.kind === "rule" ? [] : [{ label: "Edit text", hint: "Enter", on: () => editor.setFocus({ kind: "el" as const, id: el.id }) }]),
+      ...(el.kind === "rule" ? [] : [{ label: "Edit text", hint: "Enter", on: () => editor.setFocus({ kind: "el" as const, id: el.id }) }, "line"] satisfies MenuItem[]),
+      ...format(editor), "line",
       { label: "Add paragraph below", on: () => editor.addParagraph() },
       ...(el.kind === "rule" ? [] : [{ label: "Add dividing line below", on: () => editor.addRule() }]),
       "line",
@@ -111,7 +132,7 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
   if (el) {
     return [
       ...clipboard(editor, act), "line",
-      ...styles(editor), "line",
+      ...format(editor), "line",
       { heading: "Insert" },
       symbolRow(editor),
       { label: "Dividing line", hint: "type ---", on: () => editor.addRule() },
@@ -135,15 +156,27 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
       { label: "Add paragraph", on: () => editor.addParagraph() },
       { label: "Add dividing line", hint: "type ---", on: () => editor.addRule() },
       "line",
+      { step: "Text size", value: () => String(Math.round(doc.text?.body ?? editor.textSizes().body)), on: (dir) => editor.resizeText(dir) },
+      {
+        label: "Automatic text size", disabled: doc.text?.body === undefined, on: () => editor.change("Automatic text size", (d) => {
+          delete d.text?.body;
+          if (d.text && !Object.keys(d.text).length) delete d.text;
+        }),
+      },
       { label: "Reset text box", disabled: !info || JSON.stringify(info.text.box) === JSON.stringify(info.text.autoBox), on: () => editor.change("Automatic text box", (d) => setTextBox(d, info!.text.autoBox, info!.text.autoBox)) },
     ];
   }
   if (part) {
+    const size = () => tweakOf(doc, part).size ?? info?.[part]?.part?.size ?? 0;
+    const resize: MenuItem[] = size() ? [{
+      step: "Size", value: () => String(Math.round(size())),
+      on: (dir) => editor.change(`Resize ${part === "icon" ? "set icon" : NAMES[part]}`, (d) => setTweak(d, part, { size: Math.min(600, Math.max(12, Math.round(size()) + dir * 2)) }), `size:${part}`),
+    }] : [];
     const reset: MenuItem = {
       label: "Reset size and position", disabled: !Object.keys(tweakOf(doc, part)).length,
       on: () => editor.change(`Automatic ${part === "icon" ? "set icon" : NAMES[part]}`, (d) => setTweak(d, part, { size: undefined, dx: undefined, dy: undefined, w: undefined })),
     };
-    if (part === "icon") return [reset, "line", { label: "Remove set icon", danger: true, on: () => editor.change("Remove set icon", (d) => (d.icon = "")) }];
+    if (part === "icon") return [...resize, reset, "line", { label: "Remove set icon", danger: true, on: () => editor.change("Remove set icon", (d) => (d.icon = "")) }];
     if (piece) {
       const n = doc[piece.id][piece.src];
       return [
@@ -159,6 +192,8 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
       ...(typing && row ? [{ heading: "Insert" }, symbolRow(editor), "line"] satisfies MenuItem[] : []),
       ...(typing ? [{ label: "Move or resize", on: () => editor.selectPart(part) }] : []),
       ...(row && doc[row].length > 1 && first >= 0 ? [{ label: "Move symbols one by one", on: () => editor.selectPiece(row, first) }] : []),
+      ...(row && doc[row].filter((n) => n.t === "s").length > 1 ? [{ label: "Level symbols", checked: !!doc.level, on: () => setLevel(editor, !doc.level) }] : []),
+      ...resize,
       reset,
     ];
   }
