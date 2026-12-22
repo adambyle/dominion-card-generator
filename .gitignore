@@ -5,3 +5,7 @@ research/sym/
 research/*.log
 node_modules/
 dist/
+__pycache__/
+research/ref_lowres/
+research/ref_history/
+research/ref_old/

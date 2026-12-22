@@ -1,7 +1,13 @@
 # Handoff: progress report and next steps
 
-Last updated 2026-11-21 (session 4). Read this first in a new session, then `NOTES.md` (card formatting
+Last updated 2026-12-21 (session 6; **section 11 supersedes older statements below**). Read this first in a new session, then `NOTES.md` (card formatting
 facts, extraction findings) and `PLAN.md` (architecture, features, milestones, decisions).
+
+
+> **Final (2026-12-21, user's decision):** the text layout engine and the colored card templates are
+> done. Remaining text mismatches are mostly vertical position; our centered text is preferred over
+> the print, and users can move text themselves. Don't tune these further without being asked.
+> Not drawn, by decision: full-art base cards, double cards, pile cards, mats, card backs.
 
 ## Where things stand
 
@@ -102,8 +108,13 @@ representative printing; structure is right).
    - Renderer: `src/render/landscape.ts` (`renderLandscape`, `LANDSCAPE_LAYOUT`,
      `landscapeStyleFor`). The editor switches to landscape automatically when the types contain a
      landscape type; the compare view handles landscape scans (incl. 1008 × 630 ones).
-   - Lettering: title Trajan 100 px; type name on the 45° ribbon (Trajan 76 px); Traits put
-     "Trait" in the title plate and the name on both side panels; credits bold Times 44 px (white
+   - Lettering: title Trajan 100 px; type name on the 45° ribbon
+     (`RIBBON_WORD` in landscape.ts: size, sideways stretch ≈ 1.25 and position per type, fitted to
+     the scans, same on every card of a type; Allies in full capitals); Traits put
+     "Trait" in the title plate and the name on both side panels (left reads down, right reads up); titles are
+     sized by type or set (`TYPE_TITLE` in landscape.ts, `landscapeTitle` in sets.ts), and names set by
+     hand are read off their scans (`src/dev/titles.ts`, `__dash.fitTitles(list)` →
+     `research/cards/_titles.json`). Card names print curly apostrophes; credits bold Times 44 px (white
      on Prophecies). Checked against Alms, Aqueduct, Bad Omens: title, ribbon, text box and
      credits line up closely; line breaks differ on some cards (hand-set).
    - Review sheets: in the dev console, `await __dcg.sheet(["Alms", "Cheap"], "name", 0.4)`
@@ -146,25 +157,115 @@ representative printing; structure is right).
      790 px; empty paragraphs keep one line; big values can hold several symbols.
    - `main.ts`: render loop, window fit, Art / Download / New card buttons, drop an image to set
      art, the document (and art up to ~4.5 MB) saved in localStorage.
+   - Session 4 polish: outlines are DOM boxes (`#boxes`, `.box` in style.css) that fade in / out,
+     three layers (2 px black, a 3 px grey (hover) or white (active / selected) line, 2 px black),
+     no dashes; a black caret; the
+     move cursor on element edges; hover outlines hide while typing until the pointer moves; the
+     context toolbar sits
+     below the active part (above it near the window bottom) and fades. Clicking the art window
+     makes it active: its toolbar takes an image link (must allow CORS), an upload, or Remove.
+     Overlay-only hints: "No art" (Trajan), a grey coin in an empty cost. A "+" before any symbol
+     is bolded automatically. "1 VP" (with a space) counts like "1VP". Reset card leaves the types
+     empty. Top-right buttons: Replace card art / Download card / Reset card.
    - **Dev tools** moved to `src/dev/compare.ts` (dev server only, console): `__dcg.ref("Fortune")`
      loads a real card into the editor and wipe-compares it with its scan (`?ref=Fortune` too),
      `__dcg.mode("blend" | "difference" | "wipe" | "off", amount)`, `__dcg.compare([...])`,
      `__dcg.sheet([...])`, `__dcg.renderNow()`.
 
-**Not done yet** (asset side): Curse, Ruins, Shelter colors (scans now recoverable, see 8);
-Heirloom scroll; Traveller arrow; set icons. Landscape plates: the title-plate texture shows faint
-inpaint smudges on some types (Ally); the ribbon lettering is drawn by us (the plates' ribbons are
+10. **Bottom-banner tuner (session 5)**: the user is reworking card coloring piece by piece and tunes
+   by eye; Claude builds tools and does no tuning itself. Bottom banner first.
+   - **Finding**: Treasure banners reuse the Action frame's parchment texture exactly (corr ≈ 0.9 at
+     offset 0), but Duration, Night, Reaction, Victory and Reserve banners carry *their own* texture
+     (corr ≈ 0.1–0.6 with Action, consistently ≈ (+8, 0) px off). Within a color, printings share it
+     (Duration scans align with each other at corr 0.93–0.98). Recoloring the Action texture through
+     a LUT fitted on unaligned medians therefore muted the texture; the hard, dilated region mask
+     tinted rod tips, outlines and fold shadows.
+   - `tools/extract/banner.py [colors]` (~1 min per color): per color, aligns the single-color scans'
+     banners to each other (sub-pixel), masks type-line ink / cost coin / set icon, takes a masked
+     median, fills holes (Action frame mapped into the color + the color's own detail borrowed from
+     260 px further in), derives a **soft mask** (difference from the Action frame relative to the
+     banner interior, limited to the old region ± 8 px, rods excluded, specks removed) and fits
+     starting values. Writes `assets/portrait/banner/`: `texture_<c>.png` (luminance, band-sized
+     1260 × 340 from y 1630), `mask_<c>.auto.png` (+ `mask_<c>.png` if missing: the one in use, may
+     hold hand edits), `fit.json` ("Reset to fit"), `tuning.json` (in use; created from fit.json).
+   - `src/render/banner.ts` (`BannerModel`): texture (own or Action) → detail gain → levels (black,
+     white, gamma) → tint (multiply / color / overlay) → saturation → shadow guard → soft mask ×
+     amount; two-color banners mix the two masked models by `split.png`. `FrameCompositor` uses it
+     when both banner colors have settings (the old type region is left untinted, flaps area becomes
+     box parchment above y 1800), caches the banner-less base per scheme so retuning is fast.
+     `check-frame` loads assets without the banner model (compose.py has no counterpart).
+     Type-line tuning (`tuning.typeLine`: size, x, baseline, maxWidth) overrides `DEFAULT_LAYOUT.type`.
+   - **`tune.html`** (dev server only): pick a color and a scan of that color; views Ours / Scan /
+     Wipe / Diff / Stacked / All scans (banner strips of every scan of the color); zoom ½–8× plus
+     wheel, drag to pan, hold Space to flicker to the scan; mask overlay (tint / edge / mask only);
+     **Paint mask** (left adds, right or Alt erases, size / hardness / strength, undo, reset to auto);
+     sliders with per-slider reset; numbers (mean color, brightness, saturation, texture contrast,
+     mean difference over the banner interior minus ink/coin/icon zones); cursor readout (x, y, mask,
+     ours vs scan RGB). **Save** (Ctrl+S) writes `tuning.json` and edited masks via
+     `POST /dev/banner` (vite.config.ts, whitelisted file names).
+   - Status: built and verified (the browser model reproduces the Python fit exactly). The fitted
+     Duration start is yellower than Merchant Ship (median of 25 printings is less red than the
+     2022 Seaside one); the type line still drops its spaces at the default max width. Both are
+     the user's to tune. Next phases (agreed): two-color split on the bottom banner (line control
+     points, edge width, brush-edge texture), then title banner and ribbons, then Curse / Ruins /
+     Shelter and custom colors through the same model.
+
+11. **Assets rebuilt, comparison dashboard, new card features (session 6)**
+   - **Reference rules (from the user)**: second edition only. `research/editions.py` drops the cards
+     that came only in first-edition boxes (Taxman, Oracle...), picks each card's printing by edition
+     first and size second, fetches it and writes `research/printings.json`, which the dashboard, the
+     compare view and the extraction (`common.trusted()`) all follow. The base set uses its 2016
+     images (genuine); the 2021 ones come from another card generator. The 2024 Cornucopia & Guilds
+     scans are half size: compared with, but not used for assets. *Empires* sits between first- and
+     second-edition formatting: its own sizes live in `src/render/sets.ts`, and it stays out of the
+     second-edition averages. Replaced scans are kept in `research/ref_old/`.
+   - Lists never wrap an item: the text shrinks instead (Sacrifice). Its second column (tab stop) is
+     not reproduced.
+   - **New pipeline** (`tools/extract/`): `register.py` -> `stack.py [plates]` -> `fill.py` ->
+     `matte.py` -> `split.py` -> `publish.py` / `landscape_fill.py` -> `overlays.py` (always after
+     `publish.py`, which rewrites `plates.json`); `icons.py` on its own. Scans are aligned first, then
+     stacked per color, so text, coins and shields drop out. The old steps 1-10 below (LUT model)
+     only feed `check-frame` and could be removed.
+   - **Dashboard** `dashboard.html` (dev server): every card next to its scan with scores for text,
+     title, type line and frame; filters, difference view, correct / wrong marks (`research/cards/`),
+     open in the editor (`?ref=Name`, "Save this version"). `src/dev/score.ts` scores,
+     `src/dev/fit.ts` reads line breaks, sizes and spacing off a scan ("Match text to scans" ->
+     `research/cards/_fits.json`, kept only where the card then matches better). Fitting takes ~3 min and checking ~1.5 min for all 778 cards.
+   - **Text constants** are medians over ~400 second-edition cards.
+   - **Symbols** are measured by `src/dev/symbols.ts`, which finds each symbol on the scan and on our render
+     with the same detector (491 symbols): size, height above the baseline, gaps, and the numeral's ink.
+     Coins come in three print sizes by set (93 / 98.5 / 103 px beside 82 px text; `symbols` in `sets.ts`),
+     Ways use 87 px. Symbols shrink by the square root of the text size. Numerals are centered by ink, 1.4 %
+     of the height above the middle (`NUMERAL` in `paint.ts`; costs and Treasure corners in `cost.ts`).
+     Changing symbol sizes shifts lines, so the saved fits of cards with symbols must be re-read afterwards
+     (`__dash.fitMany(list)`), or their scores drop.
+   - **Two-color text boxes** (`fill` in `plates.json`, constants in `publish.py`): the tint is flat across
+     the box (center = edge on every scan), one color per type, blended along one of three curves
+     (under Action, above a Shelter, all others). Victory, Reaction and Shelter pairs are filled;
+     Treasure-Duration and Action-Treasure are tinted at the edges only, except Crown (filled); Demesne is
+     the one edge-tinted Action-Victory (`BOX_STYLE` in `cards.ts`). Overall brightness still varies by
+     print run (Empires, Seaside, Nocturne are darker) and is not copied.
+   - **Menagerie** prints its set icon in the TOP right of all its landscapes (Events too).
+   - **Fits**: text is only matched to scan lines on its own side of the dividers, elements may not
+     overlap, and the reader also tries slightly
+     different sizes and the previously saved fit, keeping whichever scores best.
+   - Not modeled: Sacrifice's aligned second column (user: not now); Gold Mine's larger debt numeral. The center of a single-type type line depends on the set (`sets.ts`).
+   - **Features**: Heirloom scroll, Traveller arrow, set icons, left-aligned lists (`> ` in markup,
+     "List" button), fixed text size (A- / A+ / Auto size), Treasure corner values.
+   - Known gaps: cards whose current wording differs from the scanned printing (Caravan Guard...) can never match; the scans' colors vary by print run (Seaside, Dark Ages);
+     wide landscape texts break lines differently when there is no fit (Keep, Way of the Seal).
+
+**Not done yet** (asset side): nothing known. The landscape ribbon lettering is drawn by us (the plates' ribbons are
 blank).
 **Out of scope** (user decision 2026-11-20): base cards, double cards, pile markers, mats.
 Landscapes are one color only.
 
-**Not done yet** (app side): Heirloom scroll line and Traveller arrow in the box, Treasure value
-coins in the title banner, set icon, condensed long illustrator names, card document save/share,
-editor fine controls, a page that compares many cards with their scans (reproduction harness).
+**Not done yet** (app side): condensed long illustrator names, card document save/share,
+editor fine controls.
 
 ## Rebuilding the assets
 
-Scans: `research/ref/` (git-ignored, 252 files listed in `research/ref_manifest.txt`). On a fresh
+Scans: `research/ref/` (git-ignored; `research/fetch_all.py` fetches all ~840, `research/ref_manifest.txt` lists the first 252). On a fresh
 machine: `python research/fetch_refs.py research/ref --list research/ref_manifest.txt`.
 URLs come from the dominion-randomizer project's `data/raw/wiki-images.json`; card data from its
 `src/data/cards.json` (paths in `tools/extract/common.py`, `research/fetch_refs.py`).
@@ -184,11 +285,15 @@ Run order (intermediates in `research/out/extract/`, git-ignored):
 | 8 | `python tools/extract/box.py` | ~5 min | text-box model → `box.json` (reads `regions.png`) |
 | 9 | `python tools/extract/export.py` | ~1 min | again, to merge the new box.json |
 | 10 | `python tools/extract/compose.py --check` | ~3 min | error report per color scheme |
+| 11 | `python tools/extract/banner.py` | ~6 min | bottom-banner textures, auto masks, fit.json (keeps hand-edited masks and tuning.json) |
 
 Visual review: `python tools/extract/review.py sheet|ends|banners|masks [card names]` writes
 `research/out/review_*.png`.
 
 ## Bottom banner: known messiness (to scrutinize later)
+
+*Session 5: the single-color banner body now comes from the tunable model (see 10); the split line
+notes below still apply to two-color cards (phase 2 of the tuner).*
 
 The user plans a closer review of the bottom (type) banner. Current state and where each piece
 comes from:

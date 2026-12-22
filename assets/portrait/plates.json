@@ -1,0 +1,354 @@
+{
+ "plates": {
+  "action": {
+   "alpha": "alpha_a.png",
+   "dy": 0
+  },
+  "treasure": {
+   "alpha": "alpha_a.png",
+   "dy": 0
+  },
+  "victory": {
+   "alpha": "alpha_a.png",
+   "dy": 1
+  },
+  "reserve": {
+   "alpha": "alpha_a.png",
+   "dy": 0
+  },
+  "night": {
+   "alpha": "alpha_a.png",
+   "dy": 0
+  },
+  "ruins": {
+   "alpha": "alpha_a.png",
+   "dy": 0
+  },
+  "shelter": {
+   "alpha": "alpha_a.png",
+   "dy": 0
+  },
+  "curse": {
+   "alpha": "alpha_a.png",
+   "dy": 0
+  },
+  "duration": {
+   "alpha": "alpha_b.png",
+   "dy": 0
+  },
+  "reaction": {
+   "alpha": "alpha_b.png",
+   "dy": 2
+  }
+ },
+ "box": {
+  "rect": [
+   75,
+   1085,
+   1185,
+   1765
+  ],
+  "side": {
+   "y0": 1340,
+   "y1": 1490
+  },
+  "fill": {
+   "flat": {
+    "treasure": [
+     4,
+     -12,
+     -52
+    ],
+    "duration": [
+     4,
+     -30,
+     -67
+    ],
+    "reaction": [
+     -45,
+     -27,
+     -16
+    ],
+    "victory": [
+     -35,
+     -9,
+     -42
+    ],
+    "reserve": [
+     -13,
+     -22,
+     -49
+    ],
+    "shelter": [
+     8,
+     -58,
+     -62
+    ]
+   },
+   "ramp": {
+    "action": [
+     [
+      1230,
+      0
+     ],
+     [
+      1290,
+      0.12
+     ],
+     [
+      1350,
+      0.2
+     ],
+     [
+      1410,
+      0.32
+     ],
+     [
+      1470,
+      0.59
+     ],
+     [
+      1530,
+      0.81
+     ],
+     [
+      1590,
+      0.91
+     ],
+     [
+      1690,
+      1
+     ]
+    ],
+    "shelter": [
+     [
+      1390,
+      0
+     ],
+     [
+      1410,
+      0.06
+     ],
+     [
+      1430,
+      0.28
+     ],
+     [
+      1450,
+      0.53
+     ],
+     [
+      1470,
+      0.66
+     ],
+     [
+      1510,
+      0.76
+     ],
+     [
+      1590,
+      0.86
+     ],
+     [
+      1690,
+      1
+     ]
+    ],
+    "other": [
+     [
+      1210,
+      0
+     ],
+     [
+      1270,
+      0.12
+     ],
+     [
+      1350,
+      0.29
+     ],
+     [
+      1410,
+      0.45
+     ],
+     [
+      1430,
+      0.64
+     ],
+     [
+      1450,
+      0.79
+     ],
+     [
+      1470,
+      0.94
+     ],
+     [
+      1490,
+      1
+     ]
+    ]
+   }
+  },
+  "fillPairs": [
+   [
+    "treasure",
+    "victory"
+   ],
+   [
+    "duration",
+    "victory"
+   ],
+   [
+    "reserve",
+    "victory"
+   ],
+   [
+    "action",
+    "victory"
+   ],
+   [
+    "treasure",
+    "reserve"
+   ],
+   [
+    "treasure",
+    "reaction"
+   ],
+   [
+    "victory",
+    "reaction"
+   ],
+   [
+    "duration",
+    "reaction"
+   ],
+   [
+    "action",
+    "reaction"
+   ],
+   [
+    "action",
+    "shelter"
+   ],
+   [
+    "reaction",
+    "shelter"
+   ],
+   [
+    "victory",
+    "shelter"
+   ]
+  ],
+  "nightEdge": 0.314,
+  "colors": {
+   "treasure": {
+    "field": "fields/treasure_box.png",
+    "center": [
+     2.799999952316284,
+     2.299999952316284,
+     2.299999952316284
+    ],
+    "edge": [
+     10.100000381469727,
+     -0.8999999761581421,
+     -29.899999618530273
+    ]
+   },
+   "duration": {
+    "field": "fields/duration_box.png",
+    "center": [
+     3.5,
+     3.0999999046325684,
+     3.0
+    ],
+    "edge": [
+     10.100000381469727,
+     -20.5,
+     -45.5
+    ]
+   },
+   "reaction": {
+    "field": "fields/reaction_box.png",
+    "center": [
+     -0.800000011920929,
+     -1.2000000476837158,
+     -1.399999976158142
+    ],
+    "edge": [
+     -36.29999923706055,
+     -20.899999618530273,
+     1.7000000476837158
+    ]
+   },
+   "victory": {
+    "field": "fields/victory_box.png",
+    "center": [
+     0.8999999761581421,
+     0.800000011920929,
+     0.800000011920929
+    ],
+    "edge": [
+     -30.299999237060547,
+     -5.400000095367432,
+     -28.299999237060547
+    ]
+   },
+   "reserve": {
+    "field": "fields/reserve_box.png",
+    "center": [
+     -18.600000381469727,
+     -12.5,
+     -13.100000381469727
+    ],
+    "edge": [
+     -26.600000381469727,
+     -41.70000076293945,
+     -61.0
+    ]
+   },
+   "ruins": {
+    "field": "fields/ruins_box.png",
+    "center": [
+     -41.5,
+     -30.899999618530273,
+     -27.799999237060547
+    ],
+    "edge": [
+     -76.69999694824219,
+     -90.9000015258789,
+     -100.30000305175781
+    ]
+   },
+   "shelter": {
+    "field": "fields/shelter_box.png",
+    "center": [
+     -31.0,
+     -69.0,
+     -78.0
+    ],
+    "edge": [
+     -31.0,
+     -69.0,
+     -78.0
+    ]
+   }
+  }
+ },
+ "overlays": {
+  "heirloom": {
+   "file": "heirloom.png",
+   "x": 0,
+   "y": 1660,
+   "w": 1260,
+   "h": 132
+  },
+  "traveller": {
+   "file": "traveller.png",
+   "x": 449,
+   "y": 1130,
+   "w": 354,
+   "h": 592
+  }
+ }
+}

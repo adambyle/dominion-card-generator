@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 
@@ -8,6 +8,11 @@ import { defineConfig, type Plugin } from "vite";
 const RANDOMIZER = resolve(process.env.RANDOMIZER_DIR ?? "../dominion-randomizer");
 const REF = resolve("research/ref");
 const RENDERS = resolve("research/out/renders");
+const DASH = resolve("research/out/dash");
+const CARDS = resolve("research/cards");
+/** File names from card names: no path separators, no leading dot. */
+const SAFE = /^(?!\.)[^\\/:*?"<>|]+$/;
+const BANNER = resolve("assets/portrait/banner");
 
 /** Dev-only endpoints for the reproduction view: card data and the local scan list. */
 function devData(): Plugin {
@@ -36,12 +41,66 @@ function devData(): Plugin {
           res.end("ok");
         });
       });
+      const body = (req: import("node:http").IncomingMessage, done: (b: Buffer) => void) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
+        req.on("end", () => done(Buffer.concat(chunks)));
+      };
+      const param = (url: string | undefined, k: string) => new URL(url ?? "", "http://x").searchParams.get(k) ?? "";
+      // hand-corrected cards: GET /dev/card (names) or ?name=Foo; POST ?name=Foo (an empty body deletes it)
+      server.middlewares.use("/dev/card", (req, res, next) => {
+        if (!/^\/?(\?|$)/.test(req.url ?? "")) return next();
+        const name = param(req.url, "name");
+        res.setHeader("content-type", "application/json");
+        if (!name) return void res.end(JSON.stringify(existsSync(CARDS) ? readdirSync(CARDS).map((f) => f.replace(/\.json$/, "")) : []));
+        if (!SAFE.test(name)) return void res.writeHead(400).end("bad name");
+        const f = resolve(CARDS, `${name}.json`);
+        if (req.method !== "POST") return void (existsSync(f) ? res.end(readFileSync(f)) : res.writeHead(404).end());
+        body(req, (b) => {
+          mkdirSync(CARDS, { recursive: true });
+          if (b.length) writeFileSync(f, JSON.stringify(JSON.parse(b.toString()), null, 1));
+          else rmSync(f, { force: true });
+          res.end("{}");
+        });
+      });
+      // dashboard cache: POST /dev/dash?file=results.json | <card>.jpg  ->  research/out/dash
+      server.middlewares.use("/dev/dash", (req, res) => {
+        const file = param(req.url, "file");
+        if (req.method !== "POST") return void res.writeHead(405).end();
+        if (!/\.(json|jpg)$/.test(file) || !SAFE.test(file)) return void res.writeHead(400).end("bad file");
+        body(req, (b) => {
+          mkdirSync(DASH, { recursive: true });
+          writeFileSync(resolve(DASH, file), b);
+          res.end("ok");
+        });
+      });
+    },
+  };
+}
+
+/** Dev-only: tune.html saves the banner tuning and hand-edited masks into assets/portrait/banner. */
+function devTune(): Plugin {
+  return {
+    name: "dcg-dev-tune",
+    configureServer(server) {
+      // POST /dev/banner?file=tuning.json | mask_<color>.png   body: the file
+      server.middlewares.use("/dev/banner", (req, res) => {
+        if (req.method !== "POST") return void res.writeHead(405).end();
+        const file = new URL(req.url ?? "", "http://x").searchParams.get("file") ?? "";
+        if (!/^(tuning\.json|mask_[a-z]+\.png)$/.test(file)) return void res.writeHead(400).end("bad file");
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
+        req.on("end", () => {
+          writeFileSync(resolve(BANNER, file), Buffer.concat(chunks));
+          res.end("ok");
+        });
+      });
     },
   };
 }
 
 export default defineConfig({
   publicDir: false,
-  plugins: [devData()],
+  plugins: [devData(), devTune()],
   server: { port: 5180 },
 });

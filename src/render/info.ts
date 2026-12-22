@@ -27,6 +27,8 @@ export interface LineField {
   rect: Rect;
   lines: TextLine[];
   stops: { line: number; x: number }[];
+  /** Drawn in white (Night banners, the portrait credit margin). */
+  light?: boolean;
 }
 
 /** A value row: cost, Treasure corner values. */
@@ -53,14 +55,35 @@ export interface RenderInfo {
   cost: ValueField;
   cornerLeft?: ValueField;
   cornerRight?: ValueField;
+  /** The Heirloom scroll's text (portrait). */
+  heirloom?: LineField;
   text: TextAreaInfo;
   art: Rect;
+}
+
+/** Card names are printed without kerning around the apostrophe (the font would tuck it in), so
+ *  these lines are measured and drawn in pieces around it. */
+const pieces = (text: string) => text.split(/(’)/);
+export const lineWidth = (ctx: CanvasRenderingContext2D, text: string): number =>
+  pieces(text).reduce((w, p) => w + ctx.measureText(p).width, 0);
+
+/** Draws a line with the context's font, aligned on x. */
+export function drawLine(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, align: "left" | "center" | "right"): void {
+  const w = lineWidth(ctx, text);
+  let at = align === "left" ? x : align === "center" ? x - w / 2 : x - w;
+  const old = ctx.textAlign;
+  ctx.textAlign = "left";
+  for (const p of pieces(text)) {
+    ctx.fillText(p, at, y);
+    at += ctx.measureText(p).width;
+  }
+  ctx.textAlign = old;
 }
 
 /** Caret stops for `text` drawn from x0 in the context's current font. */
 export function prefixStops(ctx: CanvasRenderingContext2D, text: string, x0: number): number[] {
   const out = [x0];
-  for (let i = 1; i <= text.length; i++) out.push(x0 + ctx.measureText(text.slice(0, i)).width);
+  for (let i = 1; i <= text.length; i++) out.push(x0 + lineWidth(ctx, text.slice(0, i)));
   return out;
 }
 
@@ -74,10 +97,11 @@ export function lineField(
   size: number,
   align: "left" | "center" | "right",
   angle = 0,
+  stretch = 1,
 ): LineField {
-  const w = ctx.measureText(text).width;
+  const w = lineWidth(ctx, text);
   const x0 = align === "left" ? 0 : align === "center" ? -w / 2 : -w;
-  const stops = prefixStops(ctx, text, x0).map((sx) => ({ line: 0, x: sx }));
+  const stops = prefixStops(ctx, text, x0).map((sx) => ({ line: 0, x: sx * stretch }));
   const line: TextLine = { x, y: baseline, angle, ascent: 0.8 * size, descent: 0.2 * size };
   return { rect, lines: [line], stops };
 }

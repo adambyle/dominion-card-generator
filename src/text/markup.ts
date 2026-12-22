@@ -7,6 +7,8 @@
 //   {potion}  {sun} {sun:+}               potion flask, Rising Sun symbol
 //   {card:Name}                           a card name (plain text)
 //   {br}                                  forced line break inside a paragraph (no paragraph gap)
+//   > text                                a line of a list: consecutive ones form one block, set
+//                                         flush left and centered as a whole (Ironworks)
 //
 // A line that is only {cost:N} or {vp:N} is a big symbol (Treasure / Victory value).
 // A line whose text is all bold, or a lone "+coin", is a "vanilla" line (+1 Card, +$2), set larger.
@@ -61,7 +63,7 @@ export interface Margins {
 export type Block = Margins & (
   | { kind: "divider" }
   | { kind: "big"; parts: BigPart[] }
-  | { kind: "para"; runs: Run[]; vanilla: boolean }
+  | { kind: "para"; runs: Run[]; vanilla: boolean; /** Lines share a left edge; the block is centered. */ align?: "left" }
 );
 
 const TOKEN = /^\{(\w+)(?::([^}]*))?\}/;
@@ -179,9 +181,16 @@ export function parseMarkup(text: string): Block[] {
       blocks.push({ kind: "divider" });
       continue;
     }
-    const big = /^\{(cost|vp):(\d+)\}$/.exec(line);
+    const big = /^\{(cost|vp):(\d+|(?<=vp:)-\d+)\}$/.exec(line);
     if (big) {
       blocks.push({ kind: "big", parts: [{ sym: big[1] === "cost" ? "coin" : "vp", value: big[2]! }] });
+      continue;
+    }
+    if (/^>\s/.test(line)) {
+      const runs = parseRuns(line.slice(1).trim());
+      const last = blocks[blocks.length - 1];
+      if (last?.kind === "para" && last.align === "left") last.runs.push({ kind: "break" }, ...runs);
+      else blocks.push({ kind: "para", runs, vanilla: false, align: "left" });
       continue;
     }
     const runs = parseRuns(line);

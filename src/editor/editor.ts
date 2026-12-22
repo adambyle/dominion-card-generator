@@ -1,7 +1,7 @@
 // The card editor: an overlay on the rendered card. Hovering shows each editable part's outline;
 // clicking one puts a caret in it. The text box holds a stack of elements (paragraphs, big values,
 // dividers); their outlines can be clicked to select them, then dragged to reorder, resized at the
-// top / bottom edge (extra margins), or deleted. A context toolbar above the active part offers
+// top / bottom edge (extra margins), or deleted. A context toolbar below the active part offers
 // symbols, bold / italic, and the card colors (on the type line).
 
 import { FONTS } from "../render/fonts";
@@ -13,7 +13,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  bigParts, CARD_COLORS, isEmpty, newElement, plain, typesOf, type BoxStyleChoice, type ColorChoice, type EditorDoc,
+  bigParts, CARD_COLORS, SET_ICONS, isEmpty, newElement, plain, typesOf, type BoxStyleChoice, type ColorChoice, type EditorDoc,
   type FieldId, type Node, type TextElement,
 } from "./model";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
@@ -30,35 +30,45 @@ type Hit =
 type Drag =
   | { kind: "text"; target: Target; anchor: number }
   | { kind: "move"; id: number; x: number; y: number; moved: boolean; edit: Pos | null; drop: number | null }
-  | { kind: "resize"; id: number; edge: "top" | "bottom"; y: number; start: number }
-  | { kind: "art"; x: number; y: number };
+  | { kind: "resize"; id: number; edge: "top" | "bottom"; y: number; start: number };
 
 const RULES: Record<FieldId, Rules> = {
-  title: "plain", types: "types", cost: "cost", cornerLeft: "value", cornerRight: "value", creditLeft: "credit", creditRight: "credit",
+  title: "plain", types: "types", cost: "cost", cornerLeft: "value", cornerRight: "value", creditLeft: "credit", creditRight: "credit", heirloom: "credit",
 };
-const FIELDS: FieldId[] = ["title", "cornerLeft", "cornerRight", "types", "cost", "creditLeft", "creditRight"];
+const FIELDS: FieldId[] = ["title", "cornerLeft", "cornerRight", "types", "cost", "creditLeft", "creditRight", "heirloom"];
 const PLACEHOLDER: Partial<Record<FieldId, string>> = {
-  title: "Card Name", types: "Types", creditLeft: "Illustration credit", creditRight: "Copyright",
+  title: "Card Name", types: "Types", creditLeft: "Illustration credit", creditRight: "Copyright", heirloom: "Heirloom: …",
 };
 
 /** Screen-px sizes of the editing chrome. */
 const BORDER = 7;
 const HANDLE = { w: 44, h: 8, hit: 10 };
 const SLOT_PAD = 16;
+/** A resized edge snaps to its natural position within this many screen px. */
+const SNAP = 10;
 
-const ACCENT = "#2f7cf6";
+/** Bronze, like the cards' metal fittings: drop indicator and text selection. */
+const ACCENT = "#b08436";
+/** Outline fade (ms); matches .box in style.css. */
+const FADE = 140;
 
 export interface EditorHost {
   wrap: HTMLElement;
   canvas: HTMLCanvasElement;
   overlay: HTMLCanvasElement;
+  /** Layer for the hover / active outlines (DOM, so they can fade). */
+  boxes: HTMLElement;
   input: HTMLTextAreaElement;
   caret: HTMLElement;
   toolbar: HTMLElement;
   /** The document changed: re-render. */
   onChange(): void;
-  /** The art window was clicked. */
+  /** Art: open the file picker, load a link (rejects with a message), remove it. */
   pickArt(): void;
+  artFromUrl(url: string): Promise<void>;
+  artFromFile(f: File): Promise<void>;
+  clearArt(): void;
+  hasArt(): boolean;
 }
 
 interface Snapshot {
@@ -84,9 +94,17 @@ export class Editor {
   private measure = document.createElement("canvas").getContext("2d")!;
   private toolbarKey = "";
   private lastClick = { time: 0, x: 0, y: 0 };
+  /** The art window is the active part (its toolbar: link / upload / remove). */
+  artActive = false;
+  private hoverQuiet = false;
+  private lastPointer = { x: NaN, y: NaN };
+  private boxEls = new Map<string, HTMLDivElement>();
+  private coinImg = new Image();
 
   constructor(doc: EditorDoc, private readonly host: EditorHost) {
     this.doc = doc;
+    this.coinImg.src = "/assets/symbols/coin.png";
+    this.coinImg.onload = () => this.draw();
     const o = host.overlay;
     o.addEventListener("pointerdown", (e) => this.onPointerDown(e));
     o.addEventListener("pointermove", (e) => this.onPointerMove(e));
@@ -110,7 +128,19 @@ export class Editor {
       if ((t as HTMLElement).closest?.("[data-keep-focus]")) return;
       this.setFocus(null);
       this.select(null);
+      this.setArtActive(false);
     });
+  }
+
+  setArtActive(on: boolean): void {
+    if (this.artActive === on) return;
+    this.artActive = on;
+    if (on) {
+      this.setFocus(null);
+      this.select(null);
+      this.host.input.focus({ preventScroll: true });
+    }
+    this.draw();
   }
 
   // --- document access ------------------------------------------------------------------------
@@ -206,8 +236,9 @@ export class Editor {
     if (prev) this.finalize(prev);
     if (t && this.nodesOf(t)) {
       this.selected = null;
+      this.artActive = false;
       this.bind(t, caret);
-    } else if (!this.selected) this.host.input.blur();
+    } else if (!this.selected && !this.artActive) this.host.input.blur();
     this.changed();
   }
 
@@ -231,6 +262,7 @@ export class Editor {
     if (this.selected === id) return;
     this.selected = id;
     if (id !== null) {
+      this.artActive = false;
       this.setFocus(null);
       this.host.input.focus({ preventScroll: true });
     }
@@ -338,7 +370,7 @@ export class Editor {
     const o = this.host.overlay;
     o.style.cursor = !h ? "default"
       : h.kind === "handle" ? "ns-resize"
-      : h.kind === "el" && (h.border || h.id === this.selected) ? (h.id === this.selected ? "grab" : "pointer")
+      : h.kind === "el" && (h.border || h.id === this.selected) ? "move"
       : h.kind === "art" ? "pointer"
       : "text";
     this.draw();
@@ -358,12 +390,21 @@ export class Editor {
     if (!h) {
       this.setFocus(null);
       this.select(null);
+      this.setArtActive(false);
       return;
     }
+    if (h.kind !== "art") this.setArtActive(false);
     switch (h.kind) {
       case "handle": {
         const el = this.el(h.id)!;
         this.record("resize");
+        if (double) {
+          // double-click a handle: that edge goes back to its natural position
+          if (h.edge === "top") el.mt = 0;
+          else el.mb = 0;
+          this.changed();
+          return;
+        }
         this.drag = { kind: "resize", id: h.id, edge: h.edge, y, start: h.edge === "top" ? el.mt : el.mb };
         return;
       }
@@ -390,9 +431,7 @@ export class Editor {
         return;
       }
       case "art":
-        this.setFocus(null);
-        this.select(null);
-        this.drag = { kind: "art", x: e.clientX, y: e.clientY };
+        this.setArtActive(true);
         return;
     }
   }
@@ -421,6 +460,15 @@ export class Editor {
   }
 
   private onPointerMove(e: PointerEvent): void {
+    // the browser also sends moves when the content under a still pointer changes: only a real
+    // move brings the hover outline back after typing
+    if (e.clientX !== this.lastPointer.x || e.clientY !== this.lastPointer.y) {
+      this.lastPointer = { x: e.clientX, y: e.clientY };
+      if (this.hoverQuiet) {
+        this.hoverQuiet = false;
+        this.draw(); // the hover may be unchanged, but it's visible again
+      }
+    }
     const [x, y] = this.toProof(e);
     const d = this.drag;
     if (!d) {
@@ -442,14 +490,16 @@ export class Editor {
       if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) d.moved = true;
       if (d.moved) {
         d.drop = this.dropIndex(y);
-        this.host.overlay.style.cursor = "grabbing";
+        this.host.overlay.style.cursor = "move";
         this.draw();
       }
     } else if (d.kind === "resize") {
       const el = this.el(d.id);
       if (!el) return;
       const dy = y - d.y;
-      const v = Math.round(Math.max(-60, Math.min(600, d.edge === "top" ? d.start - dy : d.start + dy)));
+      let v = Math.round(Math.max(-60, Math.min(600, d.edge === "top" ? d.start - dy : d.start + dy)));
+      // snap back to the natural position when dragged near it
+      if (Math.abs(v) < SNAP / this.scale()) v = 0;
       if (d.edge === "top") el.mt = v;
       else el.mb = v;
       this.changed();
@@ -476,8 +526,6 @@ export class Editor {
       } else if (!d.moved && d.edit) {
         this.setFocus({ kind: "el", id: d.id }, d.edit);
       }
-    } else if (d.kind === "art" && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5) {
-      this.host.pickArt();
     }
     const [x, y] = this.toProof(e);
     this.hover = null;
@@ -498,6 +546,7 @@ export class Editor {
 
   private onKey(e: KeyboardEvent): void {
     if (e.isComposing) return;
+    this.quietHover();
     const mod = e.ctrlKey || e.metaKey;
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
@@ -515,6 +564,11 @@ export class Editor {
     }
     // a selected element (not editing)
     if (!this.st || !this.focus) {
+      if (this.artActive && e.key === "Escape") {
+        e.preventDefault();
+        this.setArtActive(false);
+        return;
+      }
       if (this.selected === null) return;
       const id = this.selected;
       if (e.key === "Delete" || e.key === "Backspace") {
@@ -610,7 +664,18 @@ export class Editor {
   }
 
   /** Text arrived in the hidden input. */
+  /** While typing, a resting pointer doesn't outline what's under it (until it moves). */
+  private quietHover(): void {
+    if (this.hoverQuiet || !this.hover) {
+      this.hoverQuiet = true;
+      return;
+    }
+    this.hoverQuiet = true;
+    this.draw();
+  }
+
   private typed(): void {
+    this.quietHover();
     const input = this.host.input;
     const text = input.value;
     input.value = "";
@@ -754,6 +819,15 @@ export class Editor {
     this.changed();
   }
 
+  resetMargins(id: number): void {
+    const el = this.el(id);
+    if (!el || (!el.mt && !el.mb)) return;
+    this.record("resize");
+    el.mt = 0;
+    el.mb = 0;
+    this.changed();
+  }
+
   moveElement(id: number, dir: -1 | 1): void {
     const els = this.doc.elements;
     const i = els.findIndex((x) => x.id === id);
@@ -776,6 +850,30 @@ export class Editor {
     this.record("symbol");
     insertSymbol(this.st, sym, this.rulesOf(this.focus));
     this.afterEdit();
+  }
+
+  /** Choice lists: lines flush left, the block centered (Ironworks). */
+  private toggleList(): void {
+    const t = this.focus;
+    const el = t?.kind === "el" ? this.el(t.id) : undefined;
+    if (!el) return;
+    this.record("list");
+    el.align = el.align ? undefined : "left";
+    this.changed();
+  }
+
+  /** Fixes the card's text size, starting from the automatic one; 0 = automatic again. */
+  private resizeText(by: number): void {
+    this.record("text size");
+    if (!by) this.doc.text = undefined;
+    else {
+      const a = this.info?.text;
+      const cur = this.doc.text ?? (a ? autoSize(a) : { body: 82.4 });
+      const body = Math.min(110, Math.max(36, Math.round(cur.body + by)));
+      const k = body / cur.body;
+      this.doc.text = { ...cur, body, ...(cur.lead ? { lead: Math.round(cur.lead * k * 10) / 10 } : {}) };
+    }
+    this.changed();
   }
 
   /** "To small text" / "To large text". */
@@ -843,77 +941,7 @@ export class Editor {
     const px = 1 / s; // one screen px in proof units
 
     this.drawPlaceholders(ctx);
-
-    const outline = (r: Rect, color: string, dashed: boolean, width = 1.5) => {
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width * px;
-      ctx.setLineDash(dashed ? [5 * px, 4 * px] : []);
-      ctx.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-      ctx.restore();
-    };
-    const halo = (r: Rect) => {
-      ctx.save();
-      ctx.strokeStyle = "rgba(255,255,255,0.7)";
-      ctx.lineWidth = 3.5 * px;
-      ctx.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-      ctx.restore();
-    };
-
-    // hover
-    const h = this.hover;
-    if (h && !this.drag) {
-      let r: Rect | null = null;
-      if (h.kind === "field") r = this.targetRect({ kind: "field", id: h.id });
-      else if (h.kind === "el" || h.kind === "handle") r = this.targetRect({ kind: "el", id: h.id });
-      else if (h.kind === "area") r = info.text.rect;
-      else if (h.kind === "art") r = info.art;
-      const isFocus = this.focus && r && h.kind !== "area" && h.kind !== "art" && sameTarget(this.focus, { kind: h.kind === "field" ? "field" : "el", id: h.id } as Target);
-      if (r && !isFocus && !(h.kind !== "field" && h.kind !== "area" && h.kind !== "art" && h.id === this.selected)) {
-        halo(r);
-        outline(r, ACCENT, true, h.kind === "el" && h.border ? 2.5 : 1.5);
-        if (h.kind === "art") this.label(ctx, r, "Click to choose art, or drop an image", px);
-        if (h.kind === "area" && !this.doc.elements.length) this.label(ctx, r, "Click to add text", px);
-      }
-    }
-
-    // the text area's other elements while one is being edited, faintly
-    if (this.focus?.kind === "el" || this.selected !== null) {
-      for (const sl of this.slots()) {
-        if (sl.id === this.selected || (this.focus?.kind === "el" && this.focus.id === sl.id)) continue;
-        outline(sl.rect, "rgba(47,124,246,0.35)", true, 1);
-      }
-    }
-
-    // focus
-    if (this.focus) {
-      const r = this.targetRect(this.focus);
-      if (r) {
-        halo(r);
-        outline(r, ACCENT, false, 1.5);
-      }
-      this.drawSelection(ctx);
-    }
-
-    // selected element: outline + resize handles
-    if (this.selected !== null) {
-      const sl = this.slots().find((q) => q.id === this.selected);
-      if (sl) {
-        halo(sl.rect);
-        outline(sl.rect, ACCENT, false, 2.5);
-        const cx = (sl.rect.x0 + sl.rect.x1) / 2;
-        for (const y of [sl.rect.y0, sl.rect.y1]) {
-          ctx.fillStyle = "#fff";
-          ctx.strokeStyle = ACCENT;
-          ctx.lineWidth = 1.5 * px;
-          const w = HANDLE.w * px, hh = HANDLE.h * px;
-          ctx.beginPath();
-          ctx.roundRect(cx - w / 2, y - hh / 2, w, hh, hh / 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-    }
+    if (this.focus) this.drawSelection(ctx);
 
     // drop indicator while reordering
     const d = this.drag;
@@ -924,50 +952,99 @@ export class Editor {
       ctx.fillRect(info.text.rect.x0, y - 2 * px, info.text.rect.x1 - info.text.rect.x0, 4 * px);
     }
 
+    this.drawBoxes();
     this.placeCaret();
     this.updateToolbar();
   }
 
-  private label(ctx: CanvasRenderingContext2D, r: Rect, text: string, px: number): void {
-    ctx.save();
-    ctx.font = `600 ${13 * px}px system-ui, sans-serif`;
-    const w = ctx.measureText(text).width + 16 * px;
-    const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
-    ctx.fillStyle = "rgba(20,24,32,0.78)";
-    ctx.beginPath();
-    ctx.roundRect(cx - w / 2, cy - 14 * px, w, 28 * px, 14 * px);
-    ctx.fill();
-    ctx.fillStyle = "#fff";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, cx, cy + px);
-    ctx.restore();
+  /**
+   * Outlines as DOM boxes, one per part, so each fades in and out on its own:
+   * hover (grey), active / selected (white), and faint outlines of the other text-box
+   * elements while one is being edited.
+   */
+  private drawBoxes(): void {
+    const info = this.info!;
+    const want = new Map<string, { rect: Rect; cls: string; rank: number }>();
+    const put = (key: string, rect: Rect | null, cls: string, rank: number) => {
+      if (!rect) return;
+      const cur = want.get(key);
+      if (!cur || rank > cur.rank) want.set(key, { rect, cls, rank });
+    };
+    if (this.focus?.kind === "el" || this.selected !== null) {
+      for (const sl of this.slots()) put(`el:${sl.id}`, sl.rect, "faint", 0);
+    }
+    const h = this.hover;
+    if (h && !this.drag && !this.hoverQuiet) {
+      if (h.kind === "field") put(`field:${h.id}`, this.targetRect({ kind: "field", id: h.id }), "hover", 1);
+      else if (h.kind === "el" || h.kind === "handle") put(`el:${h.id}`, this.targetRect({ kind: "el", id: h.id }), h.kind === "el" && h.border ? "hover strong" : "hover", 1);
+      else if (h.kind === "area") put("area", info.text.rect, "hover", 1);
+      else if (h.kind === "art") put("art", info.art, "hover", 1);
+    }
+    if (this.focus) {
+      const key = this.focus.kind === "field" ? `field:${this.focus.id}` : `el:${this.focus.id}`;
+      put(key, this.targetRect(this.focus), "active", 2);
+    }
+    if (this.artActive) put("art", info.art, "active", 2);
+    if (this.selected !== null) put(`el:${this.selected}`, this.targetRect({ kind: "el", id: this.selected }), "active selected", 3);
+
+    const s = this.scale();
+    for (const [key, { rect, cls }] of want) {
+      let el = this.boxEls.get(key);
+      const fresh = !el;
+      if (!el) {
+        el = document.createElement("div");
+        this.host.boxes.append(el);
+        this.boxEls.set(key, el);
+      }
+      el.className = `box ${cls}${fresh ? "" : " on"}`;
+      Object.assign(el.style, {
+        left: `${rect.x0 * s - 2}px`,
+        top: `${rect.y0 * s - 2}px`,
+        width: `${(rect.x1 - rect.x0) * s + 4}px`,
+        height: `${(rect.y1 - rect.y0) * s + 4}px`,
+      });
+      if (fresh) {
+        void el.offsetWidth; // start from transparent so it fades in
+        el.classList.add("on");
+      }
+    }
+    for (const [key, el] of this.boxEls) {
+      if (want.has(key) || !el.classList.contains("on")) continue;
+      el.classList.remove("on");
+      setTimeout(() => {
+        if (!el.classList.contains("on")) {
+          el.remove();
+          if (this.boxEls.get(key) === el) this.boxEls.delete(key);
+        }
+      }, FADE + 40);
+    }
   }
 
-  /** Faint hints in empty fields (overlay only, never in the PNG). */
+  /** Hints in empty parts (overlay only, never in the PNG). */
   private drawPlaceholders(ctx: CanvasRenderingContext2D): void {
     const info = this.info!;
-    for (const id of ["title", "types", "creditLeft", "creditRight"] as const) {
+    for (const id of ["title", "types", "creditLeft", "creditRight", "heirloom"] as const) {
       if (this.doc[id].length) continue;
       const focused = this.focus?.kind === "field" && this.focus.id === id;
       const hovered = this.hover?.kind === "field" && this.hover.id === id;
       if (id !== "title" && id !== "types" && !focused && !hovered) continue;
       const f = info[id];
+      if (!f) continue; // landscapes have no Heirloom scroll
       const l = f.lines[0]!;
       const credit = id === "creditLeft" || id === "creditRight";
       const size = l.ascent / 0.8;
       ctx.save();
       ctx.translate(l.x, l.y);
       ctx.rotate(l.angle);
-      ctx.font = credit ? `italic 400 ${size}px "${FONTS.times}"` : `700 ${size}px "${FONTS.trajan}"`;
-      const light = credit && info.width < info.height;
+      ctx.font = credit || id === "heirloom" ? `italic 400 ${size}px "${FONTS.times}"` : `700 ${size}px "${FONTS.trajan}"`;
+      const light = f.light || (credit && info.width < info.height);
       ctx.fillStyle = light ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.28)";
       ctx.textBaseline = "alphabetic";
       ctx.textAlign = id === "creditLeft" ? "left" : id === "creditRight" ? "right" : "center";
       ctx.fillText(PLACEHOLDER[id]!, f.stops[0]!.x, 0);
       ctx.restore();
     }
-    if (!this.doc.elements.length && !(this.hover?.kind === "area")) {
+    if (!this.doc.elements.length) {
       const r = info.text.rect;
       ctx.save();
       ctx.font = `italic 400 ${info.text.style.bodySize * 0.8}px "${FONTS.times}"`;
@@ -975,6 +1052,28 @@ export class Editor {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("Click to add text", (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
+      ctx.restore();
+    }
+    // no art: the words "No art", title-sized
+    if (!this.host.hasArt()) {
+      const r = info.art;
+      ctx.save();
+      ctx.font = `700 99px "${FONTS.trajan}"`;
+      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("No art", (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
+      ctx.restore();
+    }
+    // empty cost: a faint grey coin
+    if (!this.doc.cost.length && this.coinImg.complete && this.coinImg.naturalWidth) {
+      const e = info.cost.empty;
+      const dh = e.h / 0.8;
+      const dw = dh * (this.coinImg.naturalWidth / this.coinImg.naturalHeight);
+      ctx.save();
+      ctx.filter = "grayscale(1)";
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(this.coinImg, e.x - dw / 2, e.y - dh / 2, dw, dh);
       ctx.restore();
     }
   }
@@ -986,7 +1085,7 @@ export class Editor {
     const m = this.map(t);
     if (!m) return;
     ctx.save();
-    ctx.fillStyle = "rgba(47,124,246,0.28)";
+    ctx.fillStyle = "rgba(176,132,54,0.32)";
     m.frames.forEach((f, li) => {
       const on = m.stops.filter((s) => s.line === li && s.pos.inner === undefined && s.pos.i >= sel[0] && s.pos.i <= sel[1]);
       if (on.length < 2) return;
@@ -1037,39 +1136,54 @@ export class Editor {
       if (t.kind === "field") {
         // card colors: portrait only (landscapes have one color per type)
         const portrait = !!this.info && this.info.height > this.info.width;
-        if (t.id === "types" && portrait) k = `types:${this.doc.boxStyle}:${this.doc.color1}:${this.doc.color2}:${typesOf(this.doc).slice(0, 2).join(",")}`;
-        else if (RULES[t.id] === "value" || RULES[t.id] === "cost") k = "value";
+        if (t.id === "types" && !portrait) k = `icon:${this.doc.icon}`;
+        else if (t.id === "types") k = `types:${this.doc.icon}:${this.doc.boxStyle}:${this.doc.color1}:${this.doc.color2}:${typesOf(this.doc).slice(0, 2).join(",")}`;
+        else if (RULES[t.id] === "cost" || RULES[t.id] === "value") k = "value";
       } else {
         const el = this.el(t.id);
         if (el?.kind === "value") k = "big";
         else if (el?.kind === "para") {
           const st = this.st!;
-          k = `para:${styleState(st, "b")}:${styleState(st, "i")}:${!!bigParts(el.nodes)}`;
+          k = `para:${styleState(st, "b")}:${styleState(st, "i")}:${!!bigParts(el.nodes)}:${el.align ?? ""}:${!!this.doc.text}`;
         }
       }
     } else if (this.selected !== null) {
-      k = "selected";
+      const el = this.el(this.selected);
+      k = `selected:${this.selected}:${el && (el.mt || el.mb) ? "margins" : ""}`;
       rect = this.targetRect({ kind: "el", id: this.selected });
+    } else if (this.artActive && this.info) {
+      k = `art:${this.host.hasArt()}`;
+      rect = this.info.art;
     }
     if (k !== this.toolbarKey) {
       this.toolbarKey = k;
-      bar.replaceChildren();
-      if (k !== "none") this.buildToolbar(k);
+      // a hidden toolbar keeps its old content while it fades out
+      if (k !== "none") {
+        bar.replaceChildren();
+        this.buildToolbar(k);
+      }
     }
     if (k === "none" || !rect || !bar.childElementCount) {
-      bar.style.display = "none";
+      bar.classList.remove("show");
       return;
     }
-    bar.style.display = "flex";
+    // below the part, so new lines stay visible; above it when there's no room below
     const s = this.scale();
     const bw = bar.offsetWidth, bh = bar.offsetHeight;
-    // above the part, kept inside the window (below the part when there's no room above)
     const wr = this.host.wrap.getBoundingClientRect();
     let x = ((rect.x0 + rect.x1) / 2) * s - bw / 2;
     x = Math.max(8 - wr.left, Math.min(innerWidth - 8 - bw - wr.left, x));
-    let y = rect.y0 * s - bh - 10;
-    if (wr.top + y < 8) y = rect.y1 * s + 10;
-    bar.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    let y = rect.y1 * s + 10;
+    if (wr.top + y + bh > innerHeight - 8) y = rect.y0 * s - bh - 10;
+    const shown = bar.classList.contains("show");
+    if (!shown) bar.classList.add("instant"); // appear in place, don't slide from the old spot
+    bar.style.left = `${Math.round(x)}px`;
+    bar.style.top = `${Math.round(y)}px`;
+    if (!shown) {
+      void bar.offsetWidth;
+      bar.classList.remove("instant");
+      bar.classList.add("show");
+    }
   }
 
   private buildToolbar(k: string): void {
@@ -1096,56 +1210,134 @@ export class Editor {
     const palette = (syms: Sym[]) => syms.forEach((s) => button(icon(s), NAMES[s], () => this.symbol(s)).classList.add("sym"));
 
     if (k === "value" || k === "big") {
-      palette(["coin", "debt", "potion", "vp"]);
+      // costs and Treasure corner values take no VP
+      palette(k === "value" ? ["coin", "debt", "potion"] : ["coin", "debt", "potion", "vp"]);
       if (k === "big") {
         sep();
         button("To small text", "Show as a normal line of text", () => this.setSize(false));
       }
     } else if (k.startsWith("para:")) {
-      const [, b, i, canBig] = k.split(":");
+      const [, b, i, canBig, align] = k.split(":");
       palette(["coin", "debt", "potion", "vp", "sun"]);
       sep();
       button(Object.assign(document.createElement("b"), { textContent: "B" }), "Bold (Ctrl+B)", () => this.style("b"), b === "true");
       button(Object.assign(document.createElement("i"), { textContent: "I" }), "Italic (Ctrl+I)", () => this.style("i"), i === "true");
+      sep();
+      button("List", "Line up the lines on the left, with the whole block centered (Shift+Enter starts a new line)", () => this.toggleList(), align === "left");
+      sep();
+      button("A−", "Smaller text on this card", () => this.resizeText(-2));
+      button("A+", "Larger text on this card", () => this.resizeText(2));
+      if (this.doc.text) button("Auto size", "Size the text to fit again", () => this.resizeText(0));
       if (canBig === "true") {
         sep();
         button("To large text", "Show as a large value", () => this.setSize(true));
       }
+    } else if (k.startsWith("icon:")) {
+      this.dropdown("Set icon", this.doc.icon, [["", "None"], ...SET_ICONS], (v) => (this.doc.icon = v));
     } else if (k.startsWith("types:")) {
       this.buildColorControls();
-    } else if (k === "selected") {
-      const id = this.selected!;
-      button("↑", "Move up (Alt+↑)", () => this.moveElement(id, -1));
-      button("↓", "Move down (Alt+↓)", () => this.moveElement(id, 1));
+    } else if (k.startsWith("selected:")) {
+      // act on whatever is selected when clicked (the toolbar may outlive one selection)
+      const act = (f: (id: number) => void) => () => {
+        if (this.selected !== null) f(this.selected);
+      };
+      button("↑", "Move up (Alt+↑)", act((id) => this.moveElement(id, -1)));
+      button("↓", "Move down (Alt+↓)", act((id) => this.moveElement(id, 1)));
       sep();
-      button("Delete", "Delete (Del)", () => this.deleteElement(id));
+      if (k.endsWith(":margins")) {
+        button("Reset margins", "Put the top and bottom edges back where they were", act((id) => this.resetMargins(id)));
+      }
+      button("Delete", "Delete (Del)", act((id) => this.deleteElement(id)));
+    } else if (k.startsWith("art:")) {
+      this.buildArtControls(k === "art:true", button, sep);
     }
   }
 
-  private buildColorControls(): void {
+  /** Art window: paste a link, upload a file, or remove the art. */
+  private buildArtControls(
+    has: boolean,
+    button: (label: string, title: string, on: () => void) => HTMLButtonElement,
+    sep: () => void,
+  ): void {
     const bar = this.host.toolbar;
+    const url = Object.assign(document.createElement("input"), {
+      type: "url",
+      placeholder: "Paste an image link…",
+      className: "url",
+      spellcheck: false,
+    });
+    const msg = Object.assign(document.createElement("span"), { className: "msg" });
+    const load = async () => {
+      const v = url.value.trim();
+      if (!v) return;
+      msg.textContent = "Loading…";
+      try {
+        await this.host.artFromUrl(v);
+        msg.textContent = "";
+        url.value = "";
+        this.setArtActive(false);
+      } catch (e) {
+        msg.textContent = e instanceof Error ? e.message : String(e);
+      }
+    };
+    url.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void load();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        this.setArtActive(false);
+      }
+    });
+    // pasting an image itself (not a link) works too
+    url.addEventListener("paste", (e) => {
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/"));
+      if (!f) return;
+      e.preventDefault();
+      void this.host.artFromFile(f).then(() => this.setArtActive(false));
+    });
+    bar.append(url);
+    button("Use link", "Load the image from this link", () => void load());
+    sep();
+    button("Upload file…", "Choose an image file", () => this.host.pickArt());
+    if (has) button("Remove", "Remove the art", () => this.host.clearArt());
+    bar.append(msg);
+    requestAnimationFrame(() => url.focus({ preventScroll: true }));
+  }
+
+  /** A labelled drop-down in the toolbar that edits the document. */
+  private dropdown(label: string, value: string, options: [string, string][], set: (v: string) => void): void {
+    const wrap = document.createElement("label");
+    wrap.textContent = label;
+    const sel = document.createElement("select");
+    for (const [v, text] of options) sel.append(new Option(text, v, false, v === value));
+    sel.addEventListener("change", () => {
+      this.record("choice");
+      set(sel.value);
+      this.changed();
+      this.host.input.focus({ preventScroll: true });
+    });
+    wrap.append(sel);
+    this.host.toolbar.append(wrap);
+  }
+
+  private buildColorControls(): void {
     const types = typesOf(this.doc).map((t) => t[0]!.toUpperCase() + t.slice(1));
     const auto = resolveColors(types);
     const cap = (c: string) => c[0]!.toUpperCase() + c.slice(1);
-    const select = (label: string, value: string, options: [string, string][], set: (v: string) => void) => {
-      const wrap = document.createElement("label");
-      wrap.textContent = label;
-      const sel = document.createElement("select");
-      for (const [v, text] of options) sel.append(new Option(text, v, false, v === value));
-      sel.addEventListener("change", () => {
-        this.record("color");
-        set(sel.value);
-        this.changed();
-        this.host.input.focus({ preventScroll: true });
-      });
-      wrap.append(sel);
-      bar.append(wrap);
-    };
+    const select = this.dropdown.bind(this);
     select("Two colors", this.doc.boxStyle, [["auto", "Auto"], ["half", "Half and half"], ["edges", "Edges"]], (v) => (this.doc.boxStyle = v as BoxStyleChoice));
     const colors: [string, string][] = CARD_COLORS.map((c) => [c, cap(c)]);
     select(`${types[0] ?? "Color 1"}`, this.doc.color1, [["auto", `Auto (${cap(auto.banner1)})`], ...colors], (v) => (this.doc.color1 = v as ColorChoice));
     select(`${types[1] ?? "Color 2"}`, this.doc.color2, [["auto", `Auto (${auto.banner2 ? cap(auto.banner2) : "none"})`], ["none", "None"], ...colors], (v) => (this.doc.color2 = v as ColorChoice | "none"));
+    select("Set icon", this.doc.icon, [["", "None"], ...SET_ICONS], (v) => (this.doc.icon = v));
   }
+}
+
+/** The sizes the automatic layout chose. */
+function autoSize({ style, layout }: RenderInfo["text"]): { body: number; lead: number; pitch: number } {
+  const s = layout?.style ?? style, k = layout?.scale ?? 1;
+  return { body: s.bodySize * k, lead: s.vanillaSize * Math.sqrt(k), pitch: s.bodyPitch };
 }
 
 function sameTarget(a: Target, b: Target): boolean {
@@ -1169,7 +1361,7 @@ function normalizeValue(nodes: Node[]): void {
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i]!;
     if (n.t === "s") {
-      out.push(n);
+      if (n.s !== "vp" && n.s !== "sun") out.push(n);
       continue;
     }
     if (!/[0-9?]/.test(n.c)) continue;

@@ -250,3 +250,4 @@ Wizards.jpg
 Zombie Apprentice.jpg
 Zombie Mason.jpg
 Zombie Spy.jpg
+Merchant Ship.jpg

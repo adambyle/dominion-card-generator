@@ -4,9 +4,10 @@
 // Model (constants measured on 2nd-edition scans, research/NOTES.md §3):
 // - Body text Times 85 px, baseline pitch 1.082 em (92 px). Vanilla lines (+1 Card, +$2) Times
 //   Bold 90 px, pitch 1.2 em (108 px; 100 px when tight), no paragraph gap between them.
-// - Symbols: inline coin 1.12 em, centered 0.235 em above the baseline; a lone "+coin" line's coin
-//   1.15 em; inline VP shield 0.87 em; big coin 240 px; big VP = Times Bold number = 252 px
-//   (ink = 170 px) + shield 240 px, 40 px apart, the pair centered 20 px left of the card center.
+// - Symbols (src/dev/symbols.ts): coins 103 px tall beside 82 px text, shrinking only by the square
+//   root of the text size, centered 0.34 em above the baseline (0.37 em on a lone "+coin" line);
+//   VP shield 86.5 px; debt 98.5 px (110 px alone); big coin 246 px; big VP = Times Bold = 252 px
+//   (ink = 170 px) + shield 240 px, 26 px apart, the pair centered 20 px left of the card center.
 // - Paragraphs get an extra gap (32 px). Dividers sit ≈ 54 px below the ink above and ≈ 50 px
 //   above the next cap line (measured 47–60 / 47–55). Big symbols keep ≈ 36 px from neighbouring ink.
 //   When the text doesn't fit, the gaps tighten and big symbols shrink gradually (toward `tight`);
@@ -16,6 +17,7 @@
 // - Lines are centered on x = 630, at most 1070 px wide, broken into the fewest lines possible,
 //   with the breaks chosen to balance the line widths ({br} forces a break). Real cards are set by
 //   hand, sometimes greedy (Bat, Moat) and sometimes balanced (Chapel); this is a compromise.
+// - A block with align "left" (choice lists: Ironworks, Aristocrat) is flush left inside itself.
 
 import type { BigPart, Block, Run, Sym, SymRun } from "./markup";
 
@@ -49,13 +51,29 @@ export interface TextBoxStyle {
   dividerThickness: number;
   bigGap: number;
   /** Compressed values, used before shrinking the text. */
-  tight: { paraGap: number; dividerAbove: number; dividerBelow: number; bigGap: number; vanillaPitch: number; bigScale: number };
+  tight: { paraGap: number; leadGap: number; dividerAbove: number; dividerBelow: number; bigGap: number; vanillaPitch: number; bigScale: number };
   minScale: number;
   /** Weight of the last line's slack when balancing line breaks (0 = greedy-like, 1 = balanced). */
   lastLineWeight: number;
-  coin: { inline: number; vanilla: number; big: number }; // diameter in em / px (big)
+  /** Heights in px: inline and lone-line ones beside SYMBOL_REF px text (see symbolHeight), and the
+   *  big one. `rise` = center above the baseline in em of the text; `aspect` = width / height. */
+  coin: { inline: number; vanilla: number; big: number; rise: number; loneRise: number; aspect: number };
+  debt: { inline: number; vanilla: number; rise: number };
   bigVp: { shield: number; numberSize: number; gap: number; dx: number };
-  vp: { inline: number };
+  /** Inline VP shield: height, gap after its number, center above the baseline (em). */
+  /** `gap`: number to shield, em. */
+  vp: { inline: number; gap: number; rise: number };
+  /** Space between a sign and its coin or debt, and extra space between a symbol and punctuation (em). */
+  signGap: number;
+  punctGap: number;
+  /** Extra space after a VP shield that has text behind it (em). */
+  vpAfter: number;
+  /** Extra gap between "+1 Card" lines and the text below them, at scale 1. */
+  leadGap: number;
+  /** Fixed text sizes tried in order before shrinking by degrees (Empires). */
+  steps?: Partial<TextBoxStyle>[];
+  /** Use exactly this body size (never shrink). */
+  fixed?: boolean;
 }
 
 export const DEFAULT_TEXT_STYLE: TextBoxStyle = {
@@ -63,23 +81,29 @@ export const DEFAULT_TEXT_STYLE: TextBoxStyle = {
   maxWidth: 1070,
   top: 1100,
   bottom: 1735,
-  centerY: 1420,
-  bodySize: 85,
-  bodyPitch: 1.082,
-  vanillaSize: 90,
-  vanillaPitch: 1.2,
-  paraGap: 32,
-  dividerAbove: 54,
-  dividerBelow: 50,
+  // sizes and gaps: medians over ~400 second-edition cards (not the base set or Empires)
+  centerY: 1425,
+  bodySize: 82.4,
+  bodyPitch: 1.1165,
+  vanillaSize: 84.5,
+  vanillaPitch: 1.278,
+  paraGap: 33,
+  dividerAbove: 67,
+  dividerBelow: 62,
   dividerWidth: 684,
   dividerThickness: 7,
   bigGap: 36,
-  tight: { paraGap: 14, dividerAbove: 32, dividerBelow: 32, bigGap: 22, vanillaPitch: 1.11, bigScale: 0.84 },
+  tight: { paraGap: 14, leadGap: 18, dividerAbove: 32, dividerBelow: 32, bigGap: 22, vanillaPitch: 1.11, bigScale: 0.95 },
   minScale: 0.5,
   lastLineWeight: 0.6,
-  coin: { inline: 1.12, vanilla: 1.15, big: 240 },
-  bigVp: { shield: 240, numberSize: 252, gap: 40, dx: -20 },
-  vp: { inline: 0.87 },
+  coin: { inline: 103, vanilla: 104, big: 246, rise: 0.339, loneRise: 0.37, aspect: 0.99 },
+  debt: { inline: 98.5, vanilla: 110, rise: 0.367 },
+  bigVp: { shield: 240, numberSize: 252, gap: 26, dx: -20 },
+  vp: { inline: 86.5, gap: 0.2, rise: 0.314 },
+  signGap: 0.09,
+  punctGap: 0.085,
+  vpAfter: 0.1,
+  leadGap: 50,
 };
 
 /** Width / height of the symbol images (assets/symbols). */
@@ -90,6 +114,19 @@ export const SYMBOL_ASPECT: Record<Sym, number> = {
   potion: 167 / 270,
   sun: 97 / 98,
 };
+
+/** Body size the symbol heights are given for, and how a symbol follows the text when it shrinks:
+ *  only by the square root (coins beside 66 px text are still 91 px tall, not 81). */
+const DEBT_ASPECT = 1.07; // hexagons in the text are printed a little narrow
+const SYMBOL_REF = 82.4;
+function symbolHeight(px: number, size: number): number {
+  return px * Math.sqrt(size / SYMBOL_REF);
+}
+
+/** Minion size of the number in a symbol of height 1: its ink is 0.67 of a coin, 0.64 of a hexagon. */
+function numeralSize(sym: Sym, h: number): number {
+  return (sym === "debt" ? 0.975 : 1.05) * h;
+}
 
 const CAP = 1356 / 2048; // Times New Roman cap height (em)
 const BOLD_DIGIT = 1384 / 2048; // Times New Roman Bold digit height (em)
@@ -156,6 +193,8 @@ export interface TextLayout {
   /** How far the gaps were tightened (0 = normal spacing, 1 = tightest). */
   squeeze: number;
   fits: boolean;
+  /** The style in effect (one of `steps`, if any). */
+  style: TextBoxStyle;
   top: number;
   bottom: number;
   blocks: BlockBox[];
@@ -164,16 +203,16 @@ export interface TextLayout {
 // --- words ---------------------------------------------------------------------------------
 
 /** One unbreakable piece: text or a symbol (with its sign / number) drawn at a relative x. */
-type Atom =
+export type Atom =
   | { kind: "text"; text: string; font: FontSpec; w: number; src?: number }
   | { kind: "sym"; run: SymRun; w: number; parts: SymPart[]; src?: number };
 
 /** A symbol atom is drawn as a few parts laid out left to right. */
-type SymPart =
+export type SymPart =
   | { kind: "text"; text: string; font: FontSpec; w: number; src?: number }
-  | { kind: "sym"; sym: Sym; value: string; w: number; h: number; dy: number; numberSize: number; src?: number };
+  | { kind: "sym"; sym: Sym; value: string; w: number; h: number; dy: number; numberSize: number; src?: number; after?: number };
 
-interface Word {
+export interface Word {
   atoms: Atom[];
   w: number;
   space: number; // width of the space after this word
@@ -188,36 +227,34 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
     case "coin":
     case "debt": {
       if (signText) {
-        push({ kind: "text", text: signText, font: bold, w: m.text(signText, bold) + 0.15 * size, src: run.signSrc });
+        push({ kind: "text", text: signText, font: bold, w: m.text(signText, bold) + st.signGap * size, src: run.signSrc });
       }
-      const lone = vanillaLine && run.sym === "coin";
-      // debt hexagon: 1.07 em tall inline (Capital)
-      const h = run.sym === "debt" ? 1.07 * size : (lone ? st.coin.vanilla : st.coin.inline) * size;
-      const w = h * SYMBOL_ASPECT[run.sym];
-      // digit ink ≈ 0.69–0.71 of the symbol's height (measured on costs) → Minion size ≈ 1.06 h
-      const numberSize = run.value ? 1.06 * h : 0;
-      push({ kind: "sym", sym: run.sym, value: run.value, w, h, dy: (lone ? -0.33 : -0.235) * size, numberSize, src: run.src });
+      const spec = st[run.sym];
+      const h = symbolHeight(vanillaLine ? spec.vanilla : spec.inline, size);
+      const w = h * (run.sym === "coin" ? st.coin.aspect : DEBT_ASPECT);
+      const rise = run.sym === "coin" && vanillaLine ? st.coin.loneRise : spec.rise;
+      push({ kind: "sym", sym: run.sym, value: run.value, w, h, dy: -rise * size, numberSize: run.value ? numeralSize(run.sym, h) : 0, src: run.src });
       break;
     }
     case "vp": {
       const num = `${signText}${run.value}`;
-      if (num) push({ kind: "text", text: num, font: bold, w: m.text(num, bold) + 0.05 * size, src: run.signSrc ?? run.valueSrc });
-      const h = st.vp.inline * size;
-      push({ kind: "sym", sym: "vp", value: "", w: h * SYMBOL_ASPECT.vp, h, dy: -0.32 * size, numberSize: 0, src: run.src });
+      if (num) push({ kind: "text", text: num, font: bold, w: m.text(num, bold) + st.vp.gap * size, src: run.signSrc ?? run.valueSrc });
+      const h = symbolHeight(st.vp.inline, size);
+      push({ kind: "sym", sym: "vp", value: "", w: h * SYMBOL_ASPECT.vp, h, dy: -st.vp.rise * size, numberSize: 0, src: run.src });
       break;
     }
     case "potion": {
-      const h = 1.1 * size;
-      push({ kind: "sym", sym: "potion", value: "", w: h * SYMBOL_ASPECT.potion, h, dy: -0.38 * size, numberSize: 0, src: run.src });
+      const h = 0.95 * size;
+      push({ kind: "sym", sym: "potion", value: "", w: h * SYMBOL_ASPECT.potion, h, dy: -0.32 * size, numberSize: 0, src: run.src });
       break;
     }
     case "sun": {
       // {sun:+} is printed "+1 ☀" (bold number, then the Sun); {sun} is the Sun alone
       if (signText) {
         const t = `${signText}${run.value || "1"}`;
-        push({ kind: "text", text: t, font: bold, w: m.text(t, bold) + 0.2 * size });
+        push({ kind: "text", text: t, font: bold, w: m.text(t, bold) + 0.07 * size });
       }
-      const h = 1.04 * size;
+      const h = 1.14 * size;
       push({ kind: "sym", sym: "sun", value: "", w: h * SYMBOL_ASPECT.sun, h, dy: -0.31 * size, numberSize: 0, src: run.src });
       break;
     }
@@ -226,7 +263,7 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
 }
 
 /** Splits runs into words (atoms between spaces). */
-function words(runs: Run[], size: number, vanilla: boolean, st: TextBoxStyle, m: Measurer): Word[] {
+export function words(runs: Run[], size: number, vanilla: boolean, st: TextBoxStyle, m: Measurer): Word[] {
   const out: Word[] = [];
   let cur: Atom[] = [];
   let lastFont: FontSpec = { size, bold: vanilla, italic: false };
@@ -235,6 +272,15 @@ function words(runs: Run[], size: number, vanilla: boolean, st: TextBoxStyle, m:
       out.push({ atoms: cur, w: cur.reduce((s, a) => s + a.w, 0), space: m.text(" ", lastFont) });
       cur = [];
     }
+  };
+  // clear space after a symbol that ends the atoms so far
+  const padSymbol = (atoms: Atom[], punct: boolean) => {
+    const a = atoms[atoms.length - 1];
+    const p = a?.kind === "sym" ? a.parts[a.parts.length - 1] : undefined;
+    if (a?.kind !== "sym" || p?.kind !== "sym") return;
+    const pad = (p.sym === "vp" ? st.vpAfter : punct ? st.punctGap : 0) * size;
+    p.after = pad;
+    a.w += pad;
   };
   for (const r of runs) {
     if (r.kind === "break") continue;
@@ -250,8 +296,10 @@ function words(runs: Run[], size: number, vanilla: boolean, st: TextBoxStyle, m:
       if (p === "") continue;
       if (p.startsWith(" ")) {
         lastFont = font;
+        padSymbol(cur, false);
         end();
       } else {
+        padSymbol(cur, /^[.,;:)]/.test(p));
         cur.push({ kind: "text", text: p, font, w: m.text(p, font), src: r.src === undefined ? undefined : r.src + off });
         lastFont = font;
       }
@@ -329,6 +377,7 @@ function splitAtBreaks(runs: Run[]): { runs: Run[]; src?: number }[] {
 
 interface Spacing {
   paraGap: number;
+  leadGap: number;
   dividerAbove: number;
   dividerBelow: number;
   bigGap: number;
@@ -340,13 +389,13 @@ interface Spacing {
 function bigPartSize(p: BigPart, d: number, st: TextBoxStyle, bigScale: number): { w: number; h: number } {
   switch (p.sym) {
     case "coin":
-      return { w: d * SYMBOL_ASPECT.coin, h: d };
+      return { w: d * st.coin.aspect, h: d };
     case "vp": {
       const sh = st.bigVp.shield * bigScale;
       return { w: sh * SYMBOL_ASPECT.vp, h: sh };
     }
     case "debt":
-      return { w: 0.97 * d * SYMBOL_ASPECT.debt, h: 0.97 * d };
+      return { w: 0.97 * d * DEBT_ASPECT, h: 0.97 * d };
     case "potion":
       return { w: 0.9 * d * SYMBOL_ASPECT.potion, h: 0.9 * d };
     case "sun":
@@ -363,6 +412,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
   const items: Item[] = [];
   const lines: LineBox[] = [];
   const boxes: BlockBox[] = [];
+  let wrapped = false; // a list item takes more than one line
   let prevBottom: number | null = null; // ink bottom of the previous block
   let prevBaseline: number | null = null;
   let prevKind: "text" | "vanilla" | "big" | "divider" | null = null;
@@ -421,7 +471,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
         const valued = p.sym === "coin" || p.sym === "debt";
         items.push({
           kind: "sym", sym: p.sym, value: valued ? p.value : "", cx: x + s.w / 2, cy, h: s.h, w: s.w,
-          numberSize: valued ? 1.06 * s.h : 0, src: p.src, line,
+          numberSize: valued ? numeralSize(p.sym, s.h) : 0, src: p.src, line,
         });
         x += s.w + gap;
       }
@@ -438,9 +488,13 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
     const pitch = (b.vanilla ? sp.vanillaPitch : st.bodyPitch) * size;
     const brk = splitAtBreaks(b.runs).flatMap((seg) => {
       const ls = breakLines(words(seg.runs, size, b.vanilla, st, m), st.maxWidth, st.lastLineWeight);
+      if (b.align === "left" && ls.length > 1) wrapped = true;
       return (ls.length ? ls : [[]]).map((lw, k) => ({ lw, src: k === 0 ? seg.src : lw[0]?.atoms[0]?.src }));
     });
     const firstLine = lines.length;
+    const widthOf = (lw: Word[]) => lw.reduce((s, w, k) => s + w.w + (k < lw.length - 1 ? w.space : 0), 0);
+    // a list: every line starts at the same x, with the widest line centered
+    const listX = b.align === "left" ? st.centerX - Math.max(0, ...brk.map((l) => widthOf(l.lw))) / 2 : null;
     brk.forEach(({ lw, src }, li) => {
       // vertical metrics of this line
       let symTop = 0;
@@ -457,11 +511,11 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
       else if (prevKind === "divider") baseline = pendingRuleY! + sp.dividerBelow * scale + ascent + extra;
       else if (prevKind === "big") baseline = prevBottom! + sp.bigGap * scale + ascent + extra;
       else if (prevKind === "vanilla" && b.vanilla) baseline = prevBaseline! + pitch + extra;
-      else baseline = prevBaseline! + pitch + sp.paraGap * scale + extra;
+      else baseline = prevBaseline! + pitch + (prevKind === "vanilla" ? sp.leadGap : sp.paraGap) * scale + extra;
 
       // horizontal: centered
-      const width = lw.reduce((s, w, k) => s + w.w + (k < lw.length - 1 ? w.space : 0), 0);
-      let x = st.centerX - width / 2;
+      const width = widthOf(lw);
+      let x = listX ?? st.centerX - width / 2;
       const x0 = x;
       const line = lines.length;
       lw.forEach((w, k) => {
@@ -473,7 +527,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
             for (const p of a.parts) {
               if (p.kind === "text") items.push({ kind: "text", text: p.text, font: p.font, x, y: baseline, src: p.src, line });
               else items.push({ kind: "sym", sym: p.sym, value: p.value, cx: x + p.w / 2, cy: baseline + p.dy, h: p.h, w: p.w, numberSize: p.numberSize, src: p.src, line });
-              x += p.w;
+              x += p.w + (p.kind === "sym" ? p.after ?? 0 : 0);
             }
           }
         }
@@ -492,7 +546,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
 
   const top = boxes.length ? Math.min(...boxes.map((x) => x.inkTop - x.mt)) : 0;
   const bottom = boxes.length ? Math.max(...boxes.map((x) => x.inkBottom + x.mb)) : 0;
-  return { items, lines, boxes, top, bottom };
+  return { items, lines, boxes, top, bottom, wrapped };
 }
 
 function shift(items: Item[], lines: LineBox[], boxes: BlockBox[], dy: number): void {
@@ -513,33 +567,53 @@ function shift(items: Item[], lines: LineBox[], boxes: BlockBox[], dy: number): 
 }
 
 export function layoutText(blocks: Block[], m: Measurer, style: Partial<TextBoxStyle> = {}): TextLayout {
-  const st = { ...DEFAULT_TEXT_STYLE, ...style };
-  const avail = st.bottom - st.top;
-  const normal: Spacing = {
-    paraGap: st.paraGap, dividerAbove: st.dividerAbove, dividerBelow: st.dividerBelow, bigGap: st.bigGap,
-    vanillaPitch: st.vanillaPitch, bigScale: 1,
-  };
-  const lerp = (t: number): Spacing => {
-    const out = { ...normal };
-    for (const k of Object.keys(normal) as (keyof Spacing)[]) out[k] = normal[k] + (st.tight[k] - normal[k]) * t;
-    return out;
+  const base = { ...DEFAULT_TEXT_STYLE, ...style };
+  const avail = base.bottom - base.top;
+  const spacings = (s: TextBoxStyle) => {
+    const normal: Spacing = {
+      paraGap: s.paraGap, leadGap: s.leadGap, dividerAbove: s.dividerAbove, dividerBelow: s.dividerBelow, bigGap: s.bigGap,
+      vanillaPitch: s.vanillaPitch, bigScale: 1,
+    };
+    return (t: number): Spacing => {
+      const out = { ...normal };
+      // tightening never loosens (a step's own pitch may already be tighter)
+      for (const k of Object.keys(normal) as (keyof Spacing)[]) out[k] = normal[k] + Math.min(0, s.tight[k] - normal[k]) * t;
+      return out;
+    };
   };
   // squeeze the gaps step by step first (real cards tighten spacing before shrinking text),
   // then shrink everything with the tightest gaps
-  const attempts: [scale: number, squeeze: number][] = [];
-  for (let t = 0; t <= 1 + 1e-9; t += 0.2) attempts.push([1, Math.min(1, t)]);
-  for (let s = 0.99; s >= st.minScale - 1e-9; s -= 0.01) attempts.push([s, 1]);
-
-  let r = layoutAt(blocks, st, m, 1, normal);
+  const styles = base.fixed || !base.steps?.length ? [base] : base.steps.map((x) => ({ ...base, ...x }));
+  let st = styles[0]!;
+  let r = layoutAt(blocks, st, m, 1, spacings(st)(0));
   let used: [number, number] = [1, 0];
   let fits = false;
-  for (const [s, t] of attempts) {
-    r = layoutAt(blocks, st, m, s, lerp(t));
-    used = [s, t];
-    if (r.bottom - r.top <= avail) {
-      fits = true;
-      break;
+  let lists = !base.fixed; // smaller text rather than a list item on two lines (Sacrifice)
+  const attempt = (s: TextBoxStyle, scale: number, t: number) => {
+    st = s;
+    r = layoutAt(blocks, s, m, scale, spacings(s)(t));
+    used = [scale, t];
+    return (fits = r.bottom - r.top <= avail && !(lists && r.wrapped));
+  };
+  const last = styles[styles.length - 1]!;
+  const search = (minScale: number) => {
+    for (const s of styles) for (let t = 0; t <= 1 + 1e-9; t += 0.2) {
+      if (attempt(s, 1, Math.min(1, t))) return;
+      if (r.bottom - r.top <= avail) break; // only a list is too wide: tighter gaps don't help
     }
+    if (base.fixed) return;
+    for (let s = 0.99; s >= minScale - 1e-9; s -= 0.01) {
+      // tighten the gaps only as far as the height needs
+      for (let t = 0; t <= 1 + 1e-9; t += 0.2) {
+        if (attempt(last, s, lists && t < 1 ? t : 1)) return;
+        if (r.bottom - r.top <= avail) break;
+      }
+    }
+  };
+  search(0.7);
+  if (!fits && lists) {
+    lists = false;
+    search(last.minScale);
   }
   // center vertically, then keep inside the area
   const h = r.bottom - r.top;
@@ -553,6 +627,7 @@ export function layoutText(blocks: Block[], m: Measurer, style: Partial<TextBoxS
     scale: used[0],
     squeeze: used[1],
     fits,
+    style: st,
     top: y0,
     bottom: y0 + h,
     blocks: r.boxes,

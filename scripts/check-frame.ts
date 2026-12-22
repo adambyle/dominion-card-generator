@@ -4,6 +4,8 @@
 //   npx tsx scripts/check-frame.ts <refdir> [--write <outdir>]
 //
 // Every PNG in <refdir> is named after its comma-separated type list.
+// The tunable bottom-banner model (src/render/banner.ts) has no Python counterpart, so it is left
+// off here: this checks the LUT compositor, which still draws everything else.
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { loadFrameAssets, readPng, writePng } from "../src/assets/node";
@@ -17,7 +19,7 @@ if (!refDir) {
 }
 
 const t0 = performance.now();
-const comp = new FrameCompositor(loadFrameAssets(join(import.meta.dirname, "..", "assets", "portrait")));
+const comp = new FrameCompositor(loadFrameAssets(join(import.meta.dirname, "..", "assets", "portrait"), { banner: false }));
 console.log(`assets loaded in ${(performance.now() - t0).toFixed(0)} ms`);
 
 let worst = 0;

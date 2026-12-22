@@ -253,8 +253,8 @@ share one landscape layout (Boons and Hexes too: they are landscape cards). Meas
   Woods), the letters always centered on y ≈ 86.5 (14 cards). **Ways use a fixed smaller title,
   ≈ 63 px** (cap ≈ 47, all 6 Ways measured, even Way of the Ox).
 - **Corner ribbon** x 1646–1949, y 57–360, colored by type, with the type name in Trajan small caps
-  at 45°, reading down to the right, ≈ 76 px (E ≈ 43 px tall), centered on the ribbon's center
-  line ≈ (1830, 168) with the baseline ≈ 15 px below it. Traits have no ribbon.
+  at 45°, reading down to the right. Size, sideways stretch and position differ per type (fitted
+  values: `RIBBON_WORD` in src/render/landscape.ts), relative to the ribbon's center (1830, 168). Traits have no ribbon.
 - **Cost coin** (Events, Projects) top left, the same 141 px coin as portrait costs, centered
   ≈ (136, 140).
 - **Art window** x ≈ 85–1928, y ≈ 150–888 (frame opacity mask from 95 cost-free scans).

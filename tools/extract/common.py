@@ -39,6 +39,8 @@ def resolve_colors(types):
     """Return (color1, color2 or None, night) for a list of card types."""
     cols = [COLOR_OF[t] for t in types if t in COLOR_OF]
     night = "Night" in types
+    if "ruins" in cols:
+        cols = ["ruins"]
     if MODIFIERS & set(cols):
         cols = [c for c in cols if c != "action"]
     cols = sorted(set(cols), key=PRIORITY.index)
@@ -68,6 +70,19 @@ def cards_by_file():
         for c in json.load(open(CARDS, encoding="utf8"))["cards"]:
             _cards.setdefault(c.get("image") or c["wikiTitle"] + ".jpg", c)
     return _cards
+
+
+_printings = None
+
+
+def trusted(name):
+    """A full-size second-edition scan (research/editions.py). First-edition cards and printings are
+    left out, and so are the half-size scans (most of Cornucopia & Guilds, 2024)."""
+    global _printings
+    if _printings is None:
+        _printings = json.load(open(os.path.join(ROOT, "research", "printings.json"), encoding="utf8"))
+    p = _printings.get(os.path.basename(name))
+    return bool(p and p[1] >= 1200)
 
 
 def portrait_scans():

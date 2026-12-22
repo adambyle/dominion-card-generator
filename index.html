@@ -8,14 +8,15 @@
   </head>
   <body>
     <nav id="bar">
-      <button id="art-btn" type="button" title="Choose the card's art (or drop an image on the card)">Art</button>
-      <button id="download" type="button" title="Save the card as a PNG image">Download</button>
-      <button id="new" type="button" title="Start over with a blank card">New card</button>
+      <button id="art-btn" type="button" title="Choose the card's art (or drop an image on the card)">Replace card art</button>
+      <button id="download" type="button" title="Save the card as a PNG image">Download card</button>
+      <button id="new" type="button" title="Start over with a blank card">Reset card</button>
     </nav>
     <main id="stage">
       <div id="wrap">
         <canvas id="card" width="1260" height="2016"></canvas>
         <canvas id="overlay"></canvas>
+        <div id="boxes"></div>
         <div id="caret"></div>
         <textarea id="input" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Card text input"></textarea>
         <div id="toolbar" data-keep-focus></div>

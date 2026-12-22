@@ -29,6 +29,8 @@ export interface CardColors {
 export function resolveColors(types: readonly string[]): CardColors {
   let cols = types.map((t) => COLOR_OF[t]).filter((c): c is ColorName => !!c);
   const night = types.includes("Night");
+  // Ruins are brown all over; Shelters keep their other color on top
+  if (cols.includes("ruins")) cols = ["ruins"];
   if (cols.some((c) => MODIFIERS.has(c))) cols = cols.filter((c) => c !== "action");
   cols = [...new Set(cols)].sort((a, b) => PRIORITY.indexOf(a) - PRIORITY.indexOf(b));
   const banner1: ColorName = cols[0] ?? (night ? "night" : "action");

@@ -5,7 +5,7 @@
 //   plain   title: smart quotes
 //   credit  credits: smart quotes, "(c)" → ©
 //   types   type line: space or "-" inserts " - " between types; types start with a capital
-//   value   Treasure corner values: digits make a coin (or number a VP), "$", "VP", "?"
+//   value   Treasure corner values: digits make a coin, "$", "?" (no VP)
 //   cost    like value, plus "*" / "+" marks on the coin
 
 import type { Sym } from "../text/markup";
@@ -98,6 +98,7 @@ function smartQuote(c: string, prev: Node | undefined): string {
 function innerAllowed(c: string, rules: Rules, s: SymNode): boolean {
   if (/^[0-9?]$/.test(c)) return true;
   if (rules === "para" && /^[XxYy]$/.test(c)) return true;
+  if (rules === "value" && c === "×" && s.s === "coin" && !s.v) return true; // Fortune's ×2
   return rules === "cost" && s.s === "coin" && (c === "*" || c === "+") && !/[*+]$/.test(s.v);
 }
 
@@ -139,19 +140,13 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
     case "value":
     case "cost": {
       if (/^[0-9?]$/.test(c)) {
-        // digits before a VP shield are its number; otherwise a plain number is a coin
-        const next = n[i];
-        const numberRun = prev && prev.t === "c" && /[0-9?]/.test(prev.c);
-        if ((next && next.t === "s" && next.s === "vp") || numberRun) insertNode(st, { t: "c", c });
-        else {
-          n.splice(i, 0, { t: "s", s: "coin", v: c, auto: true });
-          setCaret(st, { i, inner: 1 });
-        }
+        // a plain number is a coin
+        n.splice(i, 0, { t: "s", s: "coin", v: c, auto: true });
+        setCaret(st, { i, inner: 1 });
       } else if (c === "$") insertSymbol(st, "coin", rules);
       else if (rules === "cost" && (c === "*" || c === "+")) {
         if (valued(prev) && prev.s === "coin" && !/[*+]$/.test(prev.v)) prev.v += c;
-      } else if (c === "V" || c === "v") insertNode(st, { t: "c", c: "V" });
-      else if ((c === "P" || c === "p") && prev && prev.t === "c" && prev.c === "V") vpShortcut(st, rules);
+      }
       return;
     }
     case "types": {
@@ -188,7 +183,7 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
       if (c === "P" && prev && prev.t === "c" && prev.c === "V") {
         const before = n[i - 2];
         if (!before || before.t === "s" || !/\p{L}/u.test(before.c)) {
-          vpShortcut(st, rules);
+          vpShortcut(st);
           return;
         }
       }
@@ -204,22 +199,15 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
   }
 }
 
-/** "V" + "P" → a VP shield. In value fields a just-typed coin before it becomes the VP's number. */
-function vpShortcut(st: EditState, rules: Rules): void {
-  const n = st.nodes;
+/** "V" + "P" → a VP shield (paragraphs). */
+function vpShortcut(st: EditState): void {
   const i = st.caret.i;
-  n.splice(i - 1, 1, { t: "s", s: "vp", v: "" });
-  let at = i;
-  const before = n[i - 2];
-  if ((rules === "value" || rules === "cost") && valued(before) && before.s === "coin" && before.auto) {
-    const digits = [...before.v].map((c): CharNode => ({ t: "c", c }));
-    n.splice(i - 2, 1, ...digits);
-    at += digits.length - 1;
-  }
-  setCaret(st, { i: at });
+  st.nodes.splice(i - 1, 1, { t: "s", s: "vp", v: "" });
+  setCaret(st, { i });
 }
 
 export function insertSymbol(st: EditState, sym: Sym, rules: Rules): void {
+  if ((rules === "value" || rules === "cost") && (sym === "vp" || sym === "sun")) return; // costs and corners: no VP
   deleteSelection(st);
   const n = st.nodes;
   if (st.caret.inner !== undefined) {

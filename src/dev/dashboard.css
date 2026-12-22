@@ -1,0 +1,39 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#e9e6e0, #18191c);
+  --panel: light-dark(#fff, #2a2c31);
+  --text: light-dark(#1d1f23, #ececee);
+  --muted: light-dark(#5f636c, #a5a9b2);
+  --line: light-dark(#d0ccc4, #42454c);
+  --good: light-dark(#23733a, #7ccf90);
+  --bad: light-dark(#a9341f, #f0917e);
+  font: 14px/1.4 system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 12px 16px; display: grid; gap: 10px; }
+h1, h2 { font-size: 18px; margin: 0; font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#summary { margin: 0 auto 0 8px; color: var(--muted); }
+#progress { width: 100%; }
+button, select, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+button { cursor: pointer; }
+button[aria-pressed="true"] { border-color: currentColor; font-weight: 600; }
+#good[aria-pressed="true"] { color: var(--good); }
+#bad[aria-pressed="true"] { color: var(--bad); }
+:focus-visible { outline: 2px solid #b08436; outline-offset: 1px; }
+#grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; padding: 16px; }
+.card { background: var(--panel); padding: 8px; text-align: left; display: flex; flex-direction: column; gap: 6px; content-visibility: auto; contain-intrinsic-size: 300px 300px; }
+.card .pic { width: 100%; aspect-ratio: 1260 / 1008; background: center / 300% 100% no-repeat #0002; border-radius: 3px; }
+.card.land .pic { aspect-ratio: 2016 / 630; }
+.card .pic.pair { background-size: 150% 100%; background-position: 0 0; }
+.card .pic.diff { background-size: auto 100%; background-position: 100% 0; }
+.card b { font-weight: 600; }
+.card .nums { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+.mark-good b::after { content: " ✓"; color: var(--good); }
+.mark-bad b::after { content: " ✗"; color: var(--bad); }
+dialog { width: 100vw; height: 100vh; max-width: none; max-height: none; border: 0; padding: 12px 16px; background: var(--bg); color: var(--text); }
+dialog[open] { display: grid; grid-template-rows: auto 1fr; gap: 10px; }
+#d-canvas { max-width: 100%; max-height: calc(100vh - 80px); margin: auto; touch-action: none; }
+#d-scores { color: var(--muted); margin-right: auto; }
+a { color: inherit; }

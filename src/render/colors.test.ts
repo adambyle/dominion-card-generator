@@ -28,6 +28,12 @@ describe("resolveColors", () => {
     expect(banners(["Victory", "Reaction"])).toEqual(["victory", "reaction"]); // Tunnel
   });
 
+  it("prints Ruins brown all over and Shelters red below their other color", () => {
+    expect(banners(["Action", "Ruins"])).toEqual(["ruins", null]);
+    expect(banners(["Action", "Shelter"])).toEqual(["action", "shelter"]); // Necropolis
+    expect(banners(["Reaction", "Shelter"])).toEqual(["reaction", "shelter"]); // Hovel
+  });
+
   it("ignores uncolored types", () => {
     expect(banners(["Action", "Attack"])).toEqual(["action", null]);
     expect(banners(["Action", "Command"])).toEqual(["action", null]);

@@ -34,6 +34,12 @@ export function fillInkCentered(ctx: CanvasRenderingContext2D, text: string, fon
   ctx.fillText(text, cx - (left + right) / 2, cy - (top + bottom) / 2);
 }
 
+/** Center of the number's ink from the symbol's center, as a share of its width and height. */
+export const NUMERAL: Record<"coin" | "debt", { dx: number; dy: number }> = {
+  coin: { dx: -0.005, dy: -0.014 },
+  debt: { dx: 0, dy: -0.008 },
+};
+
 /** A symbol image with its number (black on coins, white on debt). */
 export function drawSymbol(
   ctx: CanvasRenderingContext2D,
@@ -49,7 +55,8 @@ export function drawSymbol(
   ctx.drawImage(images[sym], cx - w / 2, cy - h / 2, w, h);
   if (!value || numberSize <= 0) return;
   ctx.fillStyle = sym === "debt" ? "#fff" : "#000";
-  fillInkCentered(ctx, value, minionFont(numberSize), cx - w * 0.02, cy + h * 0.02);
+  const off = NUMERAL[sym === "debt" ? "debt" : "coin"];
+  fillInkCentered(ctx, value, minionFont(numberSize), cx + w * off.dx, cy + h * off.dy);
 }
 
 export function paintText(ctx: CanvasRenderingContext2D, layout: TextLayout, images: SymbolImages, color: string): void {

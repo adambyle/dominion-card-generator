@@ -25,11 +25,11 @@ export interface CostAnchor {
   cx: number;
   cy: number;
   d: number;
-  /** Minion Black size of the number in a coin of this diameter (portrait: 150). */
+  /** Minion Black size of the number in a coin of this diameter (portrait: 148.5). */
   numberSize: number;
 }
 
-export const PORTRAIT_COST: CostAnchor = { cx: 144, cy: 1854, d: 141, numberSize: 150 };
+export const PORTRAIT_COST: CostAnchor = { cx: 144, cy: 1854, d: 141, numberSize: 148.5 };
 
 /** One piece of a value row. Coins and debt carry their number inside; a VP shield's number precedes it. */
 export interface ValuePiece {
@@ -79,8 +79,8 @@ export function drawValueRow(
   for (const p of pieces) {
     let w: number, h: number, cx: number, cy: number;
     if (p.sym === "coin") {
-      h = a.d;
-      w = h * ((images.coin.width as number) / (images.coin.height as number));
+      h = 1.02 * a.d;
+      w = 0.99 * h;
       cx = right === null ? a.cx : right + 21 * k + w / 2;
       cy = a.cy;
     } else if (p.sym === "debt") {
@@ -117,12 +117,12 @@ export function drawValueRow(
     const box: PieceBox = { piece: p, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 };
     if (p.sym === "coin") {
       ctx.drawImage(images.coin, cx - w / 2, cy - h / 2, w, h);
-      if (p.value) box.number = drawCoinNumber(ctx, p.value, cx - 3 * k, cy + 4 * k, a.numberSize);
+      if (p.value) box.number = drawCoinNumber(ctx, p.value, cx, cy - 1.5 * k, a.numberSize);
     } else if (p.sym === "debt") {
       drawSymbol(ctx, images, "debt", "", cx, cy, w, h, 0);
       if (p.value) {
         ctx.fillStyle = "#fff";
-        box.number = inkCentered(ctx, p.value, minionFont(a.numberSize), cx - 2 * k, cy);
+        box.number = inkCentered(ctx, p.value, minionFont(a.numberSize), cx - 1.5 * k, cy - 2 * k);
       }
     } else if (p.sym === "potion") {
       drawSymbol(ctx, images, "potion", "", cx, cy, w, h, 0);

@@ -1,8 +1,10 @@
 // Node loader for the frame assets (scripts and tests). The browser loader is src/assets/browser.ts.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 import { fieldPaths, type FrameAssets, type FrameSpec, type SmallImage } from "../render/frame";
+import type { BannerAssets, BannerTuning } from "../render/banner";
+import type { ColorName } from "../render/colors";
 
 export interface DecodedPng {
   width: number;
@@ -38,7 +40,24 @@ function rgb(png: DecodedPng): SmallImage {
   return { width: png.width, height: png.height, rgb: out };
 }
 
-export function loadFrameAssets(dir: string): FrameAssets {
+/** Bottom-banner tuning, masks and textures; undefined when absent (or when `skip`). */
+export function loadBannerAssets(dir: string): BannerAssets | undefined {
+  const t = join(dir, "tuning.json");
+  if (!existsSync(t)) return undefined;
+  const tuning = JSON.parse(readFileSync(t, "utf8")) as BannerTuning;
+  tuning.mask ??= { grow: 0, feather: 0 };
+  const masks: BannerAssets["masks"] = {};
+  const textures: BannerAssets["textures"] = {};
+  for (const c of Object.keys(tuning.colors) as ColorName[]) {
+    const m = join(dir, `mask_${c}.png`);
+    if (existsSync(m)) masks[c] = channel(readPng(m), 0);
+    const x = join(dir, `texture_${c}.png`);
+    if (tuning.colors[c]!.texture === "own" && existsSync(x)) textures[c] = channel(readPng(x), 0);
+  }
+  return { tuning, masks, textures };
+}
+
+export function loadFrameAssets(dir: string, opts: { banner?: boolean } = {}): FrameAssets {
   const spec = JSON.parse(readFileSync(join(dir, "colors.json"), "utf8")) as FrameSpec;
   // pngjs expands grayscale to RGBA, so take channel 0 for the label/mask images
   const fields: Record<string, SmallImage> = {};
@@ -49,5 +68,6 @@ export function loadFrameAssets(dir: string): FrameAssets {
     regions: channel(readPng(join(dir, "regions.png")), 0),
     split: channel(readPng(join(dir, "split.png")), 0),
     fields,
+    banner: opts.banner === false ? undefined : loadBannerAssets(join(dir, "banner")),
   };
 }

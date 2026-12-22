@@ -5,6 +5,7 @@
 import type { LineField, ValueField } from "../render/info";
 import { minionFont, timesFont } from "../render/fonts";
 import type { TextLayout } from "../text/layout";
+import { NUMERAL } from "../text/paint";
 import type { Pos } from "./edit";
 import type { Node } from "./model";
 
@@ -141,7 +142,7 @@ export function elementStops(layout: TextLayout, bi: number, nodes: readonly Nod
         if (n.v && it.numberSize > 0) {
           ctx.font = minionFont(it.numberSize);
           const total = ctx.measureText(n.v).width;
-          const x0 = it.cx - it.w * 0.02 - total / 2;
+          const x0 = it.cx + it.w * NUMERAL[n.s].dx - total / 2;
           for (let k = 0; k <= n.v.length; k++) add({ i: it.src, inner: k }, line, x0 + ctx.measureText(n.v.slice(0, k)).width);
         } else add({ i: it.src, inner: 0 }, line, it.cx);
       }

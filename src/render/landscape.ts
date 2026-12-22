@@ -15,8 +15,10 @@ import { DEFAULT_TEXT_STYLE, layoutText, type TextBoxStyle } from "../text/layou
 import { parseMarkup, type Block } from "../text/markup";
 import { canvasMeasurer, paintText, type SymbolImages } from "../text/paint";
 import { costPieces, drawValueRow, type Cost, type CostAnchor, type ValuePiece } from "./cost";
+import { drawIcon, type IconSource } from "./card";
+import { SET_STYLE, withSetSymbols } from "./sets";
 import { FONTS } from "./fonts";
-import { lineField, type LineField, type RenderInfo } from "./info";
+import { lineField, drawLine, lineWidth, type LineField, type RenderInfo } from "./info";
 
 export const LANDSCAPE_W = 2016;
 export const LANDSCAPE_H = 1260;
@@ -36,22 +38,42 @@ export function landscapeType(types: readonly string[]): LandscapeType | null {
   return null;
 }
 
+interface RibbonWord { size: number; stretch: number; along: number; base: number }
+
+/**
+ * Every type's ribbon word is set by hand on the real cards, and is the same on all cards of the
+ * type in every set. Fitted to the scans with the ribbon turned level.
+ */
+const RIBBON_WORD: Record<Exclude<LandscapeType, "trait">, RibbonWord> = {
+  event: { size: 66.8, stretch: 1.255, along: 9.2, base: 24.6 },
+  way: { size: 67.8, stretch: 0.974, along: 7.5, base: 24 },
+  ally: { size: 67.6, stretch: 1.256, along: 1.5, base: 28 },
+  landmark: { size: 41, stretch: 1.214, along: 8.2, base: 13.5 },
+  project: { size: 45, stretch: 1.314, along: 4.6, base: 17 },
+  prophecy: { size: 41.2, stretch: 1.227, along: 9.6, base: 17.9 },
+  boon: { size: 67.3, stretch: 1.26, along: 7.1, base: 24.8 },
+  hex: { size: 66.8, stretch: 1.246, along: 2.8, base: 19.8 },
+  state: { size: 67.2, stretch: 1.313, along: 9.5, base: 23.3 },
+  artifact: { size: 48.2, stretch: 1.234, along: 5.4, base: 15.7 },
+};
+
 export interface LandscapeLayout {
   /** Title: Trajan, letters centered on y = cy. */
-  title: { size: number; x: number; cy: number; maxWidth: number };
-  /** Type name on the corner ribbon; (cx, cy) is the ribbon's center line, the baseline sits 0.2 em below it. */
-  ribbon: { size: number; cx: number; cy: number; angle: number; maxWidth: number };
-  traitPanel: { size: number; left: number; right: number; cy: number; maxWidth: number };
+  title: { size: number; stretch: number; x: number; cy: number; maxWidth: number };
+  /** Type name on the corner ribbon: letters `stretch` times as wide as Trajan's, centered `along`
+   *  px down the ribbon from (cx, cy), with the baseline `base` px below its center line. */
+  ribbon: { cx: number; cy: number; angle: number; maxWidth: number } & RibbonWord;
+  traitPanel: { size: number; stretch: number; left: number; right: number; cy: number; maxWidth: number };
   cost: CostAnchor;
   credits: { size: number; left: number; right: number; baseline: number; maxWidth: number };
   art: { x0: number; y0: number; x1: number; y1: number };
 }
 
 export const LANDSCAPE_LAYOUT: LandscapeLayout = {
-  title: { size: 100, x: 1008, cy: 86.5, maxWidth: 790 },
-  ribbon: { size: 76, cx: 1830, cy: 168, angle: Math.PI / 4, maxWidth: 300 },
-  traitPanel: { size: 97, left: 85, right: 1943, cy: 645, maxWidth: 800 },
-  cost: { cx: 136, cy: 140, d: 141, numberSize: 150 },
+  title: { size: 100, stretch: 1, x: 1005, cy: 86.5, maxWidth: 790 },
+  ribbon: { cx: 1830, cy: 168, angle: Math.PI / 4, maxWidth: 300, ...RIBBON_WORD.event },
+  traitPanel: { size: 97, stretch: 1.03, left: 85, right: 1943, cy: 648.5, maxWidth: 800 },
+  cost: { cx: 136, cy: 140, d: 141, numberSize: 148.5 },
   credits: { size: 44, left: 112, right: 1906, baseline: 1218, maxWidth: 820 },
   art: { x0: 80, y0: 140, x1: 1935, y1: 896 },
 };
@@ -64,10 +86,14 @@ export function landscapeStyleFor(t: LandscapeType): Partial<TextBoxStyle> {
     maxWidth: trait ? 1640 : 1760,
     top: trait ? 925 : 912,
     bottom: 1172,
-    centerY: trait ? 1046 : 1040,
+    centerY: trait ? 1046 : 1043,
     // the wide, short box: real landscapes mostly fill the first line (Alms, Lost in the Woods,
     // Deluded) rather than balancing the lines
     lastLineWeight: 0,
+    // measured on Miserable / Twice Miserable
+    bigVp: { ...DEFAULT_TEXT_STYLE.bigVp, dx: 2 },
+    // Ways print their coins smaller
+    ...(t === "way" ? { coin: { ...DEFAULT_TEXT_STYLE.coin, inline: 87, vanilla: 87 } } : {}),
   };
 }
 
@@ -90,6 +116,8 @@ export interface LandscapeDoc {
   creditLeft?: string;
   credit?: string;
   year?: number;
+  /** Set icon (a key of assets/icons/icons.json). */
+  icon?: string;
   /** Fine control over landscape positions and sizes (portrait cards use `overrides`). */
   landscape?: Partial<LandscapeLayout>;
 }
@@ -98,12 +126,13 @@ export interface LandscapeResources {
   /** Finished plate per type, with the art window transparent. */
   plate(t: LandscapeType): Promise<ImageBitmap>;
   symbols: SymbolImages & { coin: ImageBitmap };
+  icons?: IconSource;
 }
 
 /** The size at which `text` fits `maxWidth` (never larger than `size`). */
 function fitSize(ctx: CanvasRenderingContext2D, text: string, size: number, maxWidth: number, font: (s: number) => string): number {
   ctx.font = font(size);
-  const w = ctx.measureText(text).width;
+  const w = lineWidth(ctx, text);
   return w > maxWidth ? (size * maxWidth) / w : size;
 }
 
@@ -117,8 +146,13 @@ const REGIONS = {
   creditRight: { x0: 1010, y0: 1186, x1: 1916, y1: 1244 },
 };
 
-/** Every Way ("Way of the …") is set at this smaller title size (measured on 6 Ways). */
-const WAY_TITLE_SIZE = 63;
+/** Types with a title size of their own, whatever the set (medians over all their scans). */
+const TYPE_TITLE: Partial<Record<LandscapeType, Partial<LandscapeLayout["title"]>>> = {
+  way: { size: 63 },
+  prophecy: { size: 91.5, cy: 87, maxWidth: 770 },
+  state: { size: 83.9, cy: 84.3 },
+  boon: { size: 84.8, cy: 85.1 },
+};
 
 export async function renderLandscape(
   ctx: CanvasRenderingContext2D,
@@ -128,9 +162,10 @@ export async function renderLandscape(
 ): Promise<RenderInfo> {
   const t = doc.color ?? landscapeType(doc.types) ?? "event";
   const o = doc.landscape ?? {};
+  const setStyle = doc.icon ? SET_STYLE[doc.icon] : undefined;
   const L: LandscapeLayout = {
-    title: { ...LANDSCAPE_LAYOUT.title, ...o.title },
-    ribbon: { ...LANDSCAPE_LAYOUT.ribbon, ...o.ribbon },
+    title: { ...LANDSCAPE_LAYOUT.title, ...(t === "trait" ? {} : setStyle?.landscapeTitle), ...TYPE_TITLE[t], ...o.title },
+    ribbon: { ...LANDSCAPE_LAYOUT.ribbon, ...(t === "trait" ? {} : RIBBON_WORD[t]), ...o.ribbon },
     traitPanel: { ...LANDSCAPE_LAYOUT.traitPanel, ...o.traitPanel },
     cost: { ...LANDSCAPE_LAYOUT.cost, ...o.cost },
     credits: { ...LANDSCAPE_LAYOUT.credits, ...o.credits },
@@ -150,7 +185,9 @@ export async function renderLandscape(
   ctx.drawImage(plate, 0, 0);
 
   const trajan = (s: number) => `700 ${s}px "${FONTS.trajan}"`;
-  const typeName = doc.typeLine ?? t[0]!.toUpperCase() + t.slice(1);
+  // Allies print theirs in full capitals
+  const typeLine = doc.typeLine ?? t[0]!.toUpperCase() + t.slice(1);
+  const typeName = t === "ally" ? typeLine.toUpperCase() : typeLine;
   ctx.fillStyle = "#000";
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
@@ -159,49 +196,59 @@ export async function renderLandscape(
   // the letters are centered vertically on the plate (cap height 0.78 em), so a title shrunk to
   // fit stays centered; Ways use a smaller title on every card
   const plateText = t === "trait" ? typeName : doc.title;
-  const titleSize = fitSize(ctx, plateText, t === "way" && !o.title?.size ? WAY_TITLE_SIZE : L.title.size, L.title.maxWidth, trajan);
+  const titleSize = fitSize(ctx, plateText, L.title.size, L.title.maxWidth / L.title.stretch, trajan);
+  const titleBase = L.title.cy + 0.39 * titleSize;
   ctx.font = trajan(titleSize);
-  ctx.fillText(plateText, L.title.x, L.title.cy + 0.39 * titleSize);
-  const plateField = lineField(ctx, REGIONS.titlePlate, plateText, L.title.x, L.title.cy + 0.39 * titleSize, titleSize, "center");
+  ctx.save();
+  ctx.translate(L.title.x, titleBase);
+  ctx.scale(L.title.stretch, 1);
+  drawLine(ctx, plateText, 0, 0, "center");
+  ctx.restore();
+  const plateField = lineField(ctx, REGIONS.titlePlate, plateText, L.title.x, titleBase, titleSize, "center", 0, L.title.stretch);
 
   let title: LineField = plateField;
   let types: LineField;
   if (t === "trait") {
     const p = L.traitPanel;
-    for (const [x, angle] of [[p.left, -Math.PI / 2], [p.right, Math.PI / 2]] as const) {
+    for (const [x, angle] of [[p.left, Math.PI / 2], [p.right, -Math.PI / 2]] as const) {
       ctx.save();
       ctx.translate(x, p.cy);
       ctx.rotate(angle);
-      const size = fitSize(ctx, doc.title, p.size, p.maxWidth, trajan);
+      const size = fitSize(ctx, doc.title, p.size, p.maxWidth / p.stretch, trajan);
       ctx.font = trajan(size);
-      ctx.fillText(doc.title, 0, 0.39 * size);
+      ctx.scale(p.stretch, 1);
+      drawLine(ctx, doc.title, 0, 0.39 * size, "center");
       ctx.restore();
       if (x === p.left) {
         // the baseline origin: (x, cy) moved 0.39 em along the rotated y axis
         ctx.font = trajan(size);
         const ox = x - Math.sin(angle) * 0.39 * size, oy = p.cy + Math.cos(angle) * 0.39 * size;
-        title = lineField(ctx, REGIONS.traitPanel, doc.title, ox, oy, size, "center", angle);
+        title = lineField(ctx, REGIONS.traitPanel, doc.title, ox, oy, size, "center", angle, p.stretch);
       }
     }
     types = plateField;
   } else {
     // corner ribbon: the type, reading down at 45°
     const r = L.ribbon;
+    const size = fitSize(ctx, typeName, r.size, r.maxWidth / r.stretch, trajan);
+    const cos = Math.cos(r.angle), sin = Math.sin(r.angle);
+    const ox = r.cx + r.along * cos - r.base * sin, oy = r.cy + r.along * sin + r.base * cos;
     ctx.save();
-    ctx.translate(r.cx, r.cy);
+    ctx.translate(ox, oy);
     ctx.rotate(r.angle);
-    const size = fitSize(ctx, typeName, r.size, r.maxWidth, trajan);
+    ctx.scale(r.stretch, 1);
     ctx.font = trajan(size);
-    ctx.fillText(typeName, 0, 0.2 * size);
+    ctx.fillText(typeName, 0, 0);
     ctx.restore();
     ctx.font = trajan(size);
-    const ox = r.cx - Math.sin(r.angle) * 0.2 * size, oy = r.cy + Math.cos(r.angle) * 0.2 * size;
-    types = lineField(ctx, REGIONS.ribbon, typeName, ox, oy, size, "center", r.angle);
+    types = lineField(ctx, REGIONS.ribbon, typeName, ox, oy, size, "center", r.angle, r.stretch);
   }
+
+  if (doc.icon) await drawIcon(ctx, res.icons, doc.icon, t === "way" ? "way" : "landscape");
 
   const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), L.cost, res.symbols);
 
-  const textStyle = { ...DEFAULT_TEXT_STYLE, ...landscapeStyleFor(t), ...doc.textStyle };
+  const textStyle = { ...withSetSymbols({ ...DEFAULT_TEXT_STYLE, ...landscapeStyleFor(t) }, setStyle), ...setStyle?.landscape, ...doc.textStyle };
   const blocks = doc.blocks ?? (doc.text?.trim() ? parseMarkup(doc.text) : []);
   const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx), textStyle) : null;
   if (layout) paintText(ctx, layout, res.symbols, "#000");
@@ -214,13 +261,13 @@ export async function renderLandscape(
   ctx.textAlign = "left";
   const ls = fitSize(ctx, leftText, c.size, c.maxWidth, times);
   ctx.font = times(ls);
-  ctx.fillText(leftText, c.left, c.baseline);
+  drawLine(ctx, leftText, c.left, c.baseline, "left");
   const creditLeft = lineField(ctx, REGIONS.creditLeft, leftText, c.left, c.baseline, ls, "left");
   const credit = doc.credit ?? `© ${doc.year ?? new Date().getFullYear()} Rio Grande Games`;
   ctx.textAlign = "right";
   const rs = fitSize(ctx, credit, c.size, c.maxWidth, times);
   ctx.font = times(rs);
-  ctx.fillText(credit, c.right, c.baseline);
+  drawLine(ctx, credit, c.right, c.baseline, "right");
   const creditRight = lineField(ctx, REGIONS.creditRight, credit, c.right, c.baseline, rs, "right");
   ctx.restore();
 

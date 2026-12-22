@@ -43,9 +43,13 @@ describe("typing rules", () => {
     expect(st.nodes).toEqual([{ t: "s", s: "debt", v: "4", auto: false }]);
   });
 
-  it("turns '2VP' into a VP with its number in value fields", () => {
-    const st = typed("2VP", "value");
-    expect(valuePieces(st.nodes)).toEqual([{ sym: "vp", value: "2", src: 1, valueSrc: 0 }]);
+  it("keeps VP out of costs and Treasure corner values", () => {
+    for (const rules of ["value", "cost"] as const) {
+      const st = typed("2VP", rules);
+      expect(st.nodes).toEqual([{ t: "s", s: "coin", v: "2", auto: true }]);
+      insertSymbol(st, "vp", rules);
+      expect(st.nodes.some((n) => n.t === "s" && n.s === "vp")).toBe(false);
+    }
   });
 
   it("has $ and VP shortcuts in paragraphs", () => {
@@ -92,6 +96,15 @@ describe("conversion", () => {
     expect(bold).toBe("Setup:+2 Cards+1 Action");
   });
 
+  it("bolds a plus before any symbol", () => {
+    for (const sym of ["sun", "potion", "debt", "vp"] as const) {
+      const st = typed("Then + ", "para");
+      insertSymbol(st, sym, "para");
+      const plus = st.nodes.findIndex((n) => n.t === "c" && n.c === "+");
+      expect(autoBold(st.nodes)[plus]).toBe(true);
+    }
+  });
+
   it("folds the sign into a coin and the number into a VP", () => {
     const st = typed("+$2 or 3VP", "para");
     const runs = toRuns(st.nodes).filter((r) => r.kind === "sym");
@@ -105,6 +118,9 @@ describe("conversion", () => {
   it("recognizes big values", () => {
     expect(bigParts(typed("$1", "para").nodes)).toMatchObject([{ sym: "coin", value: "1" }]);
     expect(bigParts(typed("2VP", "para").nodes)).toMatchObject([{ sym: "vp", value: "2" }]);
+    expect(bigParts(typed("2 VP", "para").nodes)).toMatchObject([{ sym: "vp", value: "2", valueSrc: 0, src: 2 }]);
+    // the space is drawn as part of the VP, not as its own text
+    expect(toRuns(typed("+1 VP", "para").nodes)).toMatchObject([{ kind: "sym", sym: "vp", sign: "+", value: "1" }]);
     expect(bigParts(typed("+$1", "para").nodes)).toBeNull();
     expect(bigParts(typed("$", "para").nodes)).toBeNull();
   });

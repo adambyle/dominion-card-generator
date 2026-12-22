@@ -1,0 +1,434 @@
+{
+ "Amass": {
+  "size": 100.6,
+  "stretch": 1.002,
+  "x": 1003.6,
+  "cy": 82.4
+ },
+ "Biding Time": {
+  "size": 88.6,
+  "stretch": 1.04,
+  "x": 1006.9,
+  "cy": 84.9
+ },
+ "Battlefield": {
+  "size": 104.8,
+  "stretch": 0.975,
+  "x": 1006.8,
+  "cy": 85.7
+ },
+ "Borrow": {
+  "size": 101.4,
+  "stretch": 0.991,
+  "x": 1008.9,
+  "cy": 85.5
+ },
+ "Cathedral": {
+  "size": 83.6,
+  "stretch": 1.013,
+  "x": 1008.1,
+  "cy": 89.7
+ },
+ "Colonnade": {
+  "size": 99.9,
+  "stretch": 1.016,
+  "x": 1006.7,
+  "cy": 85.4
+ },
+ "Conquest": {
+  "size": 99.4,
+  "stretch": 1.018,
+  "x": 1005.8,
+  "cy": 88
+ },
+ "Credit": {
+  "size": 104.8,
+  "stretch": 0.962,
+  "x": 1021.1,
+  "cy": 88.1
+ },
+ "Crop Rotation": {
+  "size": 86.1,
+  "stretch": 0.985,
+  "x": 1006,
+  "cy": 86.4
+ },
+ "Defiled Shrine": {
+  "size": 99.8,
+  "stretch": 0.936,
+  "x": 1008.9,
+  "cy": 84.2
+ },
+ "Delusion": {
+  "size": 84.2,
+  "stretch": 1.009,
+  "x": 1007.2,
+  "cy": 84.8
+ },
+ "Desperation": {
+  "size": 104.8,
+  "stretch": 0.983,
+  "x": 1004.3,
+  "cy": 85
+ },
+ "Donate": {
+  "size": 101.6,
+  "stretch": 1.006,
+  "x": 1003.9,
+  "cy": 83.9
+ },
+ "Enlightenment": {
+  "size": 91.5,
+  "stretch": 0.962,
+  "x": 1012.4,
+  "cy": 88.6
+ },
+ "Exploration": {
+  "size": 86,
+  "stretch": 0.996,
+  "x": 1005.6,
+  "cy": 87
+ },
+ "Flourishing Trade": {
+  "size": 70.1,
+  "stretch": 1.016,
+  "x": 1012.7,
+  "cy": 86.5
+ },
+ "Gather": {
+  "size": 99.5,
+  "stretch": 1.018,
+  "x": 1006.5,
+  "cy": 86.2
+ },
+ "Good Harvest": {
+  "size": 94.6,
+  "stretch": 0.973,
+  "x": 1017.9,
+  "cy": 87.8
+ },
+ "Great Leader": {
+  "size": 91,
+  "stretch": 0.937,
+  "x": 1006.1,
+  "cy": 87.4
+ },
+ "Harsh Winter": {
+  "size": 95.4,
+  "stretch": 0.965,
+  "x": 1011.1,
+  "cy": 89.7
+ },
+ "Haunting": {
+  "size": 80.1,
+  "stretch": 1.041,
+  "x": 1008.1,
+  "cy": 86.5
+ },
+ "Horn": {
+  "size": 84.5,
+  "stretch": 0.973,
+  "x": 1019.4,
+  "cy": 86.3
+ },
+ "Innovation": {
+  "size": 85.2,
+  "stretch": 0.996,
+  "x": 1007.4,
+  "cy": 87.1
+ },
+ "Kind Emperor": {
+  "size": 89.3,
+  "stretch": 0.988,
+  "x": 1004.3,
+  "cy": 86.4
+ },
+ "Maelstrom": {
+  "size": 98.1,
+  "stretch": 1.022,
+  "x": 1005.7,
+  "cy": 83.3
+ },
+ "Lost in the Woods": {
+  "size": 77.4,
+  "stretch": 0.971,
+  "x": 1005.8,
+  "cy": 86.3
+ },
+ "Mountain Pass": {
+  "size": 100.4,
+  "stretch": 0.922,
+  "x": 1009.1,
+  "cy": 84.2
+ },
+ "Panic": {
+  "size": 91.7,
+  "stretch": 0.928,
+  "x": 1005.7,
+  "cy": 86.6
+ },
+ "Pathfinding": {
+  "size": 101.4,
+  "stretch": 0.998,
+  "x": 1008.7,
+  "cy": 87.3
+ },
+ "Populate": {
+  "size": 103.7,
+  "stretch": 0.987,
+  "x": 1003.2,
+  "cy": 85.2
+ },
+ "Poverty": {
+  "size": 86.1,
+  "stretch": 0.972,
+  "x": 1015,
+  "cy": 85.6
+ },
+ "Rapid Expansion": {
+  "size": 83,
+  "stretch": 0.957,
+  "x": 1004.8,
+  "cy": 87.1
+ },
+ "Salt the Earth": {
+  "size": 99.2,
+  "stretch": 0.966,
+  "x": 1004.8,
+  "cy": 84.8
+ },
+ "Save": {
+  "size": 100.3,
+  "stretch": 1.016,
+  "x": 1007.3,
+  "cy": 87.8
+ },
+ "Scouting Party": {
+  "size": 93.3,
+  "stretch": 0.969,
+  "x": 1007,
+  "cy": 86.8
+ },
+ "Sickness": {
+  "size": 92.3,
+  "stretch": 0.983,
+  "x": 1001.7,
+  "cy": 87.4
+ },
+ "Travelling Fair": {
+  "size": 94.6,
+  "stretch": 0.965,
+  "x": 1008.9,
+  "cy": 86.4
+ },
+ "Wall": {
+  "size": 99,
+  "stretch": 0.929,
+  "x": 1006.8,
+  "cy": 84.6
+ },
+ "War": {
+  "size": 79.8,
+  "stretch": 1.005,
+  "x": 1012.5,
+  "cy": 86.1
+ },
+ "Way of the Monkey": {
+  "size": 65.4,
+  "stretch": 0.966,
+  "x": 1008.3,
+  "cy": 87.9
+ },
+ "Way of the Otter": {
+  "size": 65.3,
+  "stretch": 0.966,
+  "x": 1008.1,
+  "cy": 88.8
+ },
+ "Wolf Den": {
+  "size": 101.7,
+  "stretch": 0.923,
+  "x": 1005.8,
+  "cy": 84.7
+ },
+ "Approaching Army": {
+  "size": 73.1,
+  "stretch": 0.97,
+  "x": 1017.5,
+  "cy": 85.9
+ },
+ "Cave Dwellers": {
+  "size": 94.5,
+  "stretch": 0.981,
+  "x": 1006.6,
+  "cy": 89.4
+ },
+ "Coastal Haven": {
+  "size": 91.5,
+  "stretch": 1.014,
+  "x": 1004.8,
+  "cy": 86.2
+ },
+ "City-state": {
+  "size": 91,
+  "stretch": 1.017,
+  "x": 1004.5,
+  "cy": 90.4
+ },
+ "Desert Guides": {
+  "size": 93.1,
+  "stretch": 0.917,
+  "x": 1007.7,
+  "cy": 86.1
+ },
+ "Family of Inventors": {
+  "size": 73.6,
+  "stretch": 0.971,
+  "x": 1004.2,
+  "cy": 90
+ },
+ "Ferry": {
+  "size": 100.5,
+  "stretch": 1.009,
+  "x": 1008.2,
+  "cy": 86.4
+ },
+ "Fellowship of Scribes": {
+  "size": 71.2,
+  "stretch": 0.944,
+  "x": 1006.4,
+  "cy": 86
+ },
+ "Forest Dwellers": {
+  "size": 84.5,
+  "stretch": 1.041,
+  "x": 1005.8,
+  "cy": 86
+ },
+ "Fear": {
+  "size": 85.8,
+  "stretch": 0.941,
+  "x": 1008.9,
+  "cy": 86.9
+ },
+ "Gang of Pickpockets": {
+  "size": 68.7,
+  "stretch": 0.953,
+  "x": 1006.6,
+  "cy": 90
+ },
+ "League of Bankers": {
+  "size": 78.7,
+  "stretch": 1.015,
+  "x": 1005.6,
+  "cy": 87.5
+ },
+ "League of Shopkeepers": {
+  "size": 61.8,
+  "stretch": 1.011,
+  "x": 999.2,
+  "cy": 86.7
+ },
+ "Order of Astrologers": {
+  "size": 63.4,
+  "stretch": 0.997,
+  "x": 1006.6,
+  "cy": 85.5
+ },
+ "Mountain Folk": {
+  "size": 90.5,
+  "stretch": 1.018,
+  "x": 1005.2,
+  "cy": 87.6
+ },
+ "Order of Masons": {
+  "size": 84.2,
+  "stretch": 0.973,
+  "x": 1007.4,
+  "cy": 84.7
+ },
+ "Peaceful Cult": {
+  "size": 102.6,
+  "stretch": 0.904,
+  "x": 1005.5,
+  "cy": 90.9
+ },
+ "Plateau Shepherds": {
+  "size": 81.7,
+  "stretch": 0.952,
+  "x": 1006,
+  "cy": 87.8
+ },
+ "Architects' Guild": {
+  "size": 74.2,
+  "stretch": 1.011,
+  "x": 1005,
+  "cy": 89
+ },
+ "Crafters' Guild": {
+  "size": 90.3,
+  "stretch": 1.02,
+  "x": 1005.9,
+  "cy": 86.6
+ },
+ "The Moon's Gift": {
+  "size": 82.5,
+  "stretch": 1.034,
+  "x": 1006,
+  "cy": 84.8
+ },
+ "The Forest's Gift": {
+  "size": 74,
+  "stretch": 1.037,
+  "x": 1005.2,
+  "cy": 85.3
+ },
+ "The Mountain's Gift": {
+  "size": 68.2,
+  "stretch": 0.994,
+  "x": 1004.9,
+  "cy": 84.5
+ },
+ "The Sky's Gift": {
+  "size": 99.8,
+  "stretch": 1.03,
+  "x": 1006.1,
+  "cy": 84.1
+ },
+ "The Sea's Gift": {
+  "size": 101.4,
+  "stretch": 1.016,
+  "x": 1005.7,
+  "cy": 83.9
+ },
+ "The Sun's Gift": {
+  "size": 93.1,
+  "stretch": 1.012,
+  "x": 1006,
+  "cy": 85.5
+ },
+ "The Swamp's Gift": {
+  "size": 73.4,
+  "stretch": 1.037,
+  "x": 1005,
+  "cy": 85
+ },
+ "Trappers' Lodge": {
+  "size": 92.5,
+  "stretch": 0.912,
+  "x": 1004.8,
+  "cy": 86.5
+ },
+ "Woodworkers' Guild": {
+  "size": 69,
+  "stretch": 0.959,
+  "x": 1009.4,
+  "cy": 90
+ },
+ "The Wind's Gift": {
+  "size": 82.7,
+  "stretch": 1.028,
+  "x": 1010.6,
+  "cy": 85
+ }
+}

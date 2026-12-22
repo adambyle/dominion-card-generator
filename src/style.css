@@ -6,8 +6,12 @@
   --muted: #6b6f78;
   --line: #d9d6d0;
   --hover: rgba(0, 0, 0, 0.07);
-  --on: rgba(47, 124, 246, 0.16);
-  --accent: #2f7cf6;
+  --on: rgba(176, 132, 54, 0.18);
+  --accent: #b08436;
+  /* editing outlines: grey (hover) and white (active), each with a black edge */
+  --hl-hover: #9c9c9c;
+  --hl-active: #fff;
+  --fade: 140ms;
   font: 14px/1.4 system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -18,7 +22,7 @@
     --muted: #9da1aa;
     --line: #42454c;
     --hover: rgba(255, 255, 255, 0.08);
-    --on: rgba(47, 124, 246, 0.3);
+    --on: rgba(176, 132, 54, 0.3);
   }
 }
 * { box-sizing: border-box; }
@@ -54,12 +58,47 @@ body {
   top: 0;
   touch-action: none;
 }
+#boxes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.box {
+  position: absolute;
+  /* three layers: black, the grey / white line, black, so it shows on any part of the card */
+  border: 3px solid var(--hl);
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px #000, inset 0 0 0 2px #000;
+  opacity: 0;
+  transition: opacity var(--fade) ease;
+}
+.box.on { opacity: 1; }
+.box.hover { --hl: var(--hl-hover); }
+.box.active { --hl: var(--hl-active); }
+.box.faint { --hl: rgba(170, 170, 170, 0.5); border-width: 1px; box-shadow: none; }
+/* resize handles on a selected text-box element */
+.box.selected::before,
+.box.selected::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 44px;
+  height: 10px;
+  margin-left: -22px;
+  border-radius: 5px;
+  background: #fff;
+  border: 2px solid #000;
+}
+.box.selected::before { top: -7px; }
+.box.selected::after { bottom: -7px; }
 #caret {
   position: absolute;
   left: 0;
   top: 0;
   width: 2px;
-  background: var(--accent);
+  /* black, with a faint light edge so it still shows on Night boxes and the black credit margin */
+  background: #000;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45);
   transform-origin: 0 0;
   pointer-events: none;
   display: none;
@@ -86,7 +125,12 @@ body {
   left: 0;
   top: 0;
   z-index: 5;
-  display: none;
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 -4px;
+  transition: opacity var(--fade) ease, translate var(--fade) ease, visibility 0s linear var(--fade),
+    left var(--fade) ease, top var(--fade) ease;
   align-items: center;
   gap: 2px;
   padding: 4px;
@@ -95,6 +139,27 @@ body {
   border-radius: 10px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.06);
 }
+#toolbar.show {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+  transition: opacity var(--fade) ease, translate var(--fade) ease, visibility 0s,
+    left var(--fade) ease, top var(--fade) ease;
+}
+#toolbar.instant { transition: none; }
+#toolbar input.url {
+  width: 240px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+#toolbar input.url:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+#toolbar .msg { max-width: 260px; padding: 0 6px; color: var(--muted); font-size: 12px; white-space: normal; }
+#toolbar .msg:empty { display: none; }
 #toolbar button {
   min-width: 34px;
   height: 34px;
@@ -151,4 +216,18 @@ body {
   bottom: 8px;
   margin: 0;
   color: var(--muted);
+}
+
+/* dev only: compare controls (?ref=Card) */
+#refbar {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }

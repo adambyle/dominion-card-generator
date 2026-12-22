@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardMarkup, parseMarkup, parseRuns } from "./markup";
-import { layoutText, type Measurer } from "./layout";
+import { DEFAULT_TEXT_STYLE as S, layoutText, type Measurer } from "./layout";
 
 describe("parseRuns", () => {
   it("handles bold, italic and symbols", () => {
@@ -55,7 +55,7 @@ describe("layoutText", () => {
     expect(l.lines).toHaveLength(1);
     const line = l.lines[0]!;
     expect((line.x0 + line.x1) / 2).toBeCloseTo(630);
-    expect((l.top + l.bottom) / 2).toBeCloseTo(1420);
+    expect((l.top + l.bottom) / 2).toBeCloseTo(S.centerY);
   });
 
   it("breaks long paragraphs into balanced lines within the width", () => {
@@ -69,15 +69,15 @@ describe("layoutText", () => {
 
   it("stacks vanilla lines without paragraph gaps and uses the body pitch inside paragraphs", () => {
     const l = layoutText(parseMarkup("**+1 Card**\n**+2 Actions**"), fake);
-    expect(l.lines[1]!.baseline - l.lines[0]!.baseline).toBeCloseTo(90 * 1.2);
+    expect(l.lines[1]!.baseline - l.lines[0]!.baseline).toBeCloseTo(S.vanillaSize * S.vanillaPitch);
     const p = layoutText(parseMarkup("word ".repeat(25)), fake);
-    expect(p.lines[1]!.baseline - p.lines[0]!.baseline).toBeCloseTo(85 * 1.082);
+    expect(p.lines[1]!.baseline - p.lines[0]!.baseline).toBeCloseTo(S.bodySize * S.bodyPitch);
   });
 
   it("forces line breaks with {br} without a paragraph gap", () => {
     const l = layoutText(parseMarkup("Gain a card.{br}Trash it."), fake);
     expect(l.lines).toHaveLength(2);
-    expect(l.lines[1]!.baseline - l.lines[0]!.baseline).toBeCloseTo(85 * 1.082);
+    expect(l.lines[1]!.baseline - l.lines[0]!.baseline).toBeCloseTo(S.bodySize * S.bodyPitch);
   });
 
   it("places a divider between sections", () => {
@@ -85,8 +85,8 @@ describe("layoutText", () => {
     const rule = l.items.find((i) => i.kind === "rule")!;
     expect(rule.kind === "rule" && rule.x1 - rule.x0).toBe(684);
     if (rule.kind !== "rule") return;
-    expect(rule.y - l.lines[0]!.bottom).toBeCloseTo(54);
-    expect(l.lines[1]!.top - rule.y).toBeCloseTo(50);
+    expect(rule.y - l.lines[0]!.bottom).toBeCloseTo(S.dividerAbove);
+    expect(l.lines[1]!.top - rule.y).toBeCloseTo(S.dividerBelow);
   });
 
   it("shrinks text that doesn't fit", () => {
@@ -95,5 +95,50 @@ describe("layoutText", () => {
     expect(l.squeeze).toBe(1);
     expect(l.bottom - l.top).toBeLessThanOrEqual(630 + 1e-6);
     expect(l.top).toBeGreaterThanOrEqual(1100);
+  });
+
+  it("lines a list up on the left, centered by its widest line", () => {
+    const l = layoutText(parseMarkup("Lead-in:\n> Action card, a\n> Treasure card, bb"), fake);
+    const [head, a, b] = l.lines as [typeof l.lines[0] & {}, typeof l.lines[0] & {}, typeof l.lines[0] & {}];
+    expect(a.x0).toBeCloseTo(b.x0);
+    expect((b.x0 + b.x1) / 2).toBeCloseTo(S.centerX);
+    expect((head.x0 + head.x1) / 2).toBeCloseTo(S.centerX);
+    expect(b.baseline - a.baseline).toBeCloseTo(S.bodySize * S.bodyPitch);
+  });
+
+  it("tries fixed sizes in order before shrinking (Empires)", () => {
+    const steps = [{ bodySize: 82 }, { bodySize: 66 }];
+    const size = (n: number, extra = {}) => {
+      const l = layoutText(parseMarkup("word ".repeat(n)), fake, { steps, ...extra });
+      const it = l.items.find((i) => i.kind === "text")!;
+      return it.kind === "text" ? it.font.size : 0;
+    };
+    expect(size(10)).toBe(82);
+    expect(size(42)).toBe(66);
+    expect(size(200)).toBeLessThan(66);
+    expect(size(200, { fixed: true, bodySize: 70 })).toBe(70);
+  });
+
+  it("sets a list smaller rather than wrapping an item (Sacrifice)", () => {
+    const l = layoutText(parseMarkup("> Action card, a\n> " + "word ".repeat(6).trim()), fake);
+    expect(l.lines).toHaveLength(2);
+    expect(l.scale).toBeLessThan(1);
+  });
+
+  it("reads a lone negative VP as a big value (Miserable)", () => {
+    expect(parseMarkup("{vp:-2}")).toEqual([{ kind: "big", parts: [{ sym: "vp", value: "-2" }] }]);
+    expect(parseMarkup("{vp:+2}")[0]!.kind).toBe("para");
+  });
+
+  it("shrinks symbols less than the text, and keeps punctuation clear of them", () => {
+    const at = (bodySize: number) => {
+      const l = layoutText(parseMarkup("Costs {cost:3}."), fake, { ...S, bodySize });
+      const i = l.items.findIndex((x) => x.kind === "sym"), sym = l.items[i]!, dot = l.items[i + 1]!;
+      if (sym.kind !== "sym" || dot.kind !== "text") throw new Error("no symbol");
+      return { h: sym.h, gap: dot.x - (sym.cx + sym.w / 2) };
+    };
+    expect(at(82.4).h).toBeCloseTo(S.coin.inline, 1);
+    expect(at(66).h / at(82.4).h).toBeCloseTo(Math.sqrt(66 / 82.4), 3);
+    expect(at(82.4).gap).toBeCloseTo(S.punctGap * 82.4, 1);
   });
 });

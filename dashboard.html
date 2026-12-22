@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Card comparison</title>
+    <link rel="stylesheet" href="/src/dev/dashboard.css" />
+  </head>
+  <body>
+    <header>
+      <div class="row">
+        <h1>Ours vs. the real cards</h1>
+        <p id="summary"></p>
+        <button id="run" type="button">Check all cards</button>
+        <button id="run-shown" type="button">Check shown</button>
+        <button id="fit" type="button" title="Read line breaks, text size and spacing off the scans of the cards shown">Match text to scans</button>
+      </div>
+      <progress id="progress" hidden></progress>
+      <div class="row filters">
+        <input id="q" type="search" placeholder="Find a card…" aria-label="Find a card" />
+        <select id="set" aria-label="Set"></select>
+        <select id="type" aria-label="Type"></select>
+        <select id="show" aria-label="Show">
+          <option value="all">All cards</option>
+          <option value="unreviewed">Not reviewed</option>
+          <option value="good">Marked correct</option>
+          <option value="bad">Marked wrong</option>
+          <option value="saved">Hand-corrected</option>
+        </select>
+        <select id="sort" aria-label="Sort by">
+          <option value="text">Worst text first</option>
+          <option value="title">Worst title first</option>
+          <option value="types">Worst type line first</option>
+          <option value="frame">Worst frame first</option>
+          <option value="name">By name</option>
+        </select>
+        <select id="view" aria-label="Picture">
+          <option value="pair">Ours and scan</option>
+          <option value="diff">Difference</option>
+        </select>
+      </div>
+    </header>
+    <main id="grid"></main>
+    <dialog id="detail">
+      <div class="row">
+        <button id="prev" type="button" title="Previous (←)">←</button>
+        <button id="next" type="button" title="Next (→)">→</button>
+        <h2 id="d-name"></h2>
+        <span id="d-scores"></span>
+        <select id="d-mode" aria-label="Compare by">
+          <option value="wipe">Wipe</option>
+          <option value="side">Side by side</option>
+          <option value="flicker">Flicker (hold Space)</option>
+          <option value="diff">Difference</option>
+        </select>
+        <button id="good" type="button" title="Mark correct (C)">Correct</button>
+        <button id="bad" type="button" title="Mark wrong (W)">Wrong</button>
+        <a id="d-edit" target="_blank">Open in the editor</a>
+        <button id="close" type="button" title="Close (Esc)">Close</button>
+      </div>
+      <canvas id="d-canvas"></canvas>
+    </dialog>
+    <script type="module" src="/src/dev/dashboard.ts"></script>
+  </body>
+</html>

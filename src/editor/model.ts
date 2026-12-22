@@ -9,7 +9,7 @@
 import type { CardDoc } from "../render/card";
 import type { CardColors, ColorName } from "../render/colors";
 import type { ValuePiece } from "../render/cost";
-import type { LandscapeDoc } from "../render/landscape";
+import { LANDSCAPE_LAYOUT, type LandscapeDoc } from "../render/landscape";
 import { isVanilla, parseMarkup, type BigPart, type Block, type Run, type Sym } from "../text/markup";
 
 export type CharNode = { t: "c"; c: string; b?: boolean; i?: boolean };
@@ -27,6 +27,8 @@ export interface TextElement {
   mb: number;
   /** Set by "To small text": the element stays a paragraph even if it is only symbols. */
   small?: boolean;
+  /** "left": the lines share a left edge and the block is centered (choice lists). */
+  align?: "left";
 }
 
 export type BoxStyleChoice = "auto" | "half" | "edges";
@@ -41,17 +43,33 @@ export interface EditorDoc {
   cornerRight: Node[];
   creditLeft: Node[];
   creditRight: Node[];
+  /** Text on the Heirloom scroll; empty = no scroll. */
+  heirloom: Node[];
+  /** Set icon key ("" = none). */
+  icon: string;
   elements: TextElement[];
+  /** Fixed text sizes (px) and body line pitch (em); absent = automatic. */
+  text?: { body: number; lead?: number; pitch?: number };
+  /** Landscape title lettering (a real card's); absent = the type's usual. */
+  titleStyle?: { size: number; stretch: number; x: number; cy: number };
   boxStyle: BoxStyleChoice;
   color1: ColorChoice;
   /** "none" forces a single-color card. */
   color2: ColorChoice | "none";
 }
 
-export type FieldId = "title" | "types" | "cost" | "cornerLeft" | "cornerRight" | "creditLeft" | "creditRight";
+export type FieldId = "title" | "types" | "cost" | "cornerLeft" | "cornerRight" | "creditLeft" | "creditRight" | "heirloom";
 
 /** Colors the frame assets support, for the type-color overrides. */
-export const CARD_COLORS: ColorName[] = ["action", "treasure", "victory", "reaction", "duration", "reserve", "night"];
+export const CARD_COLORS: ColorName[] = ["action", "treasure", "victory", "reaction", "duration", "reserve", "night", "ruins", "shelter", "curse"];
+
+/** Set icons (assets/icons). */
+export const SET_ICONS: [key: string, name: string][] = [
+  ["dominion", "Dominion"], ["intrigue", "Intrigue"], ["seaside", "Seaside"], ["alchemy", "Alchemy"], ["prosperity", "Prosperity"],
+  ["cornucopia-guilds", "Cornucopia & Guilds"], ["cornucopia", "Cornucopia"], ["guilds", "Guilds"], ["hinterlands", "Hinterlands"],
+  ["dark-ages", "Dark Ages"], ["adventures", "Adventures"], ["empires", "Empires"], ["nocturne", "Nocturne"], ["renaissance", "Renaissance"],
+  ["menagerie", "Menagerie"], ["allies", "Allies"], ["plunder", "Plunder"], ["rising-sun", "Rising Sun"], ["promo", "Promo"],
+];
 
 export const TYPE_SEP = " - ";
 
@@ -80,12 +98,14 @@ export function newDoc(): EditorDoc {
   return {
     v: 1,
     title: [],
-    types: chars("Action"),
+    types: [],
     cost: [],
     cornerLeft: [],
     cornerRight: [],
     creditLeft: [],
     creditRight: [],
+    heirloom: [],
+    icon: "",
     elements: [],
     boxStyle: "auto",
     color1: "auto",
@@ -105,7 +125,7 @@ export function isEmpty(el: TextElement): boolean {
 // --- auto bold -----------------------------------------------------------------------------
 
 /** Placeholder characters for symbols, so keyword patterns can be regular expressions. */
-const PH: Record<Sym, string> = { coin: "", debt: "", potion: "", vp: "", sun: "" };
+const PH: Record<Sym, string> = { coin: "\uE000", debt: "\uE001", potion: "\uE002", vp: "\uE003", sun: "\uE004" };
 
 function flat(nodes: readonly Node[]): string {
   return nodes.map((n) => (n.t === "c" ? n.c : PH[n.s])).join("");
@@ -114,10 +134,10 @@ function flat(nodes: readonly Node[]): string {
 const KEYWORDS = [
   // +1 Card, +2 Actions, +1 Buy, +1 Coffers, +1 Villager, +1 Favor (any number)
   /\+\d+ (?:Cards?|Actions?|Buys?|Coffers?|Villagers?|Favors?)(?![\p{L}])/gu,
-  // +$2, +debt
-  /\+[]/gu,
+  // a plus before any symbol: +$2, +debt, + Sun, +potion
+  /\+ ?[\uE000-\uE004]/gu,
   // +1 VP, +1 Sun
-  /\+\d+ ?[]/gu,
+  /\+\d+ ?[\uE003\uE004]/gu,
   /(?<![\p{L}])Setup:/gu,
 ];
 
@@ -155,14 +175,16 @@ function folds(nodes: readonly Node[]): Map<number, { signSrc?: number; valueSrc
       const p = nodes[i - 1];
       if (p && p.t === "c" && isSign(p.c) && wordStart(nodes, i - 1)) out.set(i, { signSrc: i - 1, value: n.v, sign: p.c === "+" ? "+" : "-" });
     } else if (n.s === "vp") {
-      let j = i;
+      // "1VP" or "1 VP": the number (and a single space) belong to the shield
+      const gap = nodes[i - 1]?.t === "c" && (nodes[i - 1] as CharNode).c === " " ? 1 : 0;
+      let j = i - gap;
       while (j > 0 && nodes[j - 1]!.t === "c" && isDigit((nodes[j - 1] as CharNode).c)) j--;
-      if (j === i) return;
+      if (j === i - gap) return;
       let signSrc: number | undefined;
       const p = nodes[j - 1];
       if (p && p.t === "c" && isSign(p.c) && wordStart(nodes, j - 1)) signSrc = j - 1;
       else if (!wordStart(nodes, j)) return;
-      out.set(i, { signSrc, valueSrc: j, value: plain(nodes.slice(j, i)), sign: signSrc === undefined ? "" : (nodes[signSrc] as CharNode).c === "+" ? "+" : "-" });
+      out.set(i, { signSrc, valueSrc: j, value: plain(nodes.slice(j, i - gap)), sign: signSrc === undefined ? "" : (nodes[signSrc] as CharNode).c === "+" ? "+" : "-" });
     }
   });
   return out;
@@ -172,9 +194,9 @@ export function toRuns(nodes: readonly Node[]): Run[] {
   const auto = autoBold(nodes);
   const fold = folds(nodes);
   const consumed = new Set<number>();
-  for (const [, f] of fold) {
+  for (const [i, f] of fold) {
     if (f.signSrc !== undefined) consumed.add(f.signSrc);
-    if (f.valueSrc !== undefined) for (let k = f.valueSrc; k < f.valueSrc + f.value.length; k++) consumed.add(k);
+    if (f.valueSrc !== undefined) for (let k = f.valueSrc; k < i; k++) consumed.add(k);
   }
   const runs: Run[] = [];
   nodes.forEach((n, i) => {
@@ -206,7 +228,11 @@ export function bigParts(nodes: readonly Node[]): BigPart[] | null {
   const parts: BigPart[] = [];
   const used = new Set<number>();
   for (const [i, f] of fold) {
-    if (f.signSrc !== undefined) return null; // "+$2" is a vanilla line, not a big value
+    // "+$2" is a vanilla line, not a big value; "-2 VP" is one (Miserable)
+    if (f.signSrc !== undefined) {
+      if (f.sign !== "-" || nodes[i]!.t !== "s" || (nodes[i] as { s: Sym }).s !== "vp") return null;
+      used.add(f.signSrc);
+    }
     if (f.valueSrc !== undefined) for (let k = f.valueSrc; k < i; k++) used.add(k);
   }
   for (let i = 0; i < nodes.length; i++) {
@@ -221,7 +247,7 @@ export function bigParts(nodes: readonly Node[]): BigPart[] | null {
     if (n.s === "vp") {
       const f = fold.get(i);
       if (!f) return null;
-      parts.push({ sym: "vp", value: f.value, src: i, valueSrc: f.valueSrc });
+      parts.push({ sym: "vp", value: (f.sign === "-" ? "-" : "") + f.value, src: i, valueSrc: f.signSrc ?? f.valueSrc });
       continue;
     }
     parts.push({ sym: n.s, value: n.v, src: i });
@@ -237,6 +263,7 @@ export function toBlock(el: TextElement): Block {
     if (parts) return { kind: "big", parts, ...m };
   }
   const runs = toRuns(el.nodes);
+  if (el.align === "left") return { kind: "para", runs, vanilla: false, align: "left", ...m };
   return { kind: "para", runs, vanilla: runs.some((r) => r.kind !== "break") && isVanilla(runs), ...m };
 }
 
@@ -298,11 +325,23 @@ export function toCardDoc(doc: EditorDoc): CardDoc & LandscapeDoc {
     types,
     typeLine: plain(doc.types),
     cost: {},
-    costRow: valuePieces(doc.cost),
-    corners: { left: valuePieces(doc.cornerLeft), right: valuePieces(doc.cornerRight) },
+    // costs and Treasure corners never show VP (older saved cards may still hold one)
+    costRow: valuePieces(doc.cost).filter((p) => p.sym !== "vp"),
+    corners: {
+      left: valuePieces(doc.cornerLeft).filter((p) => p.sym !== "vp"),
+      right: valuePieces(doc.cornerRight).filter((p) => p.sym !== "vp"),
+    },
     blocks: doc.elements.map(toBlock),
     creditLeft: plain(doc.creditLeft),
     credit: plain(doc.creditRight),
+    heirloom: plain(doc.heirloom).trim() ? plain(doc.heirloom) : undefined,
+    icon: doc.icon || undefined,
+    textStyle: doc.text && {
+      fixed: true, bodySize: doc.text.body,
+      vanillaSize: doc.text.lead ?? doc.text.body * 1.025,
+      ...(doc.text.pitch ? { bodyPitch: doc.text.pitch } : {}),
+    },
+    landscape: doc.titleStyle && { title: { ...LANDSCAPE_LAYOUT.title, maxWidth: 870, ...doc.titleStyle } },
     colors: colorOverrides(doc, types),
     boxStyle: doc.boxStyle === "half" ? "fill" : doc.boxStyle === "edges" ? "edge" : undefined,
   };
@@ -339,7 +378,9 @@ export function elementsFromMarkup(text: string): TextElement[] {
       nodes.forEach((n, i) => {
         if (n.t === "c") n.b = n.b === auto[i] ? undefined : n.b;
       });
-      out.push(newElement("para", nodes));
+      const el = newElement("para", nodes);
+      if (b.align) el.align = b.align;
+      out.push(el);
     }
   }
   return out;

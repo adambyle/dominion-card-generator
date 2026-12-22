@@ -4,6 +4,9 @@
 //
 //   texture = frame_action.png
 //   for color k: tinted_k[region] = LUT_k,region(lum(texture)) + upsampled field_k,region
+//   bottom banner: when both banner colors have tunable settings (banner.ts), the banner is left
+//                untinted here and painted afterwards by BannerModel (soft masks, own textures);
+//                compose.py no longer matches the type banner then (check-frame skips it)
 //                (Action = the texture itself)
 //   banners + ribbons: mix(tinted_c1, tinted_c2, split)        (split = 0 for one color)
 //   text box: neutral parchment + smooth color fields, "edge" or "fill" two-color style;
@@ -12,6 +15,7 @@
 // Pure: works on pixel arrays, so it runs the same in the browser and in Node.
 
 import type { CardColors, ColorName } from "./colors";
+import { BannerModel, type BannerAssets } from "./banner";
 import { UpsampledField } from "./resample";
 
 export const CARD_W = 1260;
@@ -45,6 +49,8 @@ export interface FrameAssets {
   regions: Uint8Array; // CARD_W × CARD_H labels (spec.regions)
   split: Uint8Array; // CARD_W × CARD_H, amount of color 2 on banners/ribbons (0–255)
   fields: Record<string, SmallImage>; // keyed by the path in colors.json, e.g. "fields/duration_box.png"
+  /** Tunable bottom-banner model (assets/portrait/banner); without it the LUTs are used. */
+  banner?: BannerAssets;
 }
 
 export type BoxStyle = "edge" | "fill";
@@ -84,11 +90,16 @@ export function defaultBoxStyle(spec: FrameSpec, c1: ColorName, c2: ColorName): 
   return spec.box.fillPairs.some(([a, b]) => a === c1 && b === c2) ? "fill" : "edge";
 }
 
+/** Above this row the old type region is flaps and box parchment, not banner body. */
+const TYPE_BODY_TOP = 1800;
+
 export class FrameCompositor {
   private readonly lum: Uint8Array;
   private readonly regionRows = new Map<number, [number, number]>();
   private readonly fieldCache = new Map<string, UpsampledField>();
   private readonly nightLut: Float32Array;
+  private readonly bases = new Map<string, Uint8ClampedArray>();
+  readonly banner: BannerModel | null;
 
   constructor(private readonly assets: FrameAssets) {
     const { texture, regions } = assets;
@@ -107,6 +118,13 @@ export class FrameCompositor {
       }
     }
     this.nightLut = flatLut(assets.spec.box.night.lut);
+    this.banner = assets.banner ? new BannerModel(texture, CARD_W, assets.banner) : null;
+  }
+
+  /** True when the bottom banner of this scheme is painted by the tunable banner model. */
+  usesBannerModel(colors: CardColors): boolean {
+    const b = this.banner;
+    return !!b && b.has(colors.banner1) && (!colors.banner2 || b.has(colors.banner2));
   }
 
   private field(path: string): UpsampledField {
@@ -137,7 +155,23 @@ export class FrameCompositor {
   }
 
   compose(colors: CardColors, opts: FrameOptions = {}): Uint8ClampedArray {
+    if (!this.usesBannerModel(colors)) return this.composeBase(colors, opts, false);
+    // the frame without the bottom banner is cached (a few schemes), so retuning the banner is fast
+    const key = JSON.stringify([colors, opts.boxStyle ?? null]);
+    let base = this.bases.get(key);
+    if (!base) {
+      base = this.composeBase(colors, opts, true);
+      this.bases.set(key, base);
+      if (this.bases.size > 4) this.bases.delete(this.bases.keys().next().value!);
+    }
+    const out = base.slice();
+    this.banner!.paint(out, colors.banner1, colors.banner2, this.assets.split);
+    return out;
+  }
+
+  private composeBase(colors: CardColors, opts: FrameOptions, bannerModel: boolean): Uint8ClampedArray {
     const { spec, texture, regions, split } = this.assets;
+    const typeId = spec.regions.type;
     const W = CARD_W;
     const boxId = spec.regions.box;
     const t1 = this.tints(colors.banner1);
@@ -196,8 +230,11 @@ export class FrameCompositor {
       for (let x = 0; x < W; x++) {
         const i = y * W + x;
         const p = i * 4;
-        const id = regions[i]!;
+        let id = regions[i]!;
         const L = this.lum[i]!;
+        // banner model: the old hard type region is left as plain texture (the model paints over
+        // it with soft masks); above the banner body it is the text box's parchment
+        if (bannerModel && id === typeId) id = y < TYPE_BODY_TOP && x > 60 && x < 1200 ? boxId : -1;
         const x3 = x * 3;
         let r: number, g: number, bl: number;
 

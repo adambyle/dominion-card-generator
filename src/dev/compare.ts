@@ -10,36 +10,14 @@
 // Needs research/ref (scans) and the randomizer's cards.json (vite.config.ts serves both in dev).
 
 import type { Editor } from "../editor/editor";
-import { chars, costNodes, elementsFromMarkup, newDoc, toCardDoc, type EditorDoc } from "../editor/model";
+import { toCardDoc } from "../editor/model";
+import { alignedScan, docFor, loadCardData, loadReg, applyFit, applyTitle, loadFits, loadTitles, savedDoc, saveDoc, scanArt } from "./cards";
 import { renderCard, type Resources } from "../render/card";
 import { CARD_H, CARD_W } from "../render/frame";
 import type { RenderInfo } from "../render/info";
-import { LANDSCAPE_H, LANDSCAPE_LAYOUT, LANDSCAPE_W, landscapeType, renderLandscape, type LandscapeResources } from "../render/landscape";
+import { LANDSCAPE_H, LANDSCAPE_W, landscapeType, renderLandscape, type LandscapeResources } from "../render/landscape";
 import { loadBitmap } from "../assets/browser";
-import { cardMarkup } from "../text/markup";
 import { compareText, formatComparison } from "./measure";
-
-interface CardRecord {
-  name: string;
-  set: string;
-  types: string[];
-  cost: { coin: number | null; debt: number; potion: boolean } | null;
-  illustrator?: string;
-  text: string;
-  text2?: string | null;
-  image?: string;
-  wikiTitle: string;
-}
-
-/** Copyright year printed on most cards of each set's current printing. */
-const SET_YEAR: Record<string, number> = {
-  dominion: 2016, intrigue: 2016, seaside: 2022, alchemy: 2010, prosperity: 2022, cornucopia: 2022,
-  hinterlands: 2022, "dark-ages": 2012, guilds: 2022, adventures: 2015, empires: 2016, nocturne: 2017,
-  renaissance: 2018, menagerie: 2020, allies: 2022, plunder: 2022, "rising-sun": 2023,
-};
-
-/** Landscape types printed without a cost coin. */
-const NO_COST = new Set(["Landmark", "Way", "Ally", "Trait", "Prophecy", "State", "Artifact", "Boon", "Hex"]);
 
 type Art = ImageBitmap | HTMLCanvasElement;
 type Mode = "off" | "blend" | "difference" | "wipe";
@@ -56,17 +34,9 @@ export interface DevApp {
 }
 
 export async function installDevTools(app: DevApp): Promise<void> {
-  const [cards, scans] = (await Promise.all([
-    fetch("/dev/cards.json").then((r) => (r.ok ? r.json() : { cards: [] })).catch(() => ({ cards: [] })),
-    fetch("/dev/scans.json").then((r) => (r.ok ? r.json() : [])).catch(() => []),
-  ])) as [{ cards: CardRecord[] }, string[]];
-  const byFile = new Map<string, CardRecord>();
-  for (const c of cards.cards) {
-    const f = c.image ?? `${c.wikiTitle}.jpg`;
-    if (!byFile.has(f)) byFile.set(f, c);
-  }
+  const [{ byFile, scans }, reg, fits, titles] = await Promise.all([loadCardData(), loadReg(), loadFits(), loadTitles()]);
 
-  let scan: ImageBitmap | undefined;
+  let scan: HTMLCanvasElement | undefined;
   let mode: Mode = "wipe";
   let amount = 0.5;
 
@@ -91,35 +61,14 @@ export async function installDevTools(app: DevApp): Promise<void> {
     ctx.restore();
   };
 
-  /** The editor document for a card record. */
-  const docFor = (rec: CardRecord): EditorDoc => {
-    const doc = newDoc();
-    doc.title = chars(rec.name);
-    doc.types = chars(rec.types.join(" - "));
-    const cost = rec.cost ?? { coin: null, debt: 0, potion: false };
-    const noCost = !cost.coin && !cost.debt && !cost.potion && rec.types.some((t) => NO_COST.has(t));
-    doc.cost = noCost ? [] : costNodes(cost);
-    doc.elements = elementsFromMarkup(cardMarkup(rec.text, rec.text2));
-    doc.creditLeft = rec.illustrator ? chars(`Illustration: ${rec.illustrator}`) : [];
-    doc.creditRight = chars(`© ${SET_YEAR[rec.set] ?? 2016} Rio Grande Games`);
-    return doc;
-  };
-
   /** Loads a scan and its card; the scan's own art window becomes the art. */
   const load = async (name: string) => {
     const file = name.endsWith(".jpg") ? name : `${name}.jpg`;
-    scan = await loadBitmap(`/research/ref/${encodeURIComponent(file)}`);
+    scan = alignedScan(await loadBitmap(`/research/ref/${encodeURIComponent(file)}`), reg[file]?.M);
     const rec = byFile.get(file);
-    if (rec) app.editor.load(docFor(rec));
-    const land = scan.width > scan.height;
-    const W = land ? LANDSCAPE_W : CARD_W;
-    const win = land ? LANDSCAPE_LAYOUT.art : { x0: 60, y0: 205, x1: 1197, y1: 1062 };
-    const k = scan.width / W;
-    const c = document.createElement("canvas");
-    c.width = win.x1 - win.x0;
-    c.height = win.y1 - win.y0;
-    c.getContext("2d")!.drawImage(scan, win.x0 * k, win.y0 * k, c.width * k, c.height * k, 0, 0, c.width, c.height);
-    app.setArt(c);
+    const saved = await savedDoc(file.replace(/\.jpg$/, ""));
+    if (saved ?? rec) app.editor.load(saved ?? applyTitle(applyFit(docFor(rec!), fits[file.replace(/\.jpg$/, "")]), titles[file.replace(/\.jpg$/, "")]));
+    app.setArt(scanArt(scan));
     return rec;
   };
 
@@ -176,7 +125,7 @@ export async function installDevTools(app: DevApp): Promise<void> {
 
   /** Ours beside the scan, for each card; saved as one review sheet. */
   const sheet = async (names: string[], name = "sheet", scale = 0.5) => {
-    const pairs: [HTMLCanvasElement, ImageBitmap][] = [];
+    const pairs: [HTMLCanvasElement, HTMLCanvasElement][] = [];
     for (const n of names) {
       await load(n);
       pairs.push([await renderNow(), scan!]);
@@ -199,6 +148,38 @@ export async function installDevTools(app: DevApp): Promise<void> {
     return `${names.length} cards → research/out/renders/${name}.png`;
   };
 
+  /** ?ref=…: compare controls, and saving a corrected version that the dashboard uses. */
+  const refBar = (name: string) => {
+    const bar = document.createElement("div");
+    bar.id = "refbar";
+    bar.dataset.keepFocus = "";
+    const range = Object.assign(document.createElement("input"), { type: "range", min: "0", max: "1", step: "0.005", value: String(amount), title: "Move the comparison" });
+    const sel = document.createElement("select");
+    for (const [v, t] of [["wipe", "Wipe"], ["blend", "Blend"], ["difference", "Difference"], ["off", "Ours only"]] as const) sel.append(new Option(t, v));
+    const update = () => void setMode(sel.value as Mode, Number(range.value));
+    range.addEventListener("input", update);
+    sel.addEventListener("change", update);
+    const msg = document.createElement("span");
+    const button = (text: string, title: string, on: () => Promise<string>) => {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: text, title });
+      b.addEventListener("click", () => void on().then((m) => (msg.textContent = m), (e) => (msg.textContent = String(e))));
+      return b;
+    };
+    bar.append(
+      sel, range,
+      button("Save this version", "Use this text and layout for this card from now on (research/cards)", async () => (await saveDoc(name, app.editor.doc), "Saved")),
+      button("Back to card data", "Delete the saved version", async () => {
+        if (!confirm(`Discard the saved version of ${name}?`)) return "";
+        await saveDoc(name, null);
+        await ref(name);
+        return "Restored";
+      }),
+      Object.assign(document.createElement("a"), { href: "/dashboard.html", textContent: "Dashboard" }),
+      msg,
+    );
+    document.body.append(bar);
+  };
+
   Object.assign(window, {
     __dcg: {
       ...app, scans, ref, mode: setMode, compare, renderNow, save, sheet, getScan: () => scan,
@@ -207,5 +188,8 @@ export async function installDevTools(app: DevApp): Promise<void> {
   });
 
   const q = new URLSearchParams(location.search).get("ref");
-  if (q) await ref(q);
+  if (q) {
+    await ref(q);
+    refBar(q.replace(/\.jpg$/, ""));
+  }
 }
