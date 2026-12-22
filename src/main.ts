@@ -639,7 +639,7 @@ function quickSearch(): void {
       cmd("Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
       cmd("Export as image", () => run(exportImage()), "Ctrl+Shift+E", "png save download"),
       ...(PRINTING ? [cmd("Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper")] : []),
-      cmd("Export card as…", () => run(exportAs([openId])), undefined, "save json zip text source git share readable exact"),
+      cmd("Export card as…", () => run(exportAs([openId])), undefined, "save json zip text source git share editable single"),
       cmd("Save a version", () => run(saveVersion()), undefined, "history draft"),
       cmd("Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
       cmd("Delete card", () => run(deleteCards([openId])), undefined, "remove"),
@@ -648,7 +648,7 @@ function quickSearch(): void {
       cmd("Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
     ]),
     ...(PRINTING ? [cmd("Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper")] : []),
-    cmd("Export set…", () => run(exportSet()), undefined, "all images png zip download json text git readable exact"),
+    cmd("Export set…", () => run(exportSet()), undefined, "all images png zip download json text git editable single"),
     cmd("Check all cards", () => run(startCheck()), undefined, "problems wording missing"),
     cmd("Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
     cmd("Open set or card file", () => run(openFiles()), "Ctrl+O", "import load json zip"),
@@ -925,7 +925,7 @@ async function exportIn(format: ExportFormat, ids: string[]): Promise<void> {
   if (format === "image") return exportCards(ids);
   await flush();
   const one = ids.length === 1 ? cardName(lib.card(ids[0]!)!.doc) : "", name = one || `${lib.set(setOf(ids[0]))!.name} cards`;
-  if (format === "exact") download(await writeCardsFile(lib, ids), fileName(name, "Cards") + CARD_FILE_EXT);
+  if (format === "single") download(await writeCardsFile(lib, ids), fileName(name, "Cards") + CARD_FILE_EXT);
   else await downloadFiles(await writeCards(lib, ids.map((id) => lib.card(id)!)), name);
   toast(`Exported ${one || `${ids.length} cards`}`);
 }
@@ -936,25 +936,25 @@ async function exportSet(): Promise<void> {
   if (!format) return;
   if (format === "image") return exportCards();
   await flush();
-  if (format === "exact") download(await writeSetFile(lib, id), fileName(name, "Card set") + SET_FILE_EXT);
+  if (format === "single") download(await writeSetFile(lib, id), fileName(name, "Card set") + SET_FILE_EXT);
   else await downloadFiles(await writeSetFiles(lib, id), name);
   toast(`Exported ${name}`);
 }
 
-/** Readable files: one as it is, more in a ZIP file. */
+/** Editable files: one as it is, more in a ZIP file. */
 async function downloadFiles(files: NamedFile[], name: string): Promise<void> {
   if (files.length === 1) return download(files[0]!.blob, files[0]!.name);
   const zip = new Zip();
   for (const f of files) await zip.add(f.name, f.blob);
-  download(zip.finish(), `${fileName(name, "Cards")} (readable).zip`);
+  download(zip.finish(), `${fileName(name, "Cards")} (editable).zip`);
 }
 
 /** The formats beside Export as image: for the open card, or the ones selected in the overview. */
 function exportMenu(at: HTMLElement): void {
   const ids = shownIds();
   openMenu(at, [
-    { label: "Human-readable", hint: "text and pictures", on: () => run(exportIn("readable", ids)) },
-    { label: "Exact layout", hint: "one file", on: () => run(exportIn("exact", ids)) },
+    { label: "Editable files", hint: "text and pictures", on: () => run(exportIn("editable", ids)) },
+    { label: "Single file", hint: "everything inside", on: () => run(exportIn("single", ids)) },
     "line",
     { label: "Export set…", on: () => run(exportSet()) },
     { label: "Export guide", on: showExportGuide },

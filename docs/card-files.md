@@ -2,12 +2,12 @@
 
 | Export | One or several cards | A set |
 |---|---|---|
-| Human-readable | `.json`, or a `.zip` of JSON files and pictures | `.zip` of the same, with a `set.json` |
-| Exact layout | `.dcgcard` | `.dcgset` |
+| Editable files | `.json`, or a `.zip` of JSON files and pictures | `.zip` of the same, with a `set.json` |
+| Single file | `.dcgcard` | `.dcgset` |
 
-- **Human-readable** is for editing outside the app and for Git: one text file per card, pictures as ordinary files.
+- **Editable files** are for editing outside the app and for Git: one text file per card, pictures as ordinary files.
   Everything about a card is in it, sizes and places set by hand too, but not its saved versions.
-- **Exact layout** is one JSON file with everything as the app stores it, pictures (base64) and saved versions too.
+- **Single file**: one JSON file with everything as the app stores it, pictures (base64) and saved versions too.
   It isn't meant to be read. A `.dcgcard` holds only the icons and colors its cards use.
 - *Open set or card file* (Ctrl+O), or dropping files on the window, reads them all. Cards go into the open set.
   Unzipped files must be chosen or dropped together: the JSON with its pictures, a set with its `set.json`.
@@ -93,8 +93,8 @@ holds its own icon and colors, so it also works alone; a card's color is matched
 
 ## Code
 
-`src/library/cardtext.ts` turns text into content and back. `cardfile.ts` does the readable JSON, finds the pictures, and
-puts cards into the library; `setfile.ts` does the exact files. Both kinds of set become a `ReadSet` for `importSet`,
+`src/library/cardtext.ts` turns text into content and back. `cardfile.ts` does the editable files, finds the pictures, and
+puts cards into the library; `setfile.ts` does the single files. Both kinds of set become a `ReadSet` for `importSet`,
 both kinds of card a `ReadCard` for `takeIn`. The tests take every real card and every setting through a file and
 back, and require the same card. **Files that exist must stay readable**: add optional fields, and raise `v` only for a change
 that older apps would get wrong. A new `EditorDoc` field also belongs here.

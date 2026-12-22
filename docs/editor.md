@@ -212,8 +212,8 @@ card's picture is slightly narrower than a real card; its black border fills the
 - **Set files** (`.dcgset`, JSON) hold a set with its cards, versions, links, art, own icons, own colors and defaults. Chrome and Edge write back to
   the same file; other browsers download a new one. Opening a file whose set is already in the library asks
   whether to replace it or keep both. A card that was moved to another set since then stays there too.
-- **Export** makes new files for handing out, in three formats: images (PNG), *human-readable* text with separate
-  pictures (`.json`, `.zip`), and *exact layout* in one file with everything inside (`.dcgcard`, `.dcgset`).
+- **Export** makes new files for handing out, in three formats: images (PNG), *editable files*, text with separate
+  pictures (`.json`, `.zip`), and a *single file* with everything inside (`.dcgcard`, `.dcgset`).
   [card-files.md](card-files.md) describes them. The top bar exports the open or selected cards, with the other
   formats behind its arrow; *Export set…* (below the card list and in the overview) and *Export as…* in the card menus ask in a dialog.
   *Save set to file* is separate: it keeps one `.dcgset` file up to date.
@@ -233,7 +233,7 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/editor/editor.ts` | Pointer, keyboard, selection, outlines, undo steps, symbol strip |
 | `src/editor/snap.ts` | What a dragged part snaps to; pure, tested |
 | `src/editor/wording.ts` | Wording suggestions; pure, tested on all real cards |
-| `src/library/` | `library.ts` sets, cards, links, versions, art; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` exact files; `cardfile.ts`, `cardtext.ts` readable files; `clean.ts` checks documents from outside; tested |
+| `src/library/` | `library.ts` sets, cards, links, versions, art; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` single files; `cardfile.ts`, `cardtext.ts` editable files; `clean.ts` checks documents from outside; tested |
 | `src/app/splitter.ts` | Resizing the panes |
 | `src/app/inspector.ts` | What the properties pane shows, as data |
 | `src/app/controls.ts` | Draws those controls and updates them in place |

@@ -1,4 +1,4 @@
-// Set files (.dcgset): one JSON file with a set, its cards, their versions and the art they use. Exact card
+// Set files (.dcgset): one JSON file with a set, its cards, their versions and the art they use. Card
 // files (.dcgcard) are the same for some cards of a set.
 
 import { ownIconId, ownIconKey } from "../editor/model";
@@ -81,7 +81,7 @@ const time = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 
 
 /** Reads a set file. `asCopy` gives everything new ids, so it can sit beside the original. */
 export const readSetFile = (text: string, asCopy = false): Promise<ReadSet> => read(text, FORMAT, "a card set file", asCopy);
-export const readCardsFile = (text: string): Promise<ReadSet> => read(text, CARDS_FORMAT, "an exact card file", false);
+export const readCardsFile = (text: string): Promise<ReadSet> => read(text, CARDS_FORMAT, "a .dcgcard file", false);
 
 async function read(text: string, format: SetFile["format"], what: string, asCopy: boolean): Promise<ReadSet> {
   let f: Partial<SetFile> | null = null;

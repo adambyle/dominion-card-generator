@@ -157,7 +157,7 @@ export interface ReadCard {
   colors: { slot: "color1" | "color2"; name: string; look: ColorLook }[];
   /** The JSON file it is from. */
   file?: string;
-  /** Only from exact card files: saved versions, and what is the same for linked cards. */
+  /** Only from single files: saved versions, and what is the same for linked cards. */
   versions?: { name: string; time: number; read: ReadCard }[];
   link?: string;
 }
@@ -245,7 +245,7 @@ export async function readCards(files: readonly NamedFile[]): Promise<ReadCard[]
   return out;
 }
 
-/** The cards of an exact card file. */
+/** The cards of a .dcgcard file. */
 export function cardsIn({ bundle, art }: ReadSet): ReadCard[] {
   const set = bundle.sets[0];
   const take = (from: EditorDoc): ReadCard => {

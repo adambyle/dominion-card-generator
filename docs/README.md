@@ -12,7 +12,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [sources.md](sources.md) | Card data, wiki scans, which printings to trust, what is in `research/`, fonts |
 | [generator.md](generator.md) | The code: document → layout → paint, text markup, set styles, what is not drawn |
 | [editor.md](editor.md) | The editor: workspace, saving, code, what comes next |
-| [card-files.md](card-files.md) | Exported files: readable JSON (every field, the text syntax) and exact files |
+| [card-files.md](card-files.md) | Exported files: editable JSON (every field, the text syntax) and single files |
 | [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools |
 | [asset-pipeline.md](asset-pipeline.md) | Rebuilding the plates and icons from scans |
 

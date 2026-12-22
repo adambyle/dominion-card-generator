@@ -62,7 +62,7 @@ export async function remember(store: Store, setId: string, handle: FileSystemFi
   await store.write({ put: [["handles", { id: setId, handle } as { id: string }]] });
 }
 
-/** A set file; or a readable set or card files, with the pictures beside them. */
+/** A set file; or an editable set or card files, with the pictures beside them. */
 export async function pickFiles(): Promise<{ file: File; handle?: FileSystemFileHandle }[]> {
   if (pickers.showOpenFilePicker) {
     try {

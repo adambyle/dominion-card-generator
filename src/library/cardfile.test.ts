@@ -180,7 +180,7 @@ async function fullSet() {
 }
 const names = (lib: Library, setId: string) => lib.cardsOf(setId).map((c) => plain(c.doc.title));
 
-describe("sets as readable files", () => {
+describe("sets as editable files", () => {
   it("carry the set to another library", async () => {
     const { lib, setId, a, b, art, seal } = await fullSet();
     const files = await writeSetFiles(lib, setId);
@@ -238,7 +238,7 @@ describe("sets as readable files", () => {
   });
 });
 
-it("exact card files carry everything of a card, and only that", async () => {
+it("single card files carry everything of a card, and only that", async () => {
   const { lib, a, b, art, seal, spare } = await fullSet();
   const text = await (await writeCardsFile(lib, [a.id, b.id])).text();
   const reads = cardsIn(await readCardsFile(text)), other = await library();
@@ -254,5 +254,5 @@ it("exact card files carry everything of a card, and only that", async () => {
   expect([set.icons, set.colors!.map((c) => c.name)]).toEqual([[{ id: seal, name: "Seal" }], ["Moss"]]);
   expect(await (await other.lib.art(art))!.text()).toBe("art");
   await expect(readSetFile(text)).rejects.toThrow(/isn't a card set file/);
-  await expect(readCardsFile("{}")).rejects.toThrow(/isn't an exact card file/);
+  await expect(readCardsFile("{}")).rejects.toThrow(/isn't a .dcgcard file/);
 });

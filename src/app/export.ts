@@ -3,17 +3,17 @@
 import { showExportGuide } from "./help";
 import { h } from "./ui";
 
-export type ExportFormat = "image" | "readable" | "exact";
+export type ExportFormat = "image" | "editable" | "single";
 const PREF = "dcg.export";
 
 const about = (what: "card" | "cards" | "set"): [ExportFormat, string, string][] => [
   ["image", what === "card" ? "Image" : "Images", what === "card" ? "A PNG picture of the card." : "A PNG picture of each card, in a ZIP file."],
-  ["readable", "Human-readable", what === "card"
+  ["editable", "Editable files", what === "card"
     ? "Text you can read and edit outside the app, with the pictures as separate files."
     : "A text file for each card that you can read and edit outside the app, with the pictures as separate files."],
-  ["exact", "Exact layout", what === "set"
-    ? "One file with everything inside, pictures and saved versions too. Best for backups and for moving the set."
-    : "One file with everything inside, pictures and saved versions too. Best for sending to someone who uses this app."],
+  ["single", "Single file", what === "set"
+    ? "Everything in one file, pictures and saved versions too. Best for backups and for moving the set."
+    : "Everything in one file, pictures and saved versions too. Best for sending to someone who uses this app."],
 ];
 
 /** Asks for the format; null when cancelled. The last choice is offered first. */
