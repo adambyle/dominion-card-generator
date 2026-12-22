@@ -2,10 +2,8 @@
 import { FONTS } from "../render/fonts";
 import type { IconSource } from "../render/card";
 import type { LandscapeType } from "../render/landscape";
-import { fieldPaths, type FrameAssets, type FrameSpec, type SmallImage } from "../render/frame";
-import type { BannerAssets, BannerTuning } from "../render/banner";
 import type { ColorName } from "../render/colors";
-import type { PlateSource, PlateSpec } from "../render/plates";
+import type { PlateSource, PlateSpec, SmallImage } from "../render/plates";
 
 /** Served from the repo root by Vite in dev (see vite.config.ts). */
 export const ASSET_BASE = "/assets";
@@ -109,27 +107,6 @@ export async function loadPlates(dir = `${ASSET_BASE}/portrait`): Promise<PlateS
   };
 }
 
-export async function loadFrameAssets(dir = `${ASSET_BASE}/portrait`): Promise<FrameAssets> {
-  const spec = (await (await fetchOk(`${dir}/colors.json`)).json()) as FrameSpec;
-  const paths = fieldPaths(spec);
-  const [texture, regions, split, ...fieldPx] = await Promise.all([
-    pixels(`${dir}/frame_action.png`),
-    pixels(`${dir}/regions.png`),
-    pixels(`${dir}/split.png`),
-    ...paths.map((p) => pixels(`${dir}/${p}`)),
-  ]);
-  const fields: Record<string, SmallImage> = {};
-  paths.forEach((p, i) => (fields[p] = rgb(fieldPx[i]!)));
-  return {
-    spec,
-    texture: texture!.data,
-    regions: channel(regions!.data, 0),
-    split: channel(split!.data, 0),
-    fields,
-    banner: await loadBannerAssets(`${dir}/banner`),
-  };
-}
-
 /** The text-box overlays (Heirloom scroll, Traveller arrow). */
 export async function loadOverlays(dir = `${ASSET_BASE}/portrait`) {
   const spec = (await (await fetchOk(`${dir}/plates.json`)).json()) as { overlays: Record<"heirloom" | "traveller", { file: string; x: number; y: number }> };
@@ -152,35 +129,6 @@ export async function loadIcons(dir = `${ASSET_BASE}/icons`): Promise<IconSource
       return { image: await image(set), cx, cy, h };
     },
   };
-}
-
-/** Bottom-banner tuning, masks and textures (assets/portrait/banner); undefined when absent. */
-export async function loadBannerAssets(dir: string, bust = ""): Promise<BannerAssets | undefined> {
-  const r = await fetch(`${dir}/tuning.json${bust}`);
-  if (!r.ok) return undefined;
-  const tuning = (await r.json()) as BannerTuning;
-  tuning.mask ??= { grow: 0, feather: 0 };
-  const colors = Object.keys(tuning.colors) as ColorName[];
-  const masks: BannerAssets["masks"] = {};
-  const textures: BannerAssets["textures"] = {};
-  await Promise.all(
-    colors.flatMap((c) => [
-      bannerPlane(`${dir}/mask_${c}.png${bust}`).then((m) => void (m && (masks[c] = m))),
-      tuning.colors[c]!.texture === "own"
-        ? bannerPlane(`${dir}/texture_${c}.png${bust}`).then((t) => void (t && (textures[c] = t)))
-        : Promise.resolve(),
-    ]),
-  );
-  return { tuning, masks, textures };
-}
-
-/** A band-sized grayscale PNG as one byte per pixel (null if missing). */
-export async function bannerPlane(url: string): Promise<Uint8Array | null> {
-  try {
-    return channel((await pixels(url)).data, 0);
-  } catch {
-    return null;
-  }
 }
 
 const FONT_FILES: [family: string, file: string, desc: FontFaceDescriptors][] = [

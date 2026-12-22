@@ -4,7 +4,8 @@
 
 A hole is filled with the Action plate (moved to this color's outline, tone-mapped onto this
 color) plus a smooth correction that makes it meet the surroundings, so the paint texture
-continues through it. Action's own holes come from its earlier hand-checked frame.
+continues through it. Action's own holes come from
+an earlier, hand-checked Action frame (seed/frame_action.png).
 """
 import os
 import sys
@@ -14,7 +15,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
-from common import ART, ASSETS, H, W, WORK, load, save
+from common import ART, H, SEED, W, WORK, load, save
 from stack import REFERENCE, apply_tone, fit_tone, shifted
 
 COIN = (143, 1853, 86)
@@ -122,7 +123,7 @@ def finish(name, action):
     art = np.zeros((H, W), bool)
     rect(art, ART, True)
     if name == "action":
-        src, shift = load(os.path.join(ASSETS, "frame_action.png")).copy(), {}
+        src, shift = load(os.path.join(SEED, "frame_action.png")).copy(), {}
         for x0, y0, x1, y1 in ((90, 88, 1170, 200), (60, 1805, 1200, 1900)):    # dark specks left in it
             q = np.s_[y0:y1, x0:x1]
             m = cv2.medianBlur(src[q], 11)

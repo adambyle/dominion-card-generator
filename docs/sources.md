@@ -1,0 +1,81 @@
+# Data and image sources
+
+## Card data: the dominion-randomizer project
+
+A sibling folder (`../dominion-randomizer`; set `RANDOMIZER_DIR` if it is elsewhere). **Read only:
+never edit it from here.**
+
+- `src/data/cards.json`: 850 cards, plus `boxes` (editions and release dates) and `sets`. A card has
+  `name`, `set`, `boxes`, `kind`, `types`, `cost {coin, debt, potion, extra}`, `text`, `text2` (below the
+  dividing line), `illustrator`, `wikiTitle` and `image` (scan name when it isn't `<wikiTitle>.jpg`).
+  - `kind`: `kingdom`, `landscape`, `nonSupply`, `pileMember` (one card of a split pile), `status`
+    (Boons, Hexes, States, Artifacts), `basic` (which includes Ruins).
+  - `text` uses the markup described in [generator.md](generator.md#text-markup). It holds the
+    *current* wording, which sometimes differs from the scanned printing (Caravan Guard). Those cards
+    can never match their scan.
+- `data/raw/wiki-images.json`: file names, URLs and sizes of the wiki's images.
+
+## Scans: the Dominion Strategy Wiki
+
+Full card scans, normally 1260 × 2016, from `wiki.dominionstrategy.com`.
+
+- Images download directly. **Wiki pages sit behind a bot check**: ask the user to pass it in a
+  browser; never try to get around it.
+- Files are named `Name~English~Year.jpg`, and the path comes from the MD5 of the name
+  (`wiki_url()` in [tools/wiki/wiki.py](../tools/wiki/wiki.py)), so a stale URL can be rebuilt.
+- `research/wiki_versions.txt` lists every English version of every card, as of 2026-12-21.
+  `2S~`, `MF~` and `TGG~` are other makers' scans and `P` marks photos; none of them are used.
+- Keep downloads gentle: the scripts use 3–4 connections with short pauses and a generic client name.
+
+### Which printings to trust
+
+The user's rules, enforced by [tools/wiki/editions.py](../tools/wiki/editions.py):
+
+1. **Second edition only.** Cards found only in first-edition boxes (Taxman, Oracle...) are left out,
+   and so are first-edition printings of cards that stayed.
+2. **The base set uses its 2016 images.** The newer (2021) ones on the wiki were made with another card
+   generator and are inaccurate.
+3. Edition first, size second. The 2024 Cornucopia & Guilds scans are half size: fine for comparing,
+   not used to build assets.
+4. **Empires** has its own formatting and stays out of averages.
+
+The result is `research/printings.json` (`{file: [version, width]}`, 793 cards), which the dashboard,
+the editor's compare view and the asset pipeline all follow.
+
+## What is in `research/`
+
+Data only; the scripts are in `tools/`.
+
+| Path | In git | Contents |
+|---|---|---|
+| `cards/_fits.json` | yes | Line breaks, sizes and spacing read off 636 scans |
+| `cards/_titles.json` | yes | Lettering of 72 landscape titles |
+| `cards/<Name>.json`, `cards/_marks.json` | yes | Hand-corrected cards and the user's marks, once there are any |
+| `icons/` | yes | The wiki's set icons, the source of `assets/icons` |
+| `printings.json`, `wiki_versions.txt` | yes | Chosen printings; all versions on the wiki |
+| `ref/` | no | The scans in use (≈ 840, 560 MB) |
+| `ref_old/` | no | Scans that were replaced by a better printing |
+| `ref_history/` | no | All full-size printings of the base-set cards |
+| `ref_lowres/` | no | Low-resolution scans that were replaced |
+| `sym/` | no | The wiki's symbol images |
+| `out/` | no | Everything the tools write: `extract/`, `dash/`, `renders/` |
+
+To fetch the scans on a new machine (they are copyrighted: **never commit them**):
+
+```powershell
+python tools/wiki/fetch_all.py
+```
+
+```powershell
+python tools/wiki/editions.py
+```
+
+The second replaces wrong printings and rewrites `printings.json`; `--dry` only reports.
+`fetch_history.py [set]` fetches every printing of a set. If a new set comes out, update the
+randomizer's data first, then `wiki_versions.txt`.
+
+## Fonts
+
+`fonts/` is git-ignored: the user holds the licenses and the app is for local use for now. **Never
+commit them.** The app needs `Trajan Pro Bold.ttf`, `times.ttf`, `timesbd.ttf`, `timesi.ttf`,
+`timesbi.ttf` and `MinionStd-Black.otf`, and names any that are missing.

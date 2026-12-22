@@ -1,0 +1,97 @@
+# How cards are formatted
+
+Measured on second-edition scans, in **proof pixels**: portrait 1260 × 2016, landscape 2016 × 1260
+(the size of the wiki's scans, about 540 px per inch). Text sizes are em sizes.
+
+The numbers in use are the constants in the code, which are medians over hundreds of cards:
+`DEFAULT_LAYOUT` ([card.ts](../src/render/card.ts)), `DEFAULT_TEXT_STYLE`
+([layout.ts](../src/text/layout.ts)), `LANDSCAPE_LAYOUT` ([landscape.ts](../src/render/landscape.ts)) and
+`SET_STYLE` ([sets.ts](../src/render/sets.ts)). If this page and the code disagree, the code is right.
+
+## Typefaces
+
+| Use | Face |
+|---|---|
+| Titles, type line, landscape ribbons | Trajan Pro Bold; its lowercase is small caps |
+| Text, credits, Heirloom scroll | Times New Roman, regular / bold / italic |
+| Numbers in coins and debt | Minion Std Black |
+
+Printed text uses curly quotes and apostrophes; only Devil's Workshop has a straight one in its title.
+
+## Portrait
+
+| Part | Where and how |
+|---|---|
+| Title banner | y 48–215. Title 99 px centered on x 630, baseline 170.5, shrunk to fit 900 px (790 between corner values) |
+| Treasure corner values | 141 px coins centered on (136, 135) and (1115, 135) |
+| Art window | x 60–1197, y 205–1062; runs under the banner and ribbons |
+| Text box | parchment x 75–1185, y 1085–1765; text x 95–1165, y 1100–1735 |
+| Type banner | y 1775–1915. Type line 82 px, baseline 1878, centered on x ≈ 676 (660 in the base set and Intrigue) |
+| Cost coin | 141 px, centered on ≈ (143, 1854). A wider cost pushes the type line right |
+| Set icon | center ≈ (1176, 1855), ≈ 78 px high; measured per set in `assets/icons/icons.json` |
+| Credits | white Times 41.5 px, baseline 1976: "Illustration: Name" from x 75, "© YEAR Rio Grande Games" to x 1190 |
+| Heirloom scroll | yellow, at the bottom of the text box from y 1660; text 74 px. The text area then ends at y 1672 |
+| Traveller arrow | pale watermark behind the text, x 449–803, y 1130–1722 |
+
+A type line that is too wide first loses the spaces around its hyphens, then shrinks. Four or more
+types take two lines at 66 px.
+
+## Text box
+
+- **Body** 82.4 px, line pitch 1.1165 em (92 px). Every card uses this size until its text stops
+  fitting.
+- **Vanilla lines** (all bold, or a lone "+$2"): 84.5 px bold, pitch 1.278 em, no paragraph gap
+  between them. Vanilla phrases are also bold inside sentences.
+- **Paragraph gap** 33 px extra. **Dividing line** 684 × 7 px, black (white on Night), 67 px below the
+  text above and 62 px above the text below.
+- Lines are **centered**, and the whole text is centered on y ≈ 1425. Lists ("Choose one: ...") align
+  left as a block that is itself centered.
+- **When it doesn't fit**: gaps tighten and big symbols shrink a little, then the text shrinks. Vanilla
+  lines and symbols shrink only by the square root, so they stay larger than the text beside them.
+- **Line breaks** are set by hand on real cards, some balanced and some greedy. Ours are balanced
+  (landscapes: greedy); real cards' breaks are stored in `research/cards/_fits.json`.
+
+### Symbols in the text
+
+Heights beside 82.4 px text:
+
+| Symbol | Inline | Alone on its line | As a big value |
+|---|---|---|---|
+| Coin | 103 (some sets 98.5 or 93; Ways 87) | 104 | 246 |
+| Debt | 98.5 | 110 | |
+| VP shield | 86.5, its number in bold text before it | | 240, number 252 px |
+
+Numbers sit a hair (1.4 % of the height) above the symbol's middle. `{sun:+}` prints as "+1 ☀".
+
+## Costs
+
+Coin alone; debt alone; coin with debt 21 px to its right; coin with Potion 17 px to its right; Potion
+alone. `*` and `+` are small marks at the number's upper right. Details are at the top of
+[cost.ts](../src/render/cost.ts).
+
+## Landscape
+
+| Part | Where and how |
+|---|---|
+| Title plate | x 579–1416, y 42–131. Title 100 px, centered on (1005, 86.5), shrunk to fit 790 px |
+| Corner ribbon | top right at 45°, center (1830, 168), with the type's name. Size, sideways stretch and position are fixed per type (`RIBBON_WORD`); Ally is in full capitals |
+| Cost (Events, Projects) | 141 px coin centered on (136, 140) |
+| Art window | x 80–1935, y 140–896 |
+| Text box | x 80–1929, y 895–1189; text up to 1760 px wide, centered on y 1043 |
+| Set icon | bottom right of the text box; **top right** on Ways and on everything from Menagerie |
+| Credits | bold Times 44 px on the bottom bar, baseline 1218, x 112 and 1906; white on Prophecies |
+
+- **Title sizes by type**: Way 63, Prophecy 91.5, State 83.9, Boon 84.8. Some sets differ too
+  (`landscapeTitle`), and 72 cards with hand-squeezed titles are stored in
+  `research/cards/_titles.json`.
+- **Traits** have no ribbon: the plate says "Trait" and the name runs down the left panel and up the
+  right one, 97 px, with a narrower text box (x 155–1873).
+- States carry no set icon.
+
+## Sets that differ
+
+- **Empires** falls between the first- and second-edition styles: looser lines, and two fixed text
+  sizes (82 or 66 px) instead of gradual shrinking. It is kept out of all averages.
+- **Coins** come in three sizes depending on the set (93, 98.5, 103 px).
+- Menagerie, Renaissance, Nocturne and Allies have small differences of their own. All are in
+  `SET_STYLE`, and apply when that set's icon is chosen.

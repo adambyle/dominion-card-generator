@@ -7,14 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -p .",
-    "test": "vitest run",
-    "check-frame": "tsx scripts/check-frame.ts"
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
-    "@types/pngjs": "^6.0.5",
-    "pngjs": "^7.0.0",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
     "vitest": "^5.1.0"

@@ -2,8 +2,7 @@ import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadSy
 import { Editor } from "./editor/editor";
 import { newDoc, noteIds, toCardDoc, type EditorDoc } from "./editor/model";
 import { renderCard, type Resources } from "./render/card";
-import { CARD_H, CARD_W } from "./render/frame";
-import { PlateCompositor } from "./render/plates";
+import { CARD_H, CARD_W, PlateCompositor } from "./render/plates";
 import type { RenderInfo } from "./render/info";
 import { LANDSCAPE_H, LANDSCAPE_W, landscapeType, renderLandscape, type LandscapeResources } from "./render/landscape";
 

@@ -4,7 +4,6 @@
 //   await __dcg.ref("Fortune")              load the card (text, cost, types, credits, the scan's art)
 //                                           and wipe-compare with the scan; ?ref=Fortune does the same
 //   __dcg.mode("blend" | "difference" | "wipe" | "off", amount)
-//   await __dcg.compare(["Moat", "Peddler"])   text-band differences (see measure.ts)
 //   await __dcg.sheet(["Alms", "Cheap"], "name", 0.4)   ours beside the scan → research/out/renders
 //
 // Needs research/ref (scans) and the randomizer's cards.json (vite.config.ts serves both in dev).
@@ -13,11 +12,10 @@ import type { Editor } from "../editor/editor";
 import { toCardDoc } from "../editor/model";
 import { alignedScan, docFor, loadCardData, loadReg, applyFit, applyTitle, loadFits, loadTitles, savedDoc, saveDoc, scanArt } from "./cards";
 import { renderCard, type Resources } from "../render/card";
-import { CARD_H, CARD_W } from "../render/frame";
+import { CARD_H, CARD_W } from "../render/plates";
 import type { RenderInfo } from "../render/info";
 import { LANDSCAPE_H, LANDSCAPE_W, landscapeType, renderLandscape, type LandscapeResources } from "../render/landscape";
 import { loadBitmap } from "../assets/browser";
-import { compareText, formatComparison } from "./measure";
 
 type Art = ImageBitmap | HTMLCanvasElement;
 type Mode = "off" | "blend" | "difference" | "wipe";
@@ -90,19 +88,6 @@ export async function installDevTools(app: DevApp): Promise<void> {
     mode = m;
     amount = a;
     await app.render();
-  };
-
-  /** Loads each reference scan in turn and reports text-band differences. */
-  const compare = async (names: string[], patch: Record<string, unknown> = {}, raw = false) => {
-    const out: string[] = [];
-    const results: Record<string, Awaited<ReturnType<typeof compareText>>> = {};
-    for (const n of names) {
-      await load(n);
-      const r = await compareText({ ...toCardDoc(app.editor.doc), ...patch }, app.res, scan!);
-      results[n] = r;
-      out.push(formatComparison(n, r));
-    }
-    return raw ? results : out.join("\n");
   };
 
   /** Renders the current card into a fresh canvas (no overlay). */
@@ -182,7 +167,7 @@ export async function installDevTools(app: DevApp): Promise<void> {
 
   Object.assign(window, {
     __dcg: {
-      ...app, scans, ref, mode: setMode, compare, renderNow, save, sheet, getScan: () => scan,
+      ...app, scans, ref, mode: setMode, renderNow, save, sheet, getScan: () => scan,
       doc: () => app.editor.doc,
     },
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveColors } from "./colors";
 
-// Examples from research/NOTES.md §5 (checked against real cards).
+// Examples from docs/colors.md (checked against real cards).
 describe("resolveColors", () => {
   const banners = (types: string[]) => {
     const c = resolveColors(types);

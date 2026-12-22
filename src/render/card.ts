@@ -1,6 +1,6 @@
 // Portrait card renderer: art → frame → title, Treasure corner values, type line, cost, text box,
 // credits. All coordinates are in proof space (1260 × 2016, the wiki scan size); constants were
-// measured on 2nd-edition scans (research/NOTES.md §2–3) and can be nudged per card via `overrides`.
+// measured on 2nd-edition scans (docs/card-formatting.md) and can be nudged per card via `overrides`.
 // Returns where everything went (RenderInfo), which the editor uses for hit testing and the caret.
 
 import { layoutText, DEFAULT_TEXT_STYLE, type TextBoxStyle } from "../text/layout";
@@ -10,8 +10,7 @@ import { resolveColors, type CardColors, type ColorName } from "./colors";
 import { costPieces, drawValueRow, PORTRAIT_COST, type Cost, type CostAnchor, type ValuePiece } from "./cost";
 import { SET_STYLE, withSetSymbols } from "./sets";
 import { FONTS } from "./fonts";
-import type { BannerModel } from "./banner";
-import { CARD_H, CARD_W, type BoxStyle, type FrameOptions } from "./frame";
+import { CARD_H, CARD_W, type BoxStyle, type PlateCompositor } from "./plates";
 import { lineField, prefixStops, drawLine, lineWidth, type LineField, type Rect, type RenderInfo, type ValueField } from "./info";
 
 export interface CardDoc {
@@ -114,12 +113,6 @@ export const PORTRAIT_REGIONS = {
   heirloomEmpty: { x0: 340, y0: 1748, x1: 920, y1: 1790 },
 };
 
-/** Makes the blank frame for a color scheme (PlateCompositor; tune.html still uses the old model). */
-export interface FrameMaker {
-  compose(colors: CardColors, opts?: FrameOptions): Uint8ClampedArray | Promise<Uint8ClampedArray>;
-  readonly banner?: BannerModel | null;
-}
-
 export interface Overlay {
   image: ImageBitmap;
   x: number;
@@ -132,18 +125,13 @@ export interface IconSource {
 }
 
 export interface Resources {
-  compositor: FrameMaker;
+  compositor: PlateCompositor;
   symbols: SymbolImages & { coin: ImageBitmap };
   overlays?: { heirloom: Overlay; traveller: Overlay };
   icons?: IconSource;
 }
 
 const frameCache = new Map<string, ImageBitmap>();
-
-/** Forget the cached frames (after the banner tuning or masks change). */
-export function clearFrameCache(): void {
-  frameCache.clear();
-}
 
 /** The tinted frame for a color scheme, composited once and cached as a bitmap. */
 export async function frameFor(res: Resources, colors: CardColors, boxStyle?: BoxStyle): Promise<ImageBitmap> {
@@ -167,11 +155,9 @@ export function cardColors(doc: CardDoc): CardColors {
 function layoutOf(doc: CardDoc, res: Resources): Layout {
   const o = doc.overrides ?? {};
   const L = DEFAULT_LAYOUT;
-  // type-line values tuned in tune.html (assets/portrait/banner/tuning.json)
-  const tuned = res.compositor.banner?.tuning.typeLine;
   return {
     title: { ...L.title, ...o.title },
-    type: { ...L.type, ...tuned, ...o.type },
+    type: { ...L.type, ...o.type },
     cost: { ...L.cost, ...o.cost },
     cornerLeft: { ...L.cornerLeft, ...o.cornerLeft },
     cornerRight: { ...L.cornerRight, ...o.cornerRight },

@@ -1,0 +1,61 @@
+# Rebuilding the assets
+
+The images in `assets/` are finished and committed; the app never needs this. Rebuild only to change
+how a plate looks. The templates are final, so do that only when the user asks.
+
+Needs Python with `pip install -r tools/extract/requirements.txt`, and the scans
+([sources.md](sources.md)).
+
+## Idea
+
+Every card of a color prints the same blank frame. Line up all scans of a color, even out the
+differences between print runs, and take the median of what is not text, symbols or art: the blank card
+is left.
+
+## Steps
+
+Run in this order from the repo root. Intermediates go to `research/out/extract/` (git-ignored).
+
+| # | Script (`tools/extract/`) | Does |
+|---|---|---|
+| 1 | `register.py` | Aligns every scan (they are off by a few px) → `reg.json`, which the dashboard also uses |
+| 2 | `stack.py [name ...]` | One blank card per color or landscape type, with holes where every card has ink. The slow step |
+| 3 | `fill.py` | Fills the holes of the portrait plates from Action's paint |
+| 4 | `matte.py` | How opaque the frame is around the art window |
+| 5 | `split.py` | The line between the colors on two-color banners |
+| 6 | `publish.py` | Writes `assets/portrait`: plates, opacity, split, box tints, `plates.json`; derives Shelter and Curse |
+| 7 | `overlays.py` | Heirloom scroll and Traveller arrow. **Always after `publish.py`**, which rewrites `plates.json` |
+| 8 | `landscape_fill.py` | Writes `assets/landscape` (needs 2 and 4) |
+| 9 | `icons.py` | Set icons and where each set prints them → `assets/icons` (needs only 1) |
+
+Steps 3, 6, 7, 8 and 9 take under two minutes together. Run from the same intermediates they reproduce
+the committed files exactly, so `git diff` shows precisely what a change did.
+
+- `common.py` holds the paths, color rules and scan selection (`trusted()` follows
+  `research/printings.json`).
+- `stack.py` uses an earlier run's opacity masks when they exist. From nothing, run 2–4 and then repeat
+  them once.
+- `seed/` holds two results of the very first extraction that later steps still start from:
+  `frame_action.png` (fills holes in Action) and `regions.png` (a map of banner, ribbon and box areas).
+  Their scripts are gone; don't delete the images.
+- The two-color text box constants (`FILL`, `FILL_PAIRS`) are measured values at the top of
+  `publish.py`.
+
+## Files the app loads
+
+| File | Contents |
+|---|---|
+| `portrait/plates/<color>.jpg` | Blank card per color |
+| `portrait/alpha_a.png`, `alpha_b.png` | Art-window opacity for the two banner shapes |
+| `portrait/split.png`, `box.png`, `fields/*_box.png` | Color line, parchment area, box tints |
+| `portrait/plates.json` | Which opacity each plate uses, box constants, overlay positions |
+| `portrait/heirloom.png`, `traveller.png` | Overlays |
+| `landscape/<type>.jpg`, `alpha.png`, `alpha_trait.png` | Blank landscapes and their opacity |
+| `icons/<set>.png`, `icons.json` | Set icons, with center and height per card shape |
+| `symbols/*.png` | Coin, VP, Potion (from the wiki); debt and Sun (extracted from scans, as the wiki's don't match print) |
+
+## Older tools in git
+
+Commit `ffe417e` is the last with the first extraction (color lookup tables), its pixel check, and
+`tune.html`, the bottom-banner tuner with its tuned values in `assets/portrait/banner/`. All were
+replaced by the plates above.

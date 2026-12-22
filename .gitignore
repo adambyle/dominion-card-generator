@@ -1,11 +1,14 @@
-fonts/
-research/out/
-research/ref/
-research/sym/
-research/*.log
 node_modules/
 dist/
 __pycache__/
-research/ref_lowres/
+
+# licensed fonts and copyrighted card scans: never commit
+fonts/
+research/ref/
 research/ref_history/
+research/ref_lowres/
 research/ref_old/
+research/sym/
+
+# what the tools write
+research/out/

@@ -1,0 +1,87 @@
+# How the generator works
+
+TypeScript and Vite, no UI framework. `npm run dev` serves the repo root on port 5180.
+
+```
+EditorDoc  ──toCardDoc()──►  CardDoc  ──►  renderCard / renderLandscape  ──►  canvas
+ (editor)                   (renderer)                 │
+                                                       └──►  RenderInfo  ──►  editor (caret, outlines)
+```
+
+The renderer draws straight onto a 1260 × 2016 (or 2016 × 1260) canvas, so the screen, the downloaded
+PNG and the comparison with scans are the same picture.
+
+## Folders
+
+| Folder | Contents |
+|---|---|
+| `src/main.ts` | Starts the app: loading, render loop, art, download, saving to the browser's storage |
+| `src/editor/` | The document model and the on-card editor ([editor.md](editor.md)) |
+| `src/render/` | Drawing a card |
+| `src/text/` | Text markup, layout and painting |
+| `src/assets/` | Loading plates, icons, symbols and fonts |
+| `src/dev/` | Comparison tools, only in the dev server ([dev-tools.md](dev-tools.md)) |
+| `assets/` | Finished images ([asset-pipeline.md](asset-pipeline.md)) |
+
+## Rendering (`src/render/`)
+
+- `card.ts`: portrait cards. Art → frame → overlays and icon → title, corner values, cost, type line,
+  text, credits. `DEFAULT_LAYOUT` holds the positions; `CardDoc.overrides` can change any of them.
+- `plates.ts`: the blank frame for a color scheme. One color is a finished plate; two colors mix two
+  plates ([colors.md](colors.md)). Works on plain pixel arrays; `card.ts` caches the result.
+- `landscape.ts`: landscape cards, one finished plate per type. Used when the type line has a landscape
+  type; `CardDoc.landscape` overrides positions.
+- `cost.ts`: rows of coins, debt, Potions and VP, for costs and corner values.
+- `sets.ts`: what differs per set, keyed by set icon.
+- `info.ts`: `RenderInfo` (where each part and each character went), and `drawLine` / `lineWidth` for
+  Trajan lines. They draw around apostrophes in pieces, because the browser kerns them too tightly.
+- `resample.ts`: bicubic upsampling of the small tint fields.
+
+## Text (`src/text/`)
+
+- `markup.ts`: markup → blocks. `layout.ts`: blocks → placed text, symbols and lines; pure, and tested
+  with a fake measurer. `paint.ts`: onto the canvas.
+- Fitting: tighten the gaps, then shrink the text, unless the document fixes its size.
+- Everything adjustable is in `TextBoxStyle`. Defaults → set style → `CardDoc.textStyle`.
+
+### Text markup
+
+The same as in the randomizer's card data:
+
+| Markup | Result |
+|---|---|
+| `**bold**`, `*italic*` | |
+| new line | new paragraph |
+| `---` alone on a line | dividing line |
+| `{br}` | line break inside a paragraph |
+| `> text` | list line, aligned left |
+| `{coin:+2}`, `{cost:5}` | coin, with an optional sign and number |
+| `{debt:4}`, `{vp:1}`, `{potion}`, `{sun:+}` | other symbols |
+| `{card:Name}` | a card name (plain text) |
+
+A line with only `{cost:N}` or `{vp:N}` becomes a big value. A line that is all bold, or a lone "+coin",
+is a vanilla line. In the editor users don't type markup; it is how real cards are loaded.
+
+## What can be drawn
+
+All ten portrait colors and every pair of them; the eleven landscape types; coin, debt, Potion, VP and
+Sun; every cost arrangement; Treasure corner values; Heirloom scroll; Traveller arrow (when the types
+include Traveller); lists; all set icons.
+
+**Not drawn, on purpose**: base cards with full art, double cards, pile markers, mats, card backs.
+
+**Small known differences from print**: Sacrifice's aligned second column (the user said not now), Gold
+Mine's larger debt number, and brightness differences between print runs.
+
+## Checks
+
+```powershell
+npm test
+```
+
+```powershell
+npm run typecheck
+```
+
+After a change to layout or drawing, also re-check the affected cards on the
+[dashboard](dev-tools.md).

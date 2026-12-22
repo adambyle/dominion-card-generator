@@ -1,7 +1,7 @@
 // Landscape cards (2016 × 1260): Events, Landmarks, Projects, Ways, Allies, Traits, Prophecies,
 // States, Artifacts, Boons, Hexes. One color per type, like the real cards (user decision), so
 // each type has its own finished plate (assets/landscape/<type>.jpg, built by
-// tools/extract/landscape.py) drawn over the art through a shared opacity mask.
+// tools/extract/landscape_fill.py) drawn over the art through a shared opacity mask.
 //
 // Geometry measured on scans (Alms, Aqueduct, Way of the Frog, Cheap, …):
 //   title plate x 579–1416, y 42–131: title Trajan ≈ 100 px (Ways: 63 px), shrunk to fit ≈ 790 px,

@@ -1,5 +1,5 @@
-// Card color rules (research/NOTES.md §5). Mirrors resolve_colors / box_colors in
-// tools/extract/common.py, which the frame assets were checked against.
+// Card color rules (docs/colors.md). tools/extract/common.py has the same
+// rules for sorting the scans by color.
 
 export type ColorName =
   | "action" | "treasure" | "victory" | "curse" | "reaction" | "duration" | "reserve"

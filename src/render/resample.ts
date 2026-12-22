@@ -1,7 +1,6 @@
 // Bicubic upsampling that matches OpenCV's cv2.resize(..., INTER_CUBIC) on float images
 // (a = -0.75, half-pixel centers, edge pixels replicated). The extraction tools store the smooth
-// color fields at 1/8 scale and upsample them this way, so matching it keeps the browser render
-// identical to tools/extract/compose.py.
+// color fields at 1/8 scale, measured against this same upsampling.
 
 const A = -0.75;
 

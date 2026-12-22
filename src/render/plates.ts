@@ -10,10 +10,25 @@
 // Pure: works on pixel arrays, so it runs the same in the browser and in Node.
 
 import type { CardColors, ColorName } from "./colors";
-import { CARD_H, CARD_W, type BoxStyle, type FrameOptions, type SmallImage } from "./frame";
 import { UpsampledField } from "./resample";
 
+export const CARD_W = 1260;
+export const CARD_H = 2016;
+
 type RGB = [number, number, number];
+
+export interface SmallImage {
+  width: number;
+  height: number;
+  rgb: Uint8Array; // width × height × 3
+}
+
+export type BoxStyle = "edge" | "fill";
+
+export interface FrameOptions {
+  /** Two-color text box style; default depends on the color pair (spec.box.fillPairs). */
+  boxStyle?: BoxStyle;
+}
 
 export interface PlateSpec {
   /** Opacity image of each color's banner layout, moved `dy` rows down. */

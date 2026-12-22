@@ -1,20 +1,39 @@
-# Dominion Card Image Generator
+# Dominion Card Generator
 
-This is a web-app to generate mockups of fan cards for the deckbuilder card game [dominion](http://wiki.dominionstrategy.com).
-You can find more information and discussion of the project in the [fan cards section of the dominion strategy forum](http://forum.dominionstrategy.com/index.php?topic=16622.msg791247#new).
+Makes [Dominion](https://wiki.dominionstrategy.com) cards that look like the printed ones. You edit
+directly on the card: click a part, type, and download a PNG.
 
-Open the web-app [here](https://shardofhonor.github.io/dominion-card-generator/), start creating your own cards and share them with us! 
+It is a rewrite of [shardofhonor's generator](https://github.com/shardofhonor/dominion-card-generator),
+whose code is kept in `legacy/`. The card templates and text layout are done and checked against real
+cards; the editor is still a prototype.
+
+## Run it
+
+```powershell
+npm install
 ```
-https://shardofhonor.github.io/dominion-card-generator/
+
+```powershell
+npm run dev
 ```
 
-### Disclaimer
+Then open http://localhost:5180. The card fonts (Trajan Pro, Times New Roman, Minion) are licensed and
+not included: put them in `fonts/`, with the names listed in [docs/sources.md](docs/sources.md#fonts).
 
-The design of the cards is property of the creator of the game, Donald X. Vaccarino and Rio Grande Games.
+Tests: `npm test`. Types: `npm run typecheck`.
 
-### Run it yourself
-This project runs directly on GitHub Pages.
-If you want to host the generator yourself, please also run your own version of [cors-anywhere](https://github.com/Rob--W/cors-anywhere), whitelist your server and replace the following URL within the sourcecode.
-```
-https://dominion-card-generator-cors.herokuapp.com/
-```
+## Folders
+
+| Folder | Contents |
+|---|---|
+| `src/` | The app |
+| `assets/` | Card frames, icons and symbols |
+| `docs/` | [Reference](docs/README.md): the game, card formatting, sources, code, tools |
+| `tools/` | Python scripts that fetch scans and build the assets |
+| `research/` | Data read off real cards; scans and tool output stay out of git |
+| `legacy/` | The original generator |
+
+## Disclaimer
+
+The design of the cards is the property of Donald X. Vaccarino, the creator of the game, and Rio Grande
+Games.

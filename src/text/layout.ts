@@ -1,7 +1,7 @@
 // Text-box layout: blocks → positioned glyph runs, symbols and rules. Pure (the caller passes a
 // text measurer), so it can be unit-tested and the editor can draw guides from the result.
 //
-// Model (constants measured on 2nd-edition scans, research/NOTES.md §3):
+// Model (constants measured on 2nd-edition scans, docs/card-formatting.md):
 // - Body text Times 85 px, baseline pitch 1.082 em (92 px). Vanilla lines (+1 Card, +$2) Times
 //   Bold 90 px, pitch 1.2 em (108 px; 100 px when tight), no paragraph gap between them.
 // - Symbols (src/dev/symbols.ts): coins 103 px tall beside 82 px text, shrinking only by the square

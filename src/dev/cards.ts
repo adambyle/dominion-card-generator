@@ -1,5 +1,5 @@
 // Dev-only: real cards from the randomizer's card data (served at /dev/cards.json) and their wiki
-// scans (research/ref, listed at /dev/scans.json). Shared by the compare tools and tune.html.
+// scans (research/ref, listed at /dev/scans.json). Shared by the compare tools and the dashboard.
 
 import { chars, costNodes, elementsFromMarkup, newDoc, noteIds, SET_ICONS, type EditorDoc } from "../editor/model";
 import { LANDSCAPE_LAYOUT } from "../render/landscape";
@@ -42,7 +42,7 @@ export function cleanText(t: string): string {
 }
 
 /** Card records by scan file name ("Merchant Ship.jpg"), and the scan file names on disk: second-edition
- *  cards and printings only (research/editions.py writes the list). */
+ *  cards and printings only (tools/wiki/editions.py writes the list). */
 export async function loadCardData(): Promise<{ byFile: Map<string, CardRecord>; scans: string[] }> {
   const [cards, scans, printings] = (await Promise.all([
     fetch("/dev/cards.json").then((r) => (r.ok ? r.json() : { cards: [] })).catch(() => ({ cards: [] })),

@@ -12,7 +12,6 @@ const DASH = resolve("research/out/dash");
 const CARDS = resolve("research/cards");
 /** File names from card names: no path separators, no leading dot. */
 const SAFE = /^(?!\.)[^\\/:*?"<>|]+$/;
-const BANNER = resolve("assets/portrait/banner");
 
 /** Dev-only endpoints for the reproduction view: card data and the local scan list. */
 function devData(): Plugin {
@@ -78,29 +77,8 @@ function devData(): Plugin {
   };
 }
 
-/** Dev-only: tune.html saves the banner tuning and hand-edited masks into assets/portrait/banner. */
-function devTune(): Plugin {
-  return {
-    name: "dcg-dev-tune",
-    configureServer(server) {
-      // POST /dev/banner?file=tuning.json | mask_<color>.png   body: the file
-      server.middlewares.use("/dev/banner", (req, res) => {
-        if (req.method !== "POST") return void res.writeHead(405).end();
-        const file = new URL(req.url ?? "", "http://x").searchParams.get("file") ?? "";
-        if (!/^(tuning\.json|mask_[a-z]+\.png)$/.test(file)) return void res.writeHead(400).end("bad file");
-        const chunks: Buffer[] = [];
-        req.on("data", (c: Buffer) => chunks.push(c));
-        req.on("end", () => {
-          writeFileSync(resolve(BANNER, file), Buffer.concat(chunks));
-          res.end("ok");
-        });
-      });
-    },
-  };
-}
-
 export default defineConfig({
   publicDir: false,
-  plugins: [devData(), devTune()],
+  plugins: [devData()],
   server: { port: 5180 },
 });

@@ -20,7 +20,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
-from common import ASSETS, H, REF, W, WORK, load, save
+from common import ASSETS, H, REF, SEED, W, WORK, load, save
 from fill import leftover_ink, smooth_fill
 from register import load_reg, read
 from stack import REFERENCE, apply_tone, fit_tone, grain, placement, shifted
@@ -31,6 +31,8 @@ ALPHA = {"action": ("a", 0), "treasure": ("a", 0), "victory": ("a", 1), "reserve
          "duration": ("b", 0), "reaction": ("b", 2)}
 BOX = (75, 1085, 1185, 1765)
 SCALE = 8
+SIDE = {"y0": 1340, "y1": 1490}   # where edge-tinted boxes pass from color 1 to color 2
+NIGHT_EDGE = 0.314               # strength of the other color at the edges of a Night box
 # Two-color boxes, measured on the scans: which pairs are filled right to the center (the rest are
 # tinted at the edges only), each color's flat tint over Action's parchment, and how much of color 2
 # shows by row. The blend depends on color 1 (or on a Shelter below).
@@ -108,7 +110,7 @@ def box_mask():
     """The parchment: the old box region, with its lower border (against the type banner and its
     flaps) traced from the two-color cards, where the box is color 2 and the paper color 1."""
     v = np.load(os.path.join(WORK, "split_med.npy"))
-    old = load(os.path.join(ASSETS, "regions.png"), "L")
+    old = load(os.path.join(SEED, "regions.png"), "L")
     m = (old == 4).astype(np.float32)
     low = np.nan_to_num(np.clip(v[1720:1812, 60:1200], 0, 1), nan=0.0)
     low = cv2.medianBlur((low * 255).astype(np.uint8), 5)
@@ -149,7 +151,7 @@ def paper_box(action):
 
 def paint_mask(action):
     """The colorable paper (banners, ribbons, flaps) of the Action layout, soft-edged."""
-    m = np.isin(load(os.path.join(ASSETS, "regions.png"), "L"), (1, 2, 3)).astype(np.float32)
+    m = np.isin(load(os.path.join(SEED, "regions.png"), "L"), (1, 2, 3)).astype(np.float32)
     m = np.maximum(cv2.GaussianBlur(m, (0, 0), 0.8), flaps(action))
     # the wooden rods, which the old regions partly count as paper
     a = cv2.GaussianBlur(action, (0, 0), 1.5).astype(int)
@@ -244,11 +246,10 @@ if __name__ == "__main__":
     save(alpha_for("duration"), os.path.join(ASSETS, "alpha_b.png"))
     with ThreadPoolExecutor(4) as ex:
         list(ex.map(lambda n: write_jpg(under_art(P[n], alpha_for(n)), os.path.join(ASSETS, "plates", f"{n}.jpg")), P))
-    old = json.load(open(os.path.join(ASSETS, "colors.json")))["box"]
     boxes = {n: box_field(n, P[n], P["action"]) for n in ("treasure", "duration", "reaction", "victory", "reserve", "ruins", "shelter")}
     spec = {"plates": {n: {"alpha": f"alpha_{a}.png", "dy": dy} for n, (a, dy) in ALPHA.items()},
-            "box": {"rect": BOX, "side": old["side"], "fill": FILL, "fillPairs": FILL_PAIRS,
-                    "nightEdge": old["night"]["edgeStrength"], "colors": boxes}}
+            "box": {"rect": BOX, "side": SIDE, "fill": FILL, "fillPairs": FILL_PAIRS,
+                    "nightEdge": NIGHT_EDGE, "colors": boxes}}
     json.dump(spec, open(os.path.join(ASSETS, "plates.json"), "w"), indent=1)
     for n, b in boxes.items():
         print(n, b["center"], b["edge"])
