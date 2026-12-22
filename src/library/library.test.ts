@@ -85,7 +85,9 @@ describe("library", () => {
     await add("Bank", "Treasure", { coin: 3, debt: 0, potion: false });
     await add("Loan", "Action", { coin: null, debt: 8, potion: false });
     const by = (s: Parameters<typeof sortCards>[1]) => sortCards(lib.cardsOf(set.id), s).map((c) => cardName(c.doc));
-    expect(by("name")).toEqual(["Bank", "Feast", "Loan", "Vial", "Zed"]);
+    expect(by("name")).toEqual(["Bank", "Loan", "Vial", "Zed", "Feast"]); // landscapes apart
+    expect(sortCards(lib.cardsOf(set.id), "name", false).map((c) => cardName(c.doc))).toEqual(["Bank", "Feast", "Loan", "Vial", "Zed"]);
+    expect(by("set")).toEqual(["Zed", "Feast", "Vial", "Bank", "Loan"]);
     expect(by("cost")).toEqual(["Loan", "Bank", "Vial", "Zed", "Feast"]);
     expect(by("type")).toEqual(["Loan", "Vial", "Zed", "Bank", "Feast"]);
     const st = statsOf(lib.cardsOf(set.id).map((c) => c.doc));
@@ -200,7 +202,8 @@ describe("set files", () => {
   });
 
   it("keeps a full document unchanged", () => {
-    const d: EditorDoc = { ...card("Pixie"), text: { pitch: 1.2 }, art: { id: "x" }, color2: "none", boxStyle: "half", icon: "nocturne", scroll: false };
+    const d: EditorDoc = { ...card("Pixie"), text: { pitch: 1.2 }, art: { id: "x" }, color2: "none", boxStyle: "half", icon: "nocturne", scroll: false, level: true };
+    d.cost = [{ t: "s", s: "coin", v: "8" }, { t: "s", s: "debt", v: "8", dx: 3, dy: -4.5 }];
     d.elements[0]!.k = 0.8;
     Object.assign(d, {
       art: { id: "x", zoom: 1.5, x: 0.2 }, shape: "landscape", plate: "way",

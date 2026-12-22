@@ -39,7 +39,8 @@ PNG and the comparison with scans are the same picture.
 - `tweak.ts`: the user's own size, place and width of a part (`Tweak`), its own text box, and where the art
   lies (`ArtPlacement`: zoom, and which point of the picture is in the middle of the window). Both card
   shapes use it. Without them a card is drawn exactly by the templates.
-- `cost.ts`: rows of coins, debt, Potions and VP, for costs and corner values.
+- `cost.ts`: rows of coins, debt, Potions and VP, for costs and corner values. As printed, or level (`CardDoc.level`); a piece can
+  have a move of its own (`ValuePiece.dx`, `dy`).
 - `sets.ts`: what differs per set. Only used to reproduce real cards (`CardDoc.printing`).
 - `info.ts`: `RenderInfo` (where each part and each character went, and the size in effect next to the automatic one), and `drawLine` / `lineWidth` for
   Trajan lines. They draw around apostrophes in pieces, because the browser kerns them too tightly.

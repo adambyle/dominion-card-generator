@@ -10,12 +10,13 @@ import { FONTS } from "../render/fonts";
 import type { PartInfo, Rect, RenderInfo } from "../render/info";
 import { artAt, placeArt } from "../render/tweak";
 import type { Sym } from "../text/markup";
+import { pieceScale } from "../render/cost";
 import {
   deleteBack, deleteForward, deleteSelection, insertNodes, insertSymbol, insertText, moveH, normalizeTypes,
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  bigParts, isEmpty, newElement, noteIds, plain, setArtPlace, setTextBox, setTweak, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type TextElement,
+  bigParts, isEmpty, isValueField, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
@@ -32,6 +33,8 @@ type Hit =
   | { kind: "area"; at: "start" | "end" }
   | { kind: "part"; id: PartId }
   | { kind: "partHandle"; id: PartId; edge: Edge }
+  /** One symbol of a cost or corner value, while they are moved one by one. */
+  | { kind: "piece"; id: ValueFieldId; src: number }
   | { kind: "art" };
 
 type Drag =
@@ -40,6 +43,8 @@ type Drag =
   | { kind: "resize"; id: number; edge: "top" | "bottom"; y: number; start: number; recorded?: boolean }
   /** `again`: the part was selected before, so a click without a move goes to what is under it. */
   | { kind: "part"; id: PartId; x: number; y: number; dx: number; dy: number; ink: Rect; lines: Guide[]; moved: boolean; again: boolean }
+  /** `dx`, `dy`: the symbol's own move at the start. */
+  | { kind: "piece"; id: ValueFieldId; src: number; x: number; y: number; dx: number; dy: number; ink: Rect; lines: Guide[]; moved: boolean; again: boolean }
   | { kind: "partSize"; id: PartId; edge: Edge; x: number; y: number; rect: Rect; part: PartInfo | null; lines: Guide[]; moved: boolean }
   | { kind: "pan"; x: number; y: number; rect: Rect; moved: boolean };
 
@@ -89,6 +94,8 @@ export interface EditorHost {
   pickArt(): void;
   pasteArt(data: DataTransfer): boolean;
   hasArt(): boolean;
+  /** A right-click on the card, or the menu key; what it is about is selected by then. */
+  menu(at: { x: number; y: number }): void;
 }
 
 interface Snapshot {
@@ -153,6 +160,8 @@ export class Editor {
   artActive = false;
   /** The part whose frame is selected (not its text). */
   private frame: PartId | null = null;
+  /** The symbol of that part that is moved by itself, by its index in the content. */
+  private pieceAt: number | null = null;
   private guides: Guide[] = [];
   private hoverQuiet = false;
   private lastPointer = { x: NaN, y: NaN };
@@ -174,6 +183,12 @@ export class Editor {
     o.addEventListener("pointerup", (e) => this.onPointerUp(e));
     o.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
     o.addEventListener("pointercancel", () => this.endDrag());
+    o.addEventListener("contextmenu", (e) => this.onContext(e));
+    // the menu key, or Shift+F10
+    host.input.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      host.menu(this.menuPoint());
+    });
     o.addEventListener("pointerleave", () => {
       if (!this.drag) this.setHover(null);
     });
@@ -215,7 +230,8 @@ export class Editor {
   }
 
   selectPart(id: PartId | null): void {
-    if (this.frame === id) return;
+    if (this.frame === id && this.pieceAt === null) return;
+    this.pieceAt = null;
     this.frame = id;
     if (id) {
       this.artActive = false;
@@ -224,6 +240,23 @@ export class Editor {
       this.host.input.focus({ preventScroll: true });
     }
     this.draw();
+  }
+
+  /** The symbol of a cost or corner value that is selected by itself. */
+  get piece(): { id: ValueFieldId; src: number } | null {
+    const { frame: id, pieceAt: src } = this;
+    return id && src !== null && isValueField(id) && this.doc[id][src]?.t === "s" ? { id, src } : null;
+  }
+
+  /** Selects one symbol of a value row; the others can then be clicked too. */
+  selectPiece(id: ValueFieldId, src: number): void {
+    this.selectPart(id);
+    this.pieceAt = src;
+    this.draw();
+  }
+
+  private pieceBox(id: ValueFieldId, src: number): Rect | null {
+    return this.info?.[id]?.pieces.find((p) => p.piece.src === src) ?? null;
   }
 
   setArtActive(on: boolean): void {
@@ -277,6 +310,7 @@ export class Editor {
     this.st = null;
     this.selected = null;
     this.frame = null;
+    this.pieceAt = null;
     this.changed();
   }
 
@@ -470,6 +504,134 @@ export class Editor {
     return !!next;
   }
 
+  // --- what the menus do -----------------------------------------------------------------------
+
+  /** Whether the menus can put a symbol where the caret is; without one it starts a new paragraph. */
+  takes(sym: Sym): boolean {
+    if (!this.focus) return true;
+    const rules = this.rulesOf(this.focus);
+    return rules === "para" || ((rules === "cost" || rules === "value") && sym !== "vp" && sym !== "sun");
+  }
+
+  addSymbol(sym: Sym): void {
+    if (!this.takes(sym)) return;
+    if (!this.st) this.addText("end");
+    this.symbol(sym);
+  }
+
+  /** A new paragraph under the element being edited or selected, or at the end. */
+  addParagraph(): void {
+    const cur = this.element;
+    if (!cur) return this.addText("end");
+    this.record("New paragraph");
+    const fresh = newElement();
+    this.doc.elements.splice(this.doc.elements.indexOf(cur) + 1, 0, fresh);
+    this.setFocus({ kind: "el", id: fresh.id }, { i: 0 });
+  }
+
+  /** A dividing line at the caret (which splits the paragraph), under the selected element, or at the end.
+   *  Typing goes on below it. */
+  addRule(): void {
+    this.record("Add dividing line");
+    const els = this.doc.elements, cur = this.element, rule = newElement("rule");
+    const { st } = this;
+    let at = cur ? els.indexOf(cur) + 1 : els.length;
+    if (st && cur?.kind === "para" && cur.nodes.length) {
+      const i = st.caret.inner !== undefined ? st.caret.i + 1 : st.caret.i;
+      if (i === 0) at--; // before the first letter: above
+      else if (i < cur.nodes.length) {
+        const tail = newElement("para", cur.nodes.splice(i));
+        for (const part of [cur.nodes, tail.nodes]) trim(part);
+        if (cur.k) tail.k = cur.k;
+        if (cur.align) tail.align = cur.align;
+        els.splice(at, 0, tail);
+      }
+    }
+    els.splice(at, 0, rule);
+    let next = els[at + 1];
+    if (!next) els.push((next = newElement()));
+    else if (!st || next.kind === "rule") return this.reselect(rule.id);
+    this.setFocus({ kind: "el", id: next.id }, { i: 0 });
+    this.changed();
+  }
+
+  private reselect(id: number): void {
+    this.select(id);
+    this.changed();
+  }
+
+  /** Deletes the element being edited or selected. */
+  deleteCurrent(): void {
+    const el = this.element;
+    if (!el) return;
+    this.setFocus(null);
+    this.deleteElement(el.id);
+  }
+
+  selectText(): void {
+    if (!this.st) return;
+    selectAll(this.st);
+    this.draw();
+  }
+
+  get hasSelection(): boolean {
+    return !!this.st && !!selection(this.st);
+  }
+
+  /** Whether text here can be bold or italic, and is. */
+  styled(): { b: boolean; i: boolean } | null {
+    return this.st && this.element?.kind === "para" ? { b: styleState(this.st, "b"), i: styleState(this.st, "i") } : null;
+  }
+
+  /** Copies or cuts the selected text for a menu (the keys go through onCopy). */
+  async copyText(cut: boolean): Promise<void> {
+    const text = this.take(cut);
+    if (text !== null) await navigator.clipboard.writeText(text);
+  }
+
+  /** Whether a right-click at a point falls on the selected text. */
+  private inSelection(t: Target, pos: Pos | null): boolean {
+    const sel = this.st && this.focus && sameTarget(this.focus, t) ? selection(this.st) : null;
+    return !!sel && !!pos && pos.i >= sel[0] && pos.i <= sel[1];
+  }
+
+  /** Right-click: selects what is there, then opens its menu. */
+  private onContext(e: MouseEvent): void {
+    e.preventDefault();
+    this.endDrag();
+    const [x, y] = this.toProof(e);
+    let h = this.hit(x, y);
+    // a selected text box covers what is in it
+    if (h?.kind === "part" && h.id === "text") h = this.hit(x, y, true) ?? h;
+    if (!h) this.clear();
+    else {
+      if (h.kind !== "art") this.setArtActive(false);
+      if (h.kind === "art") this.setArtActive(true);
+      else if (h.kind === "area") this.selectPart("text");
+      else if (h.kind === "piece") this.selectPiece(h.id, h.src);
+      else if (h.kind === "part" || h.kind === "partHandle") {
+        if (this.focus?.kind !== "field" || this.focus.id !== h.id) this.selectPart(h.id);
+      } else if (h.kind === "handle" || (h.kind === "el" && (h.border || h.id === this.selected))) {
+        this.selectPart(null);
+        this.select(h.id);
+      } else {
+        const t: Target = h.kind === "el" ? { kind: "el", id: h.id } : { kind: "field", id: h.id };
+        const pos = this.stopAt(t, x, y);
+        this.selectPart(null);
+        if (!this.inSelection(t, pos)) this.setFocus(t, pos ?? undefined);
+      }
+    }
+    this.host.menu({ x: e.clientX, y: e.clientY });
+  }
+
+  /** Where the menu key opens the menu: at the part it is about. */
+  private menuPoint(): { x: number; y: number } {
+    const b = this.host.overlay.getBoundingClientRect(), s = this.scale();
+    const t: Target | null = this.focus ?? (this.selected !== null ? { kind: "el", id: this.selected } : null);
+    const r = (t ? this.targetRect(t) : this.frame ? this.partFrame(this.frame)?.rect : this.artActive ? this.info?.art : null) ?? { x0: 0, y0: 0, x1: 0, y1: 0 };
+    return { x: b.left + r.x0 * s + 16, y: b.top + ((r.y0 + r.y1) / 2) * s };
+  }
+
   private addText(at: "start" | "end"): void {
     this.record("Add text");
     const el = newElement();
@@ -545,7 +707,7 @@ export class Editor {
 
   // --- hit testing ----------------------------------------------------------------------------
 
-  private toProof(e: PointerEvent): [number, number] {
+  private toProof(e: MouseEvent): [number, number] {
     const r = this.host.overlay.getBoundingClientRect();
     const s = this.scale();
     return [(e.clientX - r.left) / s, (e.clientY - r.top) / s];
@@ -571,7 +733,12 @@ export class Editor {
     const inside = (r: Rect, pad = 0) => x >= r.x0 - pad && x <= r.x1 + pad && y >= r.y0 - pad && y <= r.y1 + pad;
     const cur = through ? null : this.part;
     const frame = cur && this.partFrame(cur);
-    if (cur && frame) {
+    const piece = through ? null : this.piece;
+    if (piece) {
+      const on = info[piece.id]?.pieces.filter((p) => inside(p) && p.piece.src !== undefined && this.doc[piece.id][p.piece.src]?.t === "s") ?? [];
+      const src = (on.find((p) => p.piece.src === piece.src) ?? on[on.length - 1])?.piece.src;
+      if (src !== undefined) return { kind: "piece", id: piece.id, src };
+    } else if (cur && frame) {
       const g = GRIP / s;
       for (const edge of frame.edges) {
         const [hx, hy] = edgePoint(frame.rect, edge);
@@ -621,7 +788,7 @@ export class Editor {
     o.style.cursor = !h ? "default"
       : h.kind === "handle" ? "ns-resize"
       : h.kind === "partHandle" ? `${h.edge}-resize`
-      : h.kind === "part" || (h.kind === "el" && (h.border || h.id === this.selected)) ? "move"
+      : h.kind === "part" || h.kind === "piece" || (h.kind === "el" && (h.border || h.id === this.selected)) ? "move"
       : h.kind === "art" ? (this.artActive && this.info?.picture ? "grab" : "pointer")
       : "text";
     this.draw();
@@ -645,11 +812,20 @@ export class Editor {
   private press(h: Hit, x: number, y: number, e: PointerEvent, double: boolean): void {
     const info = this.info!;
     if (h.kind !== "art") this.setArtActive(false);
-    if (h.kind !== "part" && h.kind !== "partHandle") this.selectPart(null);
+    if (h.kind !== "part" && h.kind !== "partHandle" && h.kind !== "piece") this.selectPart(null);
     switch (h.kind) {
+      case "piece": {
+        const again = this.pieceAt === h.src;
+        if (!again) this.selectPiece(h.id, h.src);
+        const n = this.doc[h.id][h.src] as SymNode, ink = this.pieceBox(h.id, h.src)!;
+        const others = info[h.id]!.pieces.filter((p) => p !== ink);
+        const mid = others.flatMap((p): Guide[] => [{ axis: "x", at: (p.x0 + p.x1) / 2 }, { axis: "y", at: (p.y0 + p.y1) / 2 }]);
+        this.drag = { kind: "piece", id: h.id, src: h.src, x, y, dx: n.dx ?? 0, dy: n.dy ?? 0, ink, lines: [...mid, ...snapLines(info, h.id)], moved: false, again };
+        return;
+      }
       case "part": {
         const again = this.frame === h.id;
-        if (this.part !== h.id) this.selectPart(h.id);
+        if (this.part !== h.id || this.pieceAt !== null) this.selectPart(h.id);
         const { x0, y0 } = info.text.box, a = info.text.autoBox;
         const own = h.id === "text" ? { dx: x0 - a.x0, dy: y0 - a.y0 } : tweakOf(this.doc, h.id);
         const rect = this.partFrame(h.id)!.rect;
@@ -760,12 +936,13 @@ export class Editor {
         this.host.overlay.style.cursor = "move";
         this.draw();
       }
-    } else if (d.kind === "part" || d.kind === "partSize" || d.kind === "pan") {
+    } else if (d.kind === "part" || d.kind === "piece" || d.kind === "partSize" || d.kind === "pan") {
       if (!d.moved && Math.hypot(x - d.x, y - d.y) * this.scale() < 3) return;
       const free = e.altKey; // Alt: no snapping
-      if (!d.moved) this.record(d.kind === "part" ? `Move ${partName(d.id)}` : d.kind === "pan" ? "Move art" : `Resize ${partName(d.id)}`);
+      if (!d.moved) this.record(d.kind === "part" ? `Move ${partName(d.id)}` : d.kind === "piece" ? "Move symbol" : d.kind === "pan" ? "Move art" : `Resize ${partName(d.id)}`);
       d.moved = true;
       if (d.kind === "part") this.movePart(d, x, y, free);
+      else if (d.kind === "piece") this.movePiece(d, x, y, free);
       else if (d.kind === "partSize") this.sizePart(d, x, y, free);
       else this.panTo(d.rect, x - d.x, y - d.y, free);
       this.changed();
@@ -802,6 +979,18 @@ export class Editor {
       const [mx, my] = [dx - d.dx, dy - d.dy];
       setTextBox(this.doc, { x0: r.x0 + mx, y0: r.y0 + my, x1: r.x1 + mx, y1: r.y1 + my }, a);
     } else setTweak(this.doc, d.id, { dx, dy });
+  }
+
+  private movePiece(d: Extract<Drag, { kind: "piece" }>, x: number, y: number, free: boolean): void {
+    const k = this.pieceUnit(d.id);
+    const m = snapMove(d.ink, x - d.x, y - d.y, { dx: -d.dx * k, dy: -d.dy * k }, d.lines, free ? 0 : REACH / this.scale());
+    this.guides = m.guides;
+    setPieceMove(this.doc, d.id, d.src, { dx: d.dx + m.dx / k, dy: d.dy + m.dy / k });
+  }
+
+  /** Card px per unit of a symbol's own move. */
+  private pieceUnit(id: ValueFieldId): number {
+    return pieceScale(this.info![id]!.part.size);
   }
 
   private sizePart(d: Extract<Drag, { kind: "partSize" }>, x: number, y: number, free: boolean): void {
@@ -886,7 +1075,7 @@ export class Editor {
     const d = this.drag;
     this.endDrag();
     if (!d) return;
-    if (d.kind === "part" && !d.moved && d.again) {
+    if ((d.kind === "part" || d.kind === "piece") && !d.moved && d.again) {
       const [px, py] = this.toProof(e);
       const under = this.hit(px, py, true);
       if (under && under.kind !== "art") {
@@ -964,8 +1153,12 @@ export class Editor {
         return;
       }
       if (this.frame) {
-        const id = this.frame;
-        if (e.key === "Escape") this.selectPart(null);
+        const id = this.frame, { piece } = this;
+        if (piece && e.key === "Escape") this.selectPart(id); // the whole row
+        else if (piece && (e.key === "Delete" || e.key === "Backspace")) {
+          this.pieceAt = null;
+          this.change("Delete symbol", (d) => d[piece.id].splice(piece.src, 1));
+        } else if (e.key === "Escape") this.selectPart(null);
         else if (e.key === "Enter" && id !== "icon" && id !== "text") this.setFocus({ kind: "field", id });
         else if ((e.key === "Delete" || e.key === "Backspace") && id === "icon") {
           this.frame = null;
@@ -1077,6 +1270,12 @@ export class Editor {
       this.record("Move art", "art.move");
       this.panTo(pic.rect, dx, dy);
       this.changed();
+      return;
+    }
+    const { piece } = this;
+    if (piece) {
+      const n = this.doc[piece.id][piece.src] as SymNode, k = this.pieceUnit(piece.id);
+      this.change("Move symbol", (d) => setPieceMove(d, piece.id, piece.src, { dx: (n.dx ?? 0) + dx / k, dy: (n.dy ?? 0) + dy / k }), `piece:${piece.id}:${piece.src}`);
       return;
     }
     this.change(`Move ${partName(id)}`, (d) => {
@@ -1257,7 +1456,7 @@ export class Editor {
     this.changed();
   }
 
-  private style(key: "b" | "i"): void {
+  style(key: "b" | "i"): void {
     if (!this.st) return;
     this.record(key === "b" ? "Bold" : "Italic");
     toggleStyle(this.st, key);
@@ -1299,29 +1498,42 @@ export class Editor {
   // --- clipboard ------------------------------------------------------------------------------
 
   private onCopy(e: ClipboardEvent, cut: boolean): void {
+    const text = this.take(cut);
+    if (text === null) return;
+    e.preventDefault();
+    e.clipboardData?.setData("text/plain", text);
+  }
+
+  /** The selected text, for the clipboard; the symbols and styles are kept here. */
+  private take(cut: boolean): string | null {
     const st = this.st;
     const sel = st && selection(st);
-    if (!st || !sel) return;
-    e.preventDefault();
+    if (!st || !sel) return null;
     const nodes = st.nodes.slice(sel[0], sel[1]).map((n) => ({ ...n }));
     const text = textOf(nodes);
-    e.clipboardData?.setData("text/plain", text);
     this.clip = { text, nodes };
     if (cut) {
       this.record("Cut");
       deleteSelection(st);
       this.afterEdit();
     }
+    return text;
   }
 
   private onPaste(e: ClipboardEvent): void {
-    const st = this.st, t = this.focus;
+    const { st } = this;
     const text = e.clipboardData?.getData("text/plain") ?? "";
     // a picture, or a link while the art is selected
     if (e.clipboardData && (!st || !text) && this.host.pasteArt(e.clipboardData)) return e.preventDefault();
-    if (!st || !t) return;
+    if (!st) return;
     e.preventDefault();
-    if (!text) return;
+    this.pasteText(text);
+  }
+
+  /** Puts text at the caret. */
+  pasteText(text: string): void {
+    const st = this.st, t = this.focus;
+    if (!st || !t || !text) return;
     this.record("Paste");
     const rules = this.rulesOf(t);
     if (this.clip && this.clip.text === text && rules === "para") insertNodes(st, this.clip.nodes);
@@ -1396,6 +1608,7 @@ export class Editor {
       if (h.kind === "field") put(`field:${h.id}`, this.targetRect({ kind: "field", id: h.id }), "hover", 1);
       else if (h.kind === "el" || h.kind === "handle") put(`el:${h.id}`, this.targetRect({ kind: "el", id: h.id }), h.kind === "el" && h.border ? "hover strong" : "hover", 1);
       else if (h.kind === "part") put(h.id === "text" ? "area" : `field:${h.id}`, this.partFrame(h.id)?.rect ?? null, "hover strong", 1);
+      else if (h.kind === "piece") put(`piece:${h.src}`, this.pieceBox(h.id, h.src), "hover", 1);
       else if (h.kind === "area") put("area", info.text.rect, "hover", 1);
       else if (h.kind === "art") put("art", info.art, "hover", 1);
     }
@@ -1406,7 +1619,11 @@ export class Editor {
     if (this.artActive) put("art", info.art, "active", 2);
     const part = this.part, frame = part && this.partFrame(part);
     // no handles in the way while typing
-    if (part && frame) want.set(part === "text" ? "area" : `field:${part}`, { rect: frame.rect, cls: "active", rank: 3, edges: this.frame || !this.hoverQuiet ? frame.edges : [] });
+    const { piece } = this;
+    if (piece && frame) {
+      put(`field:${piece.id}`, frame.rect, "faint", 3);
+      for (const p of info[piece.id]!.pieces) if (p.piece.src !== undefined) put(`piece:${p.piece.src}`, p, p.piece.src === piece.src ? "active" : "faint", p.piece.src === piece.src ? 3 : 0);
+    } else if (part && frame) want.set(part === "text" ? "area" : `field:${part}`, { rect: frame.rect, cls: "active", rank: 3, edges: this.frame || !this.hoverQuiet ? frame.edges : [] });
     if (this.selected !== null) put(`el:${this.selected}`, this.targetRect({ kind: "el", id: this.selected }), "active selected", 3);
 
     const s = this.scale();
@@ -1540,7 +1757,7 @@ export class Editor {
     }
     const f = m.frames[stop.line]!;
     const s = this.scale();
-    const [x, y] = toPage(f, stop.u, f.top);
+    const [x, y] = toPage(f, stop.u, f.top + (stop.dv ?? 0));
     const h = (f.bottom - f.top) * s;
     c.style.display = "block";
     c.style.height = `${h}px`;
@@ -1606,11 +1823,15 @@ export class Editor {
       });
       bar.append(b);
     };
-    const NAMES: Record<Sym, string> = { coin: "Coin (type $)", debt: "Debt", potion: "Potion", vp: "Victory points (type VP)", sun: "Sun" };
+    const NAMES: Record<Sym, string> = { coin: "Coin (type $)", debt: "Debt (type @)", potion: "Potion", vp: "Victory points (type VP)", sun: "Sun" };
     // costs and Treasure corner values take no VP
     const syms: Sym[] = k === "value" ? ["coin", "debt", "potion"] : k === "big" ? ["coin", "debt", "potion", "vp"] : ["coin", "debt", "potion", "vp", "sun"];
     for (const sym of syms) {
       button(Object.assign(document.createElement("img"), { src: `${ASSET_BASE}/symbols/${sym}.png`, alt: "", draggable: false }), NAMES[sym], () => this.symbol(sym));
+    }
+    if (k !== "value") {
+      const line = Object.assign(document.createElement("span"), { className: "rule" });
+      button(line, "Dividing line (type --- on a line of its own)", () => this.addRule());
     }
     if (!k.startsWith("para:")) return;
     const [, b, i] = k.split(":");
@@ -1628,6 +1849,13 @@ function greyOf(img: HTMLImageElement): OffscreenCanvas {
   for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = 0.2126 * p[i]! + 0.7152 * p[i + 1]! + 0.0722 * p[i + 2]!;
   g.putImageData(d, 0, 0);
   return c;
+}
+
+/** Takes spaces and line breaks off both ends. */
+function trim(nodes: Node[]): void {
+  const blank = (n: Node | undefined) => n?.t === "c" && /\s/.test(n.c);
+  while (blank(nodes[0])) nodes.shift();
+  while (blank(nodes[nodes.length - 1])) nodes.pop();
 }
 
 /** Where a handle sits on an outline. */

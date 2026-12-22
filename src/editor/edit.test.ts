@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteBack, insertSymbol, insertText, moveH, normalizeTypes, toggleStyle, type EditState, type Rules } from "./edit";
+import { deleteBack, insertSymbol, insertText, moveH, normalizeTypes, textOf, toggleStyle, type EditState, type Rules } from "./edit";
 import { autoBold, bigParts, chars, plain, toBlock, toRuns, valuePieces, newElement, type Node } from "./model";
 
 const state = (nodes: Node[] = []): EditState => ({ nodes, caret: { i: nodes.length }, anchor: null, pending: null });
@@ -55,6 +55,20 @@ describe("typing rules", () => {
   it("has $ and VP shortcuts in paragraphs", () => {
     const st = typed("+$2 and 1VP", "para");
     expect(st.nodes.filter((n) => n.t === "s").map((n) => n.t === "s" && `${n.s}:${n.v}`)).toEqual(["coin:2", "vp:"]);
+  });
+
+  it("takes the first generator's symbols", () => {
+    const syms = (st: EditState) => st.nodes.filter((n) => n.t === "s").map((n) => n.t === "s" && `${n.s}:${n.v}`);
+    expect(syms(typed("+@8, 2% or ^", "para"))).toEqual(["debt:8", "vp:", "potion:"]);
+    expect(syms(typed("$4@8^", "cost"))).toEqual(["coin:4", "debt:8", "potion:"]);
+    expect(syms(typed("4%", "cost"))).toEqual(["coin:4"]); // no VP in costs
+    expect(plain(typed("100% @ ^", "plain").nodes)).toBe("100% @ ^");
+  });
+
+  it("copies symbols as what makes them", () => {
+    const { nodes } = typed("$4 @8 ^ 2VP", "para");
+    expect(textOf(nodes)).toBe("$4 @8 ^ 2VP");
+    expect(typed(textOf(nodes), "para").nodes).toEqual(nodes);
   });
 
   it("enters and leaves a coin with the arrow keys", () => {

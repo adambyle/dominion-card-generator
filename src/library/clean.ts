@@ -24,7 +24,7 @@ function nodes(v: unknown): Node[] {
     const style = { ...(typeof n.b === "boolean" ? { b: n.b } : {}), ...(typeof n.i === "boolean" ? { i: n.i } : {}) };
     if (n.t === "c" && typeof n.c === "string") for (const c of n.c) out.push({ t: "c", c, ...style });
     else if (n.t === "s" && SYMS.includes(n.s as Sym)) {
-      out.push({ t: "s", s: n.s as Sym, v: typeof n.v === "string" ? n.v : "", ...style, ...(n.auto === true ? { auto: true } : {}) });
+      out.push({ t: "s", s: n.s as Sym, v: typeof n.v === "string" ? n.v : "", ...style, ...(n.auto === true ? { auto: true } : {}), ...present({ dx: between(n.dx, -2000, 2000), dy: between(n.dy, -2000, 2000) }) });
     }
   }
   return out;
@@ -74,7 +74,7 @@ function partLayout(v: unknown): PartLayout | undefined {
 export function cleanDefaults(v: unknown): CardDefaults | undefined {
   if (!isRaw(v)) return undefined;
   const text = (x: unknown) => (nodes(x).length ? nodes(x) : undefined);
-  const d: CardDefaults = present({ icon: typeof v.icon === "string" && v.icon ? v.icon : undefined, creditLeft: text(v.creditLeft), creditRight: text(v.creditRight) });
+  const d: CardDefaults = present({ icon: typeof v.icon === "string" && v.icon ? v.icon : undefined, creditLeft: text(v.creditLeft), creditRight: text(v.creditRight), level: typeof v.level === "boolean" ? v.level : undefined });
   return Object.keys(d).length ? d : undefined;
 }
 
@@ -106,6 +106,7 @@ export function cleanDoc(v: unknown): EditorDoc | null {
   if (typeof v.icon === "string") doc.icon = v.icon;
   if (typeof v.printing === "string") doc.printing = v.printing;
   if (typeof v.scroll === "boolean") doc.scroll = v.scroll;
+  if (typeof v.level === "boolean") doc.level = v.level;
   const seen = new Set<number>();
   for (const e of Array.isArray(v.elements) ? v.elements : []) {
     const el = element(e);

@@ -4,7 +4,7 @@ import { chars, plain, SET_ICONS } from "../editor/model";
 import type { CardRecord, SetRecord } from "../library/library";
 import { statsOf } from "../library/stats";
 import type { Control, Section } from "./controls";
-import { ADD_ICON } from "./inspector";
+import { ADD_ICON, LEVEL_HINT } from "./inspector";
 
 export interface SetPaneActions {
   rename(name: string): void;
@@ -69,6 +69,10 @@ export function inspectSet(set: SetRecord, cards: readonly CardRecord[], ids: st
     {
       id: "set.icon", type: "select", label: "Set icon", value: d.icon ?? "", options: [["", "None"], ...icons, ...SET_ICONS, [ADD_ICON, "Add your own…"]],
       set: (v) => (v === ADD_ICON ? act.addIcon() : change({ icon: v || undefined })),
+    },
+    {
+      id: "set.level", type: "segments", label: "Cost symbols", title: LEVEL_HINT, value: d.level ? "level" : "print", options: [["print", "Printed"], ["level", "Level"]],
+      set: (v) => change({ level: v === "level" }),
     },
     credit("creditLeft", "Illustration", "Illustration: …"),
     credit("creditRight", "Copyright", "(c) …"),

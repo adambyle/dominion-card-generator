@@ -65,7 +65,7 @@ Numbers sit a hair (1.4 % of the height) above the symbol's middle. `{sun:+}` pr
 
 ## Costs
 
-Coin alone; debt alone; coin with debt 21 px to its right; coin with Potion 17 px to its right; Potion
+Coin alone; debt alone; coin with debt 21 px to its right and 6 px higher; coin with Potion 17 px to its right; Potion
 alone. `*` and `+` are small marks at the number's upper right. Details are at the top of
 [cost.ts](../src/render/cost.ts).
 

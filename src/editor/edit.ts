@@ -1,12 +1,14 @@
 // Editing operations on a list of content nodes: typing, deleting, caret moves, symbols, styles.
 // The caret sits between nodes (`i`), or inside a coin / debt symbol at an offset in its number
 // (`inner`). Each field type has its own input rules:
-//   para    text-box paragraphs: "$" makes a coin, "VP" a VP shield, smart quotes, bold / italic
+//   para    text-box paragraphs: "$" makes a coin, "@" debt, "VP" a VP shield, smart quotes, bold / italic
 //   plain   title: smart quotes
 //   credit  credits: smart quotes, "(c)" → ©
 //   types   type line: space or "-" inserts " - " between types; types start with a capital
-//   value   Treasure corner values: digits make a coin, "$", "?" (no VP)
+//   value   Treasure corner values: digits make a coin, "$", "@", "?" (no VP)
 //   cost    like value, plus "*" / "+" marks on the coin
+// The first Dominion generator typed "%" for VP and "^" for a potion. Those work too, so its texts can be
+// pasted, but the app doesn't mention them.
 
 import type { Sym } from "../text/markup";
 import { autoBold, plain, TYPE_SEP, type CharNode, type Node, type SymNode } from "./model";
@@ -83,6 +85,9 @@ export function normalizeTypes(nodes: Node[]): void {
   nodes.splice(0, nodes.length, ...[...text].map((c): CharNode => ({ t: "c", c })));
 }
 
+/** Characters that make a symbol. */
+const SHORTCUTS: Record<string, Sym> = { $: "coin", "@": "debt", "%": "vp", "^": "potion" };
+
 // --- typing -----------------------------------------------------------------------------------
 
 function smartQuote(c: string, prev: Node | undefined): string {
@@ -141,7 +146,7 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
         // a plain number is a coin
         n.splice(i, 0, { t: "s", s: "coin", v: c, auto: true });
         setCaret(st, { i, inner: 1 });
-      } else if (c === "$") insertSymbol(st, "coin", rules);
+      } else if (SHORTCUTS[c]) insertSymbol(st, SHORTCUTS[c], rules);
       else if (rules === "cost" && (c === "*" || c === "+")) {
         if (valued(prev) && prev.s === "coin" && !/[*+]$/.test(prev.v)) prev.v += c;
       }
@@ -174,8 +179,8 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
       return;
     }
     case "para": {
-      if (c === "$") {
-        insertSymbol(st, "coin", rules);
+      if (SHORTCUTS[c]) {
+        insertSymbol(st, SHORTCUTS[c], rules);
         return;
       }
       if (c === "P" && prev && prev.t === "c" && prev.c === "V") {
@@ -413,5 +418,5 @@ export function toggleStyle(st: EditState, key: "b" | "i"): void {
 
 /** Plain text of a range (clipboard). Symbols become their shortcuts where they have one. */
 export function textOf(nodes: readonly Node[]): string {
-  return nodes.map((n) => (n.t === "c" ? n.c : n.s === "coin" ? `$${n.v}` : n.s === "vp" ? "VP" : n.s === "debt" ? `${n.v}D` : "")).join("");
+  return nodes.map((n) => (n.t === "c" ? n.c : n.s === "coin" ? `$${n.v}` : n.s === "vp" ? "VP" : n.s === "debt" ? `@${n.v}` : n.s === "potion" ? "^" : "")).join("");
 }

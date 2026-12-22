@@ -20,6 +20,8 @@ export type Control =
   | (Base & { type: "text"; value: string; placeholder?: string; set: (v: string) => void })
   /** "#rrggbb", or "" for no color. */
   | (Base & { type: "color"; value: string; set: (v: string) => void })
+  /** Colors to pick from ("#rrggbb"). */
+  | { id: string; type: "swatches"; value: string; options: [value: string, label: string][]; set: (v: string) => void }
   | { id: string; type: "bars"; items: [label: string, count: number][] }
   /** Remarks, each with something to do about it: a change of words (`was`, `now`) or a text. */
   | { id: string; type: "hints"; items: HintItem[] }
@@ -119,6 +121,21 @@ export class ControlPane {
         });
         on(() => {});
         return row;
+      }
+      case "swatches": {
+        const buttons = first.options.map(([v, name]) => {
+          const b = h("button", { title: name });
+          b.style.setProperty("--color", v);
+          b.setAttribute("aria-label", name);
+          b.addEventListener("pointerdown", (e) => e.preventDefault());
+          b.addEventListener("click", () => {
+            (c as typeof first).set(v);
+            this.after();
+          });
+          return b;
+        });
+        on((n) => buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(first.options[i]![0] === (n as typeof first).value))));
+        return h("div", { className: "swatches" }, ...buttons);
       }
       case "bars": {
         const table = h("dl", { className: "bars" });

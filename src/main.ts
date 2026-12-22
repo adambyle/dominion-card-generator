@@ -13,9 +13,11 @@ import { openPalette, type Entry } from "./app/palette";
 import { askPrint, makeSheets, PRINTING } from "./app/print";
 import { inspectSet } from "./app/setpane";
 import { splitter } from "./app/splitter";
-import { Tuner } from "./app/tuner";
-import { Overview, THUMB_H } from "./app/overview";
-import { askChoice, askText, icon, openMenu, progress, toast, undoToast, type MenuItem } from "./app/ui";
+import { simpleLook, Tuner } from "./app/tuner";
+import { editMenu, cardPartMenu, insertMenu, type MenuActions } from "./app/menus";
+import { helpMenu, showHelp } from "./app/help";
+import { Overview, THUMB } from "./app/overview";
+import { askChoice, askText, icon, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
 import { Viewport } from "./app/viewport";
 import { uniqueNames, Zip } from "./app/zip";
 import { Editor, recordIn, type History } from "./editor/editor";
@@ -173,6 +175,25 @@ function pasteArt(data: DataTransfer): boolean {
   return true;
 }
 
+/** Paste from a menu. Not every browser lets a page read the clipboard; the keys always work. */
+async function pasteFromMenu(): Promise<void> {
+  let image: Blob | undefined, text = "";
+  try {
+    for (const it of await navigator.clipboard.read()) {
+      const type = it.types.find((t) => t.startsWith("image/"));
+      if (type) image ??= await it.getType(type);
+      if (it.types.includes("text/plain")) text ||= await (await it.getType("text/plain")).text();
+    }
+  } catch (e) {
+    console.error(e);
+    return toast("The browser didn't allow pasting from a menu. Press Ctrl+V instead.");
+  }
+  if (editor.st && text) return editor.pasteText(text);
+  if (image) return overview.isOpen ? cardsFromImages([new File([image], "Pasted image", { type: image.type })]) : setArt(image);
+  if (editor.artActive && /^(https?|data):\S+$/.test(text.trim())) return setArtFromUrl(text.trim());
+  toast(text ? "Click a text of the card first, then paste" : "There is nothing to paste");
+}
+
 // --- rendering -------------------------------------------------------------------------------------
 
 let rendering: Promise<void> | null = null;
@@ -202,8 +223,9 @@ async function draw(doc: EditorDoc, looks = looksOf()): Promise<HTMLCanvasElemen
 
 async function drawThumb(doc: EditorDoc, into: HTMLCanvasElement): Promise<void> {
   const full = await draw(doc);
-  into.height = THUMB_H;
-  into.width = Math.round((THUMB_H * full.width) / full.height);
+  const k = THUMB / Math.max(full.width, full.height);
+  into.width = Math.round(full.width * k);
+  into.height = Math.round(full.height * k);
   const g = into.getContext("2d")!;
   g.imageSmoothingQuality = "high";
   drawScaled(g, full, 0, 0, into.width, into.height);
@@ -439,19 +461,23 @@ function endTuning(): void {
   refresh();
 }
 
-async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType): Promise<void> {
-  const setId = setOf(), card = openId, was = editor.doc[slot];
+/** `simple`: the color is all of the card, and only its banner color is taken over. */
+async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType, simple: boolean): Promise<void> {
+  const setId = setOf(), card = openId, { color1, color2 } = editor.doc;
   const names = (lib.set(setId)?.colors ?? []).map((c) => c.name);
   let name = "Own color";
   for (let i = 2; names.includes(name); i++) name = `Own color ${i}`;
-  const look = isOwnColor(from) ? structuredClone(looksOf()[from]!) : from in LANDSCAPE_LOOKS ? { ...LANDSCAPE_LOOKS[from as LandscapeType] } : await res.compositor.lookOf(from as ColorName);
+  const like = isOwnColor(from) ? structuredClone(looksOf()[from]!) : from in LANDSCAPE_LOOKS ? { ...LANDSCAPE_LOOKS[from as LandscapeType] } : await res.compositor.lookOf(from as ColorName);
   if (openId !== card) return;
+  const look = simple ? simpleLook(like.banner) : like;
   const color: OwnColor = { id: crypto.randomUUID(), name, look };
   await lib.putColor(setId, color);
-  const put = (what: string, v: typeof was) => editor.change(what, (d) => ((d as { [k in typeof slot]: typeof was })[slot] = v));
-  put("New color", ownColorKey(color.id));
+  editor.change("New color", (d) => {
+    d[slot] = ownColorKey(color.id);
+    if (simple && shapeOf(d) === "portrait") d.color2 = "none";
+  });
   tune(color, true, () => {
-    put("Cancel new color", was);
+    editor.change("Cancel new color", (d) => Object.assign(d, { color1, color2 }));
     run(lib.updateSet(setId, { colors: (lib.set(setId)?.colors ?? []).filter((c) => c.id !== color.id) }));
   });
 }
@@ -606,6 +632,7 @@ function quickSearch(): void {
     cmd("Start from a real card…", chooseReal, undefined, "template copy official new"),
     cmd(all ? "Back to the open card" : "Show all cards", toggleOverview, "Ctrl+G", "overview grid"),
     ...(all ? [] : [
+      cmd("Insert a dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
       cmd("Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
       cmd("Export image", () => run(exportImage()), "Ctrl+Shift+E", "png save download"),
       ...(PRINTING ? [cmd("Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper")] : []),
@@ -621,6 +648,7 @@ function quickSearch(): void {
     cmd("Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
     cmd("Open set file", () => run(openSetFile()), "Ctrl+O", "import load"),
     cmd("New set", () => run(newSet()), undefined, "expansion collection"),
+    cmd("How to use the editor", showHelp, undefined, "help shortcuts keyboard"),
     cmd("Show or hide the panes", togglePanes, "Ctrl+\\"),
     ...lib.sets.filter((s) => s.id !== cur).map((s): Entry => ({ label: s.name, detail: "Open this set", group: "Sets", on: () => run(openFirst(s.id)) })),
     ...lib.sets.filter((s) => s.id !== cur).flatMap((s) => lib.cardsOf(s.id).map((c): Entry => ({ ...cardEntry(c.id), detail: `in ${s.name}`, group: "Cards of other sets" }))),
@@ -730,7 +758,7 @@ async function useDefaults(ids = lib.cardsOf(setOf()).map((c) => c.id)): Promise
   const n = await changeCards(ids, "Use the set's defaults", (doc) => applyDefaults(doc, d));
   if (!n) return toast("These cards already have them");
   // only what this changed goes back, so later edits stay
-  const keys = Object.keys(d!) as ("icon" | "creditLeft" | "creditRight")[];
+  const keys = Object.keys(d!) as ("icon" | "creditLeft" | "creditRight" | "level")[];
   toast(`Changed ${n} ${n === 1 ? "card" : "cards"}`, { label: "Undo", on: () => run((async () => {
     for (const [id, old] of before) {
       await changeCards([id], "Undo the set's defaults", (doc) => Object.assign(doc, Object.fromEntries(keys.map((k) => [k, structuredClone(old[k])]))));
@@ -965,9 +993,10 @@ function refresh(): void {
       colors: lib.set(setId)?.colors ?? [], tuneColor,
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
       art: shownArt,
-      newColor: (slot, from) => {
+      redraw: refresh,
+      newColor: (slot, from, simple) => {
         pane.reset(); // the menu shows the color in use again
-        run(newColor(slot, from));
+        run(newColor(slot, from, simple));
       },
     }));
     const name = all ? lib.set(setId)!.name : cardName(editor.doc);
@@ -1010,6 +1039,29 @@ function zoomMenu(at: HTMLElement): void {
 /** Undo steps of the color while one is adjusted, else of the card. */
 const undo = () => (tuner ?? editor).undo();
 const redo = () => (tuner ?? editor).redo();
+
+function menuActions(): MenuActions {
+  const steps = editor.steps();
+  return {
+    undo, redo, canUndo: tuner ? tuner.canUndo : steps.at > 0, canRedo: tuner ? tuner.canRedo : steps.at < steps.changes.length,
+    copy: (cut) => run(editor.copyText(cut)), paste: () => run(pasteFromMenu()), pickArt,
+    newCard: () => run(newCard()), startFromReal: chooseReal, duplicate: () => run(duplicateCards([openId])),
+    copyImage: () => run(copyImage()), exportImage: () => run(exportImage()),
+  };
+}
+
+/** The Edit menu of the overview acts on the selected cards. */
+function editMenuNow(): MenuItem[] {
+  if (!overview.isOpen) return editMenu(editor, menuActions());
+  const { ids } = overview, none = !ids.length;
+  return [
+    { label: "Undo", hint: "Ctrl+Z", disabled: !canUndoToast(), on: undoToast },
+    "line",
+    { label: "Select all", hint: "Ctrl+A", on: () => overview.selectAll() },
+    { label: "Duplicate", disabled: none, on: () => run(duplicateCards(ids)) },
+    { label: "Delete", hint: "Del", danger: true, disabled: none, on: () => run(deleteCards(ids)) },
+  ];
+}
 
 /** Shortcuts that work wherever the keyboard is; the editor handles its own first. */
 function onKey(e: KeyboardEvent): void {
@@ -1113,6 +1165,7 @@ async function init(): Promise<void> {
     pickArt,
     pasteArt,
     hasArt: () => !!(devArt ?? editor.doc.art),
+    menu: (at) => openMenu(at, cardPartMenu(editor, menuActions())),
   });
   viewport = new Viewport(stage, canvas, () => !!editor.st, () => {
     editor.draw();
@@ -1148,6 +1201,14 @@ async function init(): Promise<void> {
     $(id).append(icon(name));
     $(id).addEventListener("click", on);
   }
+  menuBar([[$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-help"), () => helpMenu(quickSearch)]]);
+  // beside the card
+  stage.addEventListener("contextmenu", (e) => {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    editor.clear();
+    openMenu({ x: e.clientX, y: e.clientY }, cardPartMenu(editor, menuActions()));
+  });
   $("zoom").append(icon("down"));
   $("zoom").addEventListener("click", () => zoomMenu($("zoom")));
   $("disclosure").addEventListener("click", showDisclosure);

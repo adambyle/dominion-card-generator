@@ -11,6 +11,28 @@ export const COLOR_NAMES: Record<ColorName, string> = {
   reserve: "Reserve", night: "Night", ruins: "Ruins", shelter: "Shelter", curse: "Curse",
 };
 
+const PREF = "dcg.colors";
+/** Whether colors are offered as one color per card, or with every setting. Kept for all cards. */
+export const simpleColors = (): boolean => localStorage.getItem(PREF) !== "advanced";
+export const colorModeControl = (changed: () => void): Control => ({
+  id: "color.mode", type: "segments", label: "Options", title: "Simple: pick one color, and the rest follows. Advanced: two colors, textures and every part by itself",
+  value: simpleColors() ? "simple" : "advanced", options: [["simple", "Simple"], ["advanced", "Advanced"]],
+  set: (v) => {
+    localStorage.setItem(PREF, v);
+    changed();
+  },
+});
+
+/** A color of which only the banners are given; Action's texture is neutral and suits any color. */
+export const simpleLook = (banner: string): ColorLook => ({ texture: "action", banner });
+
+/** What follows from the banner color unless it is set. */
+const FOLLOWS = ["edge", "center", "wide", "ink", "textInk"] as const;
+const SWATCHES: [string, string][] = [
+  ["#d98c9a", "Rose"], ["#c4544a", "Red"], ["#e08a3c", "Orange"], ["#dcb545", "Gold"], ["#a9bf5a", "Lime"], ["#6f9e5a", "Green"],
+  ["#5aa39a", "Teal"], ["#7fb2d8", "Sky"], ["#4f7fbf", "Blue"], ["#8a73b8", "Violet"], ["#8f6b4a", "Brown"], ["#4a4a50", "Charcoal"],
+];
+
 export interface TunerActions {
   /** The color changed: show it, and save it soon. */
   changed(): void;
@@ -58,6 +80,14 @@ export class Tuner {
     });
   }
 
+  /** Picks the color as a whole: the text box and the lettering follow it. */
+  private pick(v: string): void {
+    this.change("banner", ({ look }) => {
+      look.banner = v;
+      for (const k of FOLLOWS) delete look[k];
+    });
+  }
+
   undo(): void {
     this.step(this.past, this.future);
   }
@@ -102,11 +132,18 @@ export class Tuner {
       options: [["auto", `Auto (${auto})`], ["black", "Black"], ["white", "White"]],
       set: (v) => this.set(key, v === "auto" ? undefined : (v as "black" | "white")), reset: () => this.set(key, undefined),
     });
-    return [
+    const simple = simpleColors();
+    const own: Section[] = [
       {
         title: "Own color",
         controls: [
           { id: "tune.name", type: "text", label: "Name", value: name, set: (v) => { if (v) this.change("name", (c) => (c.name = v)); } },
+          colorModeControl(() => this.act.changed()),
+          ...(simple ? [
+            { id: "tune.pick", type: "color", label: "Color", title: "The whole card follows this color", value: look.banner, set: (v) => this.pick(v) },
+            { id: "tune.swatches", type: "swatches", value: look.banner, options: SWATCHES, set: (v) => this.pick(v) },
+            ...(FOLLOWS.some((k) => look[k] !== undefined) ? [{ id: "tune.follows", type: "note" as const, text: "Parts of this color are set by hand. Picking a color here makes them follow it." }] : []),
+          ] satisfies Control[] : []),
           { id: "tune.show", type: "segments", label: "Show", title: "Compare with how the color was when you opened it", value: this.before ? "before" : "now", options: [["now", "Now"], ["before", "Before"]], set: (v) => {
             this.before = v === "before";
             this.act.changed();
@@ -119,6 +156,10 @@ export class Tuner {
           { id: "tune.used", type: "note", text: used === 1 ? "1 card of this set has this color." : `${used} cards of this set have this color, and all change with it.` },
         ],
       },
+    ];
+    if (simple) return own;
+    return [
+      ...own,
       {
         title: "Banners",
         controls: [

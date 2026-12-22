@@ -2,7 +2,7 @@
 
 import type { Editor } from "../editor/editor";
 import type { PartId } from "../editor/snap";
-import { bigParts, CARD_COLORS, cardTypes, chars, hasScroll, ownIconId, plain, SET_ICONS, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type EditorDoc, type TextElement } from "../editor/model";
+import { bigParts, CARD_COLORS, cardTypes, chars, hasScroll, isValueField, ownIconId, plain, SET_ICONS, setArtPlace, setPieceMove, setShape, setTextBox, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type EditorDoc, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
 import { resolveColors, type ColorKey } from "../render/colors";
 import { isOwnColor, ownColorKey, type OwnColor } from "../render/recolor";
 import type { Rect } from "../render/info";
@@ -10,7 +10,7 @@ import { LANDSCAPE_TYPES, landscapeType, type LandscapeType } from "../render/la
 import { wordingHints } from "../editor/wording";
 import { checkCard, type Issue } from "../library/check";
 import type { Control, Section } from "./controls";
-import { COLOR_NAMES } from "./tuner";
+import { COLOR_NAMES, colorModeControl, simpleColors } from "./tuner";
 
 export interface PaneActions {
   pickArt(): void;
@@ -23,7 +23,9 @@ export interface PaneActions {
   /** The set's own colors. */
   colors: OwnColor[];
   /** Makes a color that starts out like `from`, and puts it on the card. */
-  newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType): void;
+  newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType, simple: boolean): void;
+  /** Shows the pane again after a change that isn't one of the card. */
+  redraw(): void;
   tuneColor(key: string): void;
   /** The cards linked with this one. */
   linked: { id: string; name: string }[];
@@ -36,12 +38,27 @@ export interface PaneActions {
 /** Menu entry that is an action rather than an icon or color. */
 export const ADD_ICON = "+";
 
+export const LEVEL_HINT = "Real cards print debt a little higher than the coin beside it; Level lines them up";
+
+/** Shows or hides the Heirloom scroll; hiding keeps its text for when it comes back. */
+export function setScroll(editor: Editor, on: boolean): void {
+  if (on === hasScroll(editor.doc)) return;
+  editor.change(on ? "Add Heirloom scroll" : "Remove Heirloom scroll", (d) => {
+    d.scroll = on;
+    if (on && !plain(d.heirloom).trim()) d.heirloom = chars("Heirloom: ");
+  });
+  if (on) editor.setFocus({ kind: "field", id: "heirloom" });
+  else if (editor.focus?.kind === "field" && editor.focus.id === "heirloom") editor.setFocus(null);
+}
+
 const cap = (c: string) => c[0]!.toUpperCase() + c.slice(1);
 
 export function inspect(editor: Editor, act: PaneActions): Section[] {
   const { doc, info } = editor;
   const part = editor.artActive ? artSection(editor, act) : editor.part ? partSection(editor, editor.part, act) : elementSection(editor);
   const out: Section[] = part ? [part] : [];
+  const symbols = !editor.artActive && editor.part && isValueField(editor.part) ? symbolSection(editor, editor.part) : null;
+  if (symbols) out.push(symbols);
 
   const portrait = shapeOf(doc) === "portrait";
   const types = cardTypes(doc);
@@ -60,7 +77,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       options: LANDSCAPE_TYPES.map((t) => [t, cap(t)]), set: (v) => editor.change("Frame", (d) => (d.plate = v as LandscapeType)),
     });
   }
-  card.push(...colorControls(editor, types, act, portrait));
+  if (!portrait) card.push(...colorControls(editor, types, act, portrait));
   card.push({
     id: "icon", type: "select", label: "Set icon", value: doc.icon, options: [["", "None"], ...act.icons, ...SET_ICONS, [ADD_ICON, "Add your own…"]],
     set: (v) => {
@@ -72,19 +89,11 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   if (portrait) {
     card.push({
       id: "scroll", type: "segments", label: "Heirloom scroll", title: "The yellow scroll that names a card's Heirloom", value: hasScroll(doc) ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
-      set: (v) => {
-        if ((v === "on") === hasScroll(doc)) return;
-        editor.change(v === "on" ? "Add Heirloom scroll" : "Remove Heirloom scroll", (d) => {
-          d.scroll = v === "on";
-          if (d.scroll && !plain(d.heirloom).trim()) d.heirloom = chars("Heirloom: ");
-        });
-        // the text is kept for when the scroll comes back
-        if (v === "on") editor.setFocus({ kind: "field", id: "heirloom" });
-        else if (editor.focus?.kind === "field" && editor.focus.id === "heirloom") editor.setFocus(null);
-      },
+      set: (v) => setScroll(editor, v === "on"),
     });
   }
   out.push({ title: "Card", controls: card });
+  if (portrait) out.push({ title: "Color", controls: [colorModeControl(act.redraw), ...(simpleColors() ? simpleColorControls(editor, types, act) : colorControls(editor, types, act, portrait))] });
   out.push({
     title: "Linked cards", controls: [
       ...(act.linked.length ? [{ id: "links", type: "hints" as const, items: act.linked.map(({ id, name }) => ({ text: name, button: "Open", title: `Edit ${name}`, on: () => act.openCard(id) })) }] : []),
@@ -235,6 +244,35 @@ function partSection(editor: Editor, id: PartId, act: PaneActions): Section | nu
   return { title, controls };
 }
 
+const SYMBOL_NAMES = { coin: "Coin", debt: "Debt", potion: "Potion", vp: "VP" };
+
+/** How the symbols of a value row stand to each other. */
+function symbolSection(editor: Editor, id: ValueFieldId): Section | null {
+  const { doc } = editor;
+  // the card may not be drawn again yet
+  const pieces = (editor.info?.[id]?.pieces ?? []).map((p) => p.piece).filter((p) => p.src !== undefined && doc[id][p.src]?.t === "s");
+  if (pieces.length < 2 && !pieces.some((p) => p.dx || p.dy)) return null;
+  const controls: Control[] = [{
+    id: "level", type: "segments", label: "Heights", title: LEVEL_HINT, value: doc.level ? "level" : "print", options: [["print", "As printed"], ["level", "Level"]],
+    set: (v) => {
+      if ((v === "level") !== !!doc.level) editor.change(v === "level" ? "Level symbols" : "Symbols as printed", (d) => (d.level = v === "level"));
+    },
+  }];
+  for (const p of pieces) {
+    const same = pieces.filter((q) => q.sym === p.sym), src = p.src!, n = doc[id][src] as SymNode;
+    const name = SYMBOL_NAMES[p.sym] + (same.length > 1 ? ` ${same.indexOf(p) + 1}` : "");
+    for (const [key, way, minus] of [["dx", "right", "left"], ["dy", "down", "up"]] as const) {
+      controls.push({
+        id: `piece.${src}.${key}`, type: "number", label: `${name} ${way}`, title: `From its place in the row; less than 0 is ${minus}. Drag to change`, min: -2000, max: 2000, step: 1, value: n[key] ?? 0, own: !!n[key],
+        set: (v) => editor.change("Move symbol", (d) => setPieceMove(d, id, src, { [key]: v }), `piece:${id}:${src}:${key}`),
+        reset: () => editor.change("Automatic symbol place", (d) => setPieceMove(d, id, src, { [key]: 0 })),
+      });
+    }
+  }
+  if (!editor.piece) controls.push({ id: "pieces", type: "buttons", buttons: [{ label: "Move on the card", title: "Drag each symbol by itself, or use the arrow keys", on: () => editor.selectPiece(id, pieces[0]!.src!) }] });
+  return { title: "Symbols", controls };
+}
+
 function boxControls(editor: Editor, box: Rect, auto: Rect): Control[] {
   type Side = { mid: number; size: number };
   const read = (r: Rect) => ({ x: { mid: (r.x0 + r.x1) / 2, size: r.x1 - r.x0 }, y: { mid: (r.y0 + r.y1) / 2, size: r.y1 - r.y0 } });
@@ -297,6 +335,34 @@ function artSection(editor: Editor, act: PaneActions): Section {
   };
 }
 
+/** One color for the whole card. A card set up with two shows that, and changes only when another is chosen. */
+function simpleColorControls(editor: Editor, types: string[], act: PaneActions): Control[] {
+  const { doc } = editor, auto = resolveColors(types);
+  const colors = [...act.colors.map((c): [string, string] => [ownColorKey(c.id), c.name]), ...CARD_COLORS.map((c): [string, string] => [c, COLOR_NAMES[c]])];
+  // a color that this shape or the set doesn't have counts as automatic
+  const known = (c: string) => (c === "none" || colors.some(([k]) => k === c) ? c : "auto");
+  const [one, two] = [known(doc.color1), known(doc.color2)];
+  const value = one === "auto" && two === "auto" ? "auto" : one !== "auto" && (two === "none" || (two === "auto" && !auto.banner2)) ? one : "two";
+  const put = (what: string, v: string) => editor.change(what, (d) => {
+    d.color1 = v as ColorKey | "auto";
+    d.color2 = v === "auto" ? "auto" : "none";
+    d.boxStyle = "auto";
+  });
+  const own = act.colors.find((c) => ownColorKey(c.id) === value);
+  return [
+    {
+      id: "color", type: "select", label: "Color", title: "Automatic: by the types", value, own: value !== "auto",
+      options: [["auto", "Auto (by types)"], ...(value === "two" ? [["two", "Set in Advanced"] as [string, string]] : []), ...colors, [ADD_ICON, "New color…"]],
+      set: (v) => {
+        if (v === ADD_ICON) act.newColor("color1", (one === "auto" ? auto.banner1 : one) as ColorKey, true);
+        else if (v !== "two") put("Color", v);
+      },
+      reset: () => put("Automatic color", "auto"),
+    },
+    ...(own ? [{ id: "color.tune", type: "buttons" as const, buttons: [{ label: `Adjust ${own.name}`, title: "Change this color, on every card of the set that has it", on: () => act.tuneColor(value) }] }] : []),
+  ];
+}
+
 function colorControls(editor: Editor, types: string[], act: PaneActions, portrait: boolean): Control[] {
   const { doc } = editor;
   type Built = ColorKey | LandscapeType;
@@ -310,7 +376,7 @@ function colorControls(editor: Editor, types: string[], act: PaneActions, portra
     return [
       {
         id, type: "select", label, value: chosen, own: chosen !== "auto", options: [...first, ...colors],
-        set: (v) => (v === ADD_ICON ? act.newColor(id, (chosen === "auto" || chosen === "none" ? now : chosen) ?? "action") : put(label, v)),
+        set: (v) => (v === ADD_ICON ? act.newColor(id, (chosen === "auto" || chosen === "none" ? now : chosen) ?? "action", simpleColors()) : put(label, v)),
         reset: () => put(`Automatic ${label.toLowerCase()}`, "auto"),
       },
       ...(isOwnColor(chosen) ? [{ id: `${id}.tune`, type: "buttons" as const, buttons: [{ label: `Adjust ${own.find(([k]) => k === chosen)![1]}`, title: "Change this color, on every card of the set that has it", on: () => act.tuneColor(chosen) }] }] : []),

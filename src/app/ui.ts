@@ -46,24 +46,55 @@ export function iconButton(name: IconName, title: string, on: (b: HTMLButtonElem
 
 // --- menus -----------------------------------------------------------------------------------------
 
-export type MenuItem = { label: string; hint?: string; checked?: boolean; danger?: boolean; on: () => void } | "line" | { heading: string };
+export type MenuItem =
+  | { label: string; hint?: string; checked?: boolean; danger?: boolean; disabled?: boolean; on: () => void }
+  | "line"
+  | { heading: string }
+  /** Pictures side by side. */
+  | { row: { label: string; src: string; disabled?: boolean; on: () => void }[] };
 
 let closeMenu: (() => void) | null = null;
+/** Where the keyboard was before the open menu. */
+let menuBack: HTMLElement | null = null;
 
-/** Opens a menu under a button, or at a point. A second click on the same button closes it. */
-export function openMenu(at: HTMLElement | { x: number; y: number }, items: MenuItem[]): void {
+/** Menus side by side, as in a menu bar: while one is open, pointing at another or ← and → opens that. */
+export function menuBar(menus: [button: HTMLElement, items: () => MenuItem[]][]): void {
+  const open = (i: number) => {
+    const [button, items] = menus[(i + menus.length) % menus.length]!;
+    openMenu(button, items(), (dir) => open(i + dir));
+  };
+  menus.forEach(([button], i) => {
+    button.setAttribute("aria-haspopup", "menu");
+    button.addEventListener("click", () => open(i));
+    button.addEventListener("pointerenter", () => {
+      if (button.getAttribute("aria-expanded") !== "true" && menus.some(([b]) => b.getAttribute("aria-expanded") === "true")) open(i);
+    });
+  });
+}
+
+/** Opens a menu under a button, or at a point. A second click on the same button closes it.
+ *  `beside` opens the menu before or after it. */
+export function openMenu(at: HTMLElement | { x: number; y: number }, items: MenuItem[], beside?: (dir: -1 | 1) => void): void {
   const again = at instanceof HTMLElement && at.getAttribute("aria-expanded") === "true";
+  const from = closeMenu ? menuBack : (document.activeElement as HTMLElement | null);
   closeMenu?.();
   if (again) return;
   const anchor = at instanceof HTMLElement ? at : null;
-  const back = document.activeElement as HTMLElement | null;
+  const back = (menuBack = from);
   const menu = h("div", { className: "menu", data: { keepFocus: "" } });
   menu.setAttribute("role", "menu");
   for (const it of items) {
     if (it === "line") menu.append(h("hr"));
     else if ("heading" in it) menu.append(h("p", { className: "heading" }, it.heading));
-    else {
-      const b = h("button", { className: it.danger ? "danger" : "", onclick: () => { close(true); it.on(); } },
+    else if ("row" in it) {
+      menu.append(h("div", { className: "row-items" }, ...it.row.map((r) => {
+        const b = h("button", { title: r.label, disabled: !!r.disabled, onclick: () => { close(true); r.on(); } }, h("img", { src: r.src, alt: "", draggable: false }));
+        b.setAttribute("aria-label", r.label);
+        b.setAttribute("role", "menuitem");
+        return b;
+      })));
+    } else {
+      const b = h("button", { className: it.danger ? "danger" : "", disabled: !!it.disabled, onclick: () => { close(true); it.on(); } },
         h("span", { className: "check" }, it.checked ? "✓" : ""), h("span", { className: "label" }, it.label), it.hint ? h("kbd", {}, it.hint) : null);
       b.setAttribute("role", it.checked === undefined ? "menuitem" : "menuitemradio");
       if (it.checked !== undefined) b.setAttribute("aria-checked", String(it.checked));
@@ -77,7 +108,7 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
   menu.style.top = `${r.bottom + 4 + hh > innerHeight - 8 ? Math.max(8, r.top - hh - 4) : r.bottom + 4}px`;
   anchor?.setAttribute("aria-expanded", "true");
 
-  const buttons = [...menu.querySelectorAll("button")];
+  const buttons = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
   const outside = (e: PointerEvent) => {
     const t = e.target as globalThis.Node;
     if (!menu.contains(t) && !anchor?.contains(t)) close(false);
@@ -87,7 +118,12 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
     if (e.key === "Escape" || e.key === "Tab") close(true);
     else if (e.key === "ArrowDown") buttons[(i + 1) % buttons.length]?.focus();
     else if (e.key === "ArrowUp") buttons[(i <= 0 ? buttons.length : i) - 1]?.focus();
-    else return;
+    else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      const dir = e.key === "ArrowRight" ? 1 : -1;
+      const near = buttons[i + dir];
+      if (buttons[i]?.closest(".row-items") && near?.closest(".row-items")) near.focus();
+      else beside?.(dir);
+    } else return;
     e.preventDefault();
     e.stopPropagation();
   };
@@ -105,6 +141,22 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
 }
 
 // --- dialogs ---------------------------------------------------------------------------------------
+
+/** A page of text to read, closed with its button, Esc or a click beside it. */
+export function showPage(title: string, body: Child[], className = ""): void {
+  const d = h("dialog", { className: `page ${className}`, data: { keepFocus: "" } }, h("form", { method: "dialog" },
+    h("h2", { id: "page-title" }, title), ...body,
+    h("div", { className: "buttons" }, h("button", { type: "submit", className: "primary", autofocus: true }, "Close"))));
+  d.setAttribute("aria-labelledby", "page-title");
+  d.addEventListener("pointerdown", (e) => {
+    const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); // the backdrop
+  });
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  d.scrollTop = 0;
+}
 
 /** Shows a dialog and resolves with the value of the button pressed (null when dismissed). */
 function dialog(title: string, body: Child[], buttons: { label: string; value: string; primary?: boolean }[]): Promise<string | null> {
@@ -138,6 +190,7 @@ export function askChoice(title: string, text: string, buttons: { label: string;
 // --- messages --------------------------------------------------------------------------------------
 
 let toastTimer = 0;
+export const canUndoToast = (): boolean => document.querySelector(".toast button")?.textContent === "Undo";
 /** Undoes what the message on screen offers to undo (Ctrl+Z where there is no card to undo in). */
 export function undoToast(): void {
   const b = document.querySelector<HTMLButtonElement>(".toast button");

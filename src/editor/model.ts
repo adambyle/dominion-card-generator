@@ -16,7 +16,8 @@ import type { ArtPlacement, FieldPart, PartLayout, Tweak } from "../render/tweak
 import { isVanilla, parseMarkup, type BigPart, type Block, type Run, type Sym } from "../text/markup";
 
 export type CharNode = { t: "c"; c: string; b?: boolean; i?: boolean };
-export type SymNode = { t: "s"; s: Sym; v: string; b?: boolean; i?: boolean; auto?: boolean };
+/** `dx`, `dy`: moved by hand within a cost or corner value (ValuePiece). */
+export type SymNode = { t: "s"; s: Sym; v: string; b?: boolean; i?: boolean; auto?: boolean; dx?: number; dy?: number };
 export type Node = CharNode | SymNode;
 
 export type ElementKind = "para" | "value" | "rule";
@@ -67,6 +68,8 @@ export interface EditorDoc {
   plate?: LandscapeType;
   /** Sizes and places set by hand, for each shape. */
   layout?: Partial<Record<Shape, PartLayout>>;
+  /** Several symbols of a cost or corner value stand level; otherwise as printed, a debt a little higher. */
+  level?: boolean;
   /** Wording suggestions the user doesn't want for this card. */
   ignore?: string[];
   /** Text sizes (px) and body line pitch (em); whatever is absent is automatic. A body size also
@@ -180,6 +183,21 @@ export function setTweak(doc: EditorDoc, id: FieldPart, change: Tweak): void {
   const next = { ...parts, [id]: t };
   if (!Object.keys(t).length) delete next[id];
   putLayout(doc, { ...(Object.keys(next).length ? { parts: next } : {}), ...(box ? { box } : {}) });
+}
+
+export type ValueFieldId = "cost" | "cornerLeft" | "cornerRight";
+export const isValueField = (id: string): id is ValueFieldId => id === "cost" || id === "cornerLeft" || id === "cornerRight";
+
+/** Moves one symbol of a value row to (dx, dy) from its place in the row; 0 leaves no trace. */
+export function setPieceMove(doc: EditorDoc, id: ValueFieldId, src: number, move: { dx?: number; dy?: number }): void {
+  const n = doc[id][src];
+  if (n?.t !== "s") return;
+  for (const k of ["dx", "dy"] as const) {
+    const v = move[k];
+    if (v === undefined) continue;
+    n[k] = +Math.min(2000, Math.max(-2000, v)).toFixed(1);
+    if (!n[k]) delete n[k];
+  }
 }
 
 /** Sets the area of the rules text; the automatic one clears it. */
@@ -373,7 +391,7 @@ export function valuePieces(nodes: readonly Node[]): ValuePiece[] {
     if (n.s === "vp") {
       const f = fold.get(i);
       out.push({ sym: "vp", value: f?.value ?? "", src: i, valueSrc: f?.valueSrc });
-    } else out.push({ sym: n.s, value: n.s === "potion" ? "" : n.v, src: i });
+    } else out.push({ sym: n.s, value: n.s === "potion" ? "" : n.v, src: i, ...(n.dx ? { dx: n.dx } : {}), ...(n.dy ? { dy: n.dy } : {}) });
   });
   flush();
   return out;
@@ -429,6 +447,7 @@ export function toCardDoc(doc: EditorDoc, looks?: Looks): CardDoc & LandscapeDoc
       left: valuePieces(doc.cornerLeft).filter((p) => p.sym !== "vp"),
       right: valuePieces(doc.cornerRight).filter((p) => p.sym !== "vp"),
     },
+    level: doc.level,
     blocks: doc.elements.map(toBlock),
     creditLeft: plain(doc.creditLeft),
     credit: plain(doc.creditRight),

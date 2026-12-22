@@ -6,9 +6,9 @@ import { cardName, type CardRecord } from "../library/library";
 import { sortCards, type Sort } from "../library/stats";
 import { h } from "./ui";
 
-/** Height of the stored pictures, in px; they are shown smaller. */
-export const THUMB_H = 640;
-const PREF = { size: "dcg.thumbs", sort: "dcg.sort" };
+/** Longer side of the stored pictures, in px; they are shown smaller. */
+export const THUMB = 640;
+const PREF = { size: "dcg.thumbs", sort: "dcg.sort", apart: "dcg.apart" };
 const SORTS: [Sort, string][] = [["set", "Set order"], ["cost", "Cost"], ["type", "Type"], ["name", "Name"]];
 
 export interface OverviewActions {
@@ -20,7 +20,7 @@ export interface OverviewActions {
   remove(ids: string[]): void;
   /** Whatever else decides how a card looks (its own colors). */
   look(doc: EditorDoc): unknown;
-  /** Draws a card into a canvas, THUMB_H high. */
+  /** Draws a card into a canvas, its longer side THUMB. */
   draw(doc: EditorDoc, into: HTMLCanvasElement): Promise<void>;
   /** The selection changed. */
   onSelect(): void;
@@ -52,6 +52,10 @@ export class Overview {
   private readonly grid = h("div", { className: "tiles" });
   private readonly title = h("p");
   private readonly sorter = h("select", {}, ...SORTS.map(([v, t]) => new Option(t, v)));
+  /** Landscapes stand below the portrait cards (when sorted). */
+  private readonly apart = h("input", { type: "checkbox", checked: localStorage.getItem(PREF.apart) !== "off" });
+  private readonly apartLabel = h("label", { title: "List Events, Landmarks and other landscape cards below the rest" }, this.apart, "Landscapes apart");
+  private readonly part = h("p", { className: "part" }, "Landscapes");
   private readonly seen: IntersectionObserver;
 
   constructor(private readonly root: HTMLElement, private readonly act: OverviewActions) {
@@ -70,6 +74,11 @@ export class Overview {
       localStorage.setItem(PREF.sort, this.sort);
       this.show(this.setId, this.cards);
     });
+    this.apart.addEventListener("change", () => {
+      localStorage.setItem(PREF.apart, this.apart.checked ? "on" : "off");
+      this.show(this.setId, this.cards);
+    });
+    this.part.setAttribute("role", "presentation");
     const size = h("input", { type: "range", min: "140", max: "520", step: "10", value: localStorage.getItem(PREF.size) ?? "280", title: "Size of the cards (Ctrl+wheel)" });
     size.setAttribute("aria-label", "Size of the cards");
     const resize = () => {
@@ -79,7 +88,7 @@ export class Overview {
     size.addEventListener("input", resize);
     resize();
     root.append(
-      h("header", {}, this.title, h("label", {}, "Order", this.sorter), size, h("button", { title: "Back to the open card (Esc)", onclick: () => act.close() }, "Back to card")),
+      h("header", {}, this.title, h("label", {}, "Order", this.sorter), this.apartLabel, size, h("button", { title: "Back to the open card (Esc)", onclick: () => act.close() }, "Back to card")),
       this.grid,
     );
     this.grid.setAttribute("role", "listbox");
@@ -141,7 +150,12 @@ export class Overview {
     const other = setId !== this.setId;
     this.setId = setId;
     this.cards = cards;
-    const list = sortCards(cards, this.sort);
+    const apart = this.sort !== "set" && this.apart.checked;
+    this.apartLabel.hidden = this.sort === "set"; // dragging needs the order as it is
+    const list = sortCards(cards, this.sort, apart);
+    // the heading goes before the first landscape, unless there is nothing else
+    const lands = apart ? list.findIndex((c) => shapeOf(c.doc) === "landscape") : -1;
+    if (lands <= 0) this.part.remove();
     const ids = new Set(list.map((c) => c.id));
     for (const id of this.selected) if (!ids.has(id)) this.selected.delete(id);
     for (const [id, t] of this.tiles) {
@@ -158,7 +172,9 @@ export class Overview {
       const name = cardName(c.doc);
       if (t.name.textContent !== name) t.name.textContent = name;
       t.el.setAttribute("aria-label", name);
-      if (this.grid.children[i] !== t.el) this.grid.insertBefore(t.el, this.grid.children[i] ?? null);
+      const at = lands > 0 && i >= lands ? i + 1 : i;
+      if (i === lands && i > 0 && this.grid.children[i] !== this.part) this.grid.insertBefore(this.part, this.grid.children[i] ?? null);
+      if (this.grid.children[at] !== t.el) this.grid.insertBefore(t.el, this.grid.children[at] ?? null);
       t.el.draggable = this.sort === "set";
       t.el.classList.toggle("link-next", this.sort === "set" && !!c.link && list[i + 1]?.link === c.link);
       t.el.classList.toggle("land", shapeOf(c.doc) === "landscape");
@@ -221,6 +237,11 @@ export class Overview {
     this.changed();
   }
 
+  selectAll(): void {
+    this.select(this.order);
+    this.focus();
+  }
+
   private toggle(id: string): void {
     if (!this.selected.delete(id)) this.selected.add(id);
     this.anchor = id;
@@ -276,7 +297,7 @@ export class Overview {
     let best = -1, bestRow = Infinity, bestX = Infinity;
     this.order.forEach((o, i) => {
       const r = this.tiles.get(o)!.el.getBoundingClientRect();
-      const row = (r.top - from.top) * dir;
+      const row = (r.bottom - from.bottom) * dir; // the bottoms of a row line up
       if (row < 5 || row > bestRow + 5) return;
       const off = Math.abs(r.left + r.width / 2 - x);
       if (row < bestRow - 5 || off < bestX) [best, bestRow, bestX] = [i, row, off];

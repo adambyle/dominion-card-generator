@@ -21,7 +21,17 @@ in effect; an overridden one is highlighted and has a button that makes it autom
   Dominion, the use of AI, and where to report bugs. The overview covers them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
   room.
-- **Top**: undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
+- **Top**: the Edit, Insert and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
+
+## Menus
+
+- **Edit, Insert, Help** in the top bar act on what is being edited or selected; what doesn't apply is grey. In the
+  overview, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
+- **Right-click** on the card selects the part under the pointer and shows what can be done with it. The menu key and
+  Shift+F10 open the same menu for the current part.
+- *Insert → Dividing line* splits the paragraph at the caret, or adds a line under the selected element or at the end.
+  Typing goes on below it. The strip beside the card has a button for it too.
+- Pasting from a menu needs the browser's permission; without it a message says to use Ctrl+V.
 
 ## Quick search
 
@@ -40,12 +50,15 @@ a card.
 
 - **Select** with a click, Ctrl or Shift+click, arrows, Space, Ctrl+A. The selected cards can be exported,
   duplicated, moved to another (or a new) set, or deleted, from the properties pane or with a right-click.
+- **Size**: all cards are shown at one scale, so a landscape is as wide as a portrait card is high, and has the same area. The
+  pictures of a row stand on one line.
 - **Order**: drag cards to change the set's order. Sorting by cost, type or name is only a view: it doesn't
-  change that order, and dragging is off meanwhile.
+  change that order, and dragging is off meanwhile. Sorted, landscapes are listed below the portrait cards under a heading of
+  their own; *Landscapes apart* turns that off.
 - **Images** dropped or pasted here make a new card each.
 - The properties pane shows the set: its name, what new cards start with, and how many cards there are of each
   cost and type.
-- **New cards start with** (`SetRecord.defaults`): a set icon, an illustration credit and a copyright line. They
+- **New cards start with** (`SetRecord.defaults`): a set icon, whether cost symbols stand level, an illustration credit and a copyright line. They
   are copied into a card when it is made. Cards that exist change only with *Use on all cards* or *Use on
   selected*, which is one undo step on each card.
 - **Export all** saves every card as a PNG in one ZIP file, or only the selected ones when there are two or
@@ -60,9 +73,11 @@ a card.
 - **Text box**: a stack of *elements*: paragraphs, large values and dividing lines (type `---`). Click an
   element's outline to select it, then drag to reorder, or drag its top or bottom handle to change the
   spacing.
-- **Typing**: `$` makes a coin and `VP` a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
+- **Typing**: `$` makes a coin, `@` debt and `VP` a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
   turn bold; in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
-- **Symbols, B and I** are in a strip beside the card while text is edited, so nothing covers the card.
+- **The first generator's symbols** `%` (VP) and `^` (potion) work as well, typed or pasted. This is left out of the app's
+  own hints on purpose: `VP` is the way to go. No symbol is made in titles, types and credits, nor VP in costs.
+- **Symbols, a dividing line, B and I** are in a strip beside the card while text is edited, so nothing covers the card.
 - **Art**: drop an image anywhere, paste one, double-click the art to choose a file, or load a link.
 
 | Keys | |
@@ -89,6 +104,10 @@ in the properties pane. The place and size are kept separately for portrait and 
 - **Move**: drag the thin edge of a line's outline, or press it to select the line and drag anywhere inside.
   The set icon is dragged directly. The text box is selected just outside its left or right edge, or with
   *Adjust text box*. Clicking a selected line puts the caret in it.
+- **Symbols of a cost or corner value**: *Heights* in the properties pane puts them level instead of as printed (debt a
+  little higher; `EditorDoc.level`). Each can also be moved by itself: with numbers, or on the card after *Move on the card*
+  or a right-click → *Move symbols one by one*. Then every symbol can be dragged or moved with the arrows; Esc goes back to the
+  whole row. The move is kept on the symbol (`SymNode.dx`, `dy`), at the size of a portrait cost, for both shapes.
 - **Resize**: corners change the size, side handles the width that longer text shrinks to. The text box
   has all eight handles. Double-click a handle to make that size automatic. Handles hide while typing.
 - **An own size is exact**: it no longer shrinks for long text, unless the line has an own width too.
@@ -104,12 +123,22 @@ in the properties pane. The place and size are kept separately for portrait and 
   card is moved to another set, and is kept in the set file. Removing it from the list leaves it on the
   cards that have it.
 
+## Simple and advanced colors
+
+*Options* in the *Color* section and in the color tuner switches between the two; it is remembered for all cards (`localStorage`
+`dcg.colors`, simple at first).
+
+- **Simple**: one color for the whole card, a real one or an own one (it sets `color1`, and `color2` to none). The tuner has one color
+  to pick, with swatches, and the text box and lettering follow it. A new color starts on Action's neutral texture.
+- **Advanced**: two colors, how they share the box, and every value below.
+- Switching changes nothing on a card. One that has two colors by hand shows *Set in Advanced* until a color is chosen.
+
 ## Own colors
 
-*Color 1* or *Color 2 → New color…* (on landscapes, *Color*) makes a color for the set. It starts as a copy of the color the card has, and
+*Color → New color…* (*Color 1* or *Color 2* in Advanced) makes a color for the set. In Advanced it starts as a copy of the color the card has, and
 the properties pane becomes the **color tuner** while the card shows the result.
 
-- **Values**: banner color; which real color's texture, and how strong; the text box's edges, middle and edge
+- **Values** (in Advanced): banner color; which real color's texture, and how strong; the text box's edges, middle and edge
   width; metal and wood; black or white lettering. While a landscape is open: banner, text box, metal and lettering.
   The text box of landscapes is a value of its own (`wide`), so one color can serve both shapes. All but the banner color and texture are automatic until set.
 - Colors are picked with the browser's picker (which has an eyedropper) or typed as `#rrggbb`.
@@ -189,7 +218,8 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/app/controls.ts` | Draws those controls and updates them in place |
 | `src/app/overview.ts` | All cards of a set: pictures, selection, dragging |
 | `src/app/setpane.ts` | The properties pane for a set, as data |
-| `src/app/tuner.ts` | The color tuner: the color being changed, its undo steps, its controls as data |
+| `src/app/menus.ts`, `help.ts` | The Edit, Insert, Help and right-click menus as data, and the help page |
+| `src/app/tuner.ts` | Simple or advanced colors, and the color tuner: the color being changed, its undo steps, its controls as data |
 | `src/app/palette.ts` | Quick search: ranking and the dialog |
 | `src/app/print.ts`, `pdf.ts` | The print dialog and sheets, and the PDF writer |
 | `src/app/zip.ts`, `encoder.ts` | The ZIP file, and PNG and JPEG encoding in workers |

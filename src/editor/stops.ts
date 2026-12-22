@@ -22,6 +22,8 @@ export interface Stop {
   pos: Pos;
   line: number;
   u: number; // local x
+  /** Lower than its line by this: a symbol the user moved. */
+  dv?: number;
 }
 
 export interface StopMap {
@@ -87,13 +89,15 @@ export function valueFieldStops(field: ValueField, nodes: readonly Node[]): Stop
   const frame: Frame = { ox: 0, oy: field.empty.y, angle: 0, top: -h / 2, bottom: h / 2 };
   const map: StopMap = { frames: [frame], stops: [] };
   const seen = new Set<string>();
+  let dv = 0;
   const add = (pos: Pos, u: number) => {
     if (seen.has(key(pos))) return;
     seen.add(key(pos));
-    map.stops.push({ pos, line: 0, u });
+    map.stops.push({ pos, line: 0, u, ...(dv ? { dv } : {}) });
   };
   for (const b of field.pieces) {
     const p = b.piece;
+    dv = b.dy;
     if (p.src === undefined) continue;
     if (p.sym === "vp" && p.valueSrc !== undefined && b.number) {
       for (let k = 0; k < b.number.advances.length; k++) add({ i: p.valueSrc + k }, b.number.x0 + b.number.advances[k]!);

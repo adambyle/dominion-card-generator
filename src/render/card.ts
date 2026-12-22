@@ -25,6 +25,8 @@ export interface CardDoc {
   cost: Cost;
   /** The cost as a row of pieces (editor); overrides `cost`. */
   costRow?: ValuePiece[];
+  /** Several symbols of a cost or corner value stand level (default: as printed). */
+  level?: boolean;
   /** Treasure values in the title banner's corners. */
   corners?: { left?: ValuePiece[]; right?: ValuePiece[] };
   /** Text-box markup (see src/text/markup.ts); "---" lines are dividers. */
@@ -246,7 +248,10 @@ export function valueField(rect: Rect, pieces: ValueField["pieces"], a: CostAnch
   const ink = pieces.length
     ? { x0: Math.min(...pieces.map((b) => b.x0)), y0: Math.min(...pieces.map((b) => b.y0)), x1: Math.max(...pieces.map((b) => b.x1)), y1: Math.max(...pieces.map((b) => b.y1)) }
     : null;
-  return { rect: partRect(rect, t, part, ink), part, pieces, empty: { x: a.cx, y: a.cy, h: a.d * 0.8 } };
+  let r = partRect(rect, t, part, ink);
+  // symbols moved by themselves can be anywhere
+  if (ink && pieces.some((b) => b.dx || b.dy)) r = { x0: Math.min(r.x0, ink.x0 - 8), y0: Math.min(r.y0, ink.y0 - 8), x1: Math.max(r.x1, ink.x1 + 8), y1: Math.max(r.y1, ink.y1 + 8) };
+  return { rect: r, part, pieces, empty: { x: a.cx, y: a.cy, h: a.d * 0.8 } };
 }
 
 /** Draws the set icon at its printed place, or its own. */
@@ -294,8 +299,8 @@ export async function renderCard(
   const left = doc.corners?.left ?? [];
   const right = doc.corners?.right ?? [];
   const leftAt = ownAnchor(L.cornerLeft, T.cornerLeft), rightAt = ownAnchor(L.cornerRight, T.cornerRight);
-  const leftBoxes = drawValueRow(ctx, left, leftAt, res.symbols, "left");
-  const rightBoxes = drawValueRow(ctx, right, rightAt, res.symbols, "right");
+  const leftBoxes = drawValueRow(ctx, left, leftAt, res.symbols, "left", doc.level);
+  const rightBoxes = drawValueRow(ctx, right, rightAt, res.symbols, "right", doc.level);
 
   // title and type line: Trajan, lowercase renders as small caps; white on Night's dark banners
   // (Monastery, Night Watchman), black otherwise (Night-Duration cards keep orange banners)
@@ -310,8 +315,8 @@ export async function renderCard(
 
   // cost, then the type line centered in the room the cost leaves (Fortune's coin + debt)
   const costAt = ownAnchor(L.cost, T.cost);
-  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols);
-  const costRight = Math.max(COIN_RIGHT, ...costBoxes.map((b) => b.x1 - (T.cost?.dx ?? 0)));
+  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols, "left", doc.level);
+  const costRight = Math.max(COIN_RIGHT, ...costBoxes.map((b) => b.x1 - b.dx - (T.cost?.dx ?? 0)));
   const push = costRight - COIN_RIGHT;
   const typeSpec: TextSpec = { ...L.type, x: L.type.x + 0.42 * push, maxWidth: L.type.maxWidth - push };
   ctx.fillStyle = ink;

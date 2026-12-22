@@ -135,6 +135,8 @@ export interface LandscapeDoc {
   cost: Cost;
   /** The cost as a row of pieces (editor); overrides `cost`. */
   costRow?: ValuePiece[];
+  /** Several symbols of a cost stand level (default: as printed). */
+  level?: boolean;
   text?: string;
   /** Text-box blocks (editor); override `text`. */
   blocks?: Block[];
@@ -293,7 +295,7 @@ export async function renderLandscape(
   const icon = doc.icon ? await drawIcon(ctx, res.icons, doc.icon, t === "way" ? "way" : "landscape", T.icon) : undefined;
 
   const costAt = ownAnchor(L.cost, T.cost);
-  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols);
+  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols, "left", doc.level);
 
   const autoStyle = withCardText({ ...withSetSymbols({ ...DEFAULT_TEXT_STYLE, ...landscapeStyleFor(t) }, setStyle), ...setStyle?.landscape }, doc.textStyle);
   const textStyle = withBox(autoStyle, doc.layout?.box);
@@ -313,7 +315,7 @@ export async function renderLandscape(
   ctx.restore();
 
   const half = textStyle.maxWidth / 2;
-  const costRight = Math.max(REGIONS.cost.x1, ...costBoxes.map((b) => b.x1 + 8 - (T.cost?.dx ?? 0)));
+  const costRight = Math.max(REGIONS.cost.x1, ...costBoxes.map((b) => b.x1 - b.dx + 8 - (T.cost?.dx ?? 0)));
   return {
     width: LANDSCAPE_W,
     height: LANDSCAPE_H,

@@ -8,6 +8,7 @@
 //   potion only          potion at the anchor ($0 + potion)                    Vineyard, Transmute
 // Positions are relative to the coin anchor and scale with it, so landscape cards reuse this.
 // A right-aligned row (the top-right corner) ends on the anchor instead of starting there.
+// The user can have the pieces of a row level instead, and move each one by itself.
 
 import { drawScaled } from "./scale";
 import type { SymbolImages } from "../text/paint";
@@ -39,6 +40,9 @@ export interface ValuePiece {
   /** Editor: content index of the symbol, and of the first character of a VP's number. */
   src?: number;
   valueSrc?: number;
+  /** Moved by the user, in px at the portrait cost's size (a larger row moves it further). */
+  dx?: number;
+  dy?: number;
 }
 
 /** Where a piece was drawn, and its number (for the editor's caret). */
@@ -48,6 +52,9 @@ export interface PieceBox {
   y0: number;
   x1: number;
   y1: number;
+  /** How far the user moved it, in card px (the box includes it). */
+  dx: number;
+  dy: number;
   /** The number: its left edge, per-character advances, font and vertical extent. */
   number?: { x0: number; advances: number[]; top: number; bottom: number };
 }
@@ -64,15 +71,20 @@ export function costPieces(cost: Cost): ValuePiece[] {
   return out;
 }
 
-/** Draws a row of pieces; returns each piece's box. Nothing is drawn for an empty row. */
+/** Card px per unit of a piece's own move. */
+export const pieceScale = (d: number): number => d / PORTRAIT_COST.d;
+
+/** Draws a row of pieces; returns each piece's box. Nothing is drawn for an empty row.
+ *  `level` puts the middles of several pieces on one line, which the print doesn't. */
 export function drawValueRow(
   ctx: CanvasRenderingContext2D,
   pieces: readonly ValuePiece[],
   a: CostAnchor,
   images: SymbolImages & { coin: ImageBitmap },
   align: "left" | "right" = "left",
+  level = false,
 ): PieceBox[] {
-  const k = a.d / 141; // scale relative to the portrait measurements
+  const k = pieceScale(a.d); // scale relative to the portrait measurements
   // place the pieces first, then shift right-aligned rows so the last piece sits on the anchor
   type Placed = { p: ValuePiece; cx: number; cy: number; w: number; h: number };
   const placed: Placed[] = [];
@@ -112,10 +124,15 @@ export function drawValueRow(
     const dx = a.cx - last.cx;
     for (const q of placed) q.cx += dx;
   }
+  if (level && placed.length > 1) for (const q of placed) q.cy = a.cy;
+  for (const q of placed) {
+    q.cx += (q.p.dx ?? 0) * k;
+    q.cy += (q.p.dy ?? 0) * k;
+  }
 
   const out: PieceBox[] = [];
   for (const { p, cx, cy, w, h } of placed) {
-    const box: PieceBox = { piece: p, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 };
+    const box: PieceBox = { piece: p, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2, dx: (p.dx ?? 0) * k, dy: (p.dy ?? 0) * k };
     if (p.sym === "coin") {
       drawScaled(ctx, images.coin, cx - w / 2, cy - h / 2, w, h);
       if (p.value) box.number = drawCoinNumber(ctx, p.value, cx, cy - 1.5 * k, a.numberSize);

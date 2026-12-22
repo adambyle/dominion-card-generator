@@ -121,5 +121,5 @@ export function loadRealCards(): Promise<RealCards> {
 export function startFrom(rec: RealCard, blank: EditorDoc): EditorDoc {
   const doc = docFor({ ...rec, text: cleanText(rec.text ?? ""), text2: rec.text2 ? cleanText(rec.text2) : rec.text2 });
   delete doc.printing;
-  return { ...doc, icon: blank.icon, creditLeft: blank.creditLeft, creditRight: blank.creditRight };
+  return { ...doc, icon: blank.icon, creditLeft: blank.creditLeft, creditRight: blank.creditRight, ...(blank.level !== undefined ? { level: blank.level } : {}) };
 }

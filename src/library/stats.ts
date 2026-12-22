@@ -28,12 +28,13 @@ export function costOf(doc: EditorDoc): Cost {
 const byCost = (a: Cost, b: Cost) => Number(a.label === "None") - Number(b.label === "None") || a.coin - b.coin || a.potion - b.potion || a.debt - b.debt;
 const byName = (a: EditorDoc, b: EditorDoc) => cardName(a).localeCompare(cardName(b), undefined, { numeric: true, sensitivity: "base" });
 
-export function sortCards(cards: readonly CardRecord[], sort: Sort): CardRecord[] {
+/** `apart` puts landscapes after the portrait cards, except in the set's own order. */
+export function sortCards(cards: readonly CardRecord[], sort: Sort, apart = true): CardRecord[] {
   if (sort === "set") return [...cards];
-  const key = new Map(cards.map((c) => [c, { cost: costOf(c.doc), land: Number(shapeOf(c.doc) === "landscape"), types: cardTypes(c.doc).join(" - ") }]));
+  const key = new Map(cards.map((c) => [c, { cost: costOf(c.doc), land: Number(apart && shapeOf(c.doc) === "landscape"), types: cardTypes(c.doc).join(" - ") }]));
   return [...cards].sort((a, b) => {
     const [x, y] = [key.get(a)!, key.get(b)!];
-    const first = sort === "cost" ? x.land - y.land || byCost(x.cost, y.cost) : sort === "type" ? x.land - y.land || x.types.localeCompare(y.types) || byCost(x.cost, y.cost) : 0;
+    const first = x.land - y.land || (sort === "cost" ? byCost(x.cost, y.cost) : sort === "type" ? x.types.localeCompare(y.types) || byCost(x.cost, y.cost) : 0);
     return first || byName(a.doc, b.doc);
   });
 }

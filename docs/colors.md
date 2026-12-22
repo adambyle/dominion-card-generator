@@ -35,7 +35,7 @@ All other portrait types are text only (Attack, Command, Looter, Knight, Castle,
 | Tunnel (Victory - Reaction) | green, blue |
 | Ghost Town (Night - Duration) | orange banners, black box |
 
-The editor can override either color, force a single one, or use a color of the user's own.
+The editor can override either color, force a single one (all that its simple mode offers), or use a color of the user's own.
 
 ## Two colors on one card
 

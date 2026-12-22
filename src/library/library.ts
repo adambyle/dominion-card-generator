@@ -16,6 +16,8 @@ export interface CardDefaults {
   icon?: string;
   creditLeft?: Node[];
   creditRight?: Node[];
+  /** How several symbols of a cost stand (EditorDoc.level). */
+  level?: boolean;
 }
 
 export interface SetRecord {

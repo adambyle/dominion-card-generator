@@ -1,0 +1,173 @@
+// The Edit and Insert menus and the right-click menus of the card, as data. They all act on what is
+// being edited or selected on the card.
+
+import { ASSET_BASE } from "../assets/paths";
+import type { Editor } from "../editor/editor";
+import { hasScroll, isValueField, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
+import type { Sym } from "../text/markup";
+import { setScroll } from "./inspector";
+import type { MenuItem } from "./ui";
+
+export interface MenuActions {
+  undo(): void;
+  redo(): void;
+  canUndo: boolean;
+  canRedo: boolean;
+  copy(cut: boolean): void;
+  paste(): void;
+  pickArt(): void;
+  newCard(): void;
+  startFromReal(): void;
+  duplicate(): void;
+  copyImage(): void;
+  exportImage(): void;
+}
+
+const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"]];
+
+const symbolRow = (editor: Editor): MenuItem => ({
+  row: SYMBOLS.filter(([s]) => editor.takes(s)).map(([s, name, keys]) => ({ label: keys ? `${name} (type ${keys})` : name, src: `${ASSET_BASE}/symbols/${s}.png`, on: () => editor.addSymbol(s) })),
+});
+
+const clipboard = (editor: Editor, act: MenuActions): MenuItem[] => [
+  { label: "Cut", hint: "Ctrl+X", disabled: !editor.hasSelection, on: () => act.copy(true) },
+  { label: "Copy", hint: "Ctrl+C", disabled: !editor.hasSelection, on: () => act.copy(false) },
+  { label: "Paste", hint: "Ctrl+V", on: act.paste },
+];
+
+function styles(editor: Editor): MenuItem[] {
+  const now = editor.styled();
+  return [
+    { label: "Bold", hint: "Ctrl+B", checked: !!now?.b, disabled: !now, on: () => editor.style("b") },
+    { label: "Italic", hint: "Ctrl+I", checked: !!now?.i, disabled: !now, on: () => editor.style("i") },
+  ];
+}
+
+/** Moving and deleting the paragraph or line that is edited or selected. */
+function element(editor: Editor): MenuItem[] {
+  const el = editor.element, els = editor.doc.elements;
+  const at = el ? els.indexOf(el) : -1;
+  const what = el?.kind === "rule" ? "dividing line" : "paragraph";
+  return [
+    { label: `Move ${what} up`, hint: "Alt+↑", disabled: at <= 0, on: () => editor.moveElement(el!.id, -1) },
+    { label: `Move ${what} down`, hint: "Alt+↓", disabled: at < 0 || at === els.length - 1, on: () => editor.moveElement(el!.id, 1) },
+    { label: `Delete ${what}`, danger: true, disabled: !el, on: () => editor.deleteCurrent() },
+  ];
+}
+
+export function editMenu(editor: Editor, act: MenuActions): MenuItem[] {
+  return [
+    { label: "Undo", hint: "Ctrl+Z", disabled: !act.canUndo, on: act.undo },
+    { label: "Redo", hint: "Ctrl+Y", disabled: !act.canRedo, on: act.redo },
+    "line",
+    ...clipboard(editor, act),
+    { label: "Select all text", hint: "Ctrl+A", disabled: !editor.st, on: () => editor.selectText() },
+    "line",
+    ...styles(editor),
+    "line",
+    ...element(editor),
+  ];
+}
+
+const newCards = (act: MenuActions): MenuItem[] => [
+  { label: "New card", on: act.newCard },
+  { label: "Start from a real card…", on: act.startFromReal },
+];
+
+/** `card`: false in the overview, where there is no card to insert into. */
+export function insertMenu(editor: Editor, act: MenuActions, card: boolean): MenuItem[] {
+  if (!card) return newCards(act);
+  const scroll = hasScroll(editor.doc);
+  return [
+    { label: "Dividing line", hint: "type ---", on: () => editor.addRule() },
+    { label: "Paragraph", hint: "Enter", on: () => editor.addParagraph() },
+    "line",
+    ...SYMBOLS.map(([s, label, keys]): MenuItem => ({ label, hint: keys && `type ${keys}`, disabled: !editor.takes(s), on: () => editor.addSymbol(s) })),
+    "line",
+    { label: editor.doc.art ? "Replace art…" : "Art…", on: act.pickArt },
+    ...(shapeOf(editor.doc) === "portrait" ? [{ label: "Heirloom scroll", disabled: scroll, on: () => setScroll(editor, true) }] : []),
+    "line",
+    ...newCards(act),
+  ];
+}
+
+const NAMES: Record<FieldId, string> = {
+  title: "title", types: "types", cost: "cost", cornerLeft: "left value", cornerRight: "right value", creditLeft: "credit", creditRight: "copyright", heirloom: "scroll's text",
+};
+
+/** What a right-click on the card offers, for the part it selected. */
+export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
+  const { doc, focus, part, piece, info } = editor;
+  const el = editor.element;
+  if (el?.kind === "rule" || (el && !editor.st)) {
+    return [
+      ...(el.kind === "rule" ? [] : [{ label: "Edit text", hint: "Enter", on: () => editor.setFocus({ kind: "el" as const, id: el.id }) }]),
+      { label: "Add paragraph below", on: () => editor.addParagraph() },
+      ...(el.kind === "rule" ? [] : [{ label: "Add dividing line below", on: () => editor.addRule() }]),
+      "line",
+      ...element(editor),
+    ];
+  }
+  if (el) {
+    return [
+      ...clipboard(editor, act), "line",
+      ...styles(editor), "line",
+      { heading: "Insert" },
+      symbolRow(editor),
+      { label: "Dividing line", hint: "type ---", on: () => editor.addRule() },
+      { label: "Paragraph below", on: () => editor.addParagraph() }, "line",
+      ...element(editor),
+    ];
+  }
+  if (editor.artActive) {
+    const { art } = doc;
+    return [
+      { label: art ? "Replace art…" : "Choose art…", on: act.pickArt },
+      { label: "Paste art", hint: "Ctrl+V", on: act.paste },
+      ...(art ? [
+        { label: "Reset position and zoom", disabled: art.zoom === undefined && art.x === undefined && art.y === undefined, on: () => editor.change("Automatic art place", (d) => (d.art = { id: art.id })) },
+        "line", { label: "Remove art", danger: true, on: () => editor.change("Remove art", (d) => delete d.art) },
+      ] satisfies MenuItem[] : []),
+    ];
+  }
+  if (part === "text") {
+    return [
+      { label: "Add paragraph", on: () => editor.addParagraph() },
+      { label: "Add dividing line", hint: "type ---", on: () => editor.addRule() },
+      "line",
+      { label: "Reset text box", disabled: !info || JSON.stringify(info.text.box) === JSON.stringify(info.text.autoBox), on: () => editor.change("Automatic text box", (d) => setTextBox(d, info!.text.autoBox, info!.text.autoBox)) },
+    ];
+  }
+  if (part) {
+    const reset: MenuItem = {
+      label: "Reset size and position", disabled: !Object.keys(tweakOf(doc, part)).length,
+      on: () => editor.change(`Automatic ${part === "icon" ? "set icon" : NAMES[part]}`, (d) => setTweak(d, part, { size: undefined, dx: undefined, dy: undefined, w: undefined })),
+    };
+    if (part === "icon") return [reset, "line", { label: "Remove set icon", danger: true, on: () => editor.change("Remove set icon", (d) => (d.icon = "")) }];
+    if (piece) {
+      const n = doc[piece.id][piece.src];
+      return [
+        { label: "Reset this symbol's position", disabled: n?.t !== "s" || (!n.dx && !n.dy), on: () => editor.change("Automatic symbol place", (d) => setPieceMove(d, piece.id, piece.src, { dx: 0, dy: 0 })) },
+        { label: "Select the whole row", hint: "Esc", on: () => editor.selectPart(piece.id) },
+      ];
+    }
+    const typing = focus?.kind === "field";
+    const row = isValueField(part) ? part : null;
+    const first = row ? doc[row].findIndex((n) => n.t === "s") : -1;
+    return [
+      ...(typing ? [...clipboard(editor, act), "line"] satisfies MenuItem[] : [{ label: `Edit ${NAMES[part]}`, hint: "Enter", on: () => editor.setFocus({ kind: "field", id: part }) }]),
+      ...(typing && row ? [{ heading: "Insert" }, symbolRow(editor), "line"] satisfies MenuItem[] : []),
+      ...(typing ? [{ label: "Move or resize", on: () => editor.selectPart(part) }] : []),
+      ...(row && doc[row].length > 1 && first >= 0 ? [{ label: "Move symbols one by one", on: () => editor.selectPiece(row, first) }] : []),
+      reset,
+    ];
+  }
+  return [
+    { label: "Undo", hint: "Ctrl+Z", disabled: !act.canUndo, on: act.undo },
+    { label: "Redo", hint: "Ctrl+Y", disabled: !act.canRedo, on: act.redo },
+    "line",
+    { label: "Copy image", hint: "Ctrl+Shift+C", on: act.copyImage },
+    { label: "Export image", hint: "Ctrl+Shift+E", on: act.exportImage },
+    { label: "Duplicate card", on: act.duplicate },
+  ];
+}
