@@ -45,13 +45,13 @@ function rgb(p: { width: number; height: number; data: Uint8ClampedArray }): Sma
 }
 
 /**
- * Landscape plates: each type's JPEG with the shared art-window opacity mask applied (Traits have
- * their own mask), combined once per type and cached.
+ * Landscape plates: each type's JPEG with the shared art-window opacity mask applied (Traits and
+ * Studies have their own), combined once per type and cached.
  */
 export function landscapePlates(dir = `${ASSET_BASE}/landscape`): (t: LandscapeType, look?: ColorLook) => Promise<ImageBitmap> {
   const image = once((file) => pixels(`${dir}/${file}`));
   const finish = async (d: Uint8ClampedArray, t: LandscapeType, width: number, height: number) => {
-    const a = (await image(t === "trait" ? "alpha_trait.png" : "alpha.png")).data;
+    const a = (await image(t === "trait" || t === "study" ? `alpha_${t}.png` : "alpha.png")).data;
     for (let i = 0; i < d.length; i += 4) d[i + 3] = a[i]!;
     return bitmapOf(d, width, height);
   };

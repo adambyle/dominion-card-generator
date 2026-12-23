@@ -1,6 +1,6 @@
 """Arcana, from the previews: the Study plate, the purple Study banner, the Book and the set icon.
 
-    python tools/extract/arcana.py   -> assets/landscape/study.jpg, assets/portrait/study.png (+ plates.json),
+    python tools/extract/arcana.py   -> assets/landscape/study.jpg, alpha_study.png, assets/portrait/study.png (+ plates.json),
                                         assets/symbols/book.png, assets/icons/arcana.png (+ icons.json)  (~15 s)
 
 Kept apart from the other steps, which need many scans of a color: here there are three of each. Needs the
@@ -92,7 +92,11 @@ def study_plate(scans):
             p[y0:y1, x] = mid[:, t if t < b - a else 2 * (b - a) - 1 - t]
     out = np.clip(p + 0.5, 0, 255).astype(np.uint8)
     print("  title #%02x%02x%02x" % tuple(np.median(out[title], 0).astype(int)), " box #%02x%02x%02x" % tuple(np.median(out[box], 0).astype(int)))
-    alpha = load(os.path.join(WORK, "alpha_landscape.png"), "L")
+    alpha = load(os.path.join(WORK, "alpha_landscape.png"), "L").copy()
+    # the bar over the text box is lower than on the other types, so the art window is taller
+    drop, bar = 10, 889                                             # the bar's first row without art
+    alpha[bar - 25:bar] = alpha[bar - 25 - drop:bar - drop].copy()  # copied: they overlap
+    Image.fromarray(alpha).save(os.path.join(ROOT, "assets", "landscape", "alpha_study.png"), optimize=True)
     write_jpg(under_art(out, alpha, 1), os.path.join(ROOT, "assets", "landscape", "study.jpg"))
 
 

@@ -150,6 +150,9 @@ input[type="text"], select {
 .swatch [data-color="prophecy"] { background: #5d7fa6; }
 .swatch [data-color="boon"] { background: #ecd674; }
 .swatch [data-color="hex"] { background: #7b68a8; }
+.swatch [data-color="study"] { background: #7267a1; }
+.swatch [data-color="state"] { background: #e7e4e0; }
+.swatch [data-color="artifact"] { background: #e0b98d; }
 .cost { display: flex; gap: 2px; }
 .cost b { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #d9b64a; color: #221a05; font-size: 11px; font-weight: 700; }
 .cost [data-kind="debt"] { border-radius: 4px; background: #b4693a; color: #fff; }

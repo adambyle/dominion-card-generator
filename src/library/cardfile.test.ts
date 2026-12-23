@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { unzip, Zip } from "../app/zip";
 import { autoBold, bigParts, chars, elementsFromMarkup, isEmpty, newDoc, newElement, ownIconKey, plain, scrollOf, toCardDoc, type EditorDoc, type Node } from "../editor/model";
+import { LANDSCAPE_TYPES } from "../render/landscape";
 import { ownColorKey } from "../render/recolor";
 import { cardsIn, readCardFile, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles } from "./cardfile";
 import { readText, writeText } from "./cardtext";
@@ -91,6 +92,7 @@ describe("card files", () => {
       expect((await around(lib, (await lib.addCard(set.id, { ...newDoc(), scroll })).id)).scroll).toBe(scroll);
     }
     expect((await around(lib, (await lib.addCard(set.id, { ...newDoc(), noCorners: true })).id)).noCorners).toBe(true);
+    for (const color1 of LANDSCAPE_TYPES) expect((await around(lib, (await lib.addCard(set.id, { ...newDoc(), color1 })).id)).color1).toBe(color1);
   });
 
   it("keeps any mix of styles and signs", () => {
@@ -255,4 +257,10 @@ it("single card files carry everything of a card, and only that", async () => {
   expect(await (await other.lib.art(art))!.text()).toBe("art");
   await expect(readSetFile(text)).rejects.toThrow(/isn't a card set file/);
   await expect(readCardsFile("{}")).rejects.toThrow(/isn't a .dcgcard file/);
+});
+
+it("every type has a color in the card list", () => {
+  const css = readFileSync("src/style.css", "utf8");
+  // Events are gray like Actions, the color without a rule
+  expect(LANDSCAPE_TYPES.filter((t) => !css.includes(`.swatch [data-color="${t}"]`))).toEqual(["event"]);
 });
