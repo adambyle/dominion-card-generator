@@ -299,9 +299,11 @@ export function words(runs: Run[], size: number, vanilla: boolean, st: TextBoxSt
     const font: FontSpec = { size, bold: r.bold, italic: r.italic };
     const pieces = r.text.split(/( +)/);
     let off = 0;
-    for (const p of pieces) {
+    for (const [k, p] of pieces.entries()) {
       if (p === "") continue;
-      if (p.startsWith(" ")) {
+      // "+ 1 Karte", as German cards print it: the plus stays with its number
+      const plus = pieces[k - 1] === "+" && cur.length === 1 && /^\d/.test(pieces[k + 1] ?? "");
+      if (p.startsWith(" ") && !plus) {
         lastFont = font;
         padSymbol(cur, false);
         end();

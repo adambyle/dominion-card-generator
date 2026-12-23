@@ -1,6 +1,6 @@
 // Cards that belong with another one: what a new one starts with, and what the first gets for it.
 
-import { cardTypes, chars, costNodes, elementsFromMarkup, newElement, plain, SCROLL_START, scrollOf, setScrollKind, TYPE_SEP, type EditorDoc } from "../editor/model";
+import { cardTypes, chars, costNodes, elementsFromMarkup, newElement, plain, SCROLL_START, scrollOf, setScrollKind, shownTypes, TYPE_SEP, type EditorDoc } from "../editor/model";
 import type { ScrollKind } from "../render/card";
 import { costOf } from "./stats";
 
@@ -11,8 +11,8 @@ export const scrollName = (doc: EditorDoc, kind: ScrollKind): string => (scrollO
 
 const curly = (s: string) => s.replace(/'/g, "’");
 const withType = (doc: EditorDoc, type: string) => {
-  const types = cardTypes(doc);
-  return types.includes(type) ? doc.types : chars([...(types.length ? types : ["Action"]), type].join(TYPE_SEP));
+  const types = shownTypes(doc);
+  return cardTypes(doc).includes(type) ? doc.types : chars([...(types.length ? types : ["Action"]), type].join(TYPE_SEP));
 };
 
 /** The new card; `blank` is what new cards of the set start with. */

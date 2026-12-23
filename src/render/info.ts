@@ -62,6 +62,8 @@ export interface TextAreaInfo {
   autoBox: Rect;
   layout: TextLayout | null;
   style: TextBoxStyle;
+  /** Drawn in white. */
+  light: boolean;
 }
 
 export interface RenderInfo {

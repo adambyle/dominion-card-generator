@@ -1,7 +1,7 @@
 // Facts about the cards of a set: what they cost, how many there are of each kind, and orders to
 // look at them in.
 
-import { cardTypes, shapeOf, valuePieces, type EditorDoc } from "../editor/model";
+import { shapeOf, shownTypes, valuePieces, type EditorDoc } from "../editor/model";
 import { cardName, type CardRecord } from "./library";
 
 export type Sort = "set" | "name" | "cost" | "type";
@@ -31,7 +31,7 @@ const byName = (a: EditorDoc, b: EditorDoc) => cardName(a).localeCompare(cardNam
 /** `apart` puts landscapes after the portrait cards, except in the set's own order. */
 export function sortCards(cards: readonly CardRecord[], sort: Sort, apart = true): CardRecord[] {
   if (sort === "set") return [...cards];
-  const key = new Map(cards.map((c) => [c, { cost: costOf(c.doc), land: Number(apart && shapeOf(c.doc) === "landscape"), types: cardTypes(c.doc).join(" - ") }]));
+  const key = new Map(cards.map((c) => [c, { cost: costOf(c.doc), land: Number(apart && shapeOf(c.doc) === "landscape"), types: shownTypes(c.doc).join(" - ") }]));
   return [...cards].sort((a, b) => {
     const [x, y] = [key.get(a)!, key.get(b)!];
     const first = x.land - y.land || (sort === "cost" ? byCost(x.cost, y.cost) : sort === "type" ? x.types.localeCompare(y.types) || byCost(x.cost, y.cost) : 0);
@@ -59,6 +59,6 @@ export function statsOf(docs: readonly EditorDoc[]): Stats {
     portrait: portrait.length,
     landscape: docs.length - portrait.length,
     costs: count(portrait.map((d) => costOf(d)).sort(byCost).map((c) => c.label)),
-    types: count(docs.flatMap((d) => [...new Set(cardTypes(d))])).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
+    types: count(docs.flatMap((d) => [...new Set(shownTypes(d))])).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardMarkup, parseMarkup, parseRuns } from "./markup";
-import { DEFAULT_TEXT_STYLE as S, layoutText, type Measurer } from "./layout";
+import { DEFAULT_TEXT_STYLE as S, layoutText, words, type Measurer } from "./layout";
 
 describe("parseRuns", () => {
   it("handles bold, italic and symbols", () => {
@@ -56,6 +56,11 @@ describe("layoutText", () => {
     const line = l.lines[0]!;
     expect((line.x0 + line.x1) / 2).toBeCloseTo(630);
     expect((l.top + l.bottom) / 2).toBeCloseTo(S.centerY);
+  });
+
+  it("keeps a plus with its number", () => {
+    const texts = words(parseRuns("a **+ 1 Karte** b + c"), 80, false, S, fake).map((w) => w.atoms.map((a) => (a.kind === "text" ? a.text : "")).join(""));
+    expect(texts).toEqual(["a", "+ 1", "Karte", "b", "+", "c"]);
   });
 
   it("breaks long paragraphs into balanced lines within the width", () => {

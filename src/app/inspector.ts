@@ -2,10 +2,10 @@
 
 import type { Editor } from "../editor/editor";
 import type { PartId } from "../editor/snap";
-import { autoCorners, bigParts, CARD_COLORS, cardTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, ownIconId, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
+import { autoCorners, bigParts, CARD_COLORS, cardTypes, colorsOf, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, ownIconId, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
 import { textOf } from "../editor/edit";
 import { resolveColors, type ColorKey } from "../render/colors";
-import { isOwnColor, ownColorKey, type OwnColor } from "../render/recolor";
+import { isOwnColor, ownColorKey, type Ink, type Looks, type OwnColor } from "../render/recolor";
 import type { Rect } from "../render/info";
 import type { ScrollKind } from "../render/card";
 import { LANDSCAPE_TYPES, landscapeType, type LandscapeType } from "../render/landscape";
@@ -22,6 +22,8 @@ export interface PaneActions {
   addIcon(): void;
   renameIcon(key: string): void;
   removeIcon(key: string): void;
+  /** Absent when the set has no icons of its own. */
+  manageIcons?: () => void;
   /** The set's own colors. */
   colors: OwnColor[];
   /** Makes a color that starts out like `from`, and puts it on the card. */
@@ -150,7 +152,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
     });
   }
   if (portrait && (types.includes("Treasure") || cornerNodes(doc, "cornerLeft").length || cornerNodes(doc, "cornerRight").length)) card.push(cornerSource(editor));
-  if (!portrait) card.push(...colorControls(editor, types, act, portrait));
+  if (!portrait) card.push(...colorControls(editor, types, act, portrait), ...inkControls(editor));
   card.push({
     id: "icon", type: "select", label: "Set icon", value: doc.icon, options: [["", "None"], ...act.icons, ...SET_ICONS, [ADD_ICON, "Add your own…"]],
     set: (v) => {
@@ -159,6 +161,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       editor.draw(); // the menu shows the card's icon again
     },
   });
+  if (act.manageIcons) card.push({ id: "icons", type: "buttons", buttons: [{ label: "Your icons…", title: "Rename or delete the set icons you added", on: act.manageIcons }] });
   if (portrait) {
     card.push({
       id: "scroll", type: "select", label: "Scroll", title: "At the bottom of the text: the yellow scroll that names a card's Heirloom, or the purple banner that names a Learning card's Study", value: scrollOf(doc) ?? "off", options: [["off", "None"], ["heirloom", "Heirloom (yellow)"], ["study", "Study (purple)"]],
@@ -169,7 +172,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
     });
   }
   out.push({ title: "Card", controls: card });
-  if (portrait) out.push({ title: "Color", controls: [colorModeControl(act.redraw), ...(simpleColors() ? simpleColorControls(editor, types, act) : colorControls(editor, types, act, portrait))] });
+  if (portrait) out.push({ title: "Color", controls: [colorModeControl(act.redraw), ...(simpleColors() ? simpleColorControls(editor, types, act) : colorControls(editor, types, act, portrait)), nightControl(editor, types, act), ...inkControls(editor)] });
   out.push({
     title: "Linked cards", controls: [
       ...(act.linked.length ? [{ id: "links", type: "hints" as const, items: act.linked.map(({ id, name }) => ({ text: name, button: "Open", title: `Edit ${name}`, on: () => act.openCard(id) })) }] : []),
@@ -418,6 +421,38 @@ function artSection(editor: Editor, act: PaneActions): Section {
   };
 }
 
+const looksIn = (act: PaneActions): Looks => Object.fromEntries(act.colors.map((c) => [ownColorKey(c.id), c.look]));
+
+/** Night's black text box goes with any colors, so it is a setting of its own. */
+function nightControl(editor: Editor, types: string[], act: PaneActions): Control {
+  const { doc } = editor, { night: _, ...rest } = doc;
+  const put = (what: string, v?: boolean) => editor.change(what, (d) => {
+    if (v === undefined) delete d.night;
+    else d.night = v;
+  });
+  return {
+    id: "night", type: "select", label: "Text box", title: "Night cards have a black text box, whatever the color of their banners. Automatic: by the types and colors",
+    value: doc.night === undefined ? "auto" : doc.night ? "black" : "pale", own: doc.night !== undefined,
+    options: [["auto", `Auto (${colorsOf(rest, types, looksIn(act)).night ? "black" : "normal"})`], ["pale", "Normal"], ["black", "Black (Night)"]],
+    set: (v) => (v === "auto" ? put("Automatic text box color") : put("Text box color", v === "black")), reset: () => put("Automatic text box color"),
+  };
+}
+
+/** Black or white lettering on this card. */
+function inkControls(editor: Editor): Control[] {
+  const { doc, info } = editor;
+  return ([["titleInk", "Title lettering", "The title and the types", info?.title.light], ["textInk", "Text lettering", "The rules text", info?.text.light]] as const).map(([key, label, title, light]) => {
+    const put = (v: string) => editor.change(v === "auto" ? "Automatic lettering" : label, (d) => {
+      if (v === "auto") delete d[key];
+      else d[key] = v as Ink;
+    });
+    return {
+      id: key, type: "select", label, title: `${title}, in black or white. Automatic: white on dark colors`, value: doc[key] ?? "auto", own: doc[key] !== undefined,
+      options: [["auto", doc[key] ? "Auto" : `Auto (${light ? "white" : "black"})`], ["black", "Black"], ["white", "White"]], set: put, reset: () => put("auto"),
+    };
+  });
+}
+
 /** One color for the whole card. A card set up with two shows that, and changes only when another is chosen. */
 function simpleColorControls(editor: Editor, types: string[], act: PaneActions): Control[] {
   const { doc } = editor, auto = resolveColors(types);
@@ -469,14 +504,15 @@ function colorControls(editor: Editor, types: string[], act: PaneActions, portra
     const type = landscapeType(types) ?? doc.plate ?? "event";
     return slot("color1", "Color", type, [["auto", `Auto (${cap(type)})`]]);
   }
-  const auto = resolveColors(types);
+  const auto = resolveColors(types), now = colorsOf(doc, types, looksIn(act));
   return [
     ...slot("color1", "Color 1", auto.banner1, [["auto", `Auto (${cap(auto.banner1)})`]]),
     ...slot("color2", "Color 2", auto.banner2, [["auto", `Auto (${auto.banner2 ? cap(auto.banner2) : "none"})`], ["none", "None"]]),
-    {
-      id: "box", type: "select", label: "Two colors", title: "How two colors share the text box", value: doc.boxStyle, own: doc.boxStyle !== "auto",
+    // on one color, or Night's black box, it would do nothing
+    ...(now.box2 && !now.night ? [{
+      id: "box", type: "select" as const, label: "Two colors", title: "How two colors share the text box", value: doc.boxStyle, own: doc.boxStyle !== "auto",
       options: [["auto", "Auto"], ["half", "Half and half"], ["edges", "Edges"]],
-      set: (v) => editor.change("Two-color style", (d) => (d.boxStyle = v as BoxStyleChoice)), reset: () => editor.change("Automatic two-color style", (d) => (d.boxStyle = "auto")),
-    },
+      set: (v: string) => editor.change("Two-color style", (d) => (d.boxStyle = v as BoxStyleChoice)), reset: () => editor.change("Automatic two-color style", (d) => (d.boxStyle = "auto")),
+    } satisfies Control] : []),
   ];
 }

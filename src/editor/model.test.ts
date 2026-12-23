@@ -174,3 +174,21 @@ describe("landscape colors", () => {
     expect(colorsOf({ ...newDoc(), types: chars("Victory"), color1: "hex" }, ["Victory"], {}).banner1).toBe("victory");
   });
 });
+
+describe("Night by hand", () => {
+  const colors = (types: string, d: Partial<EditorDoc>) => colorsOf({ ...newDoc(), ...d }, types.split(" - "), {});
+  it("makes the box black and leaves the banners to the other color, in either order", () => {
+    const real = colors("Night - Duration", {});
+    expect(colors("X", { color1: "night", color2: "duration" })).toEqual(real);
+    expect(colors("X", { color1: "duration", color2: "night" })).toEqual(real);
+    expect(colors("X", { color1: "duration", night: true })).toEqual(real);
+    expect(colors("X", { color1: "night" })).toMatchObject({ banner1: "night", banner2: null, night: true });
+  });
+  it("goes with two colors", () => {
+    expect(colors("X", { color1: "action", color2: "treasure", night: true })).toEqual(colors("Action - Treasure - Night", {}));
+  });
+  it("can be turned off", () => {
+    expect(colors("Night - Duration", { night: false })).toEqual(colors("Duration", {}));
+    expect(colors("Night", { night: false })).toMatchObject({ banner1: "night", box1: "action", night: false });
+  });
+});

@@ -357,6 +357,18 @@ dialog .fields :is(select, input[type="number"]) { width: 110px; height: 30px; }
 dialog .fields .check input { accent-color: var(--select); }
 dialog .summary { font-weight: 600; }
 
+/* --- the user's set icons --- */
+.icon-list { display: grid; gap: 4px; margin: 0 0 12px; padding: 0; list-style: none; }
+.icon-list li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.icon-list li > div { flex: 1; min-width: 0; }
+.icon-list span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-list .used { color: var(--muted); font-size: 12px; }
+/* icons are dark, as on a pale banner */
+.icon-list img { flex: none; width: 40px; height: 40px; padding: 4px; border-radius: 5px; background: #e9e6da; object-fit: contain; }
+.icon-list .gone :is(img, div) { opacity: 0.45; }
+.icon-list .gone .name { text-decoration: line-through; }
+.icons-page { max-height: calc(100vh - 48px); overflow-y: auto; }
+
 /* --- exporting --- */
 .export-dialog { width: min(440px, calc(100vw - 32px)); }
 .formats { display: grid; gap: 8px; }

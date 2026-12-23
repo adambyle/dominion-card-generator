@@ -36,6 +36,11 @@ All other portrait types are text only (Attack, Command, Looter, Knight, Castle,
 | Ghost Town (Night - Duration) | orange banners, black box |
 
 The editor can override either color, force a single one (all that its simple mode offers), or use a color of the user's own.
+**Night by hand** follows rule 4 as well (`colorOverrides` in [src/editor/model.ts](../src/editor/model.ts)): as one of two colors, in either
+order, it makes the box black and leaves the banners to the other. The black box is also a setting of its own (`EditorDoc.night`), so it goes with
+two other colors (Action - Treasure - Night), and can be turned off.
+
+Types count in any language ([editor.md](editor.md#other-languages)).
 
 ## Two colors on one card
 
@@ -52,6 +57,11 @@ The editor can override either color, force a single one (all that its simple mo
     Nobles), edges on Demesne (2024) and the 2021 Mill and Nobles. New cards follow the newer look.
   - Real cards whose scan is filled although the default is edges, Crown among them, are listed in `BOX_STYLE` in
     [src/library/realcards.ts](../src/library/realcards.ts). The user can pick the style in the editor.
+
+## Lettering
+
+Black, but white on Night's banners and black box, and on own colors that are as dark. A card can set both by hand
+(`titleInk` for title and types, `textInk` for the rules text), in either shape.
 
 ## Own colors
 

@@ -56,6 +56,8 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `art` | `file`; `zoom`, and `x`, `y`: the point of the picture in the middle of the window, 0 to 1 |
 | `shape`, `plate` | `portrait` or `landscape`; the frame of a landscape without a type of its own |
 | `color1`, `color2`, `boxStyle` | Colors by hand; an own color is written out with its name and values (`ColorLook`) |
+| `blackBox` | `true` or `false`: Night's black text box, by hand |
+| `titleInk`, `textInk` | `black` or `white` lettering, by hand: title and types, rules text |
 | `textSize`, `layout` | Sizes and places by hand, as in `EditorDoc` |
 | `printing`, `titleStyle`, `ignoreHints` | Rarely there: a real card's sizes, suggestions that were turned off |
 

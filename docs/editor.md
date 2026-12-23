@@ -135,8 +135,21 @@ in the properties pane. The place and size are kept separately for portrait and 
   *Frame* choice.
 - **Own set icons**: *Set icon → Add your own…* takes any image, SVG included. Margins are trimmed, and
   white becomes clear if the picture has no clear parts. The icon joins the set's list, goes along when a
-  card is moved to another set, and is kept in the set file. Removing it from the list leaves it on the
-  cards that have it.
+  card is moved to another set, and is kept in the set file. *Your icons…* under the menu, on a card or for the whole set, shows
+  them all with how many cards have each, to rename or delete. A deleted one stays on the cards that have it.
+
+## Other languages
+
+Cards can be made in any language; the app itself is English. `src/editor/languages.ts` has the words, from the wiki.
+
+- **Types** typed in another language work like the English ones: `Nacht - Dauer` gets orange banners and a black box, `Ereignis` is a
+  landscape, `Geld` has corner values. Capitals and accents don't matter. `cardTypes` gives the English names, for everything that
+  depends on types; `shownTypes` gives them as typed, for lists and counts.
+- **Bonuses** turn bold by themselves: `+1 Karte`, `+ 2 Aktionen`, `+1 Achat`, `+1 カードを引く`. Labels such as `Spielvorbereitung:` and
+  `Überzahlen:` stay plain, as on the printed German cards.
+- A `+` with a space after it, as German cards print it, stays on the line of its number.
+- Not translated: wording suggestions, the types the check asks for, and the text made for linked cards.
+- Czech's `Vítězné body` can't be typed, as a space starts the next type; it can be read from a card file.
 
 ## Simple and advanced colors
 
@@ -146,6 +159,8 @@ in the properties pane. The place and size are kept separately for portrait and 
 - **Simple**: one color for the whole card, a real one or an own one (it sets `color1`, and `color2` to none). The tuner has one color
   to pick, with swatches, and the text box and lettering follow it. A new color starts on Action's neutral texture.
 - **Advanced**: two colors, how they share the box, and every value below.
+- **Both** have *Text box* (normal, or Night's black one, with any colors) and *Title lettering* and *Text lettering* (black or white). Landscapes have the lettering too.
+- *Two colors* (how they share the box) is only there when two colors do share it: not with one color or a black box.
 - Switching changes nothing on a card. One that has two colors by hand shows *Set in Advanced* until a color is chosen.
 
 ## Own colors
@@ -228,6 +243,7 @@ card's picture is slightly narrower than a real card; its black border fills the
 |---|---|
 | `src/main.ts` | Ties it together: render loop, art, autosave, actions on cards, versions and sets, shortcuts |
 | `src/editor/model.ts` | `EditorDoc` (every part is a list of characters and symbols), auto bold, conversion to `CardDoc` |
+| `src/editor/languages.ts` | Type names and bonus words in other languages; tested |
 | `src/editor/edit.ts` | Editing operations and typing rules per kind of field; pure, tested |
 | `src/editor/stops.ts` | Caret positions from `RenderInfo`, including rotated text |
 | `src/editor/editor.ts` | Pointer, keyboard, selection, outlines, undo steps, symbol strip |
@@ -245,7 +261,7 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/app/export.ts` | The export dialog |
 | `src/app/print.ts`, `pdf.ts` | The print dialog and sheets, and the PDF writer |
 | `src/app/zip.ts`, `encoder.ts` | ZIP files, and PNG and JPEG encoding in workers |
-| `src/app/icons.ts` | Turns a picture into a set icon |
+| `src/app/icons.ts`, `iconlist.ts` | Turns a picture into a set icon; the list of the user's icons |
 | `src/app/` (others) | Left pane, zoom, files on disk, menus, dialogs and messages |
 
 - The editor never lays out text itself: it renders the card, then reads from `RenderInfo` where every

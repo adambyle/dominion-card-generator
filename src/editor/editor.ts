@@ -16,7 +16,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, typesOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
@@ -499,7 +499,7 @@ export class Editor {
     const field = (id: FieldId): Target => ({ kind: "field", id });
     const { elements } = this.doc;
     // corner values are for Treasures
-    const corners = !!this.info?.cornerLeft && (cornerNodes(this.doc, "cornerLeft").length > 0 || cornerNodes(this.doc, "cornerRight").length > 0 || typesOf(this.doc).includes("Treasure"));
+    const corners = !!this.info?.cornerLeft && (cornerNodes(this.doc, "cornerLeft").length > 0 || cornerNodes(this.doc, "cornerRight").length > 0 || cardTypes(this.doc).includes("Treasure"));
     return [
       field("title"), ...(corners ? [field("cornerLeft"), field("cornerRight")] : []), { kind: "art" },
       ...(elements.length ? elements.map((e): Area => ({ kind: "el", id: e.id })) : [{ kind: "text" } as const]),

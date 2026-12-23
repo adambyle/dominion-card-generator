@@ -32,6 +32,12 @@ Full card scans, normally 1260 × 2016, from `wiki.dominionstrategy.com`.
   `2S~`, `MF~` and `TGG~` are other makers' scans and `P` marks photos; none of them are used.
 - Keep downloads gentle: the scripts use 3–4 connections with short pauses and a generic client name.
 
+### Other languages
+
+The names of types are on each type's page (*Trivia → In other languages*), or in the names of cards called like the type (Curse, Knights,
+Castles). Card texts are in each card's language table (`CardLangVersion`), where `'''` marks bold, but not reliably: whether something
+prints bold was checked on scans (`Druid~German~2018.jpg`). The words are in `src/editor/languages.ts`, taken in December 2026 from 136 cards.
+
 ### Which printings to trust
 
 The user's rules, enforced by [tools/wiki/editions.py](../tools/wiki/editions.py):

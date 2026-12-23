@@ -5,6 +5,7 @@ import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadSy
 import { showDisclosure } from "./app/about";
 import { ControlPane } from "./app/controls";
 import { download, fileName, pickFiles, remember, saveSetFile } from "./app/files";
+import { showIcons } from "./app/iconlist";
 import { makeIcon } from "./app/icons";
 import { inspect } from "./app/inspector";
 import { Sidebar } from "./app/sidebar";
@@ -22,7 +23,7 @@ import { askChoice, askText, icon, menuBar, openMenu, progress, toast, canUndoTo
 import { Viewport } from "./app/viewport";
 import { uniqueNames, unzip, Zip } from "./app/zip";
 import { Editor, recordIn, type History } from "./editor/editor";
-import { cardTypes, newDoc, ownColorsOf, ownIconId, ownIconKey, shapeOf, toCardDoc, type EditorDoc } from "./editor/model";
+import { newDoc, ownColorsOf, ownIconId, ownIconKey, shapeOf, shownTypes, toCardDoc, type EditorDoc } from "./editor/model";
 import { wordingHints } from "./editor/wording";
 import { checkCard } from "./library/check";
 import { cleanDoc } from "./library/clean";
@@ -119,6 +120,17 @@ async function removeIcon(key: string): Promise<void> {
   await lib.updateSet(setId, { icons: was.filter((i) => ownIconKey(i.id) !== key) });
   refresh();
   toast("Removed the icon from the set's list", { label: "Undo", on: () => run(lib.updateSet(setId, { icons: was }).then(refresh)) });
+}
+
+/** Shows the icons added to the set, to rename or delete them. */
+function manageIcons(): void {
+  const setId = setOf();
+  showIcons(lib.set(setId)?.icons ?? [], {
+    picture: (id) => lib.art(id),
+    used: (id) => lib.cardsOf(setId).filter((c) => (c.id === openId && !detached ? editor.doc : c.doc).icon === ownIconKey(id)).length,
+    rename: (i) => askText("Rename icon", i.name, "Rename"),
+    save: (icons) => run(lib.updateSet(setId, { icons }).then(refresh)),
+  });
 }
 
 async function checkImage(blob: Blob): Promise<void> {
@@ -616,7 +628,7 @@ function linkMenu(at: HTMLElement): void {
 
 function cardEntry(id: string): Entry {
   const c = lib.card(id)!, doc = id === openId && !detached ? editor.doc : c.doc;
-  return { label: cardName(doc), detail: cardTypes(doc).join(" - "), group: "Cards", on: () => run(editCard(id)) };
+  return { label: cardName(doc), detail: shownTypes(doc).join(" - "), group: "Cards", on: () => run(editCard(id)) };
 }
 
 async function realEntries(group: string): Promise<Entry[]> {
@@ -1104,6 +1116,7 @@ function refresh(): void {
           pane.reset(); // the menu shows the icon in use again
           refresh();
         },
+        manageIcons: set.icons?.length ? manageIcons : undefined,
         useDefaults: (ids) => run(useDefaults(ids)),
         open: (id) => run(editCard(id)),
         export: (ids) => run(exportAs(ids)),
@@ -1120,7 +1133,7 @@ function refresh(): void {
     } else if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), shapeOf(editor.doc) === "landscape"));
     else pane.show(inspect(editor, {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
-      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => iconInput.click(), renameIcon: (k) => run(renameIcon(k)), removeIcon: (k) => run(removeIcon(k)),
+      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => iconInput.click(), renameIcon: (k) => run(renameIcon(k)), removeIcon: (k) => run(removeIcon(k)), manageIcons: lib.set(setId)?.icons?.length ? manageIcons : undefined,
       colors: lib.set(setId)?.colors ?? [], tuneColor,
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
       art: shownArt,

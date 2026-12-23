@@ -82,7 +82,7 @@ describe("card files", () => {
         newElement("value", [...chars("3 "), { t: "s", s: "vp", v: "" }]), newElement("para", [...chars("+"), { t: "s", s: "coin", v: "2" }]),
       ],
       text: { body: 70, pitch: 1.2 }, layout: { portrait: { parts: { title: { size: 80, dx: 3 } }, box: { x0: 100, y0: 1100, x1: 1100, y1: 1700 } } },
-      boxStyle: "half", color1: ownColorKey("moss"), color2: "night", ignore: ["trash:1"], printing: "empires", titleStyle: { size: 80, stretch: 1, x: 1000, cy: 88 },
+      boxStyle: "half", color1: ownColorKey("moss"), color2: "night", night: false, titleInk: "white", textInk: "black", ignore: ["trash:1"], printing: "empires", titleStyle: { size: 80, stretch: 1, x: 1000, cy: 88 },
     };
     const back = await around(lib, (await lib.addCard(set.id, doc)).id);
     expect(back.color1).toMatch(/^own:/);

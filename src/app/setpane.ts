@@ -10,6 +10,8 @@ export interface SetPaneActions {
   rename(name: string): void;
   setDefaults(d: SetRecord["defaults"]): void;
   addIcon(): void;
+  /** Absent when the set has no icons of its own. */
+  manageIcons?: () => void;
   /** Gives cards the defaults; without ids, all of them. */
   useDefaults(ids?: string[]): void;
   open(id: string): void;
@@ -70,6 +72,7 @@ export function inspectSet(set: SetRecord, cards: readonly CardRecord[], ids: st
       id: "set.icon", type: "select", label: "Set icon", value: d.icon ?? "", options: [["", "None"], ...icons, ...SET_ICONS, [ADD_ICON, "Add your own…"]],
       set: (v) => (v === ADD_ICON ? act.addIcon() : change({ icon: v || undefined })),
     },
+    ...(act.manageIcons ? [{ id: "set.icons", type: "buttons" as const, buttons: [{ label: "Your icons…", title: "Rename or delete the set icons you added", on: act.manageIcons }] }] : []),
     {
       id: "set.level", type: "segments", label: "Cost symbols", title: LEVEL_HINT, value: d.level ? "level" : "print", options: [["print", "Printed"], ["level", "Level"]],
       set: (v) => change({ level: v === "level" }),

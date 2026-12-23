@@ -138,6 +138,8 @@ export function cleanDoc(v: unknown): EditorDoc | null {
   }
   const ignore = (Array.isArray(v.ignore) ? v.ignore : []).filter((k) => typeof k === "string");
   if (ignore.length) doc.ignore = ignore;
+  if (typeof v.night === "boolean") doc.night = v.night;
+  for (const k of ["titleInk", "textInk"] as const) if (v[k] === "black" || v[k] === "white") doc[k] = v[k];
   doc.boxStyle = oneOf(v.boxStyle, ["auto", "half", "edges"] as const, "auto");
   doc.color1 = colorKey(v.color1) ?? LANDSCAPE_TYPES.find((t) => t === v.color1) ?? "auto";
   doc.color2 = v.color2 === "none" ? "none" : colorKey(v.color2) ?? "auto";

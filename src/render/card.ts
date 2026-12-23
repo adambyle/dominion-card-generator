@@ -8,7 +8,7 @@ import { layoutText, DEFAULT_TEXT_STYLE, type TextBoxStyle } from "../text/layou
 import { parseMarkup, type Block } from "../text/markup";
 import { canvasMeasurer, paintText, type SymbolImages } from "../text/paint";
 import { resolveColors, type CardColors, type ColorName } from "./colors";
-import { bannerInk, boxInk, frameKey, type Looks } from "./recolor";
+import { bannerInk, boxInk, frameKey, type Ink, type Looks } from "./recolor";
 import { bitmapOf } from "./bitmap";
 import { costPieces, drawValueRow, PORTRAIT_COST, type Cost, type CostAnchor, type ValuePiece } from "./cost";
 import { SET_STYLE, withCardText, withSetSymbols } from "./sets";
@@ -55,6 +55,9 @@ export interface CardDoc {
   /** The user's own colors it uses, by key. */
   looks?: Looks;
   boxStyle?: BoxStyle;
+  /** Lettering of the title and types, and of the rules text (default: by the colors). */
+  titleInk?: Ink;
+  textInk?: Ink;
   art?: ArtPlacement;
   /** Sizes and places set by hand. */
   layout?: PartLayout;
@@ -337,7 +340,7 @@ export async function renderCard(
   // title and type line: Trajan, lowercase renders as small caps; white on Night's dark banners
   // (Monastery, Night Watchman), black otherwise (Night-Duration cards keep orange banners)
   const look1 = doc.looks?.[colors.banner1], boxLook = doc.looks?.[colors.box1];
-  const ink = (look1 ? bannerInk(look1) === "white" : colors.banner1 === "night") ? "#fff" : "#000";
+  const ink = (doc.titleInk ? doc.titleInk === "white" : look1 ? bannerInk(look1) === "white" : colors.banner1 === "night") ? "#fff" : "#000";
   ctx.fillStyle = ink;
   const trajan = (s: number) => `700 ${s}px "${FONTS.trajan}"`;
   const titleSpec = left.length || right.length ? { ...L.title, maxWidth: Math.min(L.title.maxWidth, TITLE_WIDTH_WITH_CORNERS) } : L.title;
@@ -370,7 +373,7 @@ export async function renderCard(
   const blocks = doc.blocks ?? (doc.text?.trim() ? parseMarkup(doc.text) : []);
   const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx), textStyle) : null;
   // a second color leaves the middle of the box pale, unless the lettering is set by hand
-  const whiteText = colors.night || (boxLook && (colors.box2 ? boxLook.textInk === "white" : boxInk(boxLook) === "white"));
+  const whiteText = doc.textInk ? doc.textInk === "white" : colors.night || (boxLook && (colors.box2 ? boxLook.textInk === "white" : boxInk(boxLook) === "white"));
   if (layout) paintText(ctx, layout, res.symbols, whiteText ? "#fff" : "#000");
 
   // credits: white Times in the black margin
@@ -401,6 +404,7 @@ export async function renderCard(
       autoBox: boxOf(autoStyle),
       layout,
       style: textStyle,
+      light: !!whiteText,
     },
     art: R.art,
     picture,

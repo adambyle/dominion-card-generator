@@ -20,7 +20,7 @@ import { drawIcon, ownAnchor, valueField, type IconSource } from "./card";
 import { SET_STYLE, withCardText, withSetSymbols } from "./sets";
 import { FONTS } from "./fonts";
 import type { ColorName } from "./colors";
-import { bannerInk, lightness, rgbOf, wideInk, type ColorLook } from "./recolor";
+import { bannerInk, lightness, rgbOf, wideInk, type ColorLook, type Ink } from "./recolor";
 import { lineField, drawLine, lineWidth, type LineField, type RenderInfo } from "./info";
 import { asPart, boxOf, lineSize, placeArt, textField, withBox, type ArtPlacement, type PartLayout, type Tweak } from "./tweak";
 
@@ -137,6 +137,9 @@ export interface LandscapeDoc {
   frame?: LandscapeType;
   /** Colors the frame like another type, or in an own color (default: as the type is). */
   tint?: LandscapeType | ColorLook;
+  /** Lettering of the title and type, and of the rules text (default: by the colors). */
+  titleInk?: Ink;
+  textInk?: Ink;
   cost: Cost;
   /** The cost as a row of pieces (editor); overrides `cost`. */
   costRow?: ValuePiece[];
@@ -212,7 +215,7 @@ export async function renderLandscape(
   const plate = await res.plate(swap ?? t, look);
   const inkOf = (ink: string) => (ink === "white" ? "#fff" : "#000");
   const printed = LANDSCAPE_LOOKS[swap ?? t]; // black on every type but the Study
-  const bannerFill = inkOf(look ? bannerInk(look) : (printed.ink ?? "black")), boxFill = inkOf(look ? wideInk(look) : (printed.textInk ?? "black"));
+  const bannerFill = inkOf(doc.titleInk ?? (look ? bannerInk(look) : (printed.ink ?? "black"))), boxFill = inkOf(doc.textInk ?? (look ? wideInk(look) : (printed.textInk ?? "black")));
 
   ctx.save();
   ctx.fillStyle = "#000";
@@ -338,6 +341,7 @@ export async function renderLandscape(
       autoBox: boxOf(autoStyle),
       layout,
       style: textStyle,
+      light: boxFill === "#fff",
     },
     art: { x0: L.art.x0 + 4, y0: L.art.y0 + 4, x1: L.art.x1 - 4, y1: L.art.y1 - 4 },
     picture,

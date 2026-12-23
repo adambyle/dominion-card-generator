@@ -2,7 +2,7 @@
 
 import type { Steps } from "../editor/editor";
 import type { EditorDoc } from "../editor/model";
-import { cardTypes, colorsOf, shapeOf, tintOf } from "../editor/model";
+import { cardTypes, colorsOf, shapeOf, shownTypes, tintOf } from "../editor/model";
 import { isOwnColor, type Looks } from "../render/recolor";
 import { landscapeType } from "../render/landscape";
 import { cardName, type CardRecord, type VersionRecord } from "../library/library";
@@ -112,7 +112,7 @@ export class Sidebar {
       const colors = colorsOf(doc, types, state.looks);
       const mate = (n: CardRecord | undefined) => !!c.link && n?.link === c.link;
       const [up, down] = [mate(state.cards[i - 1]), mate(state.cards[i + 1])];
-      return { wide: !!land, link: up ? (down ? "mid" : "last") : down ? "first" : "", id: c.id, name: cardName(doc), cost: cost(doc), colors: land ? [!tint ? land : typeof tint === "string" ? tint : tint.banner] : [colors.banner1, colors.banner2 ?? colors.banner1].map((c) => (isOwnColor(c) ? state.looks[c]!.banner : c)), types: types.join(" - ") };
+      return { wide: !!land, link: up ? (down ? "mid" : "last") : down ? "first" : "", id: c.id, name: cardName(doc), cost: cost(doc), colors: land ? [!tint ? land : typeof tint === "string" ? tint : tint.banner] : [colors.banner1, colors.banner2 ?? colors.banner1].map((c) => (isOwnColor(c) ? state.looks[c]!.banner : c)), types: shownTypes(doc).join(" - ") };
     });
     const ck = JSON.stringify([state.setName, state.openId, rows]);
     if (ck !== this.keys.cards) {

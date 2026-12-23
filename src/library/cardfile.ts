@@ -112,6 +112,7 @@ export async function writeCard(folder: Folder, lib: Library, card: CardRecord):
     illustration: text(doc.creditLeft), copyright: text(doc.creditRight),
     shape: doc.shape, plate: doc.plate,
     color1: writeColor(doc.color1, colors), color2: writeColor(doc.color2, colors), boxStyle: doc.boxStyle === "auto" ? undefined : doc.boxStyle,
+    blackBox: doc.night, titleInk: doc.titleInk, textInk: doc.textInk,
     textSize: doc.text, layout: doc.layout,
     printing: doc.printing, titleStyle: doc.titleStyle, ignoreHints: doc.ignore,
   });
@@ -207,6 +208,7 @@ export function readCardFile(text: string, find: Find, name = "That file"): Read
     arrow: f.travellerArrow, icon: builtIn(f.icon),
     creditLeft: readText(str(f.illustration)), creditRight: readText(str(f.copyright)),
     shape: f.shape, plate: f.plate, color1: isRaw(f.color1) ? "auto" : f.color1, color2: isRaw(f.color2) ? "auto" : f.color2, boxStyle: f.boxStyle,
+    night: f.blackBox, titleInk: f.titleInk, textInk: f.textInk,
     text: f.textSize, layout: f.layout, printing: f.printing, titleStyle: f.titleStyle, ignore: f.ignoreHints,
   })!;
   const out: ReadCard = { doc, colors: [], ...(str(f.id) ? { id: str(f.id) } : {}) };

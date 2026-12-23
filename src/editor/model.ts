@@ -8,10 +8,11 @@
 
 import type { CardDoc, ScrollKind } from "../render/card";
 import { resolveColors, type CardColors, type ColorKey, type ColorName } from "../render/colors";
-import { isOwnColor, type ColorLook, type Looks } from "../render/recolor";
+import { isOwnColor, type ColorLook, type Ink, type Looks } from "../render/recolor";
 import type { ValuePiece } from "../render/cost";
 import type { Rect } from "../render/info";
 import { CARD_LOOKS, LANDSCAPE_LAYOUT, LANDSCAPE_TYPES, landscapeType, type LandscapeDoc, type LandscapeType } from "../render/landscape";
+import { englishType, FOREIGN_BOLD } from "./languages";
 import type { ArtPlacement, FieldPart, PartLayout, Tweak } from "../render/tweak";
 import { isVanilla, parseMarkup, type BigPart, type Block, type Run, type Sym } from "../text/markup";
 
@@ -88,6 +89,11 @@ export interface EditorDoc {
   color1: ColorChoice;
   /** Portrait cards only. "none" forces a single-color card. */
   color2: "auto" | "none" | ColorKey;
+  /** Night's black text box (portrait cards), by hand; absent = by the types and colors. */
+  night?: boolean;
+  /** Lettering of the title and types, and of the rules text; absent = by the colors. */
+  titleInk?: Ink;
+  textInk?: Ink;
 }
 
 export type FieldId = "title" | "types" | "cost" | "cornerLeft" | "cornerRight" | "creditLeft" | "creditRight" | "heirloom";
@@ -188,8 +194,10 @@ export function setArrow(doc: EditorDoc, on: boolean): void {
 
 const autoShape = (doc: EditorDoc): Shape => (landscapeType(cardTypes(doc)) ? "landscape" : "portrait");
 export const shapeOf = (doc: EditorDoc): Shape => doc.shape ?? autoShape(doc);
-/** Types as the renderers know them ("action" → "Action"). */
-export const cardTypes = (doc: EditorDoc): string[] => typesOf(doc).map((t) => t[0]!.toUpperCase() + t.slice(1));
+/** The types as the card names them ("action" → "Action"). */
+export const shownTypes = (doc: EditorDoc): string[] => typesOf(doc).map((t) => t[0]!.toUpperCase() + t.slice(1));
+/** Types as the renderers know them, in English whatever the card's language ("Aktion" → "Action"). */
+export const cardTypes = (doc: EditorDoc): string[] => shownTypes(doc).map(englishType);
 
 export function setShape(doc: EditorDoc, shape: Shape): void {
   if (shape === autoShape(doc)) delete doc.shape;
@@ -349,6 +357,7 @@ const KEYWORDS = [
   // +1 VP, +1 Sun
   /\+\d+ ?[\uE003\uE004]/gu,
   /(?<![\p{L}])(?:Setup|Overpay):/gu,
+  ...FOREIGN_BOLD,
 ];
 
 /** Which nodes are bold by default (Dominion's +X keywords, Favors, "Setup:" and "Overpay:"). */
@@ -534,25 +543,23 @@ const isLandscapeColor = (c: string): c is LandscapeType => (LANDSCAPE_TYPES as 
 /** The colors a portrait card shows. */
 export const colorsOf = (doc: EditorDoc, types: string[], looks: Looks): CardColors => ({ ...resolveColors(types), ...colorOverrides(doc, types, looks) });
 
-export function colorOverrides({ color1, color2 }: EditorDoc, types: string[], looks: Looks = {}): Partial<CardColors> | undefined {
-  const o: Partial<CardColors> = {};
+/** What was set by hand, applied to the colors the types give; undefined = nothing was. Night never shares the
+ *  banners: beside another color it only makes the text box black, as on real cards. */
+export function colorOverrides(doc: EditorDoc, types: string[], looks: Looks = {}): CardColors | undefined {
+  let { color1, color2 } = doc;
   if (isOwnColor(color1) && !looks[color1]) color1 = "auto";
   if (isOwnColor(color2) && !looks[color2]) color2 = "auto";
   if (isLandscapeColor(color1)) color1 = "auto"; // set while the card was a landscape
-  if (color1 !== "auto") {
-    o.banner1 = color1;
-    o.box1 = color1;
-  }
-  if (color2 === "none") {
-    o.banner2 = null;
-    o.box2 = null;
-  } else if (color2 !== "auto") {
-    o.banner2 = color2;
-    o.box2 = color2;
-  }
-  if (color1 === "night" || color2 === "night") o.night = true;
-  else if (color1 !== "auto" || color2 !== "auto") o.night = types.includes("Night");
-  return Object.keys(o).length ? o : undefined;
+  if (color1 === "auto" && color2 === "auto" && doc.night === undefined) return undefined;
+  const c = resolveColors(types);
+  if (color1 !== "auto") c.banner1 = c.box1 = color1;
+  if (color2 !== "auto") c.banner2 = c.box2 = color2 === "none" ? null : color2;
+  const beside = (a: ColorKey, b: ColorKey | null): [ColorKey, ColorKey | null] => (b === "night" ? [a, null] : a === "night" && b ? [b, null] : [a, b]);
+  [c.banner1, c.banner2] = beside(c.banner1, c.banner2);
+  [c.box1, c.box2] = beside(c.box1, c.box2);
+  c.night = doc.night ?? (types.includes("Night") || color1 === "night" || color2 === "night");
+  if (!c.night && c.box1 === "night") c.box1 = "action";
+  return c;
 }
 
 /** The renderers' input (portrait and landscape share it). */
@@ -590,6 +597,8 @@ export function toCardDoc(doc: EditorDoc, looks?: Looks): CardDoc & LandscapeDoc
     landscape: doc.titleStyle && { title: { ...LANDSCAPE_LAYOUT.title, maxWidth: 870, ...doc.titleStyle } },
     colors: colorOverrides(doc, types, looks),
     looks,
+    titleInk: doc.titleInk,
+    textInk: doc.textInk,
     boxStyle: doc.boxStyle === "half" ? "fill" : doc.boxStyle === "edges" ? "edge" : undefined,
   };
 }
