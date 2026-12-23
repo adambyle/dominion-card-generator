@@ -93,6 +93,26 @@ The [markup of the card data](generator.md#text-markup), with these additions:
 together. `newCards` is what new cards start with: `icon`, `illustration`, `copyright`, `levelSymbols`. Each card file
 holds its own icon and colors, so it also works alone; a card's color is matched with the set's by name and values.
 
+## Cards from shardofhonor's generator
+
+*File → Import from shardofhonor's generator…* tells how to get the file; opening or dropping it works like any card file. It is the
+export of that page's Favorites (`dominion-card-generator-favorites.json`): a JSON list of page addresses (`?title=…&description=…`),
+one per card, with every field in them. `src/library/oldcards.ts` reads it, by what the page's `main.js` does with the fields.
+The cards go into the open set, and always as new ones, since they have no id.
+
+- **Text**: `$ @ ^ % # ° &` at the start of a word are symbols (`#`, the German VP token, becomes a VP); `-` alone is a dividing line; `[i]` makes the
+  paragraph italic. Every line is a paragraph; empty lines are dropped, since paragraphs have their own spacing here. What was bold there
+  stays bold, the card's own bold keywords too.
+- **Colors**: `color0` is the lower color and `color1` (0 = the same) the upper one, the reverse of ours. Colors that the types give anyway stay
+  automatic. Custom colors (`c0.0`…) are factors on a neutral card; they become own colors of the set, by their banner color. The accent
+  colors and the position of the split are dropped.
+- **Corners**: `preview`. A Treasure without it has empty corners, as it had there.
+- **Pictures** are links. Each is loaded straight from its site, which must allow it (CORS); no proxy is used. Art keeps its position and zoom.
+  A page lists the pictures that couldn't be loaded, with their links, and the ones that were files on the user's computer
+  (`[local image]`), which are not in the file.
+- **Not drawn here**: custom symbols (`§` stays in the text), and an Heirloom's scroll on a landscape (its text becomes a paragraph). Base cards become
+  ordinary portrait cards. Double cards, pile markers and mats are left out, and listed.
+
 ## Code
 
 `src/library/cardtext.ts` turns text into content and back. `cardfile.ts` does the editable files, finds the pictures, and

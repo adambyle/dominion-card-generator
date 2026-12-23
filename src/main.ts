@@ -15,9 +15,10 @@ import { askPrint, makeSheets, PRINTING } from "./app/print";
 import { inspectSet } from "./app/setpane";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
-import { editMenu, cardPartMenu, insertMenu, type MenuActions } from "./app/menus";
+import { editMenu, cardPartMenu, fileMenu, insertMenu, type MenuActions } from "./app/menus";
 import { askExport, type ExportFormat } from "./app/export";
 import { helpMenu, showExportGuide, showHelp } from "./app/help";
+import { askOldFile, getPictures, showLost, type Lost } from "./app/oldcards";
 import { Overview, THUMB } from "./app/overview";
 import { askChoice, askText, icon, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
 import { loadPrefs, preferencesMenu } from "./app/preferences";
@@ -32,6 +33,7 @@ import { cleanDoc } from "./library/clean";
 import { memoryStore, openStore } from "./library/db";
 import { mention, partnerOf, scrollName, type Partner } from "./library/partners";
 import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
+import { readOldCards, type OldCards } from "./library/oldcards";
 import { copiesOf } from "./library/sheet";
 import { applyDefaults, cardName, Library, type Bundle, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
@@ -675,6 +677,7 @@ function quickSearch(): void {
     cmd("Check all cards", () => run(startCheck()), undefined, "problems wording missing"),
     cmd("Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
     cmd("Open set or card file", () => run(openFiles()), "Ctrl+O", "import load json zip"),
+    cmd("Import from shardofhonor’s generator", () => run(importOld()), undefined, "old shard of honor favorites json open load"),
     cmd("New set", () => run(newSet()), undefined, "expansion collection"),
     cmd("Getting started", showStart, undefined, "help tips"),
     cmd("How to use the editor", showHelp, undefined, "help shortcuts keyboard"),
@@ -877,17 +880,9 @@ function setMenu(at: HTMLElement): void {
     ...lib.sets.map((s): MenuItem => ({ label: s.name, checked: s.id === cur, on: () => { if (s.id !== cur) run(openFirst(s.id)); } })),
     "line",
     { label: "Show all cards", hint: "Ctrl+G", on: () => { if (!overview.isOpen) run(openOverview()); } },
-    { label: "Start from a real card…", on: chooseReal },
-    "line",
-    ...(PRINTING ? [{ label: "Print the set…", on: () => run(printCards()) }] : []),
-    { label: "Export set…", on: () => run(exportSet()) },
     "line",
     { label: "New set", on: () => run(newSet()) },
     { label: "Rename set", on: () => run(askText("Rename set", lib.set(cur)!.name, "Rename").then(async (name) => { if (name) await lib.updateSet(cur, { name }).then(refresh); })) },
-    "line",
-    { label: "Open set or card file", hint: "Ctrl+O", on: () => run(openFiles()) },
-    { label: "Save set to file", hint: "Ctrl+S", on: () => run(saveSet(false)) },
-    { label: "Save set as a new file", hint: "Ctrl+Shift+S", on: () => run(saveSet(true)) },
     "line",
     { label: "Delete set", danger: true, on: () => run(deleteSet(cur)) },
   ]);
@@ -932,6 +927,10 @@ async function openFiles(): Promise<void> {
   if (set) return addSetFile(set.file, set.handle);
   if (!picked.some((p) => isCardFile(p.file))) throw new Error("Choose a set or card file: .dcgset, .dcgcard, .json or .zip.");
   await addCardFiles(picked.map((p) => p.file));
+}
+
+async function importOld(): Promise<void> {
+  if (await askOldFile()) await openFiles();
 }
 
 const isSetFile = (f: File) => f.name.toLowerCase().endsWith(SET_FILE_EXT);
@@ -991,17 +990,35 @@ async function addCardFiles(files: File[]): Promise<void> {
   await flush();
   const all: NamedFile[] = [];
   const exact: ReadCard[] = [];
+  const old: OldCards = { cards: [], left: [] };
   for (const f of files) {
     if (f.name.toLowerCase().endsWith(CARD_FILE_EXT)) exact.push(...cardsIn(await readCardsFile(await f.text())));
     else for (const x of /\.zip$/i.test(f.name) ? await unzip(f) : [{ name: f.name, blob: f }]) {
+      const from = /\.json$/i.test(x.name) ? readOldCards(await x.blob.text()) : null;
+      if (from) {
+        old.cards.push(...from.cards);
+        old.left.push(...from.left);
+        continue;
+      }
       // a damaged picture is told as missing
       if (!PICTURE.test(x.name) || (await checkImage(x.blob).then(() => true, () => false))) all.push(x);
     }
   }
   const set = await readSetFiles(all);
   if (set) return addSet(set);
-  const reads = [...exact, ...(await readCards(all))];
-  if (!reads.length) throw new Error("There is no card in that file.");
+  const reads = [...exact, ...(await readCards(all)), ...old.cards.map((c) => c.read)];
+  if (!reads.length) throw new Error(old.left.length ? "That file only has double cards, pile markers or mats, which this app doesn't make." : "There is no card in that file.");
+  let without: Lost[] = [];
+  if (old.cards.length) {
+    const p = progress("Loading pictures…");
+    try {
+      const l = await getPictures(old.cards, (n, of) => p.update(`Loading pictures: ${n} of ${of}…`));
+      if (!l) return;
+      without = l;
+    } finally {
+      p.done();
+    }
+  }
   const known = (r: ReadCard) => (r.id ? lib.card(r.id) : undefined);
   const twins = reads.filter(known);
   let replace = false;
@@ -1045,6 +1062,7 @@ async function addCardFiles(files: File[]): Promise<void> {
   refresh();
   const what = ids.length === 1 ? cardName(lib.card(ids[0]!)!.doc) : `${ids.length} cards`;
   await loadVersions();
+  if (old.cards.length && showLost(old.cards.length, old, without)) return;
   if (lost.length) return toastLost(what, lost);
   toast(changed.length ? (made.length ? `Opened ${what}` : `Replaced ${what}`) : `Opened ${what}`);
 }
@@ -1209,6 +1227,13 @@ function menuActions(): MenuActions {
   };
 }
 
+const fileMenuNow = (): MenuItem[] => fileMenu({
+  newCard: () => run(newCard()), startFromReal: chooseReal, newSet: () => run(newSet()),
+  open: () => run(openFiles()), importOld: () => run(importOld()), save: (ask) => run(saveSet(ask)),
+  exportImage: () => run(exportShown()), exportAs: () => run(exportAs(shownIds())), exportSet: () => run(exportSet()),
+  ...(PRINTING ? { print: () => run(printShown()) } : {}),
+}, shownIds().length);
+
 /** The Edit menu of the overview acts on the selected cards. */
 function editMenuNow(): MenuItem[] {
   if (!overview.isOpen) return editMenu(editor, menuActions());
@@ -1368,7 +1393,7 @@ async function init(): Promise<void> {
     $(id).append(icon(name));
     $(id).addEventListener("click", on);
   }
-  menuBar([[$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
+  menuBar([[$("menu-file"), fileMenuNow], [$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
   // beside the card
   stage.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;

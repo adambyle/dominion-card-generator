@@ -1,5 +1,5 @@
-// The Edit and Insert menus and the right-click menus of the card, as data. They all act on what is
-// being edited or selected on the card.
+// The File, Edit and Insert menus and the right-click menus of the card, as data. But for File, they act on
+// what is being edited or selected on the card.
 
 import { ASSET_BASE } from "../assets/paths";
 import type { Editor } from "../editor/editor";
@@ -22,6 +22,41 @@ export interface MenuActions {
   copyImage(): void;
   exportImage(): void;
   exportAs(): void;
+}
+
+export interface FileActions {
+  newCard(): void;
+  startFromReal(): void;
+  newSet(): void;
+  open(): void;
+  importOld(): void;
+  save(ask: boolean): void;
+  exportImage(): void;
+  exportAs(): void;
+  exportSet(): void;
+  /** Only when printing is on. */
+  print?(): void;
+}
+
+/** Everything that makes, opens, saves and exports. `count`: the open card, or how many are selected in the
+ *  overview. */
+export function fileMenu(act: FileActions, count: number): MenuItem[] {
+  return [
+    { label: "New card", on: act.newCard },
+    { label: "Start from a real card…", on: act.startFromReal },
+    { label: "New set…", on: act.newSet },
+    "line",
+    { label: "Open set or card file…", hint: "Ctrl+O", on: act.open },
+    { label: "Import from shardofhonor’s generator…", on: act.importOld },
+    "line",
+    { label: "Save set to file", hint: "Ctrl+S", on: () => act.save(false) },
+    { label: "Save set as a new file…", hint: "Ctrl+Shift+S", on: () => act.save(true) },
+    "line",
+    { label: count > 1 ? `Export ${count} cards as images` : "Export card as image", hint: "Ctrl+Shift+E", disabled: !count, on: act.exportImage },
+    { label: count > 1 ? `Export ${count} cards as…` : "Export card as…", disabled: !count, on: act.exportAs },
+    { label: "Export set…", on: act.exportSet },
+    ...(act.print ? ["line", { label: "Print…", hint: "Ctrl+P", on: act.print }] satisfies MenuItem[] : []),
+  ];
 }
 
 const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"], ["book", "Book"]];

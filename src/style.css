@@ -402,6 +402,8 @@ dialog .summary { font-weight: 600; }
 .help { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
 .help ul { display: grid; gap: 8px; margin: 0; padding-left: 18px; }
 .help h3 { margin: 18px 0 8px; font-size: 13px; }
+.lost ul { margin-top: 8px; gap: 4px; overflow-wrap: anywhere; }
+.lost a { color: var(--own); }
 .keys { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 0; }
 .keys dt { font-weight: 600; }
 .keys dd { margin: 0; color: var(--muted); }
@@ -414,6 +416,6 @@ dialog .summary { font-weight: 600; }
 
 /* phones: the app is for desktops, but the card and its buttons are there to see */
 @media (max-width: 600px) {
-  #topbar p, #zoom, #menu-edit, #menu-insert, #menu-preferences { display: none; }
+  #topbar p, #zoom, #menu-file, #menu-edit, #menu-insert, #menu-preferences { display: none; }
   #find { margin-left: auto; }
 }

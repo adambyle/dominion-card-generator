@@ -61,7 +61,7 @@ export class Sidebar {
   private readonly lower = h("div", { className: "lower", data: { keepFocus: "" } });
 
   constructor(root: HTMLElement, private readonly act: SidebarActions) {
-    this.setButton = h("button", { className: "set", title: "Sets and files", onclick: () => act.setMenu(this.setButton) });
+    this.setButton = h("button", { className: "set", title: "Your sets", onclick: () => act.setMenu(this.setButton) });
     const split = h("div", { data: { keepFocus: "" } });
     root.append(
       this.setButton,

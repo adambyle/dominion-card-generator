@@ -9,7 +9,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 
 ## The workspace
 
-- **Left**: the current set (its button opens the menu for sets and files), its cards (drag to reorder;
+- **Left**: the current set (its button opens the menu to choose, make, rename and delete sets), its cards (drag to reorder;
   right-click or ⋯ for duplicate, move to another set, delete; the small picture shows its colors and lies flat for landscapes), and below them the open card's
   **Versions** and undo **History**.
 - **Middle**: the card. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
@@ -23,10 +23,13 @@ in effect; an overridden one is highlighted and has a button that makes it autom
   Dominion, the use of AI, and where to report bugs. The overview covers them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
   room.
-- **Top**: the Edit, Insert, Preferences and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
+- **Top**: the File, Edit, Insert, Preferences and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
 
 ## Menus
 
+- **File** (`fileMenu`) has everything that makes, opens, saves and exports: new card or set, start from a real card, open files,
+  [import from shardofhonor's generator](card-files.md#cards-from-shardofhonors-generator), save the set, export. Exporting acts on the open card, or in
+  the overview on the selected ones. A new operation on files goes here, not in the set menu.
 - **Edit, Insert, Help** in the top bar act on what is being edited or selected; what doesn't apply is grey. In the
   overview, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
 - **Preferences** turns off what the editor does by itself (`src/editor/prefs.ts`): while typing, symbols from `$`, `@` and `VP`, curly quotes, `---` as a
@@ -50,7 +53,7 @@ apostrophes don't matter. Enter runs the marked one.
 **Start from a real card**: picking one of the 793 real cards (second edition only) makes a card with its title,
 text, cost, types and corner values. Art, illustrator, set icon and the set's printed sizes are left out; the
 set's defaults apply instead. A card that is still empty is filled in, otherwise a new one is made. Also in the
-set menu.
+File menu.
 
 ## All cards of a set
 
@@ -71,7 +74,7 @@ a card.
   are copied into a card when it is made. Cards that exist change only with *Use on all cards* or *Use on
   selected*, which is one undo step on each card.
 - **Export all** saves every card as a PNG in one ZIP file, or only the selected ones when there are two or
-  more. It is also in the set menu. Cards with the same name get a number.
+  more. It is also in the File menu. Cards with the same name get a number.
 - Ctrl+Z here undoes what the message at the bottom offers to undo.
 
 ## Editing on the card
@@ -262,17 +265,18 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/editor/wording.ts` | Wording suggestions; pure, tested on all real cards |
 | `src/editor/prefs.ts`, `src/app/preferences.ts` | What the user turned off; the Preferences menu |
 | `src/editor/shortcuts.ts` | What typing "Overpay" or the type Shadow adds; pure, tested |
-| `src/library/` | `library.ts` sets, cards, links, versions, art; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` single files; `cardfile.ts`, `cardtext.ts` editable files; `clean.ts` checks documents from outside; tested |
+| `src/library/` | `library.ts` sets, cards, links, versions, art; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` single files; `cardfile.ts`, `cardtext.ts` editable files; `oldcards.ts` cards of shardofhonor's generator; `clean.ts` checks documents from outside; tested |
 | `src/app/splitter.ts` | Resizing the panes |
 | `src/app/inspector.ts` | What the properties pane shows, as data |
 | `src/app/controls.ts` | Draws those controls and updates them in place |
 | `src/app/overview.ts` | All cards of a set: pictures, selection, dragging |
 | `src/app/setpane.ts` | The properties pane for a set, as data |
-| `src/app/menus.ts`, `help.ts` | The Edit, Insert, Help and right-click menus as data, the help page and the export guide |
+| `src/app/menus.ts`, `help.ts` | The File, Edit, Insert, Help and right-click menus as data, the help page and the export guide |
 | `src/app/start.ts` | The Getting started window |
 | `src/app/tuner.ts` | Simple or advanced colors, and the color tuner: the color being changed, its undo steps, its controls as data |
 | `src/app/palette.ts` | Quick search: ranking and the dialog |
 | `src/app/export.ts` | The export dialog |
+| `src/app/oldcards.ts` | Importing from shardofhonor's generator: its dialog, loading linked pictures, the list of what is missing |
 | `src/app/print.ts`, `pdf.ts` | The print dialog and sheets, and the PDF writer |
 | `src/app/zip.ts`, `encoder.ts` | ZIP files, and PNG and JPEG encoding in workers |
 | `src/app/icons.ts`, `iconlist.ts` | Turns a picture into a set icon; the list of the user's icons |

@@ -80,13 +80,14 @@ export function showExportGuide(): void {
     h("h3", {}, "Opening files again"),
     p("Drop the file on the window, or press Ctrl+O. Cards are added to the open set, and a set opens as a set. If you have them already, you can replace them or keep both."),
     p("If you unzipped the files, choose the .json files together with their pictures. For a whole set, choose everything in its folder, set.json included: it holds the set's name, the order of the cards and which are linked."),
+    p("Cards made with ", h("a", { href: "https://shardofhonor.github.io/dominion-card-generator/", target: "_blank", rel: "noopener" }, "shardofhonor\u2019s generator"), " can be opened too: export its Favorites, then use File \u2192 Import from shardofhonor\u2019s generator."),
     h("h3", {}, "Editing the text"),
     h("pre", {}, EXAMPLE),
     p("Whatever you leave out is automatic. To make a new card from a copy of a file, remove its id line."),
     table(MARKUP),
     p(h("a", { href: FORMAT_DOC, target: "_blank", rel: "noopener" }, "All fields of the format")),
     h("h3", {}, "Export or save?"),
-    p("Save set to file (Ctrl+S, or the menu at the top left) keeps one .dcgset file on your computer up to date, in browsers that allow it. Export always makes a new file."),
+    p("Save set to file (Ctrl+S, or the File menu) keeps one .dcgset file on your computer up to date, in browsers that allow it. Export always makes a new file."),
   ], "help");
 }
 
