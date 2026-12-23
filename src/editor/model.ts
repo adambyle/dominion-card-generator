@@ -157,10 +157,11 @@ export function typesOf(doc: EditorDoc): string[] {
 
 /** What a scroll says before the name. */
 export const SCROLL_START: Record<ScrollKind, string> = { heirloom: "Heirloom: ", study: "Study: " };
+const scrollByTypes = (doc: EditorDoc): ScrollKind | null => (cardTypes(doc).includes("Learning") ? "study" : null);
 /** Learning cards name their Study on a purple banner; other text belongs on the Heirloom's scroll. */
 function autoScroll(doc: EditorDoc): ScrollKind | null {
   const text = plain(doc.heirloom).trim();
-  if (/^study\b/i.test(text) || (cardTypes(doc).includes("Learning") && !/^heirloom\b/i.test(text))) return "study";
+  if (/^study\b/i.test(text) || (scrollByTypes(doc) && !/^heirloom\b/i.test(text))) return "study";
   return text ? "heirloom" : null;
 }
 /** The scroll at the bottom of a portrait card's text box. */
@@ -169,7 +170,8 @@ export function scrollOf(doc: EditorDoc): ScrollKind | null {
   return doc.scroll === true ? "heirloom" : doc.scroll || null;
 }
 export const hasScroll = (doc: EditorDoc): boolean => scrollOf(doc) !== null;
-/** Shows a scroll or none, keeping its text for when it comes back. What the card would have anyway leaves no trace. */
+/** Shows a scroll or none, keeping its text for when it comes back. What the types would give leaves no trace;
+ *  what only the text would give is written down, since the text can change. */
 export function setScrollKind(doc: EditorDoc, kind: ScrollKind | null): void {
   const text = plain(doc.heirloom).trim();
   if (kind) {
@@ -180,7 +182,15 @@ export function setScrollKind(doc: EditorDoc, kind: ScrollKind | null): void {
     }
   }
   delete doc.scroll;
-  if (scrollOf(doc) !== kind) doc.scroll = kind === "heirloom" ? true : (kind ?? false);
+  if (scrollByTypes(doc) !== kind) holdScroll(doc, kind);
+  else keepScroll(doc, kind);
+}
+const holdScroll = (doc: EditorDoc, kind: ScrollKind | null): void => {
+  doc.scroll = kind === "heirloom" ? true : (kind ?? false);
+};
+/** After an edit of the scroll's text: the scroll stays the kind it was, whatever the text says now. */
+export function keepScroll(doc: EditorDoc, was: ScrollKind | null): void {
+  if (scrollOf(doc) !== was) holdScroll(doc, was);
 }
 
 const autoArrow = (doc: EditorDoc): boolean => cardTypes(doc).includes("Traveller");

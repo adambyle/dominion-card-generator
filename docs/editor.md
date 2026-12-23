@@ -75,6 +75,7 @@ a card.
 - **Scroll**: *Scroll* in the properties pane chooses the Heirloom's yellow one, the Study's purple banner or none
   (`EditorDoc.scroll`). By itself a Learning card has the Study banner, other cards none, and text that starts with
   "Study:" or "Heirloom:" its own kind (`scrollOf`). Turning it off keeps its text; changing the kind changes the first word.
+  Editing the text never changes the kind: when the new text would, the kind the card had is kept as if chosen by hand (`keepScroll`).
   Clicking an empty Study banner starts it with "Study: ".
 - **Traveller arrow**: there by itself when the types include Traveller. *Traveller arrow* in the properties pane turns
   it on or off by hand (`EditorDoc.arrow`), on portrait cards.

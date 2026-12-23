@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import plates from "../../assets/portrait/plates.json";
 import { artAt, lineSize, placeArt, withBox } from "../render/tweak";
 import { DEFAULT_TEXT_STYLE } from "../text/layout";
-import { bigParts, chars, colorsOf, cornersMatch, elementsFromMarkup, fillCorners, hasArrow, mirrorCorner, newDoc, plain, scrollOf, setScrollKind, setTimes, settleCorners, setArrow, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tintOf, toCardDoc, tweakOf, type EditorDoc } from "./model";
+import { bigParts, chars, colorsOf, cornersMatch, elementsFromMarkup, fillCorners, hasArrow, keepScroll, mirrorCorner, newDoc, plain, scrollOf, setScrollKind, setTimes, settleCorners, setArrow, setArtPlace, setShape, setTextBox, setTweak, shapeOf, tintOf, toCardDoc, tweakOf, type EditorDoc } from "./model";
 
 describe("toCardDoc", () => {
   it("doesn't take a set's printed sizes from the chosen icon", () => {
@@ -73,6 +73,25 @@ describe("toCardDoc", () => {
     setScrollKind(plainCard, "study");
     expect([scrollOf(plainCard), plain(plainCard.heirloom)]).toEqual(["study", "Study: "]);
     expect(scrollOf({ ...newDoc(), scroll: true })).toBe("heirloom"); // older documents
+  });
+
+  it("keeps the scroll's kind when its text changes", () => {
+    const byHand: EditorDoc = { ...newDoc(), types: chars("Action") };
+    setScrollKind(byHand, "study");
+    for (const text of ["Stud: Hunting", "Heirloom: Goat", ""]) expect(scrollOf({ ...byHand, heirloom: chars(text) })).toBe("study");
+
+    const edit = (types: string, from: string, to: string) => {
+      const d: EditorDoc = { ...newDoc(), types: chars(types), heirloom: chars(from) };
+      const was = scrollOf(d);
+      d.heirloom = chars(to);
+      keepScroll(d, was);
+      return [scrollOf(d), d.scroll];
+    };
+    expect(edit("Action", "Study: Hunting", "Stud: Hunting")).toEqual(["study", "study"]);
+    expect(edit("Action", "Heirloom: Goat", "Study: Goat")).toEqual(["heirloom", true]);
+    expect(edit("Action", "Heirloom: Goat", "")).toEqual(["heirloom", true]);
+    expect(edit("Action - Learning", "Study: Hunting", "Hunting")).toEqual(["study", undefined]);
+    expect(edit("Action - Learning", "Study: Hunting", "Heirloom: Goat")).toEqual(["study", "study"]);
   });
 
   it("knows Studies and the Book", () => {

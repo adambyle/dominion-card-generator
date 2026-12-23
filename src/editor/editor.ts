@@ -7,6 +7,7 @@
 import { ASSET_BASE } from "../assets/paths";
 import { applyHints, type Hint } from "./wording";
 import { FONTS } from "../render/fonts";
+import type { ScrollKind } from "../render/card";
 import type { PartInfo, Rect, RenderInfo } from "../render/info";
 import { artAt, placeArt } from "../render/tweak";
 import type { Sym } from "../text/markup";
@@ -16,7 +17,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
@@ -356,8 +357,12 @@ export class Editor {
     this.load(JSON.parse(JSON.stringify(doc)) as EditorDoc);
   }
 
+  /** The scroll the card had before the latest change. */
+  private scrollWas: ScrollKind | null = null;
+
   /** Saves an undo point before a change. */
   private record(label: string, merge = ""): void {
+    this.scrollWas = scrollOf(this.doc);
     const now = Date.now();
     const same = !!merge && this.lastEdit.key === merge && now - this.lastEdit.time < 1500;
     this.lastEdit = { key: merge, time: now };
@@ -1363,6 +1368,7 @@ export class Editor {
       }
       if (el) settleKind(el);
     } else if (t && isCorner(t.id) && this.mirror) mirrorCorner(this.doc, t.id);
+    else if (t?.id === "heirloom") keepScroll(this.doc, this.scrollWas);
     this.changed();
   }
 
