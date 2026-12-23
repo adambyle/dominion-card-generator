@@ -82,12 +82,27 @@ function devData(): Plugin {
   };
 }
 
-/** For the host (Cloudflare Pages): what browsers may keep. Files in app/ get a new name when they change;
- *  everything else is checked again on each visit. */
-const HEADERS = `/app/*
-  Cache-Control: public, max-age=31536000, immutable
-/fonts/*
+/** For the host (Cloudflare Pages): what browsers may keep without asking. Everything but the fonts is checked again on each
+ *  visit, the bundle too, although its files get a new name when they change: for some seconds after a deploy the host
+ *  may not have a new file yet, and these rules also go for what it answers instead. */
+const HEADERS = `/fonts/*
   Cache-Control: public, max-age=604800
+`;
+
+/** What the host answers, as an error, for files that don't exist. Without this page it answers with the editor's. */
+const NOT_FOUND = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Page not found - Dominion Card Generator</title>
+    <style>:root { color-scheme: light dark; font: 16px/1.6 system-ui, sans-serif; } body { margin: 20vh auto; padding: 0 20px; max-width: 480px; text-align: center; }</style>
+  </head>
+  <body>
+    <h1>Page not found</h1>
+    <p><a href="/">Open the card editor</a></p>
+  </body>
+</html>
 `;
 
 /** For search engines: everything may be read, and these are the pages. The host serves about.html as /about. */
@@ -113,6 +128,7 @@ function copyRuntimeFiles(): Plugin {
       const out = dir ?? "dist";
       cpSync("assets", resolve(out, "assets"), { recursive: true });
       writeFileSync(resolve(out, "_headers"), HEADERS);
+      writeFileSync(resolve(out, "404.html"), NOT_FOUND);
       writeFileSync(resolve(out, "robots.txt"), ROBOTS);
       writeFileSync(resolve(out, "sitemap.xml"), SITEMAP);
       const missing = FONT_FILES.map(([, f]) => f).filter((f) => !existsSync(resolve("fonts", f)));
@@ -128,7 +144,7 @@ export default defineConfig({
   publicDir: false,
   plugins: [devData(), copyRuntimeFiles()],
   build: {
-    assetsDir: "app", // the bundle; assets/ holds the card images
+    assetsDir: "code", // the bundle; assets/ holds the card images
     rolldownOptions: { input: ["index.html", "about.html"] },
   },
   server: { port: 5180 },
