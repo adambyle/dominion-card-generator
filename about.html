@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Make custom Dominion cards – About the Dominion Card Generator</title>
+    <meta name="description" content="A free, unofficial editor for custom Dominion cards: Actions, Treasures, Events, Ways, Traits and more, with your own art, exported as PNG images." />
+    <meta property="og:title" content="About the Dominion Card Generator" />
+    <meta property="og:description" content="A free, unofficial editor for custom Dominion cards, with your own art, exported as PNG images." />
+    <meta property="og:url" content="https://dominion-generator.pages.dev/about" />
+    <meta property="og:type" content="website" />
+    <link rel="canonical" href="https://dominion-generator.pages.dev/about" />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <!-- its own styles: style.css is laid out for the editor, which never scrolls -->
+    <style>
+      :root { color-scheme: light dark; --back: #f4f4f5; --text: #1c1d20; --muted: #62656c; --link: #0b62c4; font: 16px/1.6 system-ui, sans-serif; }
+      @media (prefers-color-scheme: dark) { :root { --back: #26272a; --text: #e8e8ea; --muted: #a0a3aa; --link: #7cb8ff; } }
+      body { max-width: 660px; margin: 0 auto; padding: 48px 20px; background: var(--back); color: var(--text); }
+      h1 { margin: 0 0 16px; font-size: 30px; line-height: 1.25; }
+      h2 { margin: 36px 0 8px; font-size: 19px; }
+      p, ul { margin: 0 0 12px; }
+      ul { padding-left: 22px; }
+      li + li { margin-top: 6px; }
+      a { color: var(--link); }
+      .open { display: inline-block; margin: 8px 0; padding: 8px 18px; border-radius: 6px; background: #1769c7; color: #fff; font-weight: 600; text-decoration: none; }
+      .open:hover { background: #12559f; }
+      footer { margin-top: 40px; color: var(--muted); font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Dominion Card Generator</h1>
+      <p>Make your own cards for the deck-building game Dominion, laid out like the printed ones. Click a part of the card and type; the text, symbols and colors arrange themselves. It is free and needs no account.</p>
+      <p><a class="open" href="./">Open the card editor</a></p>
+
+      <h2>Cards you can make</h2>
+      <ul>
+        <li><strong>Kingdom cards and other upright cards:</strong> Action, Treasure, Victory, Curse, Reaction, Duration, Reserve, Night, Ruins, Shelter, Heirloom and Traveller cards, and cards that combine types.</li>
+        <li><strong>Landscape cards:</strong> Events, Landmarks, Projects, Ways, Allies, Traits, Prophecies, Boons, Hexes, States, Artifacts and Studies.</li>
+      </ul>
+
+      <h2>What the editor does</h2>
+      <ul>
+        <li>Draws coins, debt, potions and victory points as you type.</li>
+        <li>Takes your own art: drop or paste an image, then drag and zoom it into place.</li>
+        <li>Can start from the text of a real card, for making a variant.</li>
+        <li>Lets you change colors, text sizes and set icons, or leave them automatic.</li>
+        <li>Keeps your cards in sets, with undo and saved versions.</li>
+        <li>Exports one card or a whole set as PNG images, or as files you can share and open again.</li>
+      </ul>
+      <p>Cards are saved in your browser and are not uploaded anywhere. The editor is made for desktop browsers.</p>
+
+      <h2>An unofficial fan project</h2>
+      <p>Dominion, by Donald X. Vaccarino, is a property of Rio Grande Games. This project is not affiliated with or endorsed by either of them.</p>
+      <p>AI assistance was used in developing the app, for both code and assets such as card backgrounds. Using the app does not use AI.</p>
+    </main>
+    <footer>
+      <a href="./">Card editor</a> · <a href="https://github.com/adambyle/dominion-card-generator">Source code</a> · <a href="https://github.com/adambyle/dominion-card-generator/issues/new">Report a problem</a>
+    </footer>
+  </body>
+</html>

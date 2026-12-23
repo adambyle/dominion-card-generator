@@ -90,7 +90,21 @@ const HEADERS = `/app/*
   Cache-Control: public, max-age=604800
 `;
 
-/** Makes dist/ complete: the card images, the host's settings, and the fonts the app loads (not the rest of fonts/). */
+/** For search engines: everything may be read, and these are the pages. The host serves about.html as /about. */
+const SITE = "https://dominion-generator.pages.dev";
+const ROBOTS = `User-agent: *
+Allow: /
+
+Sitemap: ${SITE}/sitemap.xml
+`;
+const SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>${SITE}/</loc></url>
+  <url><loc>${SITE}/about</loc></url>
+</urlset>
+`;
+
+/** Makes dist/ complete: the card images, the host's settings, the files for search engines, and the fonts the app loads (not the rest of fonts/). */
 function copyRuntimeFiles(): Plugin {
   return {
     name: "dcg-copy-runtime-files",
@@ -99,6 +113,8 @@ function copyRuntimeFiles(): Plugin {
       const out = dir ?? "dist";
       cpSync("assets", resolve(out, "assets"), { recursive: true });
       writeFileSync(resolve(out, "_headers"), HEADERS);
+      writeFileSync(resolve(out, "robots.txt"), ROBOTS);
+      writeFileSync(resolve(out, "sitemap.xml"), SITEMAP);
       const missing = FONT_FILES.map(([, f]) => f).filter((f) => !existsSync(resolve("fonts", f)));
       if (missing.length) this.error(`missing in fonts/: ${missing.join(", ")} (see docs/sources.md)`);
       mkdirSync(resolve(out, "fonts"), { recursive: true });
@@ -111,6 +127,9 @@ export default defineConfig({
   base: "./", // runs from any folder of a site
   publicDir: false,
   plugins: [devData(), copyRuntimeFiles()],
-  build: { assetsDir: "app" }, // the bundle; assets/ holds the card images
+  build: {
+    assetsDir: "app", // the bundle; assets/ holds the card images
+    rolldownOptions: { input: ["index.html", "about.html"] },
+  },
   server: { port: 5180 },
 });

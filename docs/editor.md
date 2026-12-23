@@ -17,7 +17,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Right**: properties of the selected part, then of the whole card.
 - In a window under 900 px wide the panes start hidden.
 - Drag the edges of the panes, or the line above Versions, to resize them; double-click for the usual size.
-- **Bottom left of the middle**: links to the GitHub repository and to the *Disclosure* (`src/app/about.ts`): who owns
+- **Bottom left of the middle**: links to the About page (`about.html`, which has its own styles), the GitHub repository and to the *Disclosure* (`src/app/about.ts`): who owns
   Dominion, the use of AI, and where to report bugs. The overview covers them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
   room.

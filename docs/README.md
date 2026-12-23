@@ -23,7 +23,9 @@ history is in git, and decisions and preferences are in Claude's memory.
   position of the text; ours is centered, which the user prefers to the print.
 - **Built, still a prototype**: the editor, with everything that was planned ([what comes next](editor.md#what-comes-next)).
 - **Published** at https://dominion-generator.pages.dev. `npm run build` makes a complete app in `dist/`: plain files that run from any folder of a
-  static host. The host is Cloudflare Pages; `npm run deploy` checks, builds and uploads it, and puts it live at once. Cards are kept per web address, so moving the site later would leave users'
+  static host. The host is Cloudflare Pages; `npm run deploy` checks, builds and uploads it, and puts it live at once. The `google-site-verification` tag in `index.html` proves ownership to Google Search Console; keep it.
+  For search engines there are also `about.html` (what the app does, in plain text; served as `/about`) and `robots.txt` and `sitemap.xml`,
+  which `vite.config.ts` writes with the site's address. Cards are kept per web address, so moving the site later would leave users'
   cards behind. The fonts are not in the repo,
   so a build for publishing must be made on a computer that has them.
 
