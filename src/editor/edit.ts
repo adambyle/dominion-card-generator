@@ -11,6 +11,7 @@
 // pasted, but the app doesn't mention them.
 
 import type { Sym } from "../text/markup";
+import { pref } from "./prefs";
 import { autoBold, plain, TYPE_SEP, type CharNode, type Node, type SymNode } from "./model";
 
 export type Rules = "para" | "plain" | "credit" | "types" | "value" | "cost";
@@ -91,6 +92,7 @@ const SHORTCUTS: Record<string, Sym> = { $: "coin", "@": "debt", "%": "vp", "^":
 // --- typing -----------------------------------------------------------------------------------
 
 function smartQuote(c: string, prev: Node | undefined): string {
+  if (!pref("quotes")) return c;
   const opening = !prev || (prev.t === "c" && /[\s([{—–“‘-]/.test(prev.c));
   if (c === "'") return opening ? "‘" : "’";
   if (c === '"') return opening ? "“" : "”";
@@ -194,11 +196,11 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
       return;
     }
     case "para": {
-      if (SHORTCUTS[c]) {
+      if (pref("symbols") && SHORTCUTS[c]) {
         insertSymbol(st, SHORTCUTS[c], rules);
         return;
       }
-      if (/[Pp]/.test(c) && prev && prev.t === "c" && /[Vv]/.test(prev.c)) {
+      if (pref("symbols") && /[Pp]/.test(c) && prev && prev.t === "c" && /[Vv]/.test(prev.c)) {
         const before = n[i - 2];
         if (!before || before.t === "s" || !/\p{L}/u.test(before.c)) {
           vpShortcut(st);

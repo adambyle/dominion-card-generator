@@ -23,12 +23,16 @@ in effect; an overridden one is highlighted and has a button that makes it autom
   Dominion, the use of AI, and where to report bugs. The overview covers them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
   room.
-- **Top**: the Edit, Insert and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
+- **Top**: the Edit, Insert, Preferences and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
 
 ## Menus
 
 - **Edit, Insert, Help** in the top bar act on what is being edited or selected; what doesn't apply is grey. In the
   overview, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
+- **Preferences** turns off what the editor does by itself (`src/editor/prefs.ts`): while typing, symbols from `$`, `@` and `VP`, curly quotes, `---` as a
+  dividing line, large values and the [additions](#editing-on-the-card) for Overpay and Shadow; in the Check section, what is missing, questions about types and costs,
+  and wording. The menu stays open while they are changed. Kept for all cards in this browser (`localStorage` `dcg.prefs`, only what is off).
+  A preference may only act at the moment of typing or on what is suggested, never on how a card is drawn: a card must look the same for everyone.
 - **Right-click** on the card selects the part under the pointer and shows what can be done with it. The menu key and
   Shift+F10 open the same menu for the current part. It has the formatting of that part too: bold, italic, *Large symbols*
   (a Treasure's or Victory card's value; only for a paragraph of nothing but symbols), list and size for paragraphs; length for dividing lines;
@@ -93,6 +97,9 @@ a card.
 - **Multipliers** (Fortune's ×2): type `x2` in a corner (`$x2` in the text), or use *Multiplier ×* in the properties pane or the right-click menu.
 - **Typing**: `$` makes a coin, `@` debt and `VP` (or `vp`) a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
   turn bold (`autoBold`: also `+Actions`, a Favor or `5 Favors`, `Setup:` and `Overpay:`, but not "+1 Card token", as printed); in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
+- **Additions** (`shortcuts.ts`): typing "Overpay" in the text puts a `+` on a cost that is a plain number of coins, and the type Shadow adds a dividing line
+  and "You can play this from your deck as if in your hand." to a text without a dividing line. Each is an undo step of its own, made only when
+  the word is completed, so Ctrl+Z (or deleting it) takes back just the addition. English only.
 - **The first generator's symbols** `%` (VP) and `^` (potion) work as well, typed or pasted. This is left out of the app's
   own hints on purpose: `VP` is the way to go. No symbol is made in titles, types and credits, nor VP in costs.
 - **Symbols, a dividing line, B and I** are in a strip beside the card while text is edited, so nothing covers the card.
@@ -206,8 +213,9 @@ The *Check* section of the properties pane:
 - **Wording**: suggestions to word the text as current cards do ("graveyard" → "trash", "+2 card" → "+2 Cards",
   a missing period). Nothing changes until *Change* or *Change all* is pressed; × stops a suggestion for that card
   (`EditorDoc.ignore`). A rule may only exist if it finds nothing on any real card; a test checks all of them.
-- **The card**: missing parts, text that doesn't fit, art too small to be sharp (under 200 dots per inch at the size of a real card), and types the text
-  asks for (Duration, Attack, Reaction).
+- **The card**: missing parts, text that doesn't fit, art too small to be sharp (under 200 dots per inch at the size of a real card), and questions about
+  what the text asks for: a type (`TYPE_WORDS` in `check.ts`: Liaison for +1 Favor, Fate for Boons, Omen for a Sun and so on), a `+` on the cost for
+  Overpay, a `*` for "This is not in the Supply". × stops a question for that card. As with wording, a question may not come up on any real card (tested).
 - *Check all cards* in the overview lists what it finds in the whole set, and titles used twice. The list
   follows changes until another set is checked.
 
@@ -252,6 +260,8 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/editor/editor.ts` | Pointer, keyboard, selection, outlines, undo steps, symbol strip |
 | `src/editor/snap.ts` | What a dragged part snaps to; pure, tested |
 | `src/editor/wording.ts` | Wording suggestions; pure, tested on all real cards |
+| `src/editor/prefs.ts`, `src/app/preferences.ts` | What the user turned off; the Preferences menu |
+| `src/editor/shortcuts.ts` | What typing "Overpay" or the type Shadow adds; pure, tested |
 | `src/library/` | `library.ts` sets, cards, links, versions, art; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` single files; `cardfile.ts`, `cardtext.ts` editable files; `clean.ts` checks documents from outside; tested |
 | `src/app/splitter.ts` | Resizing the panes |
 | `src/app/inspector.ts` | What the properties pane shows, as data |

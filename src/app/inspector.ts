@@ -223,17 +223,18 @@ function checkSection(editor: Editor, act: PaneActions): Section {
     else if (at === "text") editor.selectPart("text");
     else if (at) editor.setFocus({ kind: "field", id: at });
   };
+  const ignore = (key: string) => editor.change("Ignore a suggestion", (d) => (d.ignore = [...(d.ignore ?? []), key]));
   const controls: Control[] = [];
   if (hints.length) {
     controls.push({
       id: "wording", type: "hints", items: hints.map((x) => ({
         was: x.was, now: x.now, button: "Change", title: "Word it as real cards do", on: () => editor.reword([x]),
-        ignore: () => editor.change("Ignore a suggestion", (d) => (d.ignore = [...(d.ignore ?? []), x.key])),
+        ignore: () => ignore(x.key),
       })),
     });
     if (hints.length > 1) controls.push({ id: "wording-all", type: "buttons", buttons: [{ label: "Change all", title: "Take all of these suggestions", on: () => editor.reword(hints) }] });
   }
-  if (issues.length) controls.push({ id: "issues", type: "hints", items: issues.map(({ text, at }) => ({ text, ...(at ? { title: "Go to that part of the card", on: () => show(at) } : {}) })) });
+  if (issues.length) controls.push({ id: "issues", type: "hints", items: issues.map(({ text, at, key }) => ({ text, ...(key ? { ignore: () => ignore(key) } : {}), ...(at ? { title: "Go to that part of the card", on: () => show(at) } : {}) })) });
   if (!controls.length) controls.push({ id: "fine", type: "note", text: "Nothing to fix." });
   return { title: "Check", controls };
 }

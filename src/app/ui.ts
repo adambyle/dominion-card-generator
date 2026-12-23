@@ -52,6 +52,8 @@ export type MenuItem =
   | { heading: string }
   /** Pictures side by side. */
   | { row: { label: string; src: string; disabled?: boolean; on: () => void }[] }
+  /** On or off; the menu stays open, so several can be changed. */
+  | { toggle: string; value: () => boolean; on: () => void }
   /** A value with − and +; the menu stays open while it is changed. */
   | { step: string; value: () => string; on: (dir: -1 | 1) => void };
 
@@ -95,6 +97,16 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
         b.setAttribute("role", "menuitem");
         return b;
       })));
+    } else if ("toggle" in it) {
+      const check = h("span", { className: "check" });
+      const b = h("button", { onclick: () => { it.on(); show(); } }, check, h("span", { className: "label" }, it.toggle));
+      const show = () => {
+        check.textContent = it.value() ? "✓" : "";
+        b.setAttribute("aria-checked", String(it.value()));
+      };
+      b.setAttribute("role", "menuitemcheckbox");
+      show();
+      menu.append(b);
     } else if ("step" in it) {
       const value = h("output", {}, it.value());
       const button = (dir: -1 | 1) => {

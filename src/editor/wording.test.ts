@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { checkCard } from "../library/check";
 import { cleanText, docFor, type RealCard } from "../library/realcards";
 import { chars, elementsFromMarkup, newDoc, plain } from "./model";
+import { readPrefs, writePrefs } from "./prefs";
 import { applyHints, wordingHints } from "./wording";
 
 const text = (t: string) => ({ ...newDoc(), elements: elementsFromMarkup(t) });
@@ -52,9 +53,42 @@ describe("wording", () => {
 });
 
 describe("card check", () => {
-  it("finds nothing about the types of real cards", () => {
-    const found = realDocs.flatMap((d) => checkCard(d).filter((i) => i.at === "types").map((i) => `${plain(d.title)}: ${i.text}`));
+  it("has no questions about the types and costs of real cards", () => {
+    const found = realDocs.flatMap((d) => checkCard(d).filter((i) => i.key).map((i) => `${plain(d.title)}: ${i.text}`));
     expect(found).toEqual([]);
+  });
+
+  const asked = (types: string, t: string, coin = "4", ignore?: string[]) =>
+    checkCard({ ...text(t), types: chars(types), cost: [{ t: "s", s: "coin", v: coin }], ignore }).flatMap((i) => i.key ?? []);
+
+  it("asks about types the text goes with", () => {
+    const of: [string, string][] = [
+      ["+1 Card\n+2 Favors", "Liaison"], ["Receive a Boon.", "Fate"], ["Each other player receives the next Hex.", "Doom"], ["Each other player gains a Ruins.", "Looter"],
+      ["Put this on your Tavern mat.", "Reserve"], ["+1 {sun}", "Omen"], ["Discard a card. If you did, {book}.", "Learning"], ["{cost:2}", "Treasure"], ["{vp:3}", "Victory"],
+      ["Worth 1 {vp} per Silver you have.", "Victory"], ["You can play this from your deck as if in your hand.", "Shadow"],
+    ];
+    for (const [t, type] of of) {
+      expect(asked("Action", t), t).toEqual([`type:${type}`]);
+      expect(asked(`Action - ${type}`, t), t).toEqual([]);
+    }
+    expect(asked("Curse", "{vp:-1}")).toEqual([]);
+    expect(asked("Action", "+2 Favors", "4", ["type:Liaison"])).toEqual([]);
+  });
+
+  it("asks about marks on the cost", () => {
+    expect(asked("Action", "Overpay: +1 Card per {cost:1} overpaid.")).toEqual(["cost:+"]);
+    expect(asked("Action", "Overpay: +1 Card per {cost:1} overpaid.", "4+")).toEqual([]);
+    expect(asked("Action", "(This is not in the Supply.)")).toEqual(["cost:*"]);
+    expect(asked("Action", "(This is not in the Supply.)", "4*")).toEqual([]);
+  });
+
+  it("asks only what is turned on", () => {
+    readPrefs('["types","missing","wording","nonsense"]');
+    expect(checkCard({ ...text("+2 Favors, graveyard"), types: chars("Action") })).toEqual([]);
+    expect(wordingHints(text("Trash it to the graveyard."))).toEqual([]);
+    expect(writePrefs()).toBe('["types","missing","wording"]');
+    readPrefs("broken");
+    expect(asked("Action", "+2 Favors")).toEqual(["type:Liaison"]);
   });
 
   it("names what is missing", () => {

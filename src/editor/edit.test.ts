@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deleteBack, insertSymbol, insertText, moveH, normalizeTypes, textOf, toggleStyle, type EditState, type Rules } from "./edit";
+import { readPrefs } from "./prefs";
 import { autoBold, bigParts, chars, plain, toBlock, toRuns, valuePieces, newElement, settleKind, type Node } from "./model";
 
 const state = (nodes: Node[] = []): EditState => ({ nodes, caret: { i: nodes.length }, anchor: null, pending: null });
@@ -12,6 +13,15 @@ const typed = (text: string, rules: Rules, nodes: Node[] = []) => {
 describe("typing rules", () => {
   it("makes smart quotes", () => {
     expect(plain(typed(`It's "big"`, "plain").nodes)).toBe("It’s “big”");
+  });
+
+  it("leaves quotes and symbols as typed when that is turned off", () => {
+    readPrefs('["quotes","symbols"]');
+    const { nodes } = typed(`It's $2 VP`, "para");
+    expect(nodes.every((n) => n.t === "c")).toBe(true);
+    expect(plain(nodes)).toBe("It's $2 VP");
+    expect(typed("4", "cost").nodes).toHaveLength(1); // a cost is always a coin
+    readPrefs(null);
   });
 
   it("separates types with ' - ' and capitalizes them", () => {

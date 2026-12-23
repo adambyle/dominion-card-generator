@@ -1,5 +1,7 @@
 // Looks a card over before it is shared: what is missing, and what will look wrong.
 
+import { pref } from "../editor/prefs";
+import { OVERPAY } from "../editor/shortcuts";
 import { cardTypes, isEmpty, plain, shapeOf, type EditorDoc, type FieldId } from "../editor/model";
 import type { RenderInfo } from "../render/info";
 import { NO_COST } from "./realcards";
@@ -8,6 +10,8 @@ export interface Issue {
   text: string;
   /** The part of the card it is about. */
   at?: FieldId | "text" | "art";
+  /** What it is remembered by when it is ignored on a card (`EditorDoc.ignore`); only for questions. */
+  key?: string;
 }
 
 /** Card pixels per inch at print size: the card's picture is 91 mm high, or wide. */
@@ -31,20 +35,53 @@ export function missing(doc: EditorDoc): { name: string; at: Issue["at"] }[] {
 
 const textOf = (doc: EditorDoc) => doc.elements.map((e) => plain(e.nodes)).join("\n");
 
+/** Words of the text that go with a type. Each finds nothing on the real cards without that type (tested). */
+const TYPE_WORDS: [type: string, re: RegExp, why: string][] = [
+  ["Duration", /^(?!.*(?:discard|this turn)).*\bAt the start of your next turn\b/m, "It does something on your next turn."],
+  ["Attack", /\bEach other player (?:(?:with [^.]*? )?discards|gains a Curse)\b/i, "It hurts the other players."],
+  ["Reaction", /\breveal this from your hand\b/, "It can be revealed from your hand."],
+  ["Liaison", /\+\d+ Favors?\b/, "It gives Favors."],
+  ["Fate", /\bBoons?\b/, "It uses Boons."],
+  ["Doom", /\bHex(?:es)?\b/, "It uses Hexes."],
+  ["Looter", /\bgains? (?:a|\d+) Ruins\b/, "It gives out Ruins."],
+  ["Reserve", /\bput this on(?:to)? your Tavern mat\b/i, "It goes on the Tavern mat."],
+  ["Traveller", /\bdiscard this from play, you may exchange it for\b/, "It can be exchanged for another card."],
+  ["Command", /\bnon-Command\b/, "It plays a non-Command card."],
+  ["Shadow", /\bfrom your deck as if in your hand\b/, "It can be played from your deck."],
+  ["Victory", /^Worth\b/m, "It is worth VP."],
+];
+
+/** Types and marks on the cost that the text of a card asks for. English only, like the texts it looks for. */
+function questions(doc: EditorDoc): Issue[] {
+  const out: Issue[] = [];
+  const types = cardTypes(doc), text = textOf(doc);
+  const ask = (type: string, why: string) => {
+    if (types.includes(type) || out.some((i) => i.key === `type:${type}`)) return;
+    out.push({ text: `Is it ${/^[AEIOU]/.test(type) ? "an" : "a"} ${type}? ${why}`, at: "types", key: `type:${type}` });
+  };
+  if (types.length) {
+    for (const [type, re, why] of TYPE_WORDS) if (re.test(text)) ask(type, why);
+    const has = (sym: string, large = false) => doc.elements.some((e) => (!large || e.kind === "value") && e.nodes.some((n) => n.t === "s" && n.s === sym));
+    if (has("sun")) ask("Omen", "It has a Sun.");
+    if (has("book")) ask("Learning", "It has a Book.");
+    if (has("coin", true)) ask("Treasure", "It is worth coins.");
+    if (has("vp", true) && !types.includes("Curse")) ask("Victory", "It is worth VP.");
+  }
+  // a plain number of coins, without a mark
+  if (doc.cost.some((n) => n.t === "s" && n.s === "coin" && /^\d+$/.test(n.v))) {
+    if (OVERPAY.test(text)) out.push({ text: "Should the cost have a +? The text says Overpay.", at: "cost", key: "cost:+" });
+    if (/\bThis (?:is not|isn’t|isn't) in the Supply\b/.test(text)) out.push({ text: "Should the cost have a *? It isn’t in the Supply.", at: "cost", key: "cost:*" });
+  }
+  return out.filter((i) => !doc.ignore?.includes(i.key!));
+}
+
 /** `drawn`: how the card came out and the size of its art; without it only the words are checked. */
 export function checkCard(doc: EditorDoc, drawn?: { info: RenderInfo; art?: { width: number; height: number } }): Issue[] {
   const out: Issue[] = [];
   const gone = missing(doc);
-  if (gone.length) out.push({ text: `Missing: ${gone.map((g) => g.name).join(", ")}`, at: gone[0]!.at });
+  if (gone.length && pref("missing")) out.push({ text: `Missing: ${gone.map((g) => g.name).join(", ")}`, at: gone[0]!.at });
 
-  const types = cardTypes(doc);
-  if (shapeOf(doc) === "portrait" && types.length) {
-    const text = textOf(doc);
-    const needs = (type: string, re: RegExp, why: string) => void (!types.includes(type) && re.test(text) && out.push({ text: `Is it ${type === "Duration" ? "a" : "an"} ${type}? ${why}`, at: "types" }));
-    needs("Duration", /^(?!.*(?:discard|this turn)).*\bAt the start of your next turn\b/m, "It does something on your next turn.");
-    needs("Attack", /\bEach other player (?:(?:with [^.]*? )?discards|gains a Curse)\b/i, "It hurts the other players.");
-    if (!types.includes("Reaction") && /\breveal this from your hand\b/.test(text)) out.push({ text: "Is it a Reaction? It can be revealed from your hand.", at: "types" });
-  }
+  if (shapeOf(doc) === "portrait" && pref("types")) out.push(...questions(doc));
   if (!drawn) return out;
   const { info, art } = drawn;
   if (info.text.layout && !info.text.layout.fits) out.push({ text: "The text doesn't fit its box", at: "text" });

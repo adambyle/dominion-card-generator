@@ -414,6 +414,6 @@ dialog .summary { font-weight: 600; }
 
 /* phones: the app is for desktops, but the card and its buttons are there to see */
 @media (max-width: 600px) {
-  #topbar p, #zoom, #menu-edit, #menu-insert { display: none; }
+  #topbar p, #zoom, #menu-edit, #menu-insert, #menu-preferences { display: none; }
   #find { margin-left: auto; }
 }

@@ -5,6 +5,8 @@
 // card offers symbols, bold and italic; everything else is in the properties pane (src/app/).
 
 import { ASSET_BASE } from "../assets/paths";
+import { pref } from "./prefs";
+import { additions, wordsIn, type Shortcut } from "./shortcuts";
 import { applyHints, type Hint } from "./wording";
 import { FONTS } from "../render/fonts";
 import type { ScrollKind } from "../render/card";
@@ -98,6 +100,11 @@ export interface EditorHost {
   /** A right-click on the card, or the menu key; what it is about is selected by then. */
   menu(at: { x: number; y: number }): void;
 }
+
+/** Text that has become a large value, or stopped being one; growing is up to the user's preference. */
+const settle = (el: TextElement): void => {
+  if (el.kind === "value" || pref("large")) settleKind(el);
+};
 
 interface Snapshot {
   doc: string;
@@ -359,10 +366,13 @@ export class Editor {
 
   /** The scroll the card had before the latest change. */
   private scrollWas: ScrollKind | null = null;
+  /** The words the card had before it that add something by themselves (shortcuts.ts). */
+  private wordsWere: Shortcut[] = [];
 
   /** Saves an undo point before a change. */
   private record(label: string, merge = ""): void {
     this.scrollWas = scrollOf(this.doc);
+    this.wordsWere = wordsIn(this.doc);
     const now = Date.now();
     const same = !!merge && this.lastEdit.key === merge && now - this.lastEdit.time < 1500;
     this.lastEdit = { key: merge, time: now };
@@ -496,7 +506,7 @@ export class Editor {
       this.doc.elements.splice(this.doc.elements.indexOf(el), 1);
       return;
     }
-    settleKind(el);
+    settle(el);
   }
 
   /** The parts of the card in reading order, for the Tab key. */
@@ -1356,7 +1366,7 @@ export class Editor {
     const t = this.focus;
     if (t?.kind === "el") {
       const el = this.el(t.id);
-      if (el && el.kind === "para" && plain(el.nodes) === "---" && el.nodes.length === 3) {
+      if (el && pref("rules") && el.kind === "para" && plain(el.nodes) === "---" && el.nodes.length === 3) {
         el.kind = "rule";
         el.nodes = [];
         const next = newElement();
@@ -1366,9 +1376,13 @@ export class Editor {
         this.setFocus({ kind: "el", id: next.id }, { i: 0 });
         return;
       }
-      if (el) settleKind(el);
+      if (el) settle(el);
     } else if (t && isCorner(t.id) && this.mirror) mirrorCorner(this.doc, t.id);
     else if (t?.id === "heirloom") keepScroll(this.doc, this.scrollWas);
+    for (const s of additions(this.doc, this.wordsWere)) {
+      this.record(s.label);
+      s.add(this.doc);
+    }
     this.changed();
   }
 
@@ -1390,8 +1404,8 @@ export class Editor {
     const tail = el.nodes.splice(i);
     const fresh = newElement("para", tail);
     if (el.k && el.kind === "para") fresh.k = el.k;
-    settleKind(el);
-    settleKind(fresh);
+    settle(el);
+    settle(fresh);
     els.splice(at + 1, 0, fresh);
     this.setFocus({ kind: "el", id: fresh.id }, { i: 0 });
   }
@@ -1414,7 +1428,7 @@ export class Editor {
     const caret = { i: first.nodes.length };
     first.nodes.push(...second.nodes);
     els.splice(els.indexOf(second), 1);
-    settleKind(first);
+    settle(first);
     this.focus = null;
     this.st = null;
     this.bind({ kind: "el", id: first.id }, caret);

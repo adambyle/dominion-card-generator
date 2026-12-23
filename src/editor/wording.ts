@@ -3,6 +3,7 @@
 // against all of them), so a suggestion is worth reading.
 
 import { boldAt, autoBold, type EditorDoc, type Node, type TextElement } from "./model";
+import { pref } from "./prefs";
 import type { Sym } from "../text/markup";
 
 export interface Hint {
@@ -81,6 +82,7 @@ function endHint(el: TextElement, text: string): Hint | null {
 
 /** Suggestions for a card, in reading order. `typing`: the element being typed in, whose end isn't judged yet. */
 export function wordingHints(doc: EditorDoc, typing?: number): Hint[] {
+  if (!pref("wording")) return [];
   const out: Hint[] = [];
   for (const el of doc.elements) {
     if (el.kind === "rule") continue;

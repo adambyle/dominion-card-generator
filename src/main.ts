@@ -20,6 +20,7 @@ import { askExport, type ExportFormat } from "./app/export";
 import { helpMenu, showExportGuide, showHelp } from "./app/help";
 import { Overview, THUMB } from "./app/overview";
 import { askChoice, askText, icon, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
+import { loadPrefs, preferencesMenu } from "./app/preferences";
 import { START_ROOM, StartWindow, wasStarted } from "./app/start";
 import { Viewport } from "./app/viewport";
 import { uniqueNames, unzip, Zip } from "./app/zip";
@@ -366,7 +367,7 @@ const printShown = () => printCards(!overview.isOpen ? [openId] : overview.selec
 // --- checking a set ------------------------------------------------------------------------------------
 
 /** What was found on cards when they were drawn, by their saved document (a new object after each change). */
-const drawnIssues = new WeakMap<EditorDoc, string[]>();
+let drawnIssues = new WeakMap<EditorDoc, string[]>();
 /** The set whose check is on show. */
 let checked = "";
 let checking = false;
@@ -1299,7 +1300,14 @@ async function syncTabs(): Promise<void> {
   }
 }
 
+/** What the checks look for has changed. */
+function recheck(): void {
+  drawnIssues = new WeakMap();
+  refresh();
+}
+
 async function init(): Promise<void> {
+  loadPrefs();
   // a narrow window has no room for them beside the card, unless the user wants them
   if ((localStorage.getItem(PREF_PANES) ?? (innerWidth < 900 ? "off" : "on")) === "off") document.body.classList.add("no-panes");
   const [assets, symbols, missing, overlays, icons] = await Promise.all([loadPlates(), loadSymbols(), loadFonts(), loadOverlays(), loadIcons((key) => {
@@ -1360,7 +1368,7 @@ async function init(): Promise<void> {
     $(id).append(icon(name));
     $(id).addEventListener("click", on);
   }
-  menuBar([[$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
+  menuBar([[$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
   // beside the card
   stage.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;
