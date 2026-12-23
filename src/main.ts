@@ -20,6 +20,7 @@ import { askExport, type ExportFormat } from "./app/export";
 import { helpMenu, showExportGuide, showHelp } from "./app/help";
 import { Overview, THUMB } from "./app/overview";
 import { askChoice, askText, icon, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
+import { START_ROOM, StartWindow, wasStarted } from "./app/start";
 import { Viewport } from "./app/viewport";
 import { uniqueNames, unzip, Zip } from "./app/zip";
 import { Editor, recordIn, type History } from "./editor/editor";
@@ -53,6 +54,15 @@ let landRes: LandscapeResources;
 let lib: Library;
 let editor: Editor;
 let viewport: Viewport;
+const startWindow = new StartWindow(() => {
+  viewport.aside = startWindow.isOpen ? START_ROOM : 0;
+  viewport.layout();
+});
+/** From the menu; it is beside the card, so the overview makes way. */
+const showStart = () => {
+  closeOverview();
+  startWindow.open();
+};
 let sidebar: Sidebar;
 let pane: ControlPane;
 let overview: Overview;
@@ -665,6 +675,7 @@ function quickSearch(): void {
     cmd("Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
     cmd("Open set or card file", () => run(openFiles()), "Ctrl+O", "import load json zip"),
     cmd("New set", () => run(newSet()), undefined, "expansion collection"),
+    cmd("Getting started", showStart, undefined, "help tips"),
     cmd("How to use the editor", showHelp, undefined, "help shortcuts keyboard"),
     cmd("Export guide", showExportGuide, undefined, "help formats files json git"),
     cmd("Show or hide the panes", togglePanes, "Ctrl+\\"),
@@ -1315,6 +1326,7 @@ async function init(): Promise<void> {
     menu: (at) => openMenu(at, cardPartMenu(editor, menuActions())),
   });
   viewport = new Viewport(stage, canvas, () => !!editor.st, () => {
+    startWindow.place(canvas.getBoundingClientRect(), stage.getBoundingClientRect());
     editor.draw();
     refresh();
   });
@@ -1348,7 +1360,7 @@ async function init(): Promise<void> {
     $(id).append(icon(name));
     $(id).addEventListener("click", on);
   }
-  menuBar([[$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-help"), () => helpMenu(quickSearch)]]);
+  menuBar([[$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
   // beside the card
   stage.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;
@@ -1407,6 +1419,7 @@ async function init(): Promise<void> {
   $("loading").remove();
   document.body.classList.remove("starting");
   viewport.layout();
+  if (!wasStarted()) startWindow.open();
   if (missing.length) toast(`Missing fonts in fonts/: ${missing.join(", ")}`);
   if (innerWidth < 600) toast("This app is made for a computer: it needs a larger screen, a mouse and a keyboard.", { label: "OK", on: () => {} });
   if (!keeps) toast("This browser window can't keep your cards. Save your set to a file before closing it.");

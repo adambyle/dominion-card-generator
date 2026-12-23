@@ -17,6 +17,8 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Right**: properties of the selected part, then of the whole card.
 - In a window under 900 px wide the panes start hidden.
 - Drag the edges of the panes, or the line above Versions, to resize them; double-click for the usual size.
+- **Getting started**: a small window left of the card with the basics of typing. Everyone sees it, also those who used
+  the editor before it existed, until they close it (`localStorage` `dcg.started`); *Help → Getting started* brings it back. The card moves over, and shrinks if it must, so that it isn't covered (`Viewport.aside`).
 - **Bottom left of the middle**: links to the About page (`about.html`, which has its own styles), the GitHub repository and to the *Disclosure* (`src/app/about.ts`): who owns
   Dominion, the use of AI, and where to report bugs. The overview covers them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
@@ -257,6 +259,7 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/app/overview.ts` | All cards of a set: pictures, selection, dragging |
 | `src/app/setpane.ts` | The properties pane for a set, as data |
 | `src/app/menus.ts`, `help.ts` | The Edit, Insert, Help and right-click menus as data, the help page and the export guide |
+| `src/app/start.ts` | The Getting started window |
 | `src/app/tuner.ts` | Simple or advanced colors, and the color tuner: the color being changed, its undo steps, its controls as data |
 | `src/app/palette.ts` | Quick search: ranking and the dialog |
 | `src/app/export.ts` | The export dialog |

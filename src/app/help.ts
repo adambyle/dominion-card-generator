@@ -90,7 +90,8 @@ export function showExportGuide(): void {
   ], "help");
 }
 
-export const helpMenu = (search: () => void): MenuItem[] => [
+export const helpMenu = (search: () => void, start: () => void): MenuItem[] => [
+  { label: "Getting started", on: start },
   { label: "How to use the editor", on: showHelp },
   { label: "Export guide", on: showExportGuide },
   { label: "Search cards and commands", hint: "Ctrl+K", on: search },

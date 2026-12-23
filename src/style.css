@@ -195,7 +195,7 @@ input[type="text"], select {
 .segments [aria-pressed="true"] { background: var(--on); color: var(--text); }
 
 /* --- the card --- */
-#stage { grid-area: stage; position: relative; display: flex; overflow: auto; background: var(--stage); }
+#stage { grid-area: stage; position: relative; display: flex; overflow: auto; border-left: 0 solid var(--stage); background: var(--stage); }
 #stage.fit { overflow: hidden; }
 #stage.pan, #stage.pan #overlay { cursor: grab !important; }
 #wrap { position: relative; flex: none; margin: auto; border: 28px solid transparent; border-inline-width: 60px; }
@@ -382,6 +382,16 @@ dialog .summary { font-weight: 600; }
 .export-dialog .guide { margin-right: auto; border-color: transparent; background: none; color: var(--own); }
 .help pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--field); font: 12px/1.5 Consolas, monospace; }
 .help p + p, .help p + dl, .help dl + p { margin-top: 8px; }
+
+/* --- getting started, beside the card --- */
+#start { position: fixed; z-index: 2; width: 240px; max-height: calc(100vh - 120px); padding: 10px 14px 14px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); }
+#start header { display: flex; align-items: center; justify-content: space-between; margin: 0 -6px 6px 0; }
+#start h2 { font-size: 14px; }
+#start ul { display: grid; gap: 8px; margin: 0; padding-left: 16px; }
+#start p { margin: 12px 0 0; }
+#start kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); font: 12px/1.4 Consolas, monospace; white-space: nowrap; }
+#start img { width: 18px; height: 18px; object-fit: contain; vertical-align: -4px; }
+#start .link { min-height: 0; padding: 0; border: 0; background: none; color: var(--own); text-decoration: underline; }
 
 /* --- links in the corner, disclosure --- */
 #links { grid-area: stage; z-index: 2; place-self: end start; display: flex; gap: 12px; margin: 8px; padding: 2px 6px; border-radius: 5px; background: var(--stage); font-size: 12px; }

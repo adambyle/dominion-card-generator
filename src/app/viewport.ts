@@ -7,6 +7,8 @@ const PAD_X = 60, PAD_Y = 28;
 
 export class Viewport {
   zoom: number | "fit" = "fit";
+  /** Room to keep free on the left of the card, for a window beside it. */
+  aside = 0;
   private space = false;
 
   constructor(
@@ -80,8 +82,24 @@ export class Viewport {
     this.set(this.scale * (dir > 0 ? 1.25 : 0.8));
   }
 
+  /** Narrows the view from the left when the room beside the card is less than `aside`. */
+  private keepAside(): void {
+    const { left, width } = this.stage.getBoundingClientRect();
+    let border = 0;
+    if (this.aside && width > this.aside + 2 * PAD_X + 100) {
+      const fit = Math.min((width - 2 * PAD_X) / this.canvas.width, (this.stage.clientHeight - 2 * PAD_Y) / this.canvas.height);
+      const card = this.canvas.width * (this.zoom === "fit" ? fit : this.zoom);
+      const room = Math.max(0, (width - card) / 2 - PAD_X);
+      const shift = innerWidth / 2 - (left + width / 2);
+      const beside = (width - card) / 2 + Math.max(-room, Math.min(room, shift));
+      if (beside < this.aside) border = this.zoom === "fit" ? Math.max(0, this.aside - PAD_X) : this.aside;
+    }
+    this.stage.style.borderLeftWidth = `${border}px`;
+  }
+
   layout(): void {
     this.stage.classList.toggle("fit", this.zoom === "fit");
+    this.keepAside();
     const s = this.scale;
     this.canvas.style.width = `${Math.round(this.canvas.width * s)}px`;
     this.canvas.style.height = `${Math.round(this.canvas.height * s)}px`;
@@ -90,7 +108,7 @@ export class Viewport {
     const wrap = this.canvas.parentElement!;
     const r = this.stage.getBoundingClientRect();
     const room = Math.max(0, (this.stage.clientWidth - wrap.offsetWidth) / 2);
-    const shift = innerWidth / 2 - (r.left + r.width / 2);
+    const shift = innerWidth / 2 - (r.left + this.stage.clientLeft + this.stage.clientWidth / 2);
     wrap.style.left = `${Math.round(Math.max(-room, Math.min(room, shift)))}px`;
     this.onLayout();
   }
