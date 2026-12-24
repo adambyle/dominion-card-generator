@@ -54,6 +54,9 @@ export type BoxStyleChoice = "auto" | "half" | "edges";
 /** A color forced by hand; an own color the set no longer has counts as "auto". */
 export type ColorChoice = "auto" | ColorKey | LandscapeType;
 
+/** The picture that is a card's own back, if it has one. */
+export const backPicture = ({ back }: Pick<EditorDoc, "back">): string | undefined => (back === "dominion" || back === "self" ? undefined : back);
+
 export interface EditorDoc {
   v: 1;
   title: Node[];
@@ -79,7 +82,8 @@ export interface EditorDoc {
   art?: { id: string } & ArtPlacement;
   /** How many of it a game has; absent = by the types and the set (sheet.ts). */
   copies?: number;
-  /** A back of its own: the id of a picture in the library. Absent = the set's. */
+  /** What is on the back: the id of a picture in the library, "dominion" for the usual back, or "self" for this card
+   *  again. Absent = the set's back, or else the usual one. */
   back?: string;
   /** Portrait or landscape by hand; absent = by the types. */
   shape?: Shape;

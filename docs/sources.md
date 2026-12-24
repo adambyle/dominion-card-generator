@@ -32,6 +32,11 @@ Full card scans, normally 1260 × 2016, from `wiki.dominionstrategy.com`.
   `2S~`, `MF~` and `TGG~` are other makers' scans and `P` marks photos; none of them are used.
 - Keep downloads gentle: the scripts use 3–4 connections with short pauses and a generic client name.
 
+### Card backs
+
+`assets/backs` has the usual backs, from the wiki's `Card_back.png` (384 × 606) and `Card_back_landscape.jpg` (380 × 248), with the corners filled in black. That is
+about 165 dpi, the best the wiki has under these names: enough to look at, coarse in print.
+
 ### Other languages
 
 The names of types are on each type's page (*Trivia → In other languages*), or in the names of cards called like the type (Curse, Knights,
@@ -70,6 +75,7 @@ Data only; the scripts are in `tools/`.
 | `ref_history/` | no | All full-size printings of the base-set cards |
 | `ref_lowres/` | no | Low-resolution scans that were replaced |
 | `sym/` | no | The wiki's symbol images |
+| `backs/` | no | The wiki's card backs |
 | `out/` | no | Everything the tools write: `extract/`, `dash/`, `renders/` |
 
 To fetch the scans on a new machine (they are copyrighted: **never commit them**):

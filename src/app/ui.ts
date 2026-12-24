@@ -22,6 +22,7 @@ const ICONS = {
   grid: "M2.5 3h4.5v4.5h-4.5zM9 3h4.5v4.5h-4.5zM2.5 9h4.5v4.5h-4.5zM9 9h4.5v4.5h-4.5z",
   close: "m4.5 4.5 7 7M11.5 4.5l-7 7",
   search: "M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M10.3 10.3l3.2 3.2",
+  eye: "M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8M8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4",
   reset: "M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3",
 };
 export type IconName = keyof typeof ICONS;
@@ -283,6 +284,7 @@ export function progress(text: string): { update(text: string): boolean; done():
   toast(text, { label: "Cancel", on: () => (running = false) });
   clearTimeout(toastTimer);
   const t = document.querySelector(".toast")!;
+  t.querySelector(".icon-button")!.remove(); // it stays until it is done or cancelled
   return {
     update: (s) => {
       if (running && t.isConnected) t.firstElementChild!.textContent = s;
@@ -298,7 +300,9 @@ export function toast(text: string, action?: { label: string; on: () => void }):
   clearTimeout(toastTimer);
   const t = h("div", { className: "toast", data: { keepFocus: "" } }, h("span", {}, text));
   t.setAttribute("role", "status");
+  const x = iconButton("close", "Dismiss", () => t.remove());
   if (action) t.append(h("button", { onclick: () => { t.remove(); action.on(); } }, action.label));
+  t.append(x);
   document.body.append(t);
   toastTimer = window.setTimeout(() => t.remove(), action ? 9000 : Math.max(3500, text.length * 70)); // long ones take longer to read
 }

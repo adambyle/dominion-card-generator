@@ -176,6 +176,19 @@ describe("files", () => {
       expect(other.set(id)!.counts ?? other.set(id)!.backs).toBeUndefined();
     }
   });
+  it("keep a back that isn't a picture", async () => {
+    for (const back of ["dominion", "self"]) {
+      const { lib, id, a } = await full();
+      await lib.saveDoc(a.id, { ...a.doc, back });
+      const one = await empty(), two = await empty(), set = (await readSetFiles(await writeSetFiles(lib, id)))!;
+      await importSet(one, await readSetFile(await (await writeSetFile(lib, id)).text(), true));
+      await importSet(two, (await set.read({})).read);
+      const cards = [...(await readCards(await writeCards(lib, [lib.card(a.id)!]))), ...cardsIn(await readCardsFile(await (await writeCardsFile(lib, [a.id])).text()))];
+      const taken = await Promise.all(cards.map(async (c) => takeIn(one, one.sets[0]!.id, c)));
+      expect([one, two].map((x) => x.cardsOf(x.sets[0]!.id)[0]!.doc.back)).toEqual([back, back]);
+      expect(taken.map((t) => [t.doc.back, t.missing])).toEqual([[back, []], [back, []]]);
+    }
+  });
   it("tell about a symbol without its picture", async () => {
     const { lib, a } = await full(), files = (await writeCards(lib, [a])).filter((f) => !f.name.includes(".symbol"));
     const other = await empty(), { id } = await other.addSet("Other");

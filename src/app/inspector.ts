@@ -24,11 +24,14 @@ export interface PaneActions {
   addIcon(): void;
   /** The number of this card in a game when it isn't set by hand; null for the back of another card. */
   usualCopies: number | null;
-  /** What is on its back, or whose back it is. */
+  /** What is on its back, as its menu calls it. */
   back: string;
+  /** The card whose back this is. */
+  frontName?: string;
   backMenu(at: HTMLElement): void;
-  /** The picture of its other side, "" while it is drawn; null for the usual back. */
-  backPicture: { src: string; title: string; on: () => void } | null;
+  /** The picture of its other side, "" while it is drawn. */
+  backSrc: string;
+  showSides(): void;
   /** The set's own colors, and what else it says about how cards look. */
   colors: OwnColor[];
   style: SetStyle;
@@ -175,14 +178,15 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
     });
   }
   out.push({ title: "Card", controls: card });
-  const { backPicture: other } = act;
-  const picture: Control[] = other ? [{ id: "back.picture", type: "picture", src: other.src, alt: "Its other side", title: other.title, tall: true, on: other.on }] : [];
-  const pile: Control[] = act.usualCopies === null ? [{ id: "back-of", type: "note", text: `This card is the back of ${act.back}.` }, ...picture] : [...picture, {
-    id: "back", type: "buttons", buttons: [{ label: `Back: ${act.back}`, title: "Choose what is on the back", on: act.backMenu }],
-  }, {
+  const pile: Control[] = [
+    { id: "back.picture", type: "picture", src: act.backSrc, alt: "Its other side", title: "Show both sides", tall: true, on: () => act.showSides() },
+    { id: "back", type: "buttons", buttons: [{ label: act.back, title: "Choose what is on the back", menu: true, on: act.backMenu }] },
+  ];
+  if (act.usualCopies === null) pile.push({ id: "back-of", type: "note", text: `This card is the back of ${act.frontName}.` });
+  else pile.push({
     id: "copies", type: "number", label: "Copies", title: "How many of this card a game has. Automatic: by its types, and by the set. Drag to change", min: 0, max: MAX_COPIES, step: 1, value: doc.copies ?? act.usualCopies, own: doc.copies !== undefined,
     set: (v) => editor.change("Copies", (d) => (d.copies = v), "copies"), reset: () => editor.change("Automatic copies", (d) => delete d.copies),
-  }];
+  });
   out.push(colorSection(editor, types, act, portrait));
   out.push({
     title: "Linked cards", controls: [

@@ -45,7 +45,7 @@ Types count in any language ([editor.md](editor.md#other-languages)).
 ## Colors of types, by the set
 
 A set can give any type a color (`SetRecord.typeColors`): a built-in one or one of its own. `resolveColors(types, own)` takes these before the rules
-above. A type without a color counts like the others then, after Action, so Action - Spirit shows Spirit's color alone, and Treasure - Spirit both.
+above. A type without a color counts like the others then, after Action, so with a color for a type Dream, Action - Dream shows that color alone, and Treasure - Dream both.
 A color chosen on the card still wins. `colorsShown` in `model.ts` tells which colors a card ends up with.
 
 ## Two colors on one card

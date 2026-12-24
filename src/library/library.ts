@@ -2,7 +2,7 @@
 // to the store; versions and art are read when needed. A card belongs to exactly one set. Art is
 // stored once per picture, under a hash of its bytes, and documents refer to it by that id.
 
-import { colorTypes, newDoc, ownIconId, ownIconKey, ownSymbolsOf, plain, type EditorDoc, type Node, type SetStyle } from "../editor/model";
+import { backPicture, colorTypes, newDoc, ownIconId, ownIconKey, ownSymbolsOf, plain, type EditorDoc, type Node, type SetStyle } from "../editor/model";
 import type { ColorKey } from "../render/colors";
 import { isOwnColor, ownColorKey, type Looks, type OwnColor } from "../render/recolor";
 import type { OwnSym } from "../text/markup";
@@ -119,7 +119,7 @@ export interface TrashRecord {
 export const TRASH_DAYS = 30;
 
 /** The library pictures a document shows. */
-export const picturesOf = (doc: EditorDoc): string[] => [doc.art?.id, ownIconId(doc.icon), doc.back, ...ownSymbolsOf(doc).map(symbolId)].filter((id) => id !== undefined);
+export const picturesOf = (doc: EditorDoc): string[] => [doc.art?.id, ownIconId(doc.icon), backPicture(doc), ...ownSymbolsOf(doc).map(symbolId)].filter((id) => id !== undefined);
 
 /** The pictures a set needs besides those of its cards. */
 export const setPictures = (s: SetRecord): string[] => [...(s.icons ?? []).map((i) => i.id), ownIconId(s.defaults?.icon ?? ""), ...(s.symbols ?? []).map((x) => x.id), s.backs?.portrait, s.backs?.landscape].filter((id) => id !== undefined);

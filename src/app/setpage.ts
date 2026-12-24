@@ -4,16 +4,16 @@
 import { CARD_COLORS } from "../editor/model";
 import type { OwnSymbol, SetRecord, TypeColor } from "../library/library";
 import { MAX_COPIES, SYMBOL_SIZE } from "../library/clean";
-import { ownColorKey } from "../render/recolor";
-import { choice, ControlPane, type Section } from "./controls";
+import { isOwnColor, ownColorKey } from "../render/recolor";
 import { COLOR_NAMES } from "./tuner";
-import { h, iconButton } from "./ui";
+import { h, icon, iconButton } from "./ui";
 
 export interface StyleActions {
   /** The address of a picture, "" until it is loaded. */
   picture(id: string): string;
   newColor(): void;
   tuneColor(id: string): void;
+  removeColor(id: string): void;
   /** Gives a type a color of its own, to adjust. */
   addType(type: string): void;
   /** A new color for a type that has one. */
@@ -38,26 +38,126 @@ export interface StyleState {
   tuning?: string;
 }
 
-const onCards = (n: number) => (n === 0 ? "Not on any card" : n === 1 ? "On 1 card" : `On ${n} cards`);
+const usedOn = (n: number) => (n === 0 ? "No cards" : n === 1 ? "1 card" : `${n} cards`);
+type Cell = Node | string | null;
+
+/** A table whose rows are all one height. It is built again when what it shows has changed; the keyboard stays where
+ *  it was (by `data-key`). */
+class Table {
+  private readonly body = h("tbody");
+  readonly el: HTMLElement;
+  private drawn = "";
+
+  constructor(className: string, heads: string[]) {
+    this.el = h("table", { className }, h("thead", {}, h("tr", {}, ...heads.map((t) => h("th", {}, t)))), this.body);
+  }
+
+  show(data: unknown, rows: () => Cell[][]): void {
+    if (this.drawn === (this.drawn = JSON.stringify(data))) return;
+    const focus = document.activeElement, at = this.body.contains(focus) ? (focus as HTMLElement).dataset.key : undefined;
+    this.body.replaceChildren(...rows().map((r) => h("tr", {}, ...r.map((c) => h("td", {}, c)))));
+    this.el.hidden = !this.body.firstChild;
+    if (at) [...this.body.querySelectorAll<HTMLElement>("[data-key]")].find((x) => x.dataset.key === at)?.focus();
+  }
+
+  /** The number fields of a column, from top to bottom. */
+  fields(): HTMLInputElement[] {
+    return [...this.body.querySelectorAll<HTMLInputElement>("input.num")];
+  }
+}
+
+/** A number that has a usual value: empty, or the button beside it, brings that back. */
+function numberField(table: Table, o: { key: string; label: string; value: number; own: boolean; min: number; max: number; reset: string; set(n: number | null): void }): HTMLElement {
+  const input = h("input", { type: "text", inputMode: "numeric", className: "num", value: String(o.value), data: { key: o.key } });
+  input.setAttribute("aria-label", o.label);
+  const put = (n: number) => {
+    const v = Math.min(o.max, Math.max(o.min, n));
+    if (v !== o.value) o.set(v);
+  };
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("change", () => {
+    const n = parseInt(input.value, 10);
+    if (!input.value.trim()) o.set(null);
+    else if (Number.isFinite(n)) put(n);
+    input.value = String(o.value); // until the new number is shown
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") put(o.value + (e.key === "ArrowUp" ? 1 : -1));
+    else if (e.key === "Enter") {
+      // on to the next row
+      const all = table.fields();
+      (all[all.indexOf(input) + (e.shiftKey ? -1 : 1)] ?? input).focus();
+    } else return;
+    e.preventDefault();
+  });
+  const reset = iconButton("reset", o.reset, () => o.set(null));
+  reset.classList.toggle("hidden", !o.own);
+  return h("div", { className: `number${o.own ? " own" : ""}` }, input, reset);
+}
+
+function nameField(key: string, label: string, value: string, set: (v: string) => void): HTMLElement {
+  const input = h("input", { type: "text", value, maxLength: 120, spellcheck: false, data: { key } });
+  input.setAttribute("aria-label", label);
+  input.addEventListener("change", () => {
+    const v = input.value.trim();
+    if (v && v !== value) set(v);
+    else input.value = value;
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") input.value = value;
+    else if (e.key !== "Enter") return;
+    e.preventDefault();
+    input.blur();
+  });
+  return input;
+}
+
+function menuField(key: string, label: string, value: string, options: [value: string, label: string][], set: (v: string) => void): HTMLElement {
+  const sel = h("select", { data: { key } }, ...options.map(([v, t]) => new Option(t, v)));
+  sel.setAttribute("aria-label", label);
+  sel.value = value;
+  sel.addEventListener("change", () => {
+    const v = sel.value;
+    sel.value = value; // until the new one is shown
+    set(v);
+  });
+  return sel;
+}
+
+const thumb = (src: string) => h("img", { className: "thumb", src: src || "data:,", alt: "", draggable: false });
 
 export class StylePage {
-  readonly el = h("div", { className: "set-page" });
+  readonly el = h("div", { className: "set-page style" });
   private readonly preview = h("canvas", { width: 1, height: 1 });
   private readonly previewGroup = h("div", { className: "group preview" }, this.preview);
-  private readonly panes: Record<"colors" | "types" | "symbols" | "icons", ControlPane>;
+  private readonly colors = new Table("list", ["", "Color", "", "", "Used on", ""]);
+  private readonly types = new Table("list", ["", "Type", "Color", "Custom color", "Used on", ""]);
+  private readonly symbols = new Table("list", ["", "Name", "Number inside", "Size %", "Used on", ""]);
+  private readonly icons = new Table("list", ["", "Name", "", "", "Used on", ""]);
+  private readonly free = h("div", { className: "free" });
+  private drawnFree = "";
+  private act!: StyleActions;
 
   constructor() {
     this.preview.setAttribute("aria-label", "A card with the color");
-    const group = (title: string, note: string, wide = false): [HTMLElement, ControlPane] => {
-      const body = h("div", { className: wide ? "wide" : "" });
-      return [h("div", { className: "group" }, h("h2", {}, title), h("p", {}, note), body), new ControlPane(body, () => {})];
-    };
-    const colors = group("Colors", "Colors you made, for any card of this set. Click one to change it on every card that has it.", true);
-    const types = group("Colors of types", "Cards with one of these types get its color by themselves, as Treasures turn yellow. A color you choose on a card still comes first.");
-    const symbols = group("Symbols", "Symbols of your own for texts and costs, such as another kind of coin. Insert them like the built-in ones: from the strip beside the card, the Insert menu or a right-click.");
-    const icons = group("Custom set icons", "Set icons you added. Choose the icon of this set in the pane on the right.");
-    this.panes = { colors: colors[1], types: types[1], symbols: symbols[1], icons: icons[1] };
-    this.el.append(this.previewGroup, colors[0], types[0], symbols[0], icons[0]);
+    const group = (title: string, note: string, add: HTMLElement, ...rest: HTMLElement[]) => h("div", { className: "group" }, h("header", {}, h("h2", {}, title), add), h("p", {}, note), ...rest);
+    const button = (label: string, title: string, on: () => void) => h("button", { title, onclick: on }, label);
+    const type = h("input", { type: "text", placeholder: "Type", spellcheck: false, maxLength: 60 });
+    type.setAttribute("aria-label", "Type");
+    const addType = h("form", {
+      onsubmit: (e: Event) => {
+        e.preventDefault();
+        if (type.value.trim()) this.act.addType(type.value.trim());
+        type.value = "";
+      },
+    }, type, h("button", { type: "submit" }, "Add"));
+    this.el.append(
+      this.previewGroup,
+      group("Colors", "Your own colors, for any card of this set.", button("New color…", "Make a color for the cards of this set", () => this.act.newColor()), this.colors.el),
+      group("Colors of types", "Cards with one of these types get its color automatically.", addType, this.types.el, this.free),
+      group("Symbols", "Your own symbols for texts and costs, inserted like the built-in ones.", button("Add symbol…", "Choose a picture. White paper around it becomes clear", () => this.act.addSymbol()), this.symbols.el),
+      group("Set icons", "Icons you added. The pane on the right has the one this set uses.", button("Add icon…", "Choose a picture. A dark drawing works best; white becomes clear", () => this.act.addIcon()), this.icons.el),
+    );
   }
 
   /** Where a card with the color being adjusted is drawn. */
@@ -66,83 +166,63 @@ export class StylePage {
   }
 
   show({ set, uses, freeTypes, tuning }: StyleState, act: StyleActions): void {
+    this.act = act;
     this.previewGroup.hidden = !tuning;
-    const own = set.colors ?? [], custom = own.map((c): [string, string] => [ownColorKey(c.id), c.name]);
-    this.panes.colors.show([{
-      title: "", controls: [
-        { id: "style.colors", type: "chips", items: own.map((c) => ({ label: c.name, color: c.look.banner, note: String(uses.color(ownColorKey(c.id))), title: `Change ${c.name}. ${onCards(uses.color(ownColorKey(c.id)))}`, pressed: tuning === c.id, on: () => act.tuneColor(c.id) })) },
-        { id: "style.color.add", type: "buttons", buttons: [{ label: "New color…", title: "Make a color for the cards of this set", on: () => act.newColor() }] },
-      ],
-    }]);
+    const own = set.colors ?? [], swatch = (color: string, key = "") => {
+      const i = h("i", { data: { color: key } });
+      if (color) i.style.background = color;
+      return h("span", { className: "swatch" }, i);
+    };
+    const remove = (key: string, title: string, on: () => void) => {
+      const b = iconButton("close", title, on);
+      b.dataset.key = key;
+      return b;
+    };
 
-    const list = set.typeColors ?? [];
-    const change = (type: string, color: string) => act.setTypeColors(list.map((t) => (t.type === type ? { type, color: color as TypeColor["color"] } : t)));
-    this.panes.types.show([
-      ...list.map((t): Section => ({
-        title: t.type, controls: [
-          ...choice({
-            id: `type.${t.type}`, label: "Color", customLabel: "Custom color", value: t.color, none: "action", custom, addLabel: "New color…",
-            builtIn: CARD_COLORS.map((c): [string, string] => [c, COLOR_NAMES[c]]), add: () => act.newTypeColor(t.type), set: (v) => change(t.type, v),
-          }),
-          { id: `type.${t.type}.used`, type: "note", text: onCards(uses.type(t.type)) },
-          { id: `type.${t.type}.do`, type: "buttons", buttons: [{ label: "Remove", title: `Cards of the type ${t.type} get their usual color`, danger: true, on: () => act.removeType(t.type) }] },
-        ],
-      })),
-      {
-        title: "Add a type", controls: [
-          { id: "type.add", type: "entry", placeholder: "Type, such as Spirit", button: "Add", submit: (v) => act.addType(v) },
-          ...(freeTypes.length ? [
-            { id: "type.free", type: "note" as const, text: "On your cards:" },
-            { id: "type.frees", type: "buttons" as const, buttons: freeTypes.map((t) => ({ label: t, title: `Give the type ${t} a color`, on: () => act.addType(t) })) },
-          ] : []),
-        ],
-      },
-    ]);
+    const colorUses = own.map((c) => uses.color(ownColorKey(c.id)));
+    this.colors.show([own, colorUses, tuning], () => own.map((c, i) => {
+      const adjust = h("button", { title: `Change ${c.name} on every card that has it`, data: { key: `c${c.id}` }, onclick: () => this.act.tuneColor(c.id) }, "Adjust");
+      adjust.setAttribute("aria-pressed", String(tuning === c.id));
+      return [swatch(c.look.banner), h("strong", {}, c.name), null, adjust, usedOn(colorUses[i]!), remove(`cx${c.id}`, `Delete ${c.name}`, () => this.act.removeColor(c.id))];
+    }));
 
-    this.panes.symbols.show([
-      ...(set.symbols ?? []).map((s): Section => ({
-        title: s.name, controls: [
-          { id: `sym.${s.id}.pic`, type: "picture", src: act.picture(s.id), alt: s.name },
-          { id: `sym.${s.id}.name`, type: "text", label: "Name", value: s.name, set: (name) => { if (name) act.setSymbol({ ...s, name }); } },
-          {
-            id: `sym.${s.id}.number`, type: "segments", label: "Number inside", title: "Whether you can type a number in it, as in a coin", value: s.number ? "yes" : "no", options: [["no", "No"], ["yes", "Yes"]],
-            set: (v) => {
-              const { number: _, ...rest } = s;
-              act.setSymbol(v === "yes" ? { ...rest, number: true } : rest);
-            },
-          },
-          {
-            id: `sym.${s.id}.size`, type: "number", slider: true, label: "Size %", title: "Its height compared to a coin's. Drag to change", min: SYMBOL_SIZE.min * 100, max: SYMBOL_SIZE.max * 100, step: 1, value: (s.size ?? 1) * 100, own: s.size !== undefined,
-            set: (v) => act.setSymbol({ ...s, size: v / 100 }),
-            reset: () => {
-              const { size: _, ...rest } = s;
-              act.setSymbol(rest);
-            },
-          },
-          { id: `sym.${s.id}.used`, type: "note", text: onCards(uses.symbol(s.id)) },
-          { id: `sym.${s.id}.do`, type: "buttons", buttons: [{ label: "Remove", title: "Take it off the set's list. Cards that have it keep it", danger: true, on: () => act.removeSymbol(s.id) }] },
-        ],
-      })),
-      { title: "Add a symbol", controls: [
-        { id: "sym.note", type: "note", text: "Any picture. White paper around it becomes clear." },
-        { id: "sym.add", type: "buttons", buttons: [{ label: "Choose a picture…", title: "Add a symbol to this set", on: () => act.addSymbol() }] },
-      ] },
-    ]);
+    const list = set.typeColors ?? [], typeUses = list.map((t) => uses.type(t.type)), CUSTOM = "custom", ADD = "+";
+    this.types.show([list, typeUses, own], () => list.map((t, i) => {
+      const mine = own.find((c) => ownColorKey(c.id) === t.color), gone = !mine && isOwnColor(t.color); // its color was deleted
+      const change = (color: string) => this.act.setTypeColors(list.map((x) => (x === t ? { type: t.type, color: color as TypeColor["color"] } : x)));
+      return [
+        swatch(mine?.look.banner ?? "", t.color), h("strong", {}, t.type),
+        menuField(`t${t.type}`, `Color of ${t.type}`, mine ? CUSTOM : gone ? "" : t.color, [...(mine ? [[CUSTOM, "Custom"] as [string, string]] : gone ? [["", "None"] as [string, string]] : []), ...CARD_COLORS.map((c): [string, string] => [c, COLOR_NAMES[c]])], (v) => v && v !== CUSTOM && change(v)),
+        menuField(`tc${t.type}`, `Custom color of ${t.type}`, mine ? t.color : "", [["", "None"], ...own.map((c): [string, string] => [ownColorKey(c.id), c.name]), [ADD, "New color…"]],
+          (v) => (v === ADD ? this.act.newTypeColor(t.type) : v ? change(v) : mine && change("action"))),
+        usedOn(typeUses[i]!), remove(`tx${t.type}`, `Give ${t.type} cards their usual color again`, () => this.act.removeType(t.type)),
+      ];
+    }));
+    this.free.hidden = !freeTypes.length;
+    if (this.drawnFree !== (this.drawnFree = JSON.stringify(freeTypes)))
+      this.free.replaceChildren("Also on your cards:", ...freeTypes.map((t) => h("button", { title: `Give the type ${t} a color`, onclick: () => this.act.addType(t) }, t)));
 
-    this.panes.icons.show([
-      ...(set.icons ?? []).map((i): Section => ({
-        title: i.name, controls: [
-          { id: `icon.${i.id}.pic`, type: "picture", src: act.picture(i.id), alt: i.name },
-          { id: `icon.${i.id}.name`, type: "text", label: "Name", value: i.name, set: (name) => { if (name) act.renameIcon(i.id, name); } },
-          { id: `icon.${i.id}.used`, type: "note", text: onCards(uses.icon(i.id)) },
-          { id: `icon.${i.id}.do`, type: "buttons", buttons: [{ label: "Remove", title: "Take it off the set's list. Cards that have it keep it", danger: true, on: () => act.removeIcon(i.id) }] },
-        ],
-      })),
-      { title: "Add an icon", controls: [
-        { id: "icon.note", type: "note", text: "A dark drawing works best. White becomes clear." },
-        { id: "icon.add", type: "buttons", buttons: [{ label: "Choose a picture…", title: "Add a set icon to this set", on: () => act.addIcon() }] },
-      ] },
-    ]);
+    const symbols = set.symbols ?? [], symbolUses = symbols.map((s) => uses.symbol(s.id));
+    this.symbols.show([symbols, symbolUses, symbols.map((s) => act.picture(s.id))], () => symbols.map((s, i) => {
+      const { number: _n, ...noNumber } = s, { size: _s, ...noSize } = s;
+      const number = h("input", { type: "checkbox", checked: !!s.number, title: "You can type a number in it, as in a coin", data: { key: `sn${s.id}` } });
+      number.setAttribute("aria-label", `Number inside ${s.name}`);
+      number.addEventListener("change", () => this.act.setSymbol(number.checked ? { ...s, number: true } : noNumber));
+      return [
+        thumb(act.picture(s.id)), nameField(`s${s.id}`, "Name of the symbol", s.name, (name) => this.act.setSymbol({ ...s, name })), number,
+        numberField(this.symbols, {
+          key: `sz${s.id}`, label: `Size of ${s.name}, compared to a coin`, value: Math.round((s.size ?? 1) * 100), own: s.size !== undefined, min: SYMBOL_SIZE.min * 100, max: SYMBOL_SIZE.max * 100, reset: "As high as a coin",
+          set: (n) => this.act.setSymbol(n === null ? noSize : { ...s, size: n / 100 }),
+        }),
+        usedOn(symbolUses[i]!), remove(`sx${s.id}`, `Take ${s.name} off the list. Cards that have it keep it`, () => this.act.removeSymbol(s.id)),
+      ];
+    }));
+
+    const icons = set.icons ?? [], iconUses = icons.map((i) => uses.icon(i.id));
+    this.icons.show([icons, iconUses, icons.map((i) => act.picture(i.id))], () => icons.map((x, i) => [
+      thumb(act.picture(x.id)), nameField(`i${x.id}`, "Name of the icon", x.name, (name) => this.act.renameIcon(x.id, name)), null, null,
+      usedOn(iconUses[i]!), remove(`ix${x.id}`, `Take ${x.name} off the list. Cards that have it keep it`, () => this.act.removeIcon(x.id)),
+    ]));
   }
 }
 
@@ -151,14 +231,14 @@ export interface PileRow {
   id: string;
   name: string;
   types: string;
-  copies: number;
+  /** null for the back of another card: it has no copies of its own. */
+  copies: number | null;
   /** Set by hand. */
   own: boolean;
-  /** What is on its back, and the picture of it ("" for the usual one, or while it is drawn). */
+  /** What is on its back, as the menu calls it. */
   back: string;
-  picture: string;
-  /** The card whose back this is: it has no copies of its own. */
-  front?: string;
+  /** The other card of a double-sided one. */
+  note: string;
 }
 
 export interface PileActions {
@@ -166,59 +246,30 @@ export interface PileActions {
   /** null: the usual number. */
   setCopies(id: string, n: number | null): void;
   backMenu(id: string, at: HTMLElement): void;
+  /** Shows the front and back. */
+  preview(id: string): void;
 }
 
-/** Its other side, small. */
-const side = (r: PileRow) => (r.picture ? h("img", { src: r.picture, alt: "", draggable: false }) : null);
-
 export class PrintPage {
-  private readonly body = h("tbody");
+  private readonly table = new Table("list piles", ["Card", "Types", "Copies", "Back", "", ""]);
   readonly el = h("div", { className: "set-page" }, h("div", { className: "group" },
-    h("h2", {}, "Piles and backs"),
+    h("header", {}, h("h2", {}, "Piles and backs")),
     h("p", {}, "How many of each card a game has, and what is on the back. Numbers are as in real games until you change them."),
-    h("table", { className: "piles" }, h("thead", {}, h("tr", {}, h("th", {}, "Card"), h("th", {}, "Types"), h("th", { className: "count" }, "Copies"), h("th", {}, "Back"))), this.body)));
-  private drawn = "";
+    this.table.el));
 
   show(rows: readonly PileRow[], act: PileActions): void {
-    if (this.drawn === (this.drawn = JSON.stringify(rows))) return;
-    const focus = document.activeElement, at = this.body.contains(focus) ? (focus as HTMLElement).dataset.key : undefined;
-    this.body.replaceChildren(...rows.map((r, i) => {
-      const count = h("td", { className: `count${r.own ? " own" : ""}` });
-      if (r.front === undefined) {
-        const input = h("input", { type: "text", inputMode: "numeric", className: "num", value: String(r.copies), data: { key: `n${r.id}` } });
-        input.setAttribute("aria-label", `Copies of ${r.name}`);
-        const commit = () => {
-          const n = parseInt(input.value, 10);
-          if (!input.value.trim()) act.setCopies(r.id, null);
-          else if (Number.isFinite(n) && n !== r.copies) act.setCopies(r.id, Math.min(MAX_COPIES, Math.max(0, n)));
-          input.value = String(r.copies); // until the new number is shown
-        };
-        const step = (d: number) => {
-          const n = Math.min(MAX_COPIES, Math.max(0, r.copies + d));
-          if (n !== r.copies) act.setCopies(r.id, n);
-        };
-        input.addEventListener("focus", () => input.select());
-        input.addEventListener("change", commit);
-        input.addEventListener("keydown", (e) => {
-          if (e.key === "ArrowUp" || e.key === "ArrowDown") step(e.key === "ArrowUp" ? 1 : -1);
-          else if (e.key === "Enter") {
-            // on to the next card, as in a table
-            const next = this.body.querySelectorAll<HTMLInputElement>("input"), j = [...next].indexOf(input);
-            (next[j + (e.shiftKey ? -1 : 1)] ?? input).focus();
-          } else return;
-          e.preventDefault();
-        });
-        const reset = iconButton("reset", "Back to the usual number", () => act.setCopies(r.id, null));
-        reset.classList.toggle("hidden", !r.own);
-        count.append(h("div", {}, input, reset));
-      }
-      const back = h("button", { className: "back", title: "Choose what is on the back", data: { key: `b${r.id}` } }, side(r), r.back);
+    this.table.show(rows, () => rows.map((r) => {
+      const back = h("button", { className: "opens", title: "Choose what is on the back", data: { key: `b${r.id}` } }, r.back, icon("down"));
       back.addEventListener("click", () => act.backMenu(r.id, back));
-      const name = h("button", { title: "Edit this card", data: { key: `o${r.id}` }, onclick: () => act.open(r.id) }, r.name);
-      const row = h("tr", {}, h("td", { className: "name" }, name), h("td", { className: "types" }, r.types), count, r.front === undefined ? h("td", {}, back) : h("td", { className: "types" }, h("span", { className: "back" }, side(r), `The back of ${r.front}`)));
-      row.dataset.row = String(i);
-      return row;
+      const eye = iconButton("eye", `Show the front and back of ${r.name}`, () => act.preview(r.id));
+      eye.dataset.key = `e${r.id}`;
+      return [
+        h("button", { className: "link", title: "Edit this card", data: { key: `o${r.id}` }, onclick: () => act.open(r.id) }, r.name), r.types,
+        r.copies === null ? null : numberField(this.table, {
+          key: `n${r.id}`, label: `Copies of ${r.name}`, value: r.copies, own: r.own, min: 0, max: MAX_COPIES, reset: "Back to the usual number", set: (n) => act.setCopies(r.id, n),
+        }),
+        back, eye, r.note,
+      ];
     }));
-    if (at) this.body.querySelector<HTMLElement>(`[data-key="${at}"]`)?.focus();
   }
 }

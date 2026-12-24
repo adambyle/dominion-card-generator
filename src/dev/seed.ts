@@ -139,20 +139,22 @@ export async function seed(lib: Library): Promise<void> {
   await add(moon, { title: "Observatory", types: "Landmark", art: ["#2a2f55", "#30344a"], text: "When scoring, 1 {vp} per differently named Night card you have." });
 
   // colors of types: one of its own, one built in; symbols: a pearl with a number, a feather
-  const mist = { id: crypto.randomUUID(), name: "Spirit", look: { texture: "action" as const, banner: "#9a8cc4" } };
+  const mist = { id: crypto.randomUUID(), name: "Dream", look: { texture: "action" as const, banner: "#9a8cc4" } };
   await lib.putColor(moon, mist);
   const pearl = await lib.addArt(await makeIcon(svg(PEARL), true)), feather = await lib.addArt(await makeIcon(svg(FEATHER), true));
   await lib.updateSet(moon, {
-    typeColors: [{ type: "Spirit", color: ownColorKey(mist.id) }, { type: "Relic", color: "treasure" }],
+    typeColors: [{ type: "Dream", color: ownColorKey(mist.id) }, { type: "Relic", color: "treasure" }],
     symbols: [{ id: pearl, name: "Pearl", number: true }, { id: feather, name: "Feather", size: 0.9 }],
     counts: { victory: 8 }, backs: { portrait: await lib.addArt(await backPicture(1181, 1819)), landscape: await lib.addArt(await backPicture(1819, 1181)) },
   });
   const pearls = (v: string): Node => ({ t: "s", s: symbolKey(pearl), v }), quill: Node = { t: "s", s: symbolKey(feather), v: "" };
   const para = (...parts: (string | Node)[]) => newElement("para", parts.flatMap((p) => (typeof p === "string" ? chars(p) : [p])));
-  await add(moon, { title: "Will-o’-the-Wisp", types: "Action - Spirit", coin: 2, art: ["#5a5fa0", "#2a2c4d"], text: "", more: { elements: [para("+1 Card"), para("+1 Action"), para("+1 ", quill), newElement("rule"), para("You may pay ", pearls("2"), " to gain a ", quill, " from the supply.")] } });
-  await add(moon, { title: "Drowned Bell", types: "Treasure - Spirit", art: ["#3f6f86", "#22343f"], text: "", more: { cost: [{ t: "s", s: "coin", v: "3" }, pearls("2")], elements: [newElement("value", [pearls("3")]), newElement("rule"), para("When you gain this, each other player gets ", pearls("1"), ".")] } });
+  await add(moon, { title: "Will-o’-the-Wisp", types: "Action - Dream", coin: 2, art: ["#5a5fa0", "#2a2c4d"], text: "", more: { elements: [para("+1 Card"), para("+1 Action"), para("+1 ", quill), newElement("rule"), para("You may pay ", pearls("2"), " to gain a ", quill, " from the supply.")] } });
+  await add(moon, { title: "Drowned Bell", types: "Treasure - Dream", art: ["#3f6f86", "#22343f"], text: "", more: { cost: [{ t: "s", s: "coin", v: "3" }, pearls("2")], elements: [newElement("value", [pearls("3")]), newElement("rule"), para("When you gain this, each other player gets ", pearls("1"), ".")] } });
   await add(moon, { title: "Moon Dial", types: "Relic", coin: 5, art: ["#c7b27a", "#5b4a2a"], text: "{coin:2}\n---\n+1 Buy", more: { copies: 1, back: await lib.addArt(await backPicture(1181, 1819, "#5a2440")) } });
-  // a double-sided card
+  // the same on both sides; the Dominion back in a set with its own; another card on the back
+  await add(moon, { title: "Twin Mirror", types: "Artifact", art: ["#6b8a94", "#2f3e46"], text: "At the start of your turn, +1 Card.", more: { back: "self" } });
+  await add(moon, { title: "Stray Copper", types: "Treasure", coin: 0, art: ["#b87b4a", "#5a3a22"], text: "{coin:1}", more: { back: "dominion" } });
   const mild = await add(moon, { title: "Restless", types: "State", art: ["#6d7488", "#3b3f4d"], text: "At the start of your turn, discard a card." });
   const worse = await add(moon, { title: "Sleepless", types: "State", art: ["#4a3f5e", "#241f33"], text: "At the start of your turn, discard 2 cards." });
   await lib.setReverse(mild.id, worse.id);

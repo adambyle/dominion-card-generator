@@ -32,8 +32,8 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - Each thing has one place to be found, and right-click as a shortcut to it. What is done with a card is in the *Card* menu, with the set in the *Set* menu, with files in *File*.
   A button elsewhere needs a reason; so does a ⋯ (only versions and the rows of *Your sets* have one, as no menu above covers them).
 - What the user made must be visible where it applies, not named only.
-- **Look** (`src/style.css`): square panes, menus and windows; 2 px corners on buttons and fields; thin rules between things, not boxes around them (`--line`, and `--edge` for the borders of
-  controls); one shadow, only for what floats (`--float`); controls 28 px high; tabs with a line under the current one. Only the cards themselves are round.
+- **Look** (`src/style.css`): square panes, menus and windows; 2 px corners on buttons and fields; thin rules between things, not boxes around them (`--line`).
+  Buttons are filled and have no border (`--button`), and are as wide as their label; fields have a border (`--edge`); containers have neither. One shadow, only for what floats (`--float`); controls 28 px high; tabs with a line under the current one. Only the cards themselves are round.
 
 ## Menus
 
@@ -114,13 +114,15 @@ All cards of the set; Enter or a double-click opens one.
 
 What the cards of a set share (`src/app/setpage.ts`). Everything here changes all cards at once, and removing something can be undone from the message.
 
-- **Colors**: the set's [own colors](#own-colors), with how many cards show each. A click opens the color tuner, with a card that has the color at the top of the page.
-- **Colors of types** (`SetRecord.typeColors`): a type such as Spirit gets a color, one of the app's or an own one, and cards with it are colored by themselves
-  ([colors.md](colors.md#colors-of-types-by-the-set)). Adding a type makes a color named after it and opens the tuner. Types of the set's cards that have no color are suggested.
+- Four tables with rows of one height and columns that line up, each with its button to add something beside its heading.
+- **Colors**: the set's [own colors](#own-colors), with how many cards show each. *Adjust* opens the color tuner, with a card that has the color at the top of the page.
+- **Colors of types** (`SetRecord.typeColors`): a type gets a color, one of the app's or an own one, and cards with it are colored by themselves
+  ([colors.md](colors.md#colors-of-types-by-the-set)). Adding a type makes a color named after it and opens the tuner. Types of the set's cards that no real card has
+  (`KNOWN_TYPES` in `main.ts`) and that have no color yet are suggested.
 - **Symbols** (`SetRecord.symbols`): the user's own, from any picture, for texts, costs and corner values. They are in the strip, the Insert menu and the right-click menus beside the
   built-in ones; *New symbol…* there adds one and puts it in the text. *Number inside* lets a number be typed into it as into a coin. *Size* compares it with a coin. A picture without clear
   parts loses the white around it, but not inside. A symbol taken off the list stays on the cards that have it.
-- **Custom set icons**: the ones added, to rename or remove. A removed one stays on its cards.
+- **Set icons**: the ones added, to rename or remove. A removed one stays on its cards.
 - The properties pane has the **set icon**: new cards get it, and cards that had the previous one change with it. **New cards start with** (`SetRecord.defaults`) is whether cost
   symbols stand level, an illustration credit and a copyright line. They are copied into a card when it is made; cards that exist change only with *Use on all cards*, one undo step on each.
 
@@ -130,10 +132,14 @@ How many of each card there are, and what is on the back.
 
 - **Copies** are as in a real game (`usualCopies` in `sheet.ts`) until one is set by hand (`EditorDoc.copies`): Kingdom cards 10, Victory 12, landscapes 1, which the set can change in the properties pane (`SetRecord.counts`);
   Heirloom 6; later Travellers half a pile; split piles share one.
-- **Back**: the usual one, a picture for all portrait cards or all landscapes of the set (`SetRecord.backs`), a picture for one card (`EditorDoc.back`), or another card of the same shape.
-  Then the card is **double-sided** (`CardRecord.reverse`): the two are linked, and the one on the back has no copies of its own.
-- The list shows a small picture of each back. The same is under *Back and copies* in the pane of a card, larger: a click shows the back at full size, or opens the card that is on it.
-  The usual back has no picture yet.
+- **Back**, with the same menu here and under *Back and copies* in the pane of a card (`BACK_NAMES` in `main.ts`):
+  - *Dominion*: the usual back (`assets/backs`). In a set with a back of its own this is kept as `back: "dominion"`.
+  - *Custom (set-wide)*: the picture for all portrait cards or all landscapes of the set (`SetRecord.backs`). Without one it asks for it. Cards have it by themselves once the set does.
+  - *Custom (this card)*: a picture for one card (its id in `EditorDoc.back`). Choosing it again replaces the picture.
+  - *Double-sided (self)*: the card again (`back: "self"`).
+  - *Double-sided (other card)*: another card of the same shape (`CardRecord.reverse`). The two are linked, and the one on the back has no copies of its own.
+- The eye shows the front and back side by side; so does the picture of the back in the pane of a card.
+- **Beside the open card** its back shows faintly as *REVERSE* when it is a picture of the card's own or another card, if there is room (`placeGhost`). A click opens that card, or shows both sides.
 
 ## Editing on the card
 

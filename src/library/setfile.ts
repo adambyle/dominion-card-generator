@@ -1,7 +1,7 @@
 // Set files (.dcgset): one JSON file with a set, its cards, their versions and the art they use. Card
 // files (.dcgcard) are the same for some cards of a set.
 
-import { nodesOf, ownIconId, ownIconKey, ownSymbolsOf, type EditorDoc, type Node } from "../editor/model";
+import { backPicture, nodesOf, ownIconId, ownIconKey, ownSymbolsOf, type EditorDoc, type Node } from "../editor/model";
 import { isOwnSym } from "../text/markup";
 import { ownColorKey } from "../render/recolor";
 import { cleanColors, cleanCounts, cleanDefaults, cleanDoc, cleanSymbols, cleanTypeColors } from "./clean";
@@ -168,8 +168,9 @@ export async function importSet(lib: Library, { bundle, art }: ReadSet, ready?: 
   for (const { doc } of [...bundle.cards, ...bundle.versions]) {
     doc.icon = iconIn(doc.icon);
     takeSymbols(doc, (id) => ids.get(id));
-    if (doc.back) {
-      const id = ids.get(doc.back);
+    const back = backPicture(doc);
+    if (back) {
+      const id = ids.get(back);
       if (id) doc.back = id;
       else delete doc.back;
     }

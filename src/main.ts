@@ -16,6 +16,7 @@ import { inspectSet } from "./app/setpane";
 import { showSets, showTrash, trashName } from "./app/setlist";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
+import { ASSET_BASE } from "./assets/paths";
 import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, type MenuActions } from "./app/menus";
 import { askExport, isImage, type ImageFormat } from "./app/export";
 import { loadOutlines, recordText, writeSvg, type Shape } from "./app/outlines";
@@ -633,9 +634,10 @@ async function removeSymbol(id: string): Promise<void> {
   toast(`Removed ${name} from the set's symbols`, { label: "Undo", on: () => run(changeSet({ symbols: was }, setId)) });
 }
 
-/** Types that have a color, or need none, without the set's help. */
+/** The types of real cards: they have their color, or none on purpose, so the Style view doesn't suggest one. */
 const KNOWN_TYPES = new Set(["Action", "Treasure", "Victory", "Curse", "Reaction", "Duration", "Reserve", "Ruins", "Shelter", "Night", "Attack", "Looter", "Command",
-  "Event", "Landmark", "Project", "Way", "Ally", "Trait", "Prophecy", "Boon", "Hex", "State", "Artifact", "Study"]);
+  "Event", "Landmark", "Project", "Way", "Ally", "Trait", "Prophecy", "Boon", "Hex", "State", "Artifact", "Study", "Augur", "Castle", "Clash", "Doom", "Fate", "Fort",
+  "Gathering", "Heirloom", "Knight", "Learning", "Liaison", "Loot", "Odyssey", "Omen", "Prize", "Reward", "Shadow", "Spirit", "Townsfolk", "Traveller", "Wizard", "Zombie"]);
 /** For new colors, one after the other. */
 const NEW_COLORS = ["#5aa39a", "#d98c9a", "#8a73b8", "#a9bf5a", "#7fb2d8", "#e08a3c", "#c4544a", "#8f6b4a"];
 
@@ -695,18 +697,31 @@ async function chooseSetBack(side: "portrait" | "landscape"): Promise<void> {
 async function removeSetBack(side: "portrait" | "landscape"): Promise<void> {
   const setId = setOf(), was = lib.set(setId)?.backs, { [side]: _, ...backs } = was ?? {};
   await changeSet({ backs: Object.keys(backs).length ? backs : undefined });
-  toast("The usual back is used again", { label: "Undo", on: () => run(changeSet({ backs: was }, setId)) });
+  toast("The Dominion back is used again", { label: "Undo", on: () => run(changeSet({ backs: was }, setId)) });
+}
+
+/** What can be on a back: the usual one, the set's picture, one of the card's own, the card again, or another card. */
+type BackKind = "dominion" | "set" | "own" | "self" | "card";
+const BACK_NAMES: Record<BackKind, string> = {
+  dominion: "Dominion", set: "Custom (set-wide)", own: "Custom (this card)", self: "Double-sided (self)", card: "Double-sided (other card)",
+};
+const docOf = (id: string) => (id === openId ? editor.doc : lib.card(id)!.doc);
+
+function backKind(id: string): BackKind {
+  if (lib.reverseOf(id) ?? lib.frontOf(id)) return "card";
+  const { back } = docOf(id);
+  if (back === "self" || back === "dominion") return back;
+  return back ? "own" : lib.set(lib.card(id)!.setId)?.backs?.[shapeOf(docOf(id))] ? "set" : "dominion";
 }
 
 /** The usual number of a card, and what its back is called; null and the name of its front for a card that is the
  *  back of another. */
-function pileOf(id: string): { usualCopies: number | null; back: string } {
+function pileOf(id: string): { usualCopies: number | null; back: string; frontName?: string } {
   const c = lib.card(id), front = c && lib.frontOf(id);
-  if (!c || detached) return { usualCopies: 10, back: "Usual" };
-  if (front) return { usualCopies: null, back: cardName(front.doc) };
-  const other = lib.reverseOf(id), set = lib.set(c.setId)!, doc = id === openId ? editor.doc : c.doc;
-  const back = other ? cardName(other.doc) : doc.back ? "Own picture" : set.backs?.[shapeOf(doc)] ? "The set’s" : "Usual";
-  return { usualCopies: usualCopies({ ...c, doc }, lib.cardsOf(c.setId).map((x) => (x.id === id ? { ...x, doc } : x)), set.counts), back };
+  if (!c || detached) return { usualCopies: 10, back: BACK_NAMES.dominion };
+  if (front) return { usualCopies: null, back: BACK_NAMES.card, frontName: cardName(front.doc) };
+  const set = lib.set(c.setId)!, doc = docOf(id);
+  return { usualCopies: usualCopies({ ...c, doc }, lib.cardsOf(c.setId).map((x) => (x.id === id ? { ...x, doc } : x)), set.counts), back: BACK_NAMES[backKind(id)] };
 }
 
 /** Small pictures of whole cards, for the back of another. */
@@ -730,55 +745,116 @@ function cardPicture(id: string): string {
   return now.url;
 }
 
-/** The picture of a card's other side, and what a click on it does; null for the usual back. */
-function otherSide(id: string): { src: string; title: string; on: () => void } | null {
-  const c = lib.card(id), other = c && (lib.reverseOf(id) ?? lib.frontOf(id));
-  if (!c || detached) return null;
-  if (other) return { src: cardPicture(other.id), title: `Edit ${cardName(other.doc)}`, on: () => run(editCard(other.id)) };
-  const doc = id === openId ? editor.doc : c.doc, picture = doc.back ?? lib.set(c.setId)!.backs?.[shapeOf(doc)];
-  if (!picture) return null;
-  const src = pictureUrl(picture), name = cardName(doc);
-  return { src, title: "Show it larger", on: () => showPage(`Back of ${name}`, [h("img", { src, alt: `Back of ${name}` })], "back-page") };
+const DOMINION_BACKS = { portrait: `${ASSET_BASE}/backs/portrait.jpg`, landscape: `${ASSET_BASE}/backs/landscape.jpg` };
+/** The picture of the set's back, or of the usual one. */
+function setBackSrc(side: "portrait" | "landscape", setId = setOf()): string {
+  const own = lib.set(setId)?.backs?.[side];
+  return own ? pictureUrl(own) : DOMINION_BACKS[side];
 }
 
-/** Puts something on the back of a card: another card, a picture, or (null) what the set has. */
-async function setBack(id: string, back: { card: string } | { picture: string } | null): Promise<void> {
+/** The picture of a card's other side; "" until it is drawn or loaded. */
+function backSrc(id: string): string {
+  const kind = backKind(id), doc = docOf(id), side = shapeOf(doc);
+  if (kind === "card") return cardPicture((lib.reverseOf(id) ?? lib.frontOf(id))!.id);
+  if (kind === "self") return cardPicture(id);
+  return kind === "own" ? pictureUrl(doc.back!) : kind === "set" ? setBackSrc(side, lib.card(id)!.setId) : DOMINION_BACKS[side];
+}
+
+/** The two sides in the window, until their pictures are there. */
+let sides: (() => void) | null = null;
+/** Shows the front and back of a card next to each other. */
+async function showSides(id: string): Promise<void> {
   await flush();
-  const c = lib.card(id)!, was = lib.reverseOf(id)?.id, wasOn = back && "card" in back ? lib.frontOf(back.card)?.id : undefined, theirs = back && "card" in back ? lib.reverseOf(back.card)?.id : undefined;
-  const order = lib.cardsOf(c.setId).map((x) => x.id), picture = c.doc.back;
-  const link = (back && "card" in back && lib.linked(back.card).length === 0) || null;
-  const put = (p?: string) => changeCards([id], "Back of the card", (d) => {
-    if (p) d.back = p;
+  const at = lib.frontOf(id)?.id ?? id, other = lib.reverseOf(at), name = cardName(lib.card(at)!.doc);
+  const side = (label: string) => {
+    const img = h("img", { alt: label });
+    return { img, el: h("figure", {}, img, h("figcaption", {}, label)) };
+  };
+  const front = side(other ? `Front: ${name}` : "Front"), back = side(`Back: ${other ? cardName(other.doc) : BACK_NAMES[backKind(at)]}`);
+  sides = () => {
+    if (!lib.card(at)) return;
+    for (const [{ img }, src] of [[front, cardPicture(at)], [back, backSrc(at)]] as const) if (src && img.getAttribute("src") !== src) img.src = src;
+  };
+  sides();
+  showPage(name, [h("div", { className: `sides ${shapeOf(lib.card(at)!.doc)}` }, front.el, back.el)], "sides-page");
+  front.el.closest("dialog")!.addEventListener("close", () => (sides = null));
+}
+
+/** The back beside the open card, for cards that have one of their own. */
+const ghost = h("button", { id: "reverse", hidden: true, onclick: () => {
+  const other = lib.reverseOf(openId) ?? lib.frontOf(openId);
+  run(other ? editCard(other.id) : showSides(openId));
+} }, h("span", {}, "REVERSE"), h("img", { alt: "", draggable: false }));
+
+/** Puts it on the right of the card, or below it, where there is room; else it isn't shown. */
+function placeGhost(): void {
+  const kind = !openId || detached || overview?.isOpen || !lib.card(openId) ? null : backKind(openId);
+  const src = kind === "own" || kind === "card" ? backSrc(openId) : "";
+  const card = canvas.getBoundingClientRect(), view = stage.getBoundingClientRect(), ratio = canvas.width / canvas.height;
+  // the strip of symbols is right beside the card
+  const left = card.right + 62, top = card.bottom + 34;
+  const beside = Math.min(view.right - left - 24, card.width * 0.45, 190), below = Math.min(view.bottom - top - 20, card.height * 0.5) * ratio;
+  const w = beside >= 80 ? beside : below >= 100 ? below : 0;
+  ghost.hidden = !src || !w || card.right > view.right || card.bottom > view.bottom;
+  if (ghost.hidden) return;
+  const img = ghost.querySelector("img")!, other = lib.reverseOf(openId) ?? lib.frontOf(openId);
+  if (img.getAttribute("src") !== src) img.src = src;
+  ghost.title = other ? `Edit ${cardName(other.doc)}` : "Show both sides";
+  img.style.width = `${Math.round(w)}px`;
+  img.style.height = `${Math.round(w / ratio)}px`;
+  const right = w === beside;
+  ghost.style.left = `${Math.round(right ? left : card.left + (card.width - w) / 2)}px`;
+  ghost.style.top = `${Math.round(right ? card.top + (card.height - w / ratio) / 2 - 20 : card.bottom + 14)}px`;
+}
+
+/** Puts something on the back of a card: another card, or what `EditorDoc.back` holds. */
+async function setBack(id: string, back: { card: string } | string | undefined): Promise<void> {
+  await flush();
+  const { setId } = lib.card(id)!, other = typeof back === "object" ? back.card : null, was = docOf(id).back;
+  const before = lib.cardsOf(setId).map((c) => ({ id: c.id, reverse: lib.reverseOf(c.id)?.id })), paired = !!(lib.reverseOf(id) ?? lib.frontOf(id));
+  const link = other !== null && !lib.linked(other).length;
+  const put = (value?: string) => changeCards([id], "Back of the card", (d) => {
+    if (value) d.back = value;
     else delete d.back;
   });
-  await lib.setReverse(id, back && "card" in back ? back.card : null);
-  await put(back && "picture" in back ? back.picture : undefined);
+  const front = lib.frontOf(id);
+  if (front) await lib.setReverse(front.id, null);
+  await lib.setReverse(id, other);
+  await put(typeof back === "string" ? back : undefined);
   refresh();
-  if (!back || !("card" in back)) return;
-  toast(`${cardName(lib.card(back.card)!.doc)} is on the back of ${cardName(c.doc)}`, { label: "Undo", on: () => run((async () => {
-    await lib.setReverse(id, null);
-    if (link) await lib.unlink(back.card);
-    if (was) await lib.setReverse(id, was);
-    if (wasOn) await lib.setReverse(wasOn, back.card);
-    if (theirs) await lib.setReverse(back.card, theirs);
-    await put(picture);
-    await lib.moveCards(order, c.setId, 0);
+  if (other === null && !paired) return; // the card's own undo has it
+  toast(other ? `${cardName(lib.card(other)!.doc)} is on the back of ${cardName(docOf(id))}` : `${cardName(docOf(id))} is no longer half of a double-sided card`, { label: "Undo", on: () => run((async () => {
+    for (const x of before) if (lib.card(x.id) && lib.reverseOf(x.id)?.id !== x.reverse) await lib.setReverse(x.id, null);
+    if (link) await lib.unlink(other);
+    for (const x of before) if (x.reverse && lib.card(x.id) && !lib.reverseOf(x.id)) await lib.setReverse(x.id, x.reverse);
+    await put(was);
+    await lib.moveCards(before.map((x) => x.id), setId, 0);
     refresh();
   })()) });
 }
 
 function backMenu(id: string, at: HTMLElement): void {
   if (detached) return;
-  const c = lib.card(id)!, other = lib.reverseOf(id), doc = id === openId ? editor.doc : c.doc;
-  const others = lib.cardsOf(c.setId).filter((x) => x.id !== id && shapeOf(x.doc) === shapeOf(doc));
-  openMenu(at, [
-    { label: lib.set(c.setId)?.backs?.[shapeOf(doc)] ? "The back of this set" : "The usual back", checked: !other && !doc.back, on: () => run(setBack(id, null)) },
-    { label: "Own picture…", checked: !other && !!doc.back, on: () => run(pickBack().then((picture) => (picture ? setBack(id, { picture }) : undefined))) },
-    {
-      label: other ? `Card: ${cardName(other.doc)}…` : "Another card of this set…", checked: !!other, disabled: !others.length,
-      on: () => openPalette("Which card is on the back?", others.map((x) => ({ ...cardEntry(x.id), on: () => run(setBack(id, { card: x.id })) }))),
+  const { setId } = lib.card(id)!, side = shapeOf(docOf(id)), now = backKind(id), forSet = lib.set(setId)?.backs?.[side];
+  const others = lib.cardsOf(setId).filter((x) => x.id !== id && shapeOf(x.doc) === side);
+  const on: Record<BackKind, () => unknown> = {
+    dominion: () => setBack(id, forSet ? "dominion" : undefined),
+    set: async () => {
+      if (!forSet) {
+        const picture = await pickBack();
+        if (!picture) return;
+        await changeSet({ backs: { ...lib.set(setId)?.backs, [side]: picture } }, setId);
+      }
+      await setBack(id, undefined);
     },
-  ]);
+    own: async () => {
+      const picture = await pickBack();
+      if (picture) await setBack(id, picture);
+    },
+    self: () => setBack(id, "self"),
+    card: () => openPalette("Which card is on the back?", others.map((x) => ({ ...cardEntry(x.id), on: () => run(setBack(id, { card: x.id })) }))),
+  };
+  openMenu(at, (Object.keys(BACK_NAMES) as BackKind[]).map((k) => ({ label: BACK_NAMES[k], checked: k === now, disabled: k === "card" && !others.length, on: () => run(Promise.resolve(on[k]())) })));
 }
 
 /** What else decides how a card looks, for the pictures in the views of the set. */
@@ -1633,6 +1709,10 @@ function showSetPage(set: SetRecord): void {
       freeTypes: [...new Set(types.flat())].filter((t) => !KNOWN_TYPES.has(t) && !has(t)).slice(0, 8),
     }, {
       picture: pictureUrl, newColor: () => run(colorForSet()), tuneColor: (id) => tuneColor(ownColorKey(id)),
+      removeColor: (id) => {
+        if (tuner?.now.id === id) endTuning();
+        run(removeColor(set.id, id));
+      },
       addType: (t) => run(addType(t)), newTypeColor: (t) => run(colorForSet(t)), removeType: (t) => run(removeType(t)), setTypeColors: (typeColors) => run(changeSet({ typeColors })),
       addSymbol: () => run(newSymbol(false)), removeSymbol: (id) => run(removeSymbol(id)),
       setSymbol: (s) => run(changeSet({ symbols: set.symbols!.map((x) => (x.id === s.id ? s : x)) })),
@@ -1643,10 +1723,10 @@ function showSetPage(set: SetRecord): void {
     const [tall, wide] = [false, true].map((l) => copies.reduce((n, k, i) => n + (land[i] === l ? k : 0), 0)) as [number, number];
     overview.note = `${count(tall + wide, "card")} in all${wide ? `: ${tall} portrait, ${count(wide, "landscape")}` : ""}`;
     printPage.show(cards.map((c, i): PileRow => {
-      const { usualCopies: usual, back } = pileOf(c.id);
-      return { id: c.id, name: cardName(c.doc), types: shownTypes(c.doc).join(" - "), copies: copies[i]!, own: c.doc.copies !== undefined, back, picture: otherSide(c.id)?.src ?? "", ...(usual === null ? { front: back } : {}) };
+      const { usualCopies: usual, back, frontName } = pileOf(c.id), other = lib.reverseOf(c.id);
+      return { id: c.id, name: cardName(c.doc), types: shownTypes(c.doc).join(" - "), copies: usual === null ? null : copies[i]!, own: c.doc.copies !== undefined, back, note: frontName ? `Back of ${frontName}` : other ? cardName(other.doc) : "" };
     }), {
-      open: (id) => run(editCard(id)), backMenu,
+      open: (id) => run(editCard(id)), backMenu, preview: (id) => run(showSides(id)),
       setCopies: (id, n) => run(changeCards([id], n === null ? "Automatic copies" : "Copies", (d) => {
         if (n === null) delete d.copies;
         else d.copies = n;
@@ -1664,7 +1744,7 @@ function showSetPage(set: SetRecord): void {
       refresh();
     },
     setCounts: (counts) => run(changeSet({ counts: Object.keys(counts).length ? counts : undefined })),
-    picture: pictureUrl,
+    backSrc: (side) => setBackSrc(side),
     chooseBack: (side) => run(chooseSetBack(side)),
     removeBack: (side) => run(removeSetBack(side)),
     useDefaults: (ids) => run(useDefaults(ids)),
@@ -1692,7 +1772,7 @@ function refresh(): void {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
       icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")),
       colors: lib.set(setId)?.colors ?? [], style: styleOf(), tuneColor,
-      ...pileOf(openId), backPicture: otherSide(openId), backMenu: (at) => backMenu(openId, at),
+      ...pileOf(openId), backSrc: detached ? "" : backSrc(openId), showSides: () => run(showSides(openId)), backMenu: (at) => backMenu(openId, at),
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
       art: shownArt,
       redraw: refresh,
@@ -1701,6 +1781,8 @@ function refresh(): void {
         run(newColor(slot, from));
       },
     }));
+    placeGhost();
+    sides?.();
     editor.ownSymbols = symbolsOf(setId);
     const name = all ? lib.set(setId)!.name : cardName(editor.doc);
     $("name").textContent = name;
@@ -1902,9 +1984,11 @@ async function init(): Promise<void> {
   });
   viewport = new Viewport(stage, canvas, () => !!editor.st, () => {
     startWindow.place(canvas.getBoundingClientRect(), stage.getBoundingClientRect());
+    placeGhost();
     editor.draw();
     refresh();
   });
+  stage.append(ghost);
   pane = new ControlPane($("inspector"), () => editor.refocus());
   sidebar = new Sidebar($("sidebar"), {
     setMenu,

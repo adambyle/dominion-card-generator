@@ -16,7 +16,7 @@ export type Control =
   | (Base & { type: "number"; value: number; min: number; max: number; step: number; /** With a slider under it. */ slider?: boolean; set: (v: number) => void })
   | (Base & { type: "select"; value: string; options: [value: string, label: string][]; set: (v: string) => void })
   | (Base & { type: "segments"; value: string; options: [value: string, label: string][]; set: (v: string) => void })
-  | { id: string; type: "buttons"; buttons: { label: string; title: string; danger?: boolean; on: (button: HTMLElement) => void }[] }
+  | { id: string; type: "buttons"; buttons: { label: string; title: string; danger?: boolean; /** It opens a menu. */ menu?: boolean; on: (button: HTMLElement) => void }[] }
   | (Base & { type: "text"; value: string; placeholder?: string; set: (v: string) => void })
   /** "#rrggbb", or "" for no color. */
   | (Base & { type: "color"; value: string; set: (v: string) => void })
@@ -28,8 +28,6 @@ export type Control =
   | { id: string; type: "note"; text: string; warn?: boolean }
   /** A picture on a surface like a card's; "" while there is none. */
   | { id: string; type: "picture"; src: string; alt: string; tall?: boolean; /** What a click does. */ on?: () => void; title?: string }
-  /** Things of a set to open, each with its color. */
-  | { id: string; type: "chips"; items: { label: string; color: string; note: string; title: string; pressed?: boolean; on: () => void }[] }
   | { id: string; type: "entry"; placeholder: string; button: string; submit: (v: string) => void };
 
 export interface HintItem {
@@ -179,25 +177,10 @@ export class ControlPane {
         const open = first.on ? h("button", { className: "open-picture", title: first.title ?? "", onclick: () => (c as typeof first).on!() }, img) : null;
         return open ?? img;
       }
-      case "chips": {
-        const list = h("div", { className: "chips" });
-        let drawn = "";
-        on((n) => {
-          const { items } = n as typeof first;
-          if (drawn === (drawn = JSON.stringify(items))) return;
-          list.replaceChildren(...items.map((it, i) => {
-            const swatch = h("i"), b = h("button", { title: it.title, onclick: () => (c as typeof first).items[i]!.on() }, swatch, h("span", {}, it.label), h("small", {}, it.note));
-            swatch.style.background = it.color;
-            b.setAttribute("aria-pressed", String(!!it.pressed));
-            return b;
-          }));
-        });
-        return list;
-      }
       case "buttons": {
         const row = h("div", { className: "row buttons" });
         first.buttons.forEach((b, i) => {
-          const el = h("button", { title: b.title, className: b.danger ? "danger" : "" }, b.label);
+          const el = h("button", { title: b.title, className: b.danger ? "danger" : b.menu ? "opens" : "" }, b.label, b.menu ? icon("down") : null);
           el.addEventListener("pointerdown", (e) => e.preventDefault());
           el.addEventListener("click", () => {
             (c as typeof first).buttons[i]!.on(el);

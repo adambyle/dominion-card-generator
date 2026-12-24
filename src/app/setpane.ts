@@ -16,7 +16,8 @@ export interface SetPaneActions {
   setIcon(icon: string): void;
   addIcon(): void;
   setCounts(c: Counts): void;
-  picture(id: string): string;
+  /** The picture of the set's back, or of the usual one. */
+  backSrc(side: "portrait" | "landscape"): string;
   chooseBack(side: "portrait" | "landscape"): void;
   removeBack(side: "portrait" | "landscape"): void;
   /** Gives cards the defaults; without ids, all of them. */
@@ -97,10 +98,10 @@ function printSections(set: SetRecord, act: SetPaneActions): Section[] {
   const back = (side: "portrait" | "landscape", title: string): Section => {
     const id = set.backs?.[side];
     return { title, controls: [
-      ...(id ? [{ id: `back.${side}`, type: "picture" as const, src: act.picture(id), alt: title, tall: true }] : [{ id: `back.${side}.usual`, type: "note" as const, text: "The usual back." }]),
+      { id: `back.${side}`, type: "picture", src: act.backSrc(side), alt: title, tall: true },
       { id: `back.${side}.do`, type: "buttons", buttons: [
-        { label: id ? "Replace…" : "Choose a picture…", title: "A picture of the whole back", on: () => act.chooseBack(side) },
-        ...(id ? [{ label: "Remove", title: "Use the usual back", danger: true, on: () => act.removeBack(side) }] : []),
+        { label: id ? "Replace…" : "Custom…", title: "A picture of the whole back", on: () => act.chooseBack(side) },
+        ...(id ? [{ label: "Remove", title: "Use the Dominion back", danger: true, on: () => act.removeBack(side) }] : []),
       ] },
     ] };
   };
