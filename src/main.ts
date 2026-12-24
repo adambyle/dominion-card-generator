@@ -42,7 +42,7 @@ import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
 import { CARD_MM, copiesOf, DPMM, kingdomPiles, usualCopies } from "./library/sheet";
 import { arrange } from "./library/stats";
-import { applyDefaults, byFolder, cardName, Library, sameType, symbolKey, TRASH_DAYS, type Bundle, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
+import { applyDefaults, byFolder, cardName, Library, sameType, symbolKey, TRASH_DAYS, withoutNew, type Bundle, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
 import { CARD_FILE_EXT, importSet, readCardsFile, readSetFile, writeCardsFile, SET_FILE_EXT, writeSetFile } from "./library/setfile";
 import { renderCard, type Resources } from "./render/card";
@@ -513,10 +513,18 @@ async function flush(): Promise<void> {
     saveState = keeps ? "saved" : "off";
   } catch (e) {
     console.error(e);
-    if (saveState !== "failed") toast("Couldn't save: the browser's storage may be full. Save the set to a file.");
+    if (replaced) appReplaced();
+    else if (saveState !== "failed") toast("Couldn't save: the browser's storage may be full. Save the set to a file.");
     saveState = "failed";
   }
   refresh();
+}
+
+/** Another tab has a newer version of the app, which this one can't share the library with. */
+let replaced = false;
+function appReplaced(): void {
+  replaced = true;
+  toast("The app was updated in another tab, so this one can't save any more.", { label: "Reload", on: () => location.reload() });
 }
 
 /** False when the browser gives no storage (some private windows). */
@@ -1020,19 +1028,18 @@ async function makePartner(kind: Partner): Promise<void> {
 }
 
 async function linkTo(id: string): Promise<void> {
-  const from = openId;
+  const from = openId, was = lib.linksOf([id, from]);
   await lib.link(id, from);
   refresh();
-  toast(`Linked with ${cardName(lib.card(id)!.doc)}`, { label: "Undo", on: () => run(lib.unlink(id).then(refresh)) });
+  toast(`Linked with ${cardName(lib.card(id)!.doc)}`, { label: "Undo", on: () => run(lib.putLinks(was).then(refresh)) });
 }
 
 async function unlinkCard(): Promise<void> {
-  const id = openId, other = lib.linked(id).find((c) => c.id !== id);
-  if (!other) return;
-  const order = lib.cardsOf(setOf()).map((c) => c.id);
+  const id = openId, was = lib.linksOf([id]);
+  if (was.cards.length < 2) return;
   await lib.unlink(id);
   refresh();
-  toast("Unlinked the card", { label: "Undo", on: () => run(lib.link(id, other.id).then(() => lib.moveCards(order, setOf(id), 0)).then(refresh)) });
+  toast("Unlinked the card", { label: "Undo", on: () => run(lib.putLinks(was).then(refresh)) });
 }
 
 function linkMenu(at: HTMLElement | { x: number; y: number }): void {
@@ -1623,7 +1630,7 @@ async function addCardFiles(files: File[]): Promise<void> {
     if (!pick) return;
     replace = pick === "replace";
   }
-  const setId = setOf(), made: string[] = [], changed: string[] = [], lost: string[] = [], links = new Map<string, string>(), placed = new Map<string, string>();
+  const setId = setOf(), wasSet = structuredClone(lib.set(setId)!), made: string[] = [], changed: string[] = [], lost: string[] = [], links = new Map<string, string>(), placed = new Map<string, string>();
   for (const r of reads) {
     const old = replace ? known(r) : undefined;
     const { doc, missing } = await takeIn(lib, old?.setId ?? setId, r, old?.doc);
@@ -1661,7 +1668,11 @@ async function addCardFiles(files: File[]): Promise<void> {
   await loadVersions();
   if (old.cards.length && showLost(old.cards.length, old, without)) return;
   if (lost.length) return toastLost(what, lost);
-  toast(changed.length && !made.length ? `Replaced ${what}` : `Opened ${what}`, changed.length ? undefined : { label: "Undo", on: () => run(deleteCards(made, false)) });
+  toast(changed.length && !made.length ? `Replaced ${what}` : `Opened ${what}`, changed.length ? undefined : { label: "Undo", on: () => run((async () => {
+    await deleteCards(made, false);
+    const now = lib.set(setId);
+    if (now) await changeSet(withoutNew(wasSet, now, lib.cardsOf(setId).map((c) => c.doc)), setId);
+  })()) });
 }
 
 const toastLost = (what: string, lost: string[]) =>
@@ -1787,7 +1798,7 @@ function showSetPage(set: SetRecord): void {
     overview.note = `${count(tall + wide, "card")} in all${wide ? `: ${tall} portrait, ${count(wide, "landscape")}` : ""}`;
     printPage.show(cards.map((c, i): PileRow => {
       const { usualCopies: usual, back, frontName } = pileOf(c.id), other = lib.reverseOf(c.id);
-      return { id: c.id, name: cardName(c.doc), types: shownTypes(c.doc).join(" - "), copies: usual === null ? null : copies[i]!, own: c.doc.copies !== undefined, back, note: frontName ? `Back of ${frontName}` : other ? cardName(other.doc) : "" };
+      return { id: c.id, name: cardName(c.doc), types: shownTypes(c.doc).join(" - "), copies: usual === null ? null : copies[i]!, own: c.doc.copies !== undefined, back, note: frontName ? `Back of ${frontName}` : other ? `${cardName(other.doc)} on the back` : "" };
     }), {
       open: (id) => run(editCard(id)), backMenu, preview: (id) => run(showSides(id)),
       setCopies: (id, n) => run(changeCards([id], n === null ? "Automatic copies" : "Copies", (d) => {
@@ -1952,7 +1963,7 @@ function onKey(e: KeyboardEvent): void {
 /** The library, with the card of the app's first version (one card in localStorage) moved into it. */
 async function openLibrary(): Promise<void> {
   const channel = "BroadcastChannel" in window ? new BroadcastChannel("dcg") : null;
-  const store = await openStore().catch((e: unknown) => {
+  const store = await openStore(appReplaced).catch((e: unknown) => {
     console.error(e);
     keeps = false;
     saveState = "off";

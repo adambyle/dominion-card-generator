@@ -48,6 +48,20 @@ export interface CardDefaults {
   level?: boolean;
 }
 
+/** What a set has more of than before (icons, colors, colors of types, symbols), taken off again unless one of `docs`
+ *  uses it: for undoing cards that brought it along. */
+export function withoutNew(was: SetRecord, now: SetRecord, docs: readonly EditorDoc[]): Partial<Pick<SetRecord, "icons" | "colors" | "typeColors" | "symbols">> {
+  const fresh = <T extends { id: string }>(a: readonly T[] | undefined, b: readonly T[] | undefined, used: (id: string) => boolean) =>
+    b?.filter((x) => used(x.id) || !!a?.some((y) => y.id === x.id));
+  const typeColors = now.typeColors?.filter((t) => was.typeColors?.some((x) => sameType(x.type, t.type)));
+  return {
+    icons: fresh(was.icons, now.icons, (id) => docs.some((d) => d.icon === ownIconKey(id))),
+    symbols: fresh(was.symbols, now.symbols, (id) => docs.some((d) => ownSymbolsOf(d).includes(symbolKey(id)))),
+    colors: fresh(was.colors, now.colors, (id) => [...docs.flatMap((d) => [d.color1, d.color2]), ...(typeColors ?? []).map((t) => t.color)].includes(ownColorKey(id))),
+    typeColors,
+  };
+}
+
 export interface SetRecord {
   id: string;
   name: string;
@@ -82,6 +96,12 @@ export interface CardRecord {
   doc: EditorDoc;
   created: number;
   modified: number;
+}
+
+/** See `Library.linksOf`. */
+export interface Links {
+  cards: { id: string; link?: string; reverse?: string }[];
+  order: string[];
 }
 
 export interface VersionRecord {
@@ -442,6 +462,27 @@ export class Library {
     const all = [...group, ...more], rest = this.cardsOf(a.setId).filter((c) => !all.includes(c));
     const at = rest.filter((c) => c.pos < group[0]!.pos).length;
     await this.place(all, rest, at);
+  }
+
+  /** How these cards, and those linked with them, are linked now, and the order of their set: for undo. */
+  linksOf(ids: readonly string[]): Links {
+    const all = new Set(ids.flatMap((id) => [this.cards.get(id), ...this.linked(id)]).filter((c) => !!c));
+    return { cards: [...all].map(({ id, link, reverse }) => ({ id, link, reverse })), order: this.cardsOf([...all][0]?.setId ?? "").map((c) => c.id) };
+  }
+
+  /** Links those cards as they were, and puts the set in that order. */
+  async putLinks({ cards, order }: Links): Promise<void> {
+    const put: CardRecord[] = [];
+    for (const { id, link, reverse } of cards) {
+      const c = this.cards.get(id);
+      if (!c) continue;
+      delete c.link;
+      delete c.reverse;
+      put.push(Object.assign(c, link && { link }, reverse && { reverse }));
+    }
+    await this.write({ put: put.map((x) => ["cards", x]) });
+    const there = order.filter((id) => this.cards.has(id));
+    if (put[0] && there.length) await this.moveCards(there, put[0].setId, 0);
   }
 
   /** The card on the back of a double-sided one. */

@@ -18,7 +18,7 @@ export interface SheetOptions {
   bleed: number;
 }
 
-/** Most printers can't print closer to the edge. */
+/** Most printers can't print closer to the edge. Cut marks are there too: they need 4 mm more beside the cards. */
 const MARGIN = 5;
 
 export interface Grid {

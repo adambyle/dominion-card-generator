@@ -3,7 +3,7 @@ import { ownColorKey } from "../render/recolor";
 import { chars, colorsOf, costNodes, newDoc, newElement, ownIconKey, plain, type EditorDoc } from "../editor/model";
 import { cleanColors, cleanDoc } from "./clean";
 import { memoryStore } from "./db";
-import { byFolder, cardName, Library } from "./library";
+import { byFolder, cardName, Library, symbolKey, withoutNew } from "./library";
 import { arrange, sortCards, statsOf } from "./stats";
 import { importSet, readSetFile, writeSetFile } from "./setfile";
 
@@ -163,6 +163,19 @@ describe("library", () => {
     const st = statsOf(lib.cardsOf(set.id).map((c) => c.doc));
     expect(st).toMatchObject({ portrait: 4, landscape: 1, costs: [["8D", 1], ["3", 1], ["3P", 1], ["10", 1]] });
     expect(st.types[0]).toEqual(["Action", 3]);
+  });
+
+  it("takes back what cards from a file brought along, unless it is used", async () => {
+    const { lib, set } = await sample(), look = { texture: "action" as const, banner: "#112233" };
+    const color = (id: string) => ({ id, name: id, look }), sym = (id: string) => ({ id, name: id });
+    await lib.updateSet(set.id, { colors: [color("old")], symbols: [sym("old")] });
+    const was = structuredClone(lib.set(set.id)!);
+    await lib.updateSet(set.id, {
+      colors: [color("old"), color("used"), color("new")], symbols: [sym("old"), sym("used"), sym("new")], icons: [{ id: "new", name: "" }], typeColors: [{ type: "Dream", color: ownColorKey("new") }],
+    });
+    const doc: EditorDoc = { ...card("C"), color1: ownColorKey("used"), elements: [newElement("para", [{ t: "s", s: symbolKey("used"), v: "" }])] };
+    const back = withoutNew(was, lib.set(set.id)!, [doc]);
+    expect([back.colors, back.symbols, back.icons, back.typeColors].map((l) => (l ?? []).map((x) => ("id" in x ? x.id : x.type)))).toEqual([["old", "used"], ["old", "used"], [], []]);
   });
 
   it("drops unused art only", async () => {
@@ -335,6 +348,22 @@ describe("linked cards", () => {
     expect(names(lib, other.id).join("")).toBe("ADB");
     await lib.moveCards(order, set.id, 0);
     expect(now()).toBe("ADBCE");
+  });
+
+  it("come back as they were when unlinking or linking is undone, double-sided ones too", async () => {
+    const { lib, set, a, b } = await five(), [x, y] = [await lib.addCard(set.id, card("X")), await lib.addCard(set.id, card("Y"))];
+    await lib.setReverse(a.id, b.id);
+    await lib.setReverse(x.id, y.id);
+    const now = () => lib.cardsOf(set.id).map((c) => [c.id, lib.reverseOf(c.id)?.id, lib.linked(c.id).map((l) => l.id)]);
+    const before = now();
+    for (const change of [() => lib.unlink(a.id), () => lib.unlink(b.id), () => lib.link(x.id, a.id)]) {
+      const was = lib.linksOf([a.id, x.id]);
+      await change();
+      expect(now()).not.toEqual(before);
+      await lib.putLinks(was);
+      expect(now()).toEqual(before);
+    }
+    expect(lib.reverseOf(a.id)?.id).toBe(b.id);
   });
 
   it("a pair with one deleted is no longer linked, until it comes back", async () => {

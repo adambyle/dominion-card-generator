@@ -251,7 +251,7 @@ export interface PileActions {
 }
 
 export class PrintPage {
-  private readonly table = new Table("list piles", ["Card", "Types", "Copies", "Back", "", ""]);
+  private readonly table = new Table("list piles", ["Card", "Types", "Copies", "Back", ""]);
   readonly el = h("div", { className: "set-page" }, h("div", { className: "group" },
     h("header", {}, h("h2", {}, "Piles and backs")),
     h("p", {}, "How many of each card a game has, and what is on the back. Numbers are as in real games until you change them."),
@@ -264,11 +264,11 @@ export class PrintPage {
       const eye = iconButton("eye", `Show the front and back of ${r.name}`, () => act.preview(r.id));
       eye.dataset.key = `e${r.id}`;
       return [
-        h("button", { className: "link", title: "Edit this card", data: { key: `o${r.id}` }, onclick: () => act.open(r.id) }, r.name), r.types,
+        h("button", { className: "link", title: "Edit this card", data: { key: `o${r.id}` }, onclick: () => act.open(r.id) }, r.name), [r.types, r.note].filter(Boolean).join(" · "),
         r.copies === null ? null : numberField(this.table, {
           key: `n${r.id}`, label: `Copies of ${r.name}`, value: r.copies, own: r.own, min: 0, max: MAX_COPIES, reset: "Back to the usual number", set: (n) => act.setCopies(r.id, n),
         }),
-        back, eye, r.note,
+        back, eye,
       ];
     }));
   }

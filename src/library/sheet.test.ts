@@ -8,7 +8,7 @@ const rec = (types: string, link?: string): CardRecord => ({ id: types, setId: "
 
 describe("print sheets", () => {
   it("fit nine cards on A4 and eight on Letter, inside the paper", () => {
-    for (const paper of ["a4", "letter"] as const) for (const bleed of [0, 2]) {
+    for (const paper of ["a4", "letter"] as const) for (const bleed of [0, 1]) {
       const g = gridFor({ paper, bleed });
       expect(g.w).toBeLessThan(g.h);
       expect(g.xs[0]! - bleed).toBeGreaterThanOrEqual(5);
@@ -16,8 +16,13 @@ describe("print sheets", () => {
       expect(g.ys[0]! - bleed).toBeGreaterThanOrEqual(5);
       expect(g.ys.at(-1)! + g.card.h + bleed).toBeLessThanOrEqual(g.h - 5);
     }
-    expect([0, 2].map((bleed) => perPage(gridFor({ paper: "a4", bleed })))).toEqual([9, 9]);
-    expect([0, 2].map((bleed) => perPage(gridFor({ paper: "letter", bleed })))).toEqual([8, 8]); // lying on their side
+    expect([0, 1].map((bleed) => perPage(gridFor({ paper: "a4", bleed })))).toEqual([9, 9]);
+    expect([0, 1].map((bleed) => perPage(gridFor({ paper: "letter", bleed })))).toEqual([8, 8]); // lying on their side
+    // 4 mm of cut marks beside the cards can be printed too
+    for (const paper of ["a4", "letter"] as const) for (const bleed of [0, 1]) {
+      const g = gridFor({ paper, bleed });
+      expect(Math.min(g.xs[0]!, g.ys[0]!) - bleed - 4).toBeGreaterThanOrEqual(5);
+    }
   });
 
   it("count the copies the game has", () => {

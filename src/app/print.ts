@@ -48,7 +48,7 @@ export type DrawFace = (side: string, bleed: number) => Promise<HTMLCanvasElemen
 
 /** What printing services want around a card. MeinSpiel asks for 65 x 97 mm; the 1/8 inch of others is the same but for
  *  a sixth of a millimeter, and they fit the picture. */
-const SERVICE_BLEED = 3, HOME_BLEED = 2;
+const SERVICE_BLEED = 3, HOME_BLEED = 1; // with 2 mm the cut marks on A4 would be too close to the edge of the paper
 const PREF = "dcg.print";
 
 function remembered(): PrintOptions {
@@ -89,7 +89,7 @@ export function askPrint(scopes: readonly Scope[], at: number): Promise<{ scope:
   };
   const [randomizers, randomizersRow] = check(o.randomizers, "Add a randomizer for each Kingdom pile");
   const [marks, marksRow] = check(o.marks, "Cut marks");
-  const [bleed, bleedRow] = check(o.bleed, "2 mm of bleed around each card");
+  const [bleed, bleedRow] = check(o.bleed, `${HOME_BLEED} mm of bleed around each card`);
   const [each, eachRow] = check(o.each, "A file for each copy, not only for each card");
   const home = h("div", { className: "fields" }, h("label", {}, "Paper", paper), h("label", {}, "Backs", backs), marksRow, bleedRow);
   const service = h("div", { className: "fields" }, eachRow);

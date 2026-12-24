@@ -112,7 +112,7 @@ export function showPrintGuide(): void {
       li("Choose ", b("At home"), " and save the PDF."),
       li("Print it at ", b("100%"), " or “Actual size”, not “Fit to page”. Print one sheet first and measure a card: it must be 59 mm wide and 91 mm high."),
       li("For cards with backs, choose to print on both sides and to ", b("flip on the long edge"), ". If your printer can’t do that, choose Backs → After all the fronts: print the fronts, put the paper back in, and print the rest. Try it with one sheet, to see which way the paper goes in."),
-      li("Hold the first sheet against the light. If the backs are off by a millimeter or two, that is the printer; 2 mm of bleed hides it at the edges.")),
+      li("Hold the first sheet against the light. If the backs are off by a millimeter or two, that is the printer. Bleed around each card hides a little of it at the edges.")),
     h("h3", {}, "The simplest way: sleeves"),
     p("Print only the fronts (Backs → None) on normal paper, cut them out, and put each in a sleeve in front of a spare card. They feel like real cards, you need no thick paper, and you can swap the slips when you change a card. Sleeves for Dominion are about 59 × 92 mm, often called Standard European. Read what card size they are for: some with 59 × 91 mm on the pack are for smaller cards. Sleeve the other cards of the game too. With backs you can’t see through, nobody can tell the printed cards from the real ones."),
     p("Good spare cards are ", a("https://boardgamegeekstore.com/products/dominion-blank-cards", "blank Dominion cards"), ": a pack has 10, and a randomizer with its blue back."),

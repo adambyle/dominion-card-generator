@@ -20,14 +20,18 @@ const done = <T>(r: IDBRequest<T>) => new Promise<T>((ok, fail) => {
   r.onerror = () => fail(r.error);
 });
 
-export async function openStore(name = "dcg"): Promise<Store> {
+/** `replaced`: another tab opened a newer version of the app, and this one can't save any more. */
+export async function openStore(replaced: () => void = () => {}, name = "dcg"): Promise<Store> {
   const open = indexedDB.open(name, 2); // 2 added "trash"
   open.onupgradeneeded = () => {
     for (const s of STORES) if (!open.result.objectStoreNames.contains(s)) open.result.createObjectStore(s, { keyPath: "id" });
   };
   const db = await done(open);
   // another tab with a newer version of the app may need to upgrade
-  db.onversionchange = () => db.close();
+  db.onversionchange = () => {
+    db.close();
+    replaced();
+  };
   const read = (s: StoreName) => db.transaction(s).objectStore(s);
   return {
     all: <T>(s: StoreName) => done(read(s).getAll()) as Promise<T[]>,

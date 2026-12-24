@@ -299,7 +299,7 @@ The *Check* section of the properties pane:
 A card that is the back of another is printed with that one. The [size of a card](generator.md#size-of-a-printed-card) is the same everywhere: 59 × 91 mm, black margin included (`src/app/faces.ts`).
 
 - **At home** (`layOut` in `print.ts`): a PDF with nine cards to a sheet of A4, or eight lying on their side on Letter (`gridFor` in `sheet.ts`), 5 mm or more from the edge of the paper. Options: cut marks (on the
-  fronts), and 2 mm of bleed around each card.
+  fronts), and 1 mm of bleed around each card; with 2 mm, the cut marks on A4 would lie where printers can't print.
   - *Backs*: after each sheet, for two-sided printing; after all the fronts, to put the paper in again; or none.
   - Pages are always upright, for printers that flip on the long edge: a back is mirrored left to right, so it lies behind its own card. A card lying on its side has its top to the right on the front and to the
     left on the back; turned over like a page of a book, both sides are upright.

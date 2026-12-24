@@ -306,6 +306,7 @@ body.overview #toolbar { display: none; }
 /* its style, and its piles */
 .set-page { --edge: color-mix(in srgb, var(--text) 30%, transparent); --line: color-mix(in srgb, var(--text) 15%, transparent); display: grid; gap: 32px; max-width: 1040px; margin: 0 auto; padding: 24px 20px 48px; }
 .set-page.style { max-width: 900px; }
+.set-page { container-type: inline-size; }
 .set-page header { display: flex; align-items: center; gap: 16px; min-height: 28px; }
 .set-page header h2 { font-size: 15px; }
 .set-page header form { display: flex; gap: 6px; }
@@ -320,7 +321,7 @@ body.overview #toolbar { display: none; }
 .list :is(th, td) { height: 40px; padding: 0 16px 0 0; overflow: hidden; border-bottom: 1px solid var(--line); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .list th { height: 28px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .list tr:hover td { background: var(--hover); }
-.list td:nth-last-child(2) { color: var(--muted); }
+.list:not(.piles) td:nth-child(5), .piles td:nth-child(2) { color: var(--muted); }
 .list th:nth-child(1) { width: 48px; }
 .list td:nth-child(1) { padding-left: 8px; }
 .list th:nth-child(3), .list th:nth-child(4) { width: 176px; }
@@ -337,16 +338,36 @@ body.overview #toolbar { display: none; }
 .list .num { width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
 .list .number.own .num { color: var(--own); font-weight: 600; }
 .piles th { position: sticky; z-index: 1; top: 0; background: var(--stage); }
-.piles th:nth-child(1) { width: 24%; }
+.piles th:nth-child(1) { width: 34%; }
 .piles td:nth-child(1) { padding-left: 0; }
 .piles th:nth-child(3) { width: 112px; }
 .piles th:nth-child(4) { width: 218px; }
 .piles th:nth-child(5) { width: 44px; }
-.piles th:nth-child(6) { width: 20%; }
-.piles td:nth-child(2), .piles td:nth-child(6) { color: var(--muted); }
 .piles .opens { width: 100%; }
 .piles .link { max-width: 100%; padding: 0; overflow: hidden; background: none; font-weight: 600; text-overflow: ellipsis; }
 .piles .link:hover { text-decoration: underline; }
+/* with little room, names stay and what matters less goes */
+@container (max-width: 720px) {
+  .list { min-width: 340px; }
+  .list th:nth-child(3), .list th:nth-child(4) { width: 128px; }
+  .list th:nth-child(5) { width: 80px; }
+  .piles :is(th, td):nth-child(2) { display: none; }
+  .piles th:nth-child(1) { width: auto; }
+  .piles th:nth-child(3) { width: 104px; }
+  .piles th:nth-child(4) { width: 200px; }
+  .piles th:nth-child(5) { width: 44px; }
+}
+@container (max-width: 580px) {
+  .list:not(.piles) :is(th, td):nth-child(5) { display: none; }
+  .list :is(th, td) { padding-right: 10px; }
+  .list th:nth-child(1) { width: 42px; }
+  .list th:nth-child(3), .list th:nth-child(4) { width: 100px; }
+  .piles th:nth-child(1) { width: auto; }
+  .list .num { width: 44px; }
+  .piles .opens { gap: 2px; padding: 0 6px; }
+  .piles th:nth-child(3) { width: 88px; }
+  .piles th:nth-child(4) { width: 144px; }
+}
 .picture { box-sizing: border-box; justify-self: start; width: 56px; height: 56px; padding: 6px; background: #cfcfce; object-fit: contain; }
 .open-picture { display: contents; }
 .open-picture .picture { cursor: pointer; }
@@ -539,6 +560,6 @@ dialog.print-dialog .fields select { width: 62%; }
 
 /* phones: the app is for desktops, but the card and its buttons are there to see */
 @media (max-width: 600px) {
-  #topbar p, #zoom, #menu-file, #menu-edit, #menu-insert, #menu-preferences { display: none; }
+  #topbar p, #zoom, #menu-file, #menu-edit, #menu-insert, #menu-card, #menu-set, #menu-preferences { display: none; }
   #find { margin-left: auto; }
 }

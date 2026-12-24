@@ -43,7 +43,7 @@ describe("printed cards", () => {
           // seen through the paper it covers the front
           expect(g.w - b.x - b.w).toBeCloseTo(f.x, 2);
           expect(b.y).toBeCloseTo(f.y, 2);
-          expect([f.w, f.h].sort((a, c) => a - c).map((v) => Math.round(v * 100) / 100)).toEqual(bleed ? [63, 95] : [59, 91]);
+          expect([f.w, f.h].sort((a, c) => a - c).map((v) => Math.round(v * 100) / 100)).toEqual(bleed ? [61, 93] : [59, 91]);
           // the same end of the card is up on both sides
           expect([f.top, b.top]).toEqual(j.land === g.lying ? ["up", "up"] : ["right", "left"]);
           expect(f.w > f.h).toBe(g.lying);
