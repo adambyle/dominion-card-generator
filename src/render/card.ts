@@ -6,7 +6,7 @@
 import { drawScaled } from "./scale";
 import { layoutText, DEFAULT_TEXT_STYLE, type TextBoxStyle } from "../text/layout";
 import { parseMarkup, type Block } from "../text/markup";
-import { canvasMeasurer, paintText, type SymbolImages } from "../text/paint";
+import { canvasMeasurer, paintText, type SymbolImages, type SymbolSizes } from "../text/paint";
 import { resolveColors, type CardColors, type ColorName } from "./colors";
 import { bannerInk, boxInk, frameKey, type Ink, type Looks } from "./recolor";
 import { bitmapOf } from "./bitmap";
@@ -27,6 +27,8 @@ export interface CardDoc {
   costRow?: ValuePiece[];
   /** Several symbols of a cost or corner value stand level (default: as printed). */
   level?: boolean;
+  /** How large the own symbols are, compared to a coin. */
+  symbolSizes?: SymbolSizes;
   /** Treasure values in the title banner's corners. */
   corners?: { left?: ValuePiece[]; right?: ValuePiece[] };
   /** Text-box markup (see src/text/markup.ts); "---" lines are dividers. */
@@ -334,8 +336,8 @@ export async function renderCard(
   const left = doc.corners?.left ?? [];
   const right = doc.corners?.right ?? [];
   const leftAt = ownAnchor(L.cornerLeft, T.cornerLeft), rightAt = ownAnchor(L.cornerRight, T.cornerRight);
-  const leftBoxes = drawValueRow(ctx, left, leftAt, res.symbols, "left", doc.level);
-  const rightBoxes = drawValueRow(ctx, right, rightAt, res.symbols, "right", doc.level);
+  const leftBoxes = drawValueRow(ctx, left, leftAt, res.symbols, "left", doc.level, doc.symbolSizes);
+  const rightBoxes = drawValueRow(ctx, right, rightAt, res.symbols, "right", doc.level, doc.symbolSizes);
 
   // title and type line: Trajan, lowercase renders as small caps; white on Night's dark banners
   // (Monastery, Night Watchman), black otherwise (Night-Duration cards keep orange banners)
@@ -350,7 +352,7 @@ export async function renderCard(
 
   // cost, then the type line centered in the room the cost leaves (Fortune's coin + debt)
   const costAt = ownAnchor(L.cost, T.cost);
-  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols, "left", doc.level);
+  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols, "left", doc.level, doc.symbolSizes);
   const costRight = Math.max(COIN_RIGHT, ...costBoxes.map((b) => b.x1 - b.dx - (T.cost?.dx ?? 0)));
   const push = costRight - COIN_RIGHT;
   const typeSpec: TextSpec = { ...L.type, x: L.type.x + 0.42 * push, maxWidth: L.type.maxWidth - push };
@@ -371,7 +373,7 @@ export async function renderCard(
   const autoStyle = withCardText({ ...withSetSymbols(DEFAULT_TEXT_STYLE, setStyle), ...setStyle?.portrait, ...(doc.heirloom !== undefined ? (study ? STUDY_TEXT : HEIRLOOM_TEXT) : {}) }, doc.textStyle);
   const textStyle = withBox(autoStyle, doc.layout?.box);
   const blocks = doc.blocks ?? (doc.text?.trim() ? parseMarkup(doc.text) : []);
-  const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx), textStyle) : null;
+  const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx, res.symbols, doc.symbolSizes), textStyle) : null;
   // a second color leaves the middle of the box pale, unless the lettering is set by hand
   const whiteText = doc.textInk ? doc.textInk === "white" : colors.night || (boxLook && (colors.box2 ? boxLook.textInk === "white" : boxInk(boxLook) === "white"));
   if (layout) paintText(ctx, layout, res.symbols, whiteText ? "#fff" : "#000");

@@ -1,7 +1,7 @@
 // Lays cards out on sheets of paper, at the size of real ones. All in millimeters, from the top left.
 
 import { cardTypes, shapeOf, type EditorDoc } from "../editor/model";
-import type { CardRecord } from "./library";
+import type { CardRecord, Counts } from "./library";
 
 export const CARD_MM = { w: 59, h: 91 };
 export const PAPERS = { a4: { name: "A4", w: 210, h: 297 }, letter: { name: "Letter", w: 215.9, h: 279.4 } };
@@ -41,26 +41,40 @@ export function gridFor({ paper, bleed }: SheetOptions): Grid {
 
 export const perPage = (g: Grid): number => g.xs.length * g.ys.length;
 
-/** How many of a card the game would come with. `partners`: how many cards it is linked with, itself included. */
-export function copiesInGame(doc: EditorDoc, partners = 1): number {
+/** As in real games: Kingdom cards, Victory cards, and Events and other landscapes. */
+export const COUNTS: Required<Counts> = { standard: 10, victory: 12, landscape: 1 };
+
+/** How many of a card the game would come with. `partners`: how many cards share its pile, itself included. */
+export function copiesInGame(doc: EditorDoc, partners = 1, counts: Counts = {}): number {
+  const { standard, victory, landscape } = { ...COUNTS, ...counts };
   const t = cardTypes(doc);
-  if (shapeOf(doc) === "landscape" || t.includes("Knight") || t.includes("Castle")) return 1;
+  if (shapeOf(doc) === "landscape") return landscape;
+  if (t.includes("Knight") || t.includes("Castle")) return 1;
   if (t.includes("Heirloom") || t.includes("Shelter")) return 6;
   if (t.includes("Reward") || t.includes("Loot")) return 2;
-  if (t.includes("Traveller")) return 10;
-  if (t.includes("Victory")) return 12;
-  return partners === 2 ? 5 : partners === 4 ? 4 : 10;
+  if (t.includes("Traveller")) return standard;
+  if (t.includes("Victory")) return victory;
+  return partners === 2 ? Math.ceil(standard / 2) : partners === 4 ? Math.ceil(standard * 0.4) : standard;
 }
 
-/** The copies of each card: as in the game (`copies` null), where the later cards of a Traveller line come in
- *  fives and a split pile shares its ten; or the same number of all. */
-export function copiesOf(cards: readonly CardRecord[], all: readonly CardRecord[], copies: number | null): number[] {
+/** The copies of a card by its type and the cards it is linked with: the later cards of a Traveller line come in
+ *  fives and a split pile shares its ten. The back of a double-sided card isn't a card of its own: 0. */
+export function usualCopies(c: CardRecord, all: readonly CardRecord[], counts?: Counts): number {
+  const group = c.link ? all.filter((x) => x.link === c.link) : [c];
+  const backs = new Set(group.map((x) => x.reverse));
+  if (backs.has(c.id)) return 0;
+  const has = (x: CardRecord, type: string) => cardTypes(x.doc).includes(type);
+  const line = group.filter((x) => has(x, "Traveller") && !backs.has(x.id));
+  if (line.length > 1 && line.includes(c)) return copiesInGame(c.doc, 1, line[0] === c ? counts : { ...counts, standard: Math.ceil((counts?.standard ?? COUNTS.standard) / 2) });
+  const pile = group.filter((x) => !has(x, "Heirloom") && !has(x, "Traveller") && !backs.has(x.id) && shapeOf(x.doc) === "portrait");
+  return copiesInGame(c.doc, line.length || !pile.includes(c) ? 1 : pile.length, counts);
+}
+
+/** The copies of each card: its own number, or the usual one; or (`copies`) the same number of all. */
+export function copiesOf(cards: readonly CardRecord[], all: readonly CardRecord[], copies: number | null, counts?: Counts): number[] {
   return cards.map((c) => {
     if (copies !== null) return copies;
-    const group = c.link ? all.filter((x) => x.link === c.link) : [c];
-    const line = group.filter((x) => cardTypes(x.doc).includes("Traveller"));
-    if (line.length > 1 && line.includes(c)) return line[0] === c ? 10 : 5;
-    const pile = group.filter((x) => !cardTypes(x.doc).includes("Heirloom") && !cardTypes(x.doc).includes("Traveller") && shapeOf(x.doc) === "portrait");
-    return copiesInGame(c.doc, line.length || !pile.includes(c) ? 1 : pile.length);
+    const usual = usualCopies(c, all, counts);
+    return c.link && all.some((x) => x.reverse === c.id && x.link === c.link) ? 0 : c.doc.copies ?? usual;
   });
 }

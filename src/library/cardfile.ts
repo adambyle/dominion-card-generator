@@ -3,13 +3,13 @@
 // written. A whole set is the files of its cards and a set.json. docs/card-files.md describes the format;
 // older files must stay readable.
 
-import { bigParts, isEmpty, ownIconId, ownIconKey, SET_ICONS, settleKind, type EditorDoc, type Node, type TextElement } from "../editor/model";
+import { bigParts, isEmpty, ownIconId, ownIconKey, ownSymbolsOf, SET_ICONS, settleKind, type EditorDoc, type Node, type TextElement } from "../editor/model";
 import { isOwnColor, ownColorKey, type ColorLook } from "../render/recolor";
-import { readText, writeText } from "./cardtext";
-import { cleanColors, cleanDoc } from "./clean";
+import { readText, writeText, type SymbolNames } from "./cardtext";
+import { cleanColors, cleanCounts, cleanDoc, cleanSymbols, cleanTypeColors } from "./clean";
 import { memoryStore } from "./db";
-import { cardName, Library, picturesOf, setPictures, type Bundle, type CardDefaults, type CardRecord } from "./library";
-import type { ReadSet } from "./setfile";
+import { cardName, Library, picturesOf, sameType, setPictures, symbolKey, typeColorsOf, type Bundle, type CardDefaults, type CardRecord, type OwnSymbol, type TypeColor } from "./library";
+import { takeSymbols, type ReadSet } from "./setfile";
 
 const FORMAT = "dominion-card";
 const SET_FORMAT = "dominion-set";
@@ -25,7 +25,7 @@ export interface NamedFile {
 
 // --- writing -------------------------------------------------------------------------------------
 
-function writeElement(el: TextElement): string | Raw | null {
+function writeElement(el: TextElement, names: SymbolNames): string | Raw | null {
   if (isEmpty(el)) return null;
   const extra = present({
     above: el.mt || undefined, below: el.mb || undefined, size: el.k,
@@ -33,7 +33,7 @@ function writeElement(el: TextElement): string | Raw | null {
   });
   let text = "---";
   if (el.kind !== "rule") {
-    text = writeText(el.nodes, true);
+    text = writeText(el.nodes, true, names);
     if (/^(>|-{3,}$)/.test(text)) text = `\\${text}`;
     if (el.align) text = `> ${text}`;
   }
@@ -41,11 +41,15 @@ function writeElement(el: TextElement): string | Raw | null {
 }
 
 /** Two colors of one name would be read as one if they looked the same, so the look goes along. */
-const writeColor = (key: string, colors: Record<string, { name: string; look: ColorLook }>): unknown =>
+type Colors = Record<string, { name: string; look: ColorLook }>;
+const writeColor = (key: string, colors: Colors): unknown =>
   (key === "auto" ? undefined : isOwnColor(key) ? colors[key] && { name: colors[key].name, ...colors[key].look } : key);
 
-function writeCorners(doc: EditorDoc): unknown {
-  const left = writeText(doc.cornerLeft), right = writeText(doc.cornerRight);
+const writeTypeColors = (list: readonly TypeColor[], colors: Colors): unknown =>
+  (list.length ? Object.fromEntries(list.map((t) => [t.type, writeColor(t.color, colors)])) : undefined);
+
+function writeCorners(doc: EditorDoc, names: SymbolNames): unknown {
+  const left = writeText(doc.cornerLeft, false, names), right = writeText(doc.cornerRight, false, names);
   if (!left && !right) return doc.noCorners ? false : undefined;
   return left === right && !doc.cornersApart ? left : { left, right };
 }
@@ -92,28 +96,50 @@ export class Folder {
   }
 }
 
-/** Adds a card's JSON file, and its pictures; gives the name of the JSON file. */
-export async function writeCard(folder: Folder, lib: Library, card: CardRecord): Promise<string> {
+const writeSymbol = async (folder: Folder, s: OwnSymbol): Promise<Raw | undefined> => {
+  const file = await folder.picture(s.id, () => folder.name(`${slug(s.name)}.symbol`));
+  return file ? present({ file, name: s.name, holdsNumber: s.number, size: s.size }) : undefined;
+};
+
+/** Adds a card's JSON file, and its pictures; gives the name of the JSON file. `inSet`: a file about the whole set
+ *  comes with it, which has the colors of the types. */
+export async function writeCard(folder: Folder, lib: Library, card: CardRecord, inSet = false): Promise<string> {
   const { doc } = card, at = folder.files.length, base = folder.name(slug(cardName(doc)));
-  const colors = Object.fromEntries((lib.set(card.setId)?.colors ?? []).map((c) => [ownColorKey(c.id), c]));
+  const set = lib.set(card.setId), colors = Object.fromEntries((set?.colors ?? []).map((c) => [ownColorKey(c.id), c]));
+  // short names for the symbols in the texts
+  const names = new Map<string, string>() as Map<ReturnType<typeof symbolKey>, string>, symbols: Raw = {};
+  const own = ownSymbolsOf(doc).map((key) => set?.symbols?.find((s) => symbolKey(s.id) === key) ?? { id: key.slice(4), name: "Symbol" });
+  for (const s of own) {
+    const short = slug(s.name).replace(/[^a-z0-9-]/g, "") || "symbol";
+    let name = short;
+    for (let i = 2; Object.hasOwn(symbols, name); i++) name = `${short}-${i}`;
+    names.set(symbolKey(s.id), name);
+    symbols[name] = undefined;
+  }
   const art = await folder.picture(doc.art?.id, () => base);
-  const text = (nodes: readonly Node[]) => writeText(nodes) || undefined;
+  for (const s of own) symbols[names.get(symbolKey(s.id))!] = await writeSymbol(folder, s);
+  const back = await folder.picture(doc.back, () => folder.name(`${base}.back`));
+  const other = inSet ? undefined : lib.reverseOf(card.id); // set.json names the files
+  const text = (nodes: readonly Node[]) => writeText(nodes, false, names) || undefined;
   const { id: _, ...place } = doc.art ?? { id: "" };
   const show = doc.scroll === true ? "heirloom" : doc.scroll === false ? "none" : doc.scroll;
   const json = present({
     format: FORMAT, v: 1, id: card.id,
     title: writeText(doc.title), types: writeText(doc.types),
-    cost: text(doc.cost), levelSymbols: doc.level, corners: writeCorners(doc),
-    text: doc.elements.map(writeElement).filter((e) => e !== null),
+    cost: text(doc.cost), levelSymbols: doc.level, corners: writeCorners(doc, names),
+    text: doc.elements.map((e) => writeElement(e, names)).filter((e) => e !== null),
     scroll: show ? { text: writeText(doc.heirloom), show } : text(doc.heirloom),
     travellerArrow: doc.arrow,
+    symbols: own.length ? symbols : undefined,
     icon: await folder.icon(card.setId, doc.icon),
     art: art && { file: art, ...place },
     illustration: text(doc.creditLeft), copyright: text(doc.creditRight),
     shape: doc.shape, plate: doc.plate,
     color1: writeColor(doc.color1, colors), color2: writeColor(doc.color2, colors), boxStyle: doc.boxStyle === "auto" ? undefined : doc.boxStyle,
+    typeColors: inSet || !set ? undefined : writeTypeColors(typeColorsOf(set, [doc]), colors),
     blackBox: doc.night, titleInk: doc.titleInk, textInk: doc.textInk,
     textSize: doc.text, layout: doc.layout,
+    copies: doc.copies, back: other ? { card: other.id } : back && { file: back },
     printing: doc.printing, titleStyle: doc.titleStyle, ignoreHints: doc.ignore,
   });
   folder.json(`${base}.json`, json, at);
@@ -126,28 +152,43 @@ export async function writeCards(lib: Library, cards: readonly CardRecord[]): Pr
   return folder.files;
 }
 
-/** A whole set: its cards, and set.json with their order and links, and the set's own icons, colors and defaults. */
+/** A whole set: its cards, and set.json with their order and links, and what else belongs to the set. */
 export async function writeSetFiles(lib: Library, setId: string): Promise<NamedFile[]> {
   const set = lib.set(setId), folder = new Folder(lib), names = new Map<string, string>();
   if (!set) throw new Error("That set no longer exists.");
   folder.name(SET_JSON.replace(".json", ""));
-  for (const c of lib.cardsOf(setId)) names.set(c.id, await writeCard(folder, lib, c));
+  for (const c of lib.cardsOf(setId)) names.set(c.id, await writeCard(folder, lib, c, true));
   const groups = [...new Set(lib.cardsOf(setId).map((c) => lib.linked(c.id).map((l) => names.get(l.id)!)).filter((g) => g.length).map((g) => JSON.stringify(g)))];
-  const icons = [], d = set.defaults ?? {};
+  const icons = [], symbols = [], d = set.defaults ?? {}, colors = Object.fromEntries((set.colors ?? []).map((c) => [ownColorKey(c.id), c]));
+  for (const s of set.symbols ?? []) symbols.push(await writeSymbol(folder, s));
+  const pairs = lib.cardsOf(setId).flatMap((c) => (lib.reverseOf(c.id) ? [[names.get(c.id)!, names.get(c.reverse!)!]] : []));
+  const backs: Raw = {};
+  for (const k of ["portrait", "landscape"] as const) {
+    const file = await folder.picture(set.backs?.[k], () => folder.name(`${k}.back`));
+    if (file) backs[k] = { file };
+  }
   for (const i of set.icons ?? []) icons.push(await folder.icon(setId, ownIconKey(i.id)));
   const text = (nodes: readonly Node[] | undefined) => writeText(nodes ?? []) || undefined;
   const start = present({ icon: await folder.icon(setId, d.icon ?? ""), illustration: text(d.creditLeft), copyright: text(d.creditRight), levelSymbols: d.level });
   folder.json(SET_JSON, present({
     format: SET_FORMAT, v: 1, id: setId, name: set.name, cards: [...names.values()],
     linked: groups.length ? groups.map((g) => JSON.parse(g) as string[]) : undefined,
+    doubleSided: pairs.length ? pairs : undefined,
     newCards: Object.keys(start).length ? start : undefined,
     icons: icons.some(Boolean) ? icons.filter(Boolean) : undefined,
     colors: set.colors?.length ? set.colors.map((c) => ({ name: c.name, ...c.look })) : undefined,
+    typeColors: writeTypeColors(set.typeColors ?? [], colors),
+    symbols: symbols.some(Boolean) ? symbols.filter(Boolean) : undefined,
+    counts: set.counts, backs: Object.keys(backs).length ? backs : undefined,
   }), 0);
   return folder.files;
 }
 
 // --- reading -------------------------------------------------------------------------------------
+
+type ReadSymbol = Omit<OwnSymbol, "id"> & { file: string; blob?: Blob };
+/** A built-in color, or a look with its name. */
+type ReadTypeColor = { type: string; color: TypeColor["color"] | { name: string; look: ColorLook } };
 
 export interface ReadCard {
   id?: string;
@@ -156,6 +197,12 @@ export interface ReadCard {
   art?: { file: string; blob?: Blob; zoom?: unknown; x?: unknown; y?: unknown };
   icon?: { file: string; blob?: Blob; name: string };
   colors: { slot: "color1" | "color2"; name: string; look: ColorLook }[];
+  /** Own symbols: the texts have them as "own:" and `key`. */
+  symbols?: (ReadSymbol & { key: string })[];
+  typeColors?: ReadTypeColor[];
+  back?: { file: string; blob?: Blob };
+  /** The id of the card on its back. */
+  reverse?: string;
   /** The JSON file it is from. */
   file?: string;
   /** Only from single files: saved versions, and what is the same for linked cards. */
@@ -192,6 +239,18 @@ const readIcon = (v: unknown, find: Find) => (isRaw(v) && str(v.file) ? { file: 
 const builtIn = (v: unknown): string => SET_ICONS.find(([k]) => k === v)?.[0] ?? "";
 const readColor = (v: unknown) => (isRaw(v) ? cleanColors([{ id: "new", name: v.name, look: v }])[0] : undefined);
 
+const readSymbol = (v: unknown, find: Find): ReadSymbol | undefined => {
+  if (!isRaw(v) || !str(v.file)) return undefined;
+  const { id: _, ...s } = cleanSymbols([{ id: "new", name: v.name, number: v.holdsNumber, size: v.size }])[0]!;
+  return { ...s, file: str(v.file), blob: find(str(v.file)) };
+};
+const readTypeColors = (v: unknown): ReadTypeColor[] =>
+  Object.entries(isRaw(v) ? v : {}).flatMap(([type, c]): ReadTypeColor[] => {
+    const own = readColor(c);
+    if (own) return type.trim() ? [{ type: type.trim(), color: { name: own.name, look: own.look } }] : [];
+    return cleanTypeColors([{ type, color: c }]).filter((t) => !isOwnColor(t.color));
+  });
+
 /** Reads a card's JSON. `find` looks up a picture by the name the card gives it. */
 export function readCardFile(text: string, find: Find, name = "That file"): ReadCard {
   const f = parse(text, name);
@@ -209,12 +268,18 @@ export function readCardFile(text: string, find: Find, name = "That file"): Read
     creditLeft: readText(str(f.illustration)), creditRight: readText(str(f.copyright)),
     shape: f.shape, plate: f.plate, color1: isRaw(f.color1) ? "auto" : f.color1, color2: isRaw(f.color2) ? "auto" : f.color2, boxStyle: f.boxStyle,
     night: f.blackBox, titleInk: f.titleInk, textInk: f.textInk,
-    text: f.textSize, layout: f.layout, printing: f.printing, titleStyle: f.titleStyle, ignore: f.ignoreHints,
+    text: f.textSize, layout: f.layout, printing: f.printing, titleStyle: f.titleStyle, ignore: f.ignoreHints, copies: f.copies,
   })!;
   const out: ReadCard = { doc, colors: [], ...(str(f.id) ? { id: str(f.id) } : {}) };
   if (isRaw(f.art) && str(f.art.file)) out.art = { file: str(f.art.file), blob: find(str(f.art.file)), zoom: f.art.zoom, x: f.art.x, y: f.art.y };
   const icon = readIcon(f.icon, find);
   if (icon) out.icon = icon;
+  if (isRaw(f.back) && str(f.back.file)) out.back = { file: str(f.back.file), blob: find(str(f.back.file)) };
+  if (isRaw(f.back) && str(f.back.card)) out.reverse = str(f.back.card);
+  const symbols = isRaw(f.symbols) ? f.symbols : {};
+  out.symbols = ownSymbolsOf(doc).map((k) => k.slice(4)).map((key) => ({ key, ...(readSymbol(symbols[key], find) ?? { name: key, file: `the symbol ${key}` }) }));
+  const types = readTypeColors(f.typeColors);
+  if (types.length) out.typeColors = types;
   for (const slot of ["color1", "color2"] as const) {
     const own = readColor(f[slot]);
     if (own) out.colors.push({ slot, name: own.name, look: own.look });
@@ -261,6 +326,20 @@ export function cardsIn({ bundle, art }: ReadSet): ReadCard[] {
       out.icon = { file: "its set icon", blob: art.get(own), name: set?.icons?.find((i) => i.id === own)?.name ?? "Your icon" };
       doc.icon = "";
     }
+    if (doc.back) {
+      out.back = { file: "its back", blob: art.get(doc.back) };
+      delete doc.back;
+    }
+    out.symbols = ownSymbolsOf(doc).map((k) => {
+      const { id, ...s } = set?.symbols?.find((x) => symbolKey(x.id) === k) ?? { id: k.slice(4), name: "Symbol" };
+      return { ...s, key: id, file: `the symbol ${s.name}`, blob: art.get(id) };
+    });
+    if (set) {
+      out.typeColors = typeColorsOf(set, [doc]).flatMap((t): ReadTypeColor[] => {
+        const color = set.colors?.find((c) => ownColorKey(c.id) === t.color);
+        return color ? [{ type: t.type, color: { name: color.name, look: color.look } }] : isOwnColor(t.color) ? [] : [t];
+      });
+    }
     for (const slot of ["color1", "color2"] as const) {
       const color = set?.colors?.find((c) => ownColorKey(c.id) === doc[slot]);
       if (color) out.colors.push({ slot, name: color.name, look: color.look });
@@ -269,7 +348,7 @@ export function cardsIn({ bundle, art }: ReadSet): ReadCard[] {
     return out;
   };
   return bundle.cards.map((c) => ({
-    ...take(c.doc), id: c.id, ...(c.link ? { link: c.link } : {}),
+    ...take(c.doc), id: c.id, ...(c.link ? { link: c.link } : {}), ...(c.reverse ? { reverse: c.reverse } : {}),
     versions: bundle.versions.filter((v) => v.cardId === c.id).map((v) => ({ name: v.name, time: v.time, read: take(v.doc) })),
   }));
 }
@@ -297,8 +376,32 @@ export async function takeIn(lib: Library, setId: string, read: ReadCard, old?: 
       missing.push(file);
     }
   }
+  if (read.back) {
+    const id = read.back.blob ? await lib.addArt(read.back.blob) : old?.back;
+    if (id) doc.back = id;
+    if (!read.back.blob) missing.push(read.back.file);
+  }
+  const symbols = new Map<string, string>();
+  for (const { key, file, blob, ...s } of read.symbols ?? []) {
+    // without its picture, one of that name in the set will do
+    const id = blob ? await lib.addArt(blob) : lib.set(setId)?.symbols?.find((x) => sameType(x.name, s.name))?.id;
+    if (id) symbols.set(key, id);
+    if (id && blob) await lib.addSymbol(setId, { id, ...s });
+    if (!blob) missing.push(file);
+  }
+  takeSymbols(doc, (key) => symbols.get(key));
+  await typeColorsIn(lib, setId, read.typeColors ?? []);
   for (const { slot, name, look } of read.colors) doc[slot] = await colorIn(lib, setId, name, look);
   return { doc, missing };
+}
+
+/** Gives a set colors for types it has none for. */
+async function typeColorsIn(lib: Library, setId: string, list: readonly ReadTypeColor[]): Promise<void> {
+  for (const { type, color } of list) {
+    if (lib.set(setId)?.typeColors?.some((t) => sameType(t.type, type))) continue;
+    const key = typeof color === "string" ? color : await colorIn(lib, setId, color.name, color.look);
+    await lib.updateSet(setId, { typeColors: [...(lib.set(setId)?.typeColors ?? []), { type, color: key }] });
+  }
 }
 
 /** The key of a color in a set, which gets it if it hasn't one just like it. */
@@ -356,7 +459,7 @@ export async function readSetFiles(files: readonly NamedFile[]): Promise<SetFile
         await lib.addBundle(before);
       }
       const setId = before ? id : (await lib.addSet(name)).id;
-      const oldIcons = lib.set(setId)!.icons ?? [], oldColors = lib.set(setId)!.colors ?? [];
+      const oldIcons = lib.set(setId)!.icons ?? [], oldSymbols = lib.set(setId)!.symbols ?? [], oldBacks = lib.set(setId)!.backs ?? {}, oldColors = lib.set(setId)!.colors ?? [];
       const iconIn = async (v: unknown): Promise<string> => {
         const i = readIcon(v, find);
         if (!i) return builtIn(v);
@@ -365,10 +468,28 @@ export async function readSetFiles(files: readonly NamedFile[]): Promise<SetFile
         if (iconId) await lib.addIcon(setId, { id: iconId, name: i.name });
         return iconId ? ownIconKey(iconId) : "";
       };
-      await lib.updateSet(setId, { name, icons: [], defaults: {} });
+      await lib.updateSet(setId, { name, icons: [], defaults: {}, typeColors: [], symbols: [], counts: cleanCounts(f.counts), backs: undefined });
       for (const i of list(f.icons)) await iconIn(i);
       const listed = new Set<string>();
       for (const c of list(f.colors).map(readColor)) if (c) listed.add(await colorIn(lib, setId, c.name, c.look));
+      await typeColorsIn(lib, setId, readTypeColors(f.typeColors));
+      for (const v of list(f.symbols)) {
+        const s = readSymbol(v, find);
+        if (!s) continue;
+        const { file: from, blob, ...rest } = s;
+        if (!blob) missing.add(from);
+        const symbolId = blob ? await lib.addArt(blob) : oldSymbols.find((o) => o.name === s.name)?.id;
+        if (symbolId) await lib.addSymbol(setId, { id: symbolId, ...rest });
+      }
+      const backs: { portrait?: string; landscape?: string } = {};
+      for (const k of ["portrait", "landscape"] as const) {
+        const v = isRaw(f.backs) ? f.backs[k] : undefined;
+        if (!isRaw(v) || !str(v.file)) continue;
+        const blob = find(str(v.file)), picture = blob ? await lib.addArt(blob) : oldBacks[k];
+        if (!blob) missing.add(str(v.file));
+        if (picture) backs[k] = picture;
+      }
+      if (Object.keys(backs).length) await lib.updateSet(setId, { backs });
 
       const ids: string[] = [];
       for (const c of cards) {
@@ -384,15 +505,21 @@ export async function readSetFiles(files: readonly NamedFile[]): Promise<SetFile
         const rec = lib.card(x)!, group = groups.find((g) => place(g.names, cards[i]!) < Infinity);
         rec.pos = i + 1;
         delete rec.link;
+        delete rec.reverse;
         if (group) rec.link = group.link;
       });
+      for (const pair of list(f.doubleSided).map(list)) {
+        const [front, back] = pair.map((n) => ids[cards.findIndex((c) => place([n], c) < Infinity)]);
+        if (front && back) await lib.setReverse(front, back);
+      }
 
       const start = isRaw(f.newCards) ? f.newCards : {}, icon = await iconIn(start.icon);
       const text = (v: unknown) => (str(v) ? readText(str(v)) : undefined);
       const defaults = present({ icon: icon || undefined, creditLeft: text(start.illustration), creditRight: text(start.copyright), level: typeof start.levelSymbols === "boolean" ? start.levelSymbols : undefined }) as CardDefaults;
       const bundle = await lib.bundle(setId), art = new Map<string, Blob>(), set = bundle.sets[0]!;
       const docs = [...bundle.cards, ...bundle.versions].map((r) => r.doc);
-      set.colors = set.colors?.filter((c) => listed.has(ownColorKey(c.id)) || !oldColors.some((o) => o.id === c.id) || docs.some((d) => [d.color1, d.color2].includes(ownColorKey(c.id))));
+      set.colors = set.colors?.filter((c) => listed.has(ownColorKey(c.id)) || !oldColors.some((o) => o.id === c.id) || docs.some((d) => [d.color1, d.color2].includes(ownColorKey(c.id))) || set.typeColors?.some((t) => t.color === ownColorKey(c.id)));
+      for (const k of ["typeColors", "symbols"] as const) if (!set[k]?.length) delete set[k];
       if (Object.keys(defaults).length) set.defaults = defaults;
       else delete set.defaults;
       for (const p of picturesIn(bundle)) {
@@ -400,6 +527,7 @@ export async function readSetFiles(files: readonly NamedFile[]): Promise<SetFile
         if (blob) art.set(p, blob);
       }
       set.icons = set.icons?.filter((i) => art.has(i.id));
+      set.symbols &&= set.symbols.filter((s) => art.has(s.id));
       if (!asCopy) for (const r of [set, ...bundle.cards]) "setId" in r ? (r.setId = id) : (r.id = id);
       return { read: { bundle, art }, missing: [...missing] };
     },

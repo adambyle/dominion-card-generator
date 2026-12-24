@@ -1,17 +1,25 @@
-// The properties pane while the overview is open: the selected cards, and the set.
+// The properties pane beside the set page: on its Cards tab the selected cards and the set, on Style the set icon
+// and what new cards start with, on Print the usual numbers and backs.
 
 import { chars, plain, SET_ICONS } from "../editor/model";
-import type { CardRecord, SetRecord } from "../library/library";
+import { MAX_COPIES } from "../library/clean";
+import type { CardRecord, Counts, SetRecord } from "../library/library";
+import { COUNTS } from "../library/sheet";
 import { statsOf } from "../library/stats";
 import { choice, type Control, type Section } from "./controls";
 import { LEVEL_HINT } from "./inspector";
+import type { Tab } from "./overview";
 
 export interface SetPaneActions {
   rename(name: string): void;
   setDefaults(d: SetRecord["defaults"]): void;
+  /** Changes the set's icon, also on the cards that have the one it had. */
+  setIcon(icon: string): void;
   addIcon(): void;
-  /** Absent when the set has no icons of its own. */
-  manageIcons?: () => void;
+  setCounts(c: Counts): void;
+  picture(id: string): string;
+  chooseBack(side: "portrait" | "landscape"): void;
+  removeBack(side: "portrait" | "landscape"): void;
   /** Gives cards the defaults; without ids, all of them. */
   useDefaults(ids?: string[]): void;
   open(id: string): void;
@@ -27,10 +35,10 @@ export interface SetPaneActions {
   check(): void;
 }
 
-export function inspectSet(set: SetRecord, cards: readonly CardRecord[], ids: string[], icons: [string, string][], act: SetPaneActions): Section[] {
+export function inspectSet(tab: Tab, set: SetRecord, cards: readonly CardRecord[], ids: string[], icons: [string, string][], act: SetPaneActions): Section[] {
+  if (tab === "style") return styleSections(set, cards, icons, act);
+  if (tab === "print") return printSections(set, act);
   const out: Section[] = [];
-  const d = set.defaults ?? {};
-  const has = Object.keys(d).length > 0;
   if (ids.length) {
     const one = ids.length === 1 ? ids[0]! : null;
     out.push({
@@ -59,6 +67,16 @@ export function inspectSet(set: SetRecord, cards: readonly CardRecord[], ids: st
     });
   }
 
+  if (cards.length) {
+    const s = statsOf(cards.map((c) => c.doc));
+    if (s.costs.length) out.push({ title: s.landscape ? "Costs (portrait cards)" : "Costs", controls: [{ id: "set.costs", type: "bars", items: s.costs }] });
+    if (s.types.length) out.push({ title: "Types", controls: [{ id: "set.types", type: "bars", items: s.types }] });
+  }
+  return out;
+}
+
+function styleSections(set: SetRecord, cards: readonly CardRecord[], icons: [string, string][], act: SetPaneActions): Section[] {
+  const d = set.defaults ?? {}, has = Object.keys(d).some((k) => k !== "icon");
   const change = (part: Partial<typeof d>) => {
     const next = Object.fromEntries(Object.entries({ ...d, ...part }).filter(([, v]) => v !== undefined));
     act.setDefaults(next);
@@ -67,12 +85,14 @@ export function inspectSet(set: SetRecord, cards: readonly CardRecord[], ids: st
     id: `set.${key}`, type: "text", label, placeholder, value: plain(d[key] ?? []),
     set: (v) => change({ [key]: v ? chars(v.replace(/\(c\)/gi, "©")) : undefined }),
   });
-  const defaults: Control[] = [
+  const icon: Control[] = [
     ...choice({
       id: "set.icon", label: "Set icon", customLabel: "Custom icon", value: d.icon ?? "", builtIn: [["", "None"], ...SET_ICONS], custom: icons, none: "", addLabel: "Add an icon…",
-      add: () => act.addIcon(), set: (v) => change({ icon: v || undefined }),
+      add: () => act.addIcon(), set: (v) => act.setIcon(v),
     }),
-    ...(act.manageIcons ? [{ id: "set.icons", type: "buttons" as const, buttons: [{ label: "Manage custom icons…", title: "Rename or delete the set icons you added", on: act.manageIcons }] }] : []),
+    { id: "set.icon.note", type: "note", text: "New cards get it, and cards change with it unless you gave them another one." },
+  ];
+  const defaults: Control[] = [
     {
       id: "set.level", type: "segments", label: "Cost symbols", title: LEVEL_HINT, value: d.level ? "level" : "print", options: [["print", "Printed"], ["level", "Level"]],
       set: (v) => change({ level: v === "level" }),
@@ -80,20 +100,39 @@ export function inspectSet(set: SetRecord, cards: readonly CardRecord[], ids: st
     credit("creditLeft", "Illustration", "Illustration: …"),
     credit("creditRight", "Copyright", "(c) …"),
   ];
-  if (has) {
-    const some = ids.length > 1 || (ids.length === 1 && cards.length === 1) ? ids : undefined;
+  if (has && cards.length) {
     defaults.push({ id: "set.use", type: "buttons", buttons: [
-      { label: "Use on all cards", title: "Give every card of the set these values", on: () => act.useDefaults() },
-      ...(some && some.length < cards.length ? [{ label: `Use on ${some.length} selected`, title: "Give the selected cards these values", on: () => act.useDefaults(some) }] : []),
+      { label: "Use on all cards", title: "Give every card of the set these values, and its icon", on: () => act.useDefaults() },
     ] });
   }
   defaults.push({ id: "set.note", type: "note", text: has ? "Cards you already have only change when you press the button." : "What you fill in here is on every new card of this set." });
-  out.push({ title: "New cards start with", controls: defaults });
+  return [{ title: "Set icon", controls: icon }, { title: "New cards start with", controls: defaults }];
+}
 
-  if (cards.length) {
-    const s = statsOf(cards.map((c) => c.doc));
-    if (s.costs.length) out.push({ title: s.landscape ? "Costs (portrait cards)" : "Costs", controls: [{ id: "set.costs", type: "bars", items: s.costs }] });
-    if (s.types.length) out.push({ title: "Types", controls: [{ id: "set.types", type: "bars", items: s.types }] });
-  }
-  return out;
+function printSections(set: SetRecord, act: SetPaneActions): Section[] {
+  const now = set.counts ?? {};
+  const count = (key: keyof Counts, label: string, title: string): Control => {
+    const put = (v: number | undefined) => act.setCounts(Object.fromEntries(Object.entries({ ...now, [key]: v }).filter(([, n]) => n !== undefined)));
+    return {
+      id: `count.${key}`, type: "number", label, title: `${title}. Drag to change`, min: 0, max: MAX_COPIES, step: 1, value: now[key] ?? COUNTS[key], own: now[key] !== undefined,
+      set: put, reset: () => put(undefined),
+    };
+  };
+  const back = (side: "portrait" | "landscape", title: string): Section => {
+    const id = set.backs?.[side];
+    return { title, controls: [
+      ...(id ? [{ id: `back.${side}`, type: "picture" as const, src: act.picture(id), alt: title, tall: true }] : [{ id: `back.${side}.usual`, type: "note" as const, text: "The usual back." }]),
+      { id: `back.${side}.do`, type: "buttons", buttons: [
+        { label: id ? "Replace…" : "Choose a picture…", title: "A picture of the whole back", on: () => act.chooseBack(side) },
+        ...(id ? [{ label: "Remove", title: "Use the usual back", danger: true, on: () => act.removeBack(side) }] : []),
+      ] },
+    ] };
+  };
+  return [
+    { title: "Usual number of cards", controls: [
+      count("standard", "Kingdom cards", "And all others that aren't named here"), count("victory", "Victory cards", "Cards of the type Victory"), count("landscape", "Landscapes", "Events, Landmarks and other landscape cards"),
+      { id: "count.note", type: "note", text: "Split piles share one pile, and Travellers after the first come in half as many. Knights, Heirlooms and Rewards have the numbers of real games." },
+    ] },
+    back("portrait", "Back of portrait cards"), back("landscape", "Back of landscapes"),
+  ];
 }

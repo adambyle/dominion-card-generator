@@ -8,6 +8,9 @@ import { h } from "./ui";
 
 /** Longer side of the stored pictures, in px; they are shown smaller. */
 export const THUMB = 640;
+/** What the page of a set shows: its cards, how they look, or how many there are and their backs. */
+export type Tab = "cards" | "style" | "print";
+const TABS: [Tab, string][] = [["cards", "Cards"], ["style", "Style"], ["print", "Print"]];
 const PREF = { size: "dcg.thumbs", sort: "dcg.sort", apart: "dcg.apart" };
 const SORTS: [Sort, string][] = [["set", "Set order"], ["name", "Name"], ["cost", "Cost"], ["type", "Type"], ["added", "Date added"]];
 
@@ -27,6 +30,7 @@ export interface OverviewActions {
   draw(doc: EditorDoc, into: HTMLCanvasElement): Promise<void>;
   /** The selection changed. */
   onSelect(): void;
+  onTab(): void;
 }
 
 interface Tile {
@@ -61,7 +65,14 @@ export class Overview {
   private readonly part = h("p", { className: "part" }, "Landscapes");
   private readonly seen: IntersectionObserver;
 
-  constructor(private readonly root: HTMLElement, private readonly act: OverviewActions) {
+  /** The tab on show. */
+  tab: Tab = "cards";
+  private readonly tabs = new Map<Tab, HTMLButtonElement>();
+  /** What only the Cards tab has in the header. */
+  private readonly forCards: HTMLElement[];
+
+  /** `pages`: the other tabs. */
+  constructor(private readonly root: HTMLElement, private readonly pages: Record<Exclude<Tab, "cards">, HTMLElement>, private readonly act: OverviewActions) {
     this.seen = new IntersectionObserver((entries) => {
       for (const e of entries) {
         const t = this.tiles.get((e.target as HTMLElement).dataset.id!);
@@ -90,27 +101,48 @@ export class Overview {
     };
     size.addEventListener("input", resize);
     resize();
+    const bar = h("div", { className: "tabs" }, ...TABS.map(([tab, label]) => {
+      const b = h("button", { onclick: () => this.go(tab) }, label);
+      b.setAttribute("role", "tab");
+      this.tabs.set(tab, b);
+      return b;
+    }));
+    bar.setAttribute("role", "tablist");
+    bar.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const i = TABS.findIndex(([t]) => t === this.tab), next = TABS[(i + (e.key === "ArrowRight" ? 1 : 2)) % 3]![0];
+      this.go(next);
+      this.tabs.get(next)!.focus();
+      e.preventDefault();
+    });
+    const by = h("label", { title: "How the cards are shown here. The order of the set stays; to change it, drag cards, or sort them from the menu of the card list" }, "Show by", this.sorter);
+    const apart = h("span", {}, this.apartLabel);
+    this.forCards = [by, apart, size, this.grid];
     root.append(
-      h("header", {}, this.title, h("label", { title: "How the cards are shown here. The order of the set stays; to change it, drag cards, or sort them from the menu of the card list" }, "Show by", this.sorter), this.apartLabel, size,
+      h("header", {}, bar, this.title, by, apart, size,
         h("button", { title: "All cards of the set: as images, SVG or PDF, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"),
         h("button", { title: "Back to the card that was open (Esc)", onclick: () => act.close() }, "Back to card")),
-      this.grid,
+      this.grid, pages.style, pages.print,
     );
     this.grid.setAttribute("role", "listbox");
     this.grid.setAttribute("aria-multiselectable", "true");
     this.grid.setAttribute("aria-label", "Cards of the set");
     root.addEventListener("contextmenu", (e) => {
-      if (e.defaultPrevented || (e.target as HTMLElement).closest("header")) return;
+      if (e.defaultPrevented || this.tab !== "cards" || (e.target as HTMLElement).closest("header")) return;
       e.preventDefault();
       act.listMenu({ x: e.clientX, y: e.clientY });
     });
     root.addEventListener("wheel", (e) => {
-      if (!e.ctrlKey && !e.metaKey) return;
+      if ((!e.ctrlKey && !e.metaKey) || this.tab !== "cards") return;
       e.preventDefault();
       size.valueAsNumber *= Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.0015);
       resize();
     }, { passive: false });
     root.addEventListener("keydown", (e) => this.onKey(e));
+    // the button that had the keyboard may be gone
+    document.addEventListener("keydown", (e) => {
+      if (this.isOpen && e.target === document.body) this.onKey(e);
+    });
     this.grid.addEventListener("click", (e) => {
       if (e.target === this.grid && !e.ctrlKey && !e.shiftKey) this.select([]);
     });
@@ -133,12 +165,37 @@ export class Overview {
   }
 
   /** Opens with one card selected, scrolled into view. */
-  open(id: string): void {
+  open(id: string, tab: Tab = "cards"): void {
     this.root.hidden = false;
+    this.put(tab);
     this.anchor = id;
     this.selected.clear();
     this.selected.add(id);
   }
+
+  /** Changes the tab. */
+  go(tab: Tab): void {
+    if (tab === this.tab) return;
+    this.put(tab);
+    this.act.onTab();
+    void this.drawNext();
+  }
+
+  private put(tab: Tab): void {
+    this.tab = tab;
+    for (const [t, b] of this.tabs) {
+      b.setAttribute("aria-selected", String(t === tab));
+      b.tabIndex = t === tab ? 0 : -1;
+    }
+    for (const el of this.forCards) el.hidden = tab !== "cards";
+    this.pages.style.hidden = tab !== "style";
+    this.pages.print.hidden = tab !== "print";
+    this.root.scrollTop = 0;
+    this.marks();
+  }
+
+  /** What the header says on the other tabs. */
+  note = "";
 
   close(): void {
     this.root.hidden = true;
@@ -146,13 +203,15 @@ export class Overview {
 
   /** Puts the keyboard on the selected card. */
   focus(): void {
+    if (this.tab !== "cards") return this.tabs.get(this.tab)!.focus({ preventScroll: true });
     const t = this.tiles.get(this.anchor) ?? this.tiles.get(this.order[0] ?? "");
     t?.el.focus({ preventScroll: true });
     t?.el.scrollIntoView({ block: "nearest" });
   }
 
-  /** The selected cards in set order. */
+  /** The selected cards in set order; none while another tab is on show. */
   get ids(): string[] {
+    if (this.tab !== "cards") return [];
     return this.cards.filter((c) => this.selected.has(c.id)).map((c) => c.id);
   }
 
@@ -202,7 +261,7 @@ export class Overview {
       t.el.tabIndex = id === tab ? 0 : -1;
     }
     const n = this.cards.length, s = this.selected.size;
-    this.title.textContent = `${n} ${n === 1 ? "card" : "cards"}${s ? `, ${s} selected` : ""}`;
+    this.title.textContent = this.tab !== "cards" ? this.note : `${n} ${n === 1 ? "card" : "cards"}${s ? `, ${s} selected` : ""}`;
   }
 
   private tile(id: string, doc: EditorDoc): Tile {
@@ -241,6 +300,7 @@ export class Overview {
   // --- selecting -----------------------------------------------------------------------------------
 
   select(ids: readonly string[], anchor = this.anchor): void {
+    this.go("cards");
     this.selected.clear();
     for (const id of ids) this.selected.add(id);
     this.anchor = anchor;
@@ -254,6 +314,7 @@ export class Overview {
 
   /** As a click on its tile, from elsewhere; shows it. */
   pick(id: string, how: { add: boolean; to: boolean }): void {
+    this.go("cards");
     if (how.to) this.extend(id, how.add);
     else if (how.add) this.toggle(id);
     else this.select([id], id);
@@ -280,6 +341,7 @@ export class Overview {
   }
 
   private onKey(e: KeyboardEvent): void {
+    if (e.defaultPrevented) return; // a field put its value back
     if (e.key === "Escape") {
       e.preventDefault();
       return this.act.close();

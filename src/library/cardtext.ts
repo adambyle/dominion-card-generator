@@ -6,24 +6,30 @@
 //   {coin:5} {coin:8*}      also {cost:5}; {debt:4} {potion} {vp} {sun} {book}
 //   +{coin:2}  3{vp}        signs, and the number of a VP, stand in front; {coin:+2} and {vp:3} are read too
 //   {coin:5 dx=4 dy=-2}     a symbol moved by hand
+//   {symbol:leaf} {symbol:leaf 3}   a symbol of the user's own, by a name the file explains, and its number
 //   {br}                    line break inside a paragraph
 //   \                       the next character is just that; straight quotes otherwise become curly
 
 import { autoBold, type Node } from "../editor/model";
-import { smartQuotes, type Sym } from "../text/markup";
+import { isOwnSym, smartQuotes, type OwnSym, type Sym } from "../text/markup";
 
 const SYMS: Record<string, Sym> = { coin: "coin", cost: "coin", debt: "debt", potion: "potion", vp: "vp", sun: "sun", book: "book" };
 const hasNumber = (s: Sym) => s === "coin" || s === "debt";
 
 const escapeValue = (v: string) => v.replace(/[\\}]/g, "\\$&").replace(/^[+-]/, "\\$&").replace(/ (?=d[xy]=)/g, "\\ ");
 
-function token(n: Node & { t: "s" }): string {
+/** The names a file gives to own symbols; without one, it is the id. */
+export type SymbolNames = ReadonlyMap<OwnSym, string>;
+
+function token(n: Node & { t: "s" }, names?: SymbolNames): string {
   const moves = (["dx", "dy"] as const).filter((k) => n[k]).map((k) => ` ${k}=${n[k]}`).join("");
+  if (isOwnSym(n.s)) return `{symbol:${names?.get(n.s) ?? n.s.slice(4)}${n.v ? ` ${escapeValue(n.v)}` : ""}${moves}}`;
   return `{${n.s}${hasNumber(n.s) && n.v ? `:${escapeValue(n.v)}` : ""}${moves}}`;
 }
 
-/** `styled`: the text box, which has bold and italic; the other parts have one style each. */
-export function writeText(nodes: readonly Node[], styled = false): string {
+/** `styled`: the text box, which has bold and italic; the other parts have one style each. Own symbols are read as
+ *  "own:" and their name. */
+export function writeText(nodes: readonly Node[], styled = false, names?: SymbolNames): string {
   const auto = styled ? autoBold(nodes) : [];
   let out = "", bold = false, italic = false, plain = false;
   const style = (b: boolean, i: boolean, p: boolean) => {
@@ -46,7 +52,7 @@ export function writeText(nodes: readonly Node[], styled = false): string {
       return;
     }
     if (styled) style(...styleAt(k));
-    if (n.t === "s") out += token(n);
+    if (n.t === "s") out += token(n, names);
     else out += (styled ? /[*{\\'"]/ : /[{\\'"]/).test(n.c) ? `\\${n.c}` : n.c;
   });
   if (styled) style(false, false, false);
@@ -81,7 +87,11 @@ export function readText(text: string, styled = false): Node[] {
     const sym = Object.hasOwn(SYMS, name) ? SYMS[name]! : undefined;
     if (m && (name === "plain" || name === "/plain") && styled) plain = name === "plain";
     else if (m && name === "br") out.push({ t: "c", c: "\n" }), marks.push(null);
-    else if (m && name === "card") type(m[2] ?? "");
+    else if (m && name === "symbol") {
+      const [, key, v = ""] = /^([\w-]{1,64})(?: ([^]*))?$/.exec((m[2] ?? "").replace(/\\([^])/g, "$1")) ?? [];
+      const move = (k: string) => Number(new RegExp(` ${k}=(\\S+)`).exec(m[3]!)?.[1] ?? 0) || 0, [dx, dy] = [move("dx"), move("dy")];
+      if (key) put({ t: "s", s: `own:${key}`, v, ...(dx ? { dx } : {}), ...(dy ? { dy } : {}) });
+    } else if (m && name === "card") type(m[2] ?? "");
     else if (m && sym) {
       const [, sign, raw] = /^([+-]?)([^]*)$/.exec(m[2] ?? "")!;
       const v = raw!.replace(/\\([^])/g, "$1"), before = sign === "-" ? "−" : sign!;

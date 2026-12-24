@@ -188,14 +188,14 @@ describe("landscape colors", () => {
   });
   it("an own color the set no longer has counts as automatic, and so does a landscape's on a portrait card", () => {
     const look = { texture: "action" as const, banner: "#123456" };
-    expect(tintOf(event("own:x"), { "own:x": look })).toBe(look);
+    expect(tintOf(event("own:x"), { looks: { "own:x": look } })).toBe(look);
     expect(tintOf(event("own:x"))).toBeUndefined();
-    expect(colorsOf({ ...newDoc(), types: chars("Victory"), color1: "hex" }, ["Victory"], {}).banner1).toBe("victory");
+    expect(colorsOf({ ...newDoc(), types: chars("Victory"), color1: "hex" }, ["Victory"], { looks: {} }).banner1).toBe("victory");
   });
 });
 
 describe("Night by hand", () => {
-  const colors = (types: string, d: Partial<EditorDoc>) => colorsOf({ ...newDoc(), ...d }, types.split(" - "), {});
+  const colors = (types: string, d: Partial<EditorDoc>) => colorsOf({ ...newDoc(), ...d }, types.split(" - "), { looks: {} });
   it("makes the box black and leaves the banners to the other color, in either order", () => {
     const real = colors("Night - Duration", {});
     expect(colors("X", { color1: "night", color2: "duration" })).toEqual(real);

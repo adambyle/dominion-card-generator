@@ -2,13 +2,41 @@
 // to the store; versions and art are read when needed. A card belongs to exactly one set. Art is
 // stored once per picture, under a hash of its bytes, and documents refer to it by that id.
 
-import { newDoc, ownIconId, ownIconKey, plain, type EditorDoc, type Node } from "../editor/model";
-import { ownColorKey, type Looks, type OwnColor } from "../render/recolor";
+import { colorTypes, newDoc, ownIconId, ownIconKey, ownSymbolsOf, plain, type EditorDoc, type Node, type SetStyle } from "../editor/model";
+import type { ColorKey } from "../render/colors";
+import { isOwnColor, ownColorKey, type Looks, type OwnColor } from "../render/recolor";
+import type { OwnSym } from "../text/markup";
 import type { Store, Write } from "./db";
 
 export interface OwnIcon {
   id: string;
   name: string;
+}
+
+/** A symbol for the texts and costs of a set's cards, such as a coin of its own. */
+export interface OwnSymbol {
+  /** Its picture in the library. */
+  id: string;
+  name: string;
+  /** It holds a number, as a coin does. */
+  number?: boolean;
+  /** Its height compared to a coin's (1 = the same). */
+  size?: number;
+}
+export const symbolKey = (id: string): OwnSym => `own:${id}`;
+const symbolId = (key: OwnSym): string => key.slice(4);
+
+/** Cards of this type have this color, unless a card says otherwise. */
+export interface TypeColor {
+  type: string;
+  color: ColorKey;
+}
+
+/** How many of a card a game has; absent = as in real games (sheet.ts). */
+export interface Counts {
+  standard?: number;
+  victory?: number;
+  landscape?: number;
 }
 
 /** What new cards of a set start with. */
@@ -29,6 +57,11 @@ export interface SetRecord {
   icons?: OwnIcon[];
   /** Card colors the user made. */
   colors?: OwnColor[];
+  typeColors?: TypeColor[];
+  symbols?: OwnSymbol[];
+  counts?: Counts;
+  /** The pictures on the back of its cards; absent = the usual back. */
+  backs?: { portrait?: string; landscape?: string };
   defaults?: CardDefaults;
   /** The folder it is in, in the list of sets. How the user files sets is not part of the set: it isn't exported. */
   folder?: string;
@@ -43,6 +76,9 @@ export interface CardRecord {
   pos: number;
   /** Cards with the same link belong together (a card and its Heirloom, a Traveller line, a split pile). */
   link?: string;
+  /** A double-sided card: the id of the card on its back. The two are always linked. Read it with `reverseOf`: that
+   *  card may be gone. */
+  reverse?: string;
   doc: EditorDoc;
   created: number;
   modified: number;
@@ -83,15 +119,22 @@ export interface TrashRecord {
 export const TRASH_DAYS = 30;
 
 /** The library pictures a document shows. */
-export const picturesOf = (doc: EditorDoc): string[] => [doc.art?.id, ownIconId(doc.icon)].filter((id) => id !== undefined);
+export const picturesOf = (doc: EditorDoc): string[] => [doc.art?.id, ownIconId(doc.icon), doc.back, ...ownSymbolsOf(doc).map(symbolId)].filter((id) => id !== undefined);
 
 /** The pictures a set needs besides those of its cards. */
-export const setPictures = (s: SetRecord): string[] => [...(s.icons ?? []).map((i) => i.id), ownIconId(s.defaults?.icon ?? "")].filter((id) => id !== undefined);
+export const setPictures = (s: SetRecord): string[] => [...(s.icons ?? []).map((i) => i.id), ownIconId(s.defaults?.icon ?? ""), ...(s.symbols ?? []).map((x) => x.id), s.backs?.portrait, s.backs?.landscape].filter((id) => id !== undefined);
 
 /** Gives a card what new cards of its set start with; what has no default stays as it is. */
 export const applyDefaults = (doc: EditorDoc, d: CardDefaults | undefined): void => void Object.assign(doc, copy(d ?? {}));
 
-const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+export const sameType = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+/** The colors a set gives to the types of these cards. */
+export const typeColorsOf = (s: SetRecord, docs: readonly EditorDoc[]): TypeColor[] => {
+  const types = docs.flatMap(colorTypes);
+  return (s.typeColors ?? []).filter((c) => types.some((t) => sameType(t, c.type)));
+};
+
+const copy = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 const uid = () => crypto.randomUUID();
 const DAY = 86_400_000;
 
@@ -104,6 +147,7 @@ function renew(b: Bundle): Bundle {
   for (const c of cards) {
     [c.id, c.setId] = [id(c.id), id(c.setId)];
     if (c.link) c.link = id(c.link);
+    if (c.reverse) c.reverse = id(c.reverse);
   }
   for (const v of versions) [v.id, v.cardId] = [uid(), id(v.cardId)];
   return { sets, cards, versions };
@@ -159,11 +203,11 @@ export class Library {
     return s;
   }
 
-  async updateSet(id: string, change: Partial<Pick<SetRecord, "name" | "filed" | "icons" | "colors" | "defaults" | "folder">>): Promise<void> {
+  async updateSet(id: string, change: Partial<Pick<SetRecord, "name" | "filed" | "icons" | "colors" | "defaults" | "folder" | "typeColors" | "symbols" | "counts" | "backs">>): Promise<void> {
     const s = this.set(id);
     if (!s) return;
     Object.assign(s, change);
-    if (change.name !== undefined || change.icons || change.colors || change.defaults) s.modified = Date.now();
+    if (Object.keys(change).some((k) => k !== "filed" && k !== "folder")) s.modified = Date.now();
     await this.write({ put: [["sets", s]] });
   }
 
@@ -176,6 +220,20 @@ export class Library {
   /** The looks of a set's own colors, by the key cards refer to them with. */
   looksOf(setId: string): Looks {
     return Object.fromEntries((this.set(setId)?.colors ?? []).map((c) => [ownColorKey(c.id), c.look]));
+  }
+
+  /** What a set decides about how its cards look. */
+  styleOf(setId: string): SetStyle {
+    const s = this.set(setId), looks = this.looksOf(setId);
+    const types = (s?.typeColors ?? []).filter((t) => !isOwnColor(t.color) || looks[t.color]).map((t) => [t.type.toLowerCase(), t.color]);
+    const sizes = (s?.symbols ?? []).filter((x) => x.size !== undefined).map((x) => [symbolKey(x.id), x.size]);
+    return { looks, ...(types.length ? { types: Object.fromEntries(types) } : {}), ...(sizes.length ? { symbols: Object.fromEntries(sizes) } : {}) };
+  }
+
+  /** Offers a symbol in a set; one that is there already stays as it is. */
+  async addSymbol(setId: string, symbol: OwnSymbol): Promise<void> {
+    const symbols = this.set(setId)?.symbols ?? [];
+    if (!symbols.some((s) => s.id === symbol.id)) await this.updateSet(setId, { symbols: [...symbols, symbol] });
   }
 
   /** Puts a color in a set, in place of the one with its id. */
@@ -233,13 +291,20 @@ export class Library {
     await this.write({ put: sets.map((s) => ["sets", s]) });
   }
 
-  /** Brings the icons and colors that cards use from their old set into this one. A color it has already is used
-   *  as it is there. */
+  /** Brings the icons, colors and symbols that cards use from their old set into this one, and the colors of their
+   *  types. What it has already is used as it is there. */
   async takeLooks(docs: readonly EditorDoc[], from: SetRecord, setId: string): Promise<void> {
     for (const doc of docs) {
       for (const k of [doc.color1, doc.color2]) {
         const color = from.colors?.find((c) => ownColorKey(c.id) === k);
         if (color && !this.looksOf(setId)[k]) await this.putColor(setId, copy(color));
+      }
+      for (const key of ownSymbolsOf(doc)) await this.addSymbol(setId, copy(from.symbols?.find((s) => symbolKey(s.id) === key)) ?? { id: symbolId(key), name: "Symbol" });
+      for (const t of from.id === setId ? [] : typeColorsOf(from, [doc])) {
+        const has = this.set(setId)?.typeColors ?? [], color = from.colors?.find((c) => ownColorKey(c.id) === t.color);
+        if (has.some((x) => sameType(x.type, t.type))) continue;
+        if (color && !this.looksOf(setId)[t.color]) await this.putColor(setId, copy(color));
+        await this.updateSet(setId, { typeColors: [...has, copy(t)] });
       }
       const own = ownIconId(doc.icon);
       if (own) await this.addIcon(setId, { id: own, name: from.icons?.find((i) => i.id === own)?.name ?? "Your icon" });
@@ -379,11 +444,39 @@ export class Library {
     await this.place(all, rest, at);
   }
 
+  /** The card on the back of a double-sided one. */
+  reverseOf(id: string): CardRecord | undefined {
+    const c = this.cards.get(id), r = c?.reverse ? this.cards.get(c.reverse) : undefined;
+    return r && r !== c && r.setId === c!.setId && r.link === c!.link ? r : undefined;
+  }
+
+  /** The card that has this one on its back. */
+  frontOf(id: string): CardRecord | undefined {
+    return this.linked(id).find((c) => c.reverse === id && c.id !== id);
+  }
+
+  /** Puts a card on the back of another, or (null) takes it off; they stay linked then. A card has one place: what
+   *  either was on, or had on its back, is let go. */
+  async setReverse(id: string, back: string | null): Promise<void> {
+    const c = this.cards.get(id), b = back === null ? undefined : this.cards.get(back);
+    if (!c || (back !== null && (!b || b === c || b.setId !== c.setId))) return;
+    const changed = new Set([c, ...(b ? [b] : [])]);
+    for (const x of b ? this.cardsOf(c.setId) : []) if (x.reverse === c.id || x.reverse === b!.id) changed.add(x);
+    for (const x of changed) delete x.reverse;
+    if (b) {
+      c.reverse = b.id;
+      await this.link(b.id, c.id);
+    }
+    await this.write({ put: [...changed].map((x) => ["cards", x]) });
+  }
+
   /** Takes a card out of its group; it goes after the ones that stay together. */
   async unlink(id: string): Promise<void> {
     const c = this.cards.get(id), others = this.linked(id).filter((x) => x.id !== id);
     if (!c || !others.length) return;
     delete c.link;
+    delete c.reverse;
+    for (const x of others) if (x.reverse === id) delete x.reverse;
     if (others.length === 1) delete others[0]!.link;
     const rest = this.cardsOf(c.setId).filter((x) => x !== c);
     await this.place([c], rest, rest.indexOf(others.at(-1)!) + 1);

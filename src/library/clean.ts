@@ -2,15 +2,16 @@
 // and drops the rest, so a damaged or hand-edited file can't break the editor.
 
 import { CARD_COLORS, newDoc, newId, type EditorDoc, type Node, type TextElement } from "../editor/model";
-import type { CardDefaults } from "./library";
+import type { CardDefaults, Counts, OwnSymbol, TypeColor } from "./library";
 import type { Rect } from "../render/info";
 import { LANDSCAPE_TYPES } from "../render/landscape";
 import type { FieldPart, PartLayout, Tweak } from "../render/tweak";
 import type { ColorKey } from "../render/colors";
 import { isHex, type ColorLook, type OwnColor } from "../render/recolor";
-import type { Sym } from "../text/markup";
+import { isOwnSym, type Sym } from "../text/markup";
 
 type Raw = Record<string, unknown>;
+const OWN_ID = /^[\w-]{1,64}$/;
 const SYMS: Sym[] = ["coin", "debt", "potion", "vp", "sun", "book"];
 const isRaw = (v: unknown): v is Raw => !!v && typeof v === "object" && !Array.isArray(v);
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -23,7 +24,7 @@ function nodes(v: unknown): Node[] {
     if (!isRaw(n)) continue;
     const style = { ...(typeof n.b === "boolean" ? { b: n.b } : {}), ...(typeof n.i === "boolean" ? { i: n.i } : {}) };
     if (n.t === "c" && typeof n.c === "string") for (const c of n.c) out.push({ t: "c", c, ...style });
-    else if (n.t === "s" && SYMS.includes(n.s as Sym)) {
+    else if (n.t === "s" && (SYMS.includes(n.s as Sym) || (typeof n.s === "string" && isOwnSym(n.s) && OWN_ID.test(n.s.slice(4))))) {
       out.push({ t: "s", s: n.s as Sym, v: typeof n.v === "string" ? n.v : "", ...style, ...(n.auto === true ? { auto: true } : {}), ...present({ dx: between(n.dx, -2000, 2000), dy: between(n.dy, -2000, 2000) }) });
     }
   }
@@ -95,9 +96,42 @@ export function cleanColors(v: unknown): OwnColor[] {
   return out;
 }
 
-const OWN_ID = /^[\w-]{1,64}$/;
 const colorKey = (v: unknown): ColorKey | undefined =>
   (typeof v === "string" && v.startsWith("own:") && OWN_ID.test(v.slice(4)) ? (v as ColorKey) : CARD_COLORS.find((c) => c === v));
+
+const name = (v: unknown, or: string) => (typeof v === "string" && v.trim() ? v.trim() : or);
+
+/** The colors of types; the first of each type counts. */
+export function cleanTypeColors(v: unknown): TypeColor[] {
+  const out: TypeColor[] = [];
+  for (const t of Array.isArray(v) ? v : []) {
+    const type = isRaw(t) ? name(t.type, "") : "", color = isRaw(t) ? colorKey(t.color) : undefined;
+    if (type && color && !out.some((o) => o.type.toLowerCase() === type.toLowerCase())) out.push({ type, color });
+  }
+  return out;
+}
+
+export const SYMBOL_SIZE = { min: 0.3, max: 2.5 };
+/** A set's own symbols, without looking whether their pictures are there. */
+export function cleanSymbols(v: unknown): OwnSymbol[] {
+  const out: OwnSymbol[] = [];
+  for (const s of Array.isArray(v) ? v : []) {
+    if (!isRaw(s) || typeof s.id !== "string" || !OWN_ID.test(s.id) || out.some((o) => o.id === s.id)) continue;
+    out.push({ id: s.id, name: name(s.name, "Symbol"), ...(s.number === true ? { number: true } : {}), ...present({ size: between(s.size, SYMBOL_SIZE.min, SYMBOL_SIZE.max) }) });
+  }
+  return out;
+}
+
+export const MAX_COPIES = 99;
+const copies = (v: unknown): number | undefined => {
+  const n = between(v, 0, MAX_COPIES);
+  return n === undefined ? undefined : Math.round(n);
+};
+export function cleanCounts(v: unknown): Counts | undefined {
+  if (!isRaw(v)) return undefined;
+  const c: Counts = present({ standard: copies(v.standard), victory: copies(v.victory), landscape: copies(v.landscape) });
+  return Object.keys(c).length ? c : undefined;
+}
 
 export function cleanDoc(v: unknown): EditorDoc | null {
   if (!isRaw(v) || v.v !== 1) return null;
@@ -129,6 +163,8 @@ export function cleanDoc(v: unknown): EditorDoc | null {
   if (isRaw(v.art) && typeof v.art.id === "string") {
     doc.art = present({ id: v.art.id, zoom: between(v.art.zoom, 1, 20), x: between(v.art.x, 0, 1), y: between(v.art.y, 0, 1) });
   }
+  Object.assign(doc, present({ copies: copies(v.copies) }));
+  if (typeof v.back === "string" && OWN_ID.test(v.back)) doc.back = v.back;
   if (v.shape === "portrait" || v.shape === "landscape") doc.shape = v.shape;
   const plate = LANDSCAPE_TYPES.find((t) => t === v.plate);
   if (plate) doc.plate = plate;

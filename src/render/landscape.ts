@@ -14,7 +14,7 @@
 import { drawScaled } from "./scale";
 import { DEFAULT_TEXT_STYLE, layoutText, type TextBoxStyle } from "../text/layout";
 import { parseMarkup, type Block } from "../text/markup";
-import { canvasMeasurer, paintText, type SymbolImages } from "../text/paint";
+import { canvasMeasurer, paintText, type SymbolImages, type SymbolSizes } from "../text/paint";
 import { costPieces, drawValueRow, type Cost, type CostAnchor, type ValuePiece } from "./cost";
 import { drawIcon, ownAnchor, valueField, type IconSource } from "./card";
 import { SET_STYLE, withCardText, withSetSymbols } from "./sets";
@@ -145,6 +145,8 @@ export interface LandscapeDoc {
   costRow?: ValuePiece[];
   /** Several symbols of a cost stand level (default: as printed). */
   level?: boolean;
+  /** How large the own symbols are, compared to a coin. */
+  symbolSizes?: SymbolSizes;
   text?: string;
   /** Text-box blocks (editor); override `text`. */
   blocks?: Block[];
@@ -304,12 +306,12 @@ export async function renderLandscape(
   const icon = doc.icon ? await drawIcon(ctx, res.icons, doc.icon, t === "way" ? "way" : "landscape", T.icon, (swap ?? t) === "study" && !look && !isOwnIcon(doc.icon)) : undefined;
 
   const costAt = ownAnchor(L.cost, T.cost);
-  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols, "left", doc.level);
+  const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols, "left", doc.level, doc.symbolSizes);
 
   const autoStyle = withCardText({ ...withSetSymbols({ ...DEFAULT_TEXT_STYLE, ...landscapeStyleFor(t) }, setStyle), ...setStyle?.landscape }, doc.textStyle);
   const textStyle = withBox(autoStyle, doc.layout?.box);
   const blocks = doc.blocks ?? (doc.text?.trim() ? parseMarkup(doc.text) : []);
-  const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx), textStyle) : null;
+  const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx, res.symbols, doc.symbolSizes), textStyle) : null;
   if (layout) paintText(ctx, layout, res.symbols, boxFill);
 
   // credits: bold Times on the bar under the box (white on Prophecies, whose bar is dark, and on Studies)

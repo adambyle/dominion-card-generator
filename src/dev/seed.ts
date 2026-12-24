@@ -5,9 +5,9 @@
 // A feature of sets or cards that is stored gets an example here in the same change.
 
 import { makeIcon } from "../app/icons";
-import { chars, costNodes, elementsFromMarkup, ownIconKey, type EditorDoc, type TextElement } from "../editor/model";
+import { chars, costNodes, newElement, elementsFromMarkup, ownIconKey, type EditorDoc, type Node, type TextElement } from "../editor/model";
 import { mention, partnerOf } from "../library/partners";
-import type { Library, CardRecord } from "../library/library";
+import { symbolKey, type Library, type CardRecord } from "../library/library";
 import { ownColorKey } from "../render/recolor";
 
 interface Card {
@@ -51,6 +51,30 @@ async function picture([sky, land]: [string, string], n: number): Promise<Blob> 
     g.fill();
   }
   return c.convertToBlob({ type: "image/jpeg", quality: 0.9 });
+}
+
+const svg = (body: string) => new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${body}</svg>`], { type: "image/svg+xml" });
+/** A pearl for costs, with a number; and a small feather. */
+const PEARL = '<circle cx="50" cy="50" r="46" fill="#5d86a8" stroke="#24394a" stroke-width="6"/><circle cx="50" cy="50" r="34" fill="#dcecf5"/>';
+const FEATHER = '<path d="M84 8C40 10 18 40 20 74l-8 18 7 3 8-17c34 2 58-24 57-70z" fill="#7a4a8c"/><path d="M26 72 72 24" stroke="#e8d8f0" stroke-width="4"/>';
+
+/** The back of the cards of a set: a frame and a moon. */
+async function backPicture(w: number, h: number): Promise<Blob> {
+  const c = new OffscreenCanvas(w, h), g = c.getContext("2d")!;
+  g.fillStyle = "#1d2742";
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = "#c9a95a";
+  g.lineWidth = w / 60;
+  g.strokeRect(w * 0.08, h * 0.08, w * 0.84, h * 0.84);
+  g.fillStyle = "#c9a95a";
+  g.beginPath();
+  g.arc(w / 2, h / 2, Math.min(w, h) * 0.2, 0, 7);
+  g.fill();
+  g.fillStyle = "#1d2742";
+  g.beginPath();
+  g.arc(w / 2 + Math.min(w, h) * 0.08, h / 2 - Math.min(w, h) * 0.04, Math.min(w, h) * 0.17, 0, 7);
+  g.fill();
+  return c.convertToBlob({ type: "image/png" });
 }
 
 const MOON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M62 8a44 44 0 1 0 30 58A36 36 0 0 1 62 8z"/></svg>';
@@ -113,6 +137,25 @@ export async function seed(lib: Library): Promise<void> {
   await lib.link((await lib.addCard(moon, key, heir.id)).id, heir.id);
   await add(moon, { title: "Midnight Feast", types: "Event", coin: 3, art: ["#33406b", "#4d3a2a"], text: "Gain a card costing up to {cost:4}." });
   await add(moon, { title: "Observatory", types: "Landmark", art: ["#2a2f55", "#30344a"], text: "When scoring, 1 {vp} per differently named Night card you have." });
+
+  // colors of types: one of its own, one built in; symbols: a pearl with a number, a feather
+  const mist = { id: crypto.randomUUID(), name: "Spirit", look: { texture: "action" as const, banner: "#9a8cc4" } };
+  await lib.putColor(moon, mist);
+  const pearl = await lib.addArt(await makeIcon(svg(PEARL), true)), feather = await lib.addArt(await makeIcon(svg(FEATHER), true));
+  await lib.updateSet(moon, {
+    typeColors: [{ type: "Spirit", color: ownColorKey(mist.id) }, { type: "Relic", color: "treasure" }],
+    symbols: [{ id: pearl, name: "Pearl", number: true }, { id: feather, name: "Feather", size: 0.9 }],
+    counts: { victory: 8 }, backs: { portrait: await lib.addArt(await backPicture(1181, 1819)), landscape: await lib.addArt(await backPicture(1819, 1181)) },
+  });
+  const pearls = (v: string): Node => ({ t: "s", s: symbolKey(pearl), v }), quill: Node = { t: "s", s: symbolKey(feather), v: "" };
+  const para = (...parts: (string | Node)[]) => newElement("para", parts.flatMap((p) => (typeof p === "string" ? chars(p) : [p])));
+  await add(moon, { title: "Will-o’-the-Wisp", types: "Action - Spirit", coin: 2, art: ["#5a5fa0", "#2a2c4d"], text: "", more: { elements: [para("+1 Card"), para("+1 Action"), para("+1 ", quill), newElement("rule"), para("You may pay ", pearls("2"), " to gain a ", quill, " from the supply.")] } });
+  await add(moon, { title: "Drowned Bell", types: "Treasure - Spirit", art: ["#3f6f86", "#22343f"], text: "", more: { cost: [{ t: "s", s: "coin", v: "3" }, pearls("2")], elements: [newElement("value", [pearls("3")]), newElement("rule"), para("When you gain this, each other player gets ", pearls("1"), ".")] } });
+  await add(moon, { title: "Moon Dial", types: "Relic", coin: 5, art: ["#c7b27a", "#5b4a2a"], text: "{coin:2}\n---\n+1 Buy", more: { copies: 1, back: await lib.addArt(await picture(["#6b5a8a", "#2d2440"], 40)) } });
+  // a double-sided card
+  const mild = await add(moon, { title: "Restless", types: "State", art: ["#6d7488", "#3b3f4d"], text: "At the start of your turn, discard a card." });
+  const worse = await add(moon, { title: "Sleepless", types: "State", art: ["#4a3f5e", "#241f33"], text: "At the start of your turn, discard 2 cards." });
+  await lib.setReverse(mild.id, worse.id);
 
   const coast = await set("Harbor Lights", "Finished");
   await add(coast, { title: "Pilot Boat", types: "Action - Duration", coin: 3, art: ["#79b3cf", "#2f5f78"], text: "+1 Action\n---\nAt the start of your next turn, +2 Cards." });

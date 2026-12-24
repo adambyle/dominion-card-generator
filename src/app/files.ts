@@ -62,6 +62,16 @@ export async function remember(store: Store, setId: string, handle: FileSystemFi
   await store.write({ put: [["handles", { id: setId, handle } as { id: string }]] });
 }
 
+/** Asks for one picture. */
+export function pickImage(): Promise<File | null> {
+  return new Promise((ok) => {
+    const input = h("input", { type: "file", accept: "image/*" });
+    input.addEventListener("change", () => ok(input.files?.[0] ?? null));
+    input.addEventListener("cancel", () => ok(null));
+    input.click();
+  });
+}
+
 /** A set file; or an editable set or card files, with the pictures beside them. */
 export async function pickFiles(): Promise<{ file: File; handle?: FileSystemFileHandle }[]> {
   if (pickers.showOpenFilePicker) {

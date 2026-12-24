@@ -13,7 +13,13 @@
 // A line that is only {cost:N} or {vp:N} is a big symbol (Treasure / Victory value).
 // A line whose text is all bold, or a lone "+coin", is a "vanilla" line (+1 Card, +$2), set larger.
 
-export type Sym = "coin" | "vp" | "debt" | "potion" | "sun" | "book";
+/** A symbol of the user's own: "own:" and the id of its picture in the library. */
+export type OwnSym = `own:${string}`;
+export type Sym = "coin" | "vp" | "debt" | "potion" | "sun" | "book" | OwnSym;
+export const isOwnSym = (s: string): s is OwnSym => s.startsWith("own:");
+/** The symbols with a number inside. The app adds the open set's own ones; it only decides where the caret can
+ *  go: a number that is there is always drawn. */
+export const numbered = new Set<Sym>(["coin", "debt"]);
 
 export interface TextRun {
   kind: "text";

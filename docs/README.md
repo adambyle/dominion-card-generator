@@ -34,8 +34,8 @@ history is in git, and decisions and preferences are in Claude's memory.
 
 ## Settled decisions
 
-- Portrait and landscape cards only. No base cards (Copper, Estate...), double cards, pile markers,
-  mats or card backs. Landscapes have one color, which the user can change.
+- Portrait and landscape cards only. No base cards (Copper, Estate...), double cards (two on one picture), pile markers
+  or mats. Card backs are pictures the user adds; a double-sided card is two cards, one on the back of the other. Landscapes have one color, which the user can change.
 - Second-edition formatting only. The base set follows its 2016 printing.
 - Four or more types wrap onto two lines our way, even where the print differs.
 - Canvas 2D for the card, HTML on top for editing; TypeScript and Vite, no UI framework.

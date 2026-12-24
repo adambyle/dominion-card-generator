@@ -16,6 +16,8 @@ export interface MenuActions {
   copy(cut: boolean): void;
   paste(): void;
   pickArt(): void;
+  /** Adds a symbol to the set, and puts it where the caret is. */
+  newSymbol(): void;
   newCard(): void;
   startFromReal(): void;
   /** What can be done with the whole card. */
@@ -65,7 +67,10 @@ export function fileMenu(act: FileActions, count: number): MenuItem[] {
 const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"], ["book", "Book"]];
 
 const symbolRow = (editor: Editor): MenuItem => ({
-  row: SYMBOLS.filter(([s]) => editor.takes(s)).map(([s, name, keys]) => ({ label: keys ? `${name} (type ${keys})` : name, src: `${ASSET_BASE}/symbols/${s}.png`, on: () => editor.addSymbol(s) })),
+  row: [
+    ...SYMBOLS.filter(([s]) => editor.takes(s)).map(([s, name, keys]) => ({ label: keys ? `${name} (type ${keys})` : name, src: `${ASSET_BASE}/symbols/${s}.png`, on: () => editor.addSymbol(s) })),
+    ...editor.ownSymbols.map(({ key, name, src }) => ({ label: name, src, on: () => editor.addSymbol(key) })),
+  ],
 });
 
 const clipboard = (editor: Editor, act: MenuActions): MenuItem[] => [
@@ -142,6 +147,8 @@ export function insertMenu(editor: Editor, act: MenuActions, card: boolean): Men
     { label: "Paragraph", hint: "Enter", on: () => editor.addParagraph() },
     "line",
     ...SYMBOLS.map(([s, label, keys]): MenuItem => ({ label, hint: keys && `type ${keys}`, disabled: !editor.takes(s), on: () => editor.addSymbol(s) })),
+    ...editor.ownSymbols.map(({ key, name }): MenuItem => ({ label: name, disabled: !editor.takes(key), on: () => editor.addSymbol(key) })),
+    { label: "New symbol…", disabled: !editor.takes("coin"), on: act.newSymbol },
     "line",
     { label: editor.doc.art ? "Replace art…" : "Art…", on: act.pickArt },
     ...(shapeOf(editor.doc) === "portrait" ? [{ label: "Heirloom scroll", disabled: scroll === "heirloom", on: () => setScroll(editor, "heirloom") }, { label: "Study banner", disabled: scroll === "study", on: () => setScroll(editor, "study") }, { label: "Traveller arrow", disabled: hasArrow(editor.doc), on: () => showArrow(editor, true) }] : []),

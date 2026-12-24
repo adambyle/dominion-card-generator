@@ -26,6 +26,10 @@ export type Control =
   /** Remarks, each with something to do about it: a change of words (`was`, `now`) or a text. */
   | { id: string; type: "hints"; items: HintItem[] }
   | { id: string; type: "note"; text: string; warn?: boolean }
+  /** A picture on a surface like a card's; "" while there is none. */
+  | { id: string; type: "picture"; src: string; alt: string; tall?: boolean }
+  /** Things of a set to open, each with its color. */
+  | { id: string; type: "chips"; items: { label: string; color: string; note: string; title: string; pressed?: boolean; on: () => void }[] }
   | { id: string; type: "entry"; placeholder: string; button: string; submit: (v: string) => void };
 
 export interface HintItem {
@@ -96,6 +100,7 @@ export class ControlPane {
 
   /** `after` runs once a control has been used. */
   constructor(private readonly root: HTMLElement, private readonly after: () => void) {
+    root.classList.add("controls");
     for (const on of ["pointerdown", "focusin"]) {
       document.addEventListener(on, ({ target }) => {
         this.busy = (target instanceof Element && root.contains(target) && target.closest<HTMLElement>("details[open]")?.dataset.more) || "";
@@ -113,7 +118,7 @@ export class ControlPane {
     if (k !== this.shape) {
       this.shape = k;
       this.updates.clear();
-      this.root.replaceChildren(...sections.map((s) => h("section", {}, h("h2", {}, s.title), ...s.controls.map((c) => this.build(c)), s.more ? this.fold(s.more) : null)));
+      this.root.replaceChildren(...sections.map((s) => h("section", {}, s.title ? h("h2", {}, s.title) : null, ...s.controls.map((c) => this.build(c)), s.more ? this.fold(s.more) : null)));
     }
     for (const s of sections) for (const c of allOf(s)) this.updates.get(c.id)!(c);
     for (const { more } of sections) if (more) this.root.querySelector(`details[data-more="${more.label}"]`)?.classList.toggle("own", more.controls.some(isOwn));
@@ -160,6 +165,30 @@ export class ControlPane {
             it.now === undefined ? h("p", {}, it.text ?? "") : h("p", {}, h("del", {}, it.was ?? ""), " → ", h("ins", {}, it.now)),
             it.on ? button(h("button", { title: it.title ?? "", onclick: use(i, "on") }, it.button ?? "Show")) : null,
             it.ignore ? button(iconButton("close", "Don't suggest this for this card", use(i, "ignore"))) : null)));
+        });
+        return list;
+      }
+      case "picture": {
+        const img = h("img", { alt: first.alt, className: `picture${first.tall ? " tall" : ""}`, draggable: false });
+        on((n) => {
+          const { src } = n as typeof first;
+          img.hidden = !src;
+          if (src && img.getAttribute("src") !== src) img.src = src;
+        });
+        return img;
+      }
+      case "chips": {
+        const list = h("div", { className: "chips" });
+        let drawn = "";
+        on((n) => {
+          const { items } = n as typeof first;
+          if (drawn === (drawn = JSON.stringify(items))) return;
+          list.replaceChildren(...items.map((it, i) => {
+            const swatch = h("i"), b = h("button", { title: it.title, onclick: () => (c as typeof first).items[i]!.on() }, swatch, h("span", {}, it.label), h("small", {}, it.note));
+            swatch.style.background = it.color;
+            b.setAttribute("aria-pressed", String(!!it.pressed));
+            return b;
+          }));
         });
         return list;
       }

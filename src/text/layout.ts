@@ -20,7 +20,7 @@
 //   hand, sometimes greedy (Bat, Moat) and sometimes balanced (Chapel); this is a compromise.
 // - A block with align "left" (choice lists: Ironworks, Aristocrat) is flush left inside itself.
 
-import type { BigPart, Block, Run, Sym, SymRun, TextRun } from "./markup";
+import { isOwnSym, type BigPart, type Block, type OwnSym, type Run, type Sym, type SymRun, type TextRun } from "./markup";
 
 export interface FontSpec {
   size: number;
@@ -33,6 +33,8 @@ export interface Measurer {
   text(text: string, font: FontSpec): number;
   /** Advance width of a number set inside a symbol (Minion Black). */
   number(text: string, size: number): number;
+  /** Width / height of an own symbol, and its height compared to a coin's. */
+  symbol?(sym: OwnSym): { aspect: number; size: number };
 }
 
 export interface TextBoxStyle {
@@ -108,7 +110,7 @@ export const DEFAULT_TEXT_STYLE: TextBoxStyle = {
 };
 
 /** Width / height of the symbol images (assets/symbols). */
-export const SYMBOL_ASPECT: Record<Sym, number> = {
+export const SYMBOL_ASPECT: Record<Exclude<Sym, OwnSym>, number> = {
   coin: 400 / 389,
   vp: 358 / 400,
   debt: 159 / 137,
@@ -127,8 +129,11 @@ function symbolHeight(px: number, size: number): number {
 
 /** Minion size of the number in a symbol of height 1: its ink is 0.67 of a coin, 0.64 of a hexagon. */
 function numeralSize(sym: Sym, h: number): number {
-  return (sym === "debt" ? 0.975 : 1.05) * h;
+  return (isOwnSym(sym) ? OWN_NUMBER * 1.05 : sym === "debt" ? 0.975 : 1.05) * h;
 }
+
+/** The number in an own symbol, compared to a coin's: there may be less room in it. */
+export const OWN_NUMBER = 0.85;
 
 const CAP = 1356 / 2048; // Times New Roman cap height (em)
 const BOLD_DIGIT = 1384 / 2048; // Times New Roman Bold digit height (em)
@@ -225,6 +230,15 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
   const parts: SymPart[] = [];
   const signText = run.sign === "-" ? "−" : run.sign;
   const push = (p: SymPart) => parts.push(p);
+  const own = isOwnSym(run.sym) ? run.sym : null;
+  if (own) {
+    // stands where a coin would, as high as one unless the set says otherwise
+    if (signText) push({ kind: "text", text: signText, font: bold, w: m.text(signText, bold) + st.signGap * size, src: run.signSrc });
+    const { aspect, size: k } = m.symbol?.(own) ?? { aspect: 1, size: 1 };
+    const h = symbolHeight(vanillaLine ? st.coin.vanilla : st.coin.inline, size) * k;
+    push({ kind: "sym", sym: own, value: run.value, w: h * aspect, h, dy: -st.coin.rise * size, numberSize: run.value ? numeralSize(own, h) : 0, src: run.src });
+    return parts;
+  }
   switch (run.sym) {
     case "coin":
     case "debt": {
@@ -412,7 +426,11 @@ interface Spacing {
 }
 
 /** Big value line: each part's size (coin diameter, debt / potion / sun / VP-shield height). */
-function bigPartSize(p: BigPart, d: number, st: TextBoxStyle, bigScale: number): { w: number; h: number } {
+function bigPartSize(p: BigPart, d: number, st: TextBoxStyle, bigScale: number, m: Measurer): { w: number; h: number } {
+  if (p.sym !== "num" && isOwnSym(p.sym)) {
+    const { aspect, size } = m.symbol?.(p.sym) ?? { aspect: 1, size: 1 };
+    return { w: d * size * aspect, h: d * size };
+  }
   switch (p.sym) {
     case "coin":
       return { w: d * st.coin.aspect, h: d };
@@ -428,7 +446,7 @@ function bigPartSize(p: BigPart, d: number, st: TextBoxStyle, bigScale: number):
       return { w: 0.9 * d * SYMBOL_ASPECT.sun, h: 0.9 * d };
     case "book":
       return { w: 0.8 * d * SYMBOL_ASPECT.book, h: 0.8 * d };
-    case "num": // its width is the text's
+    default: // "num": its width is the text's
       return { w: 0, h: BOLD_DIGIT * st.bigVp.numberSize * bigScale };
   }
 }
@@ -473,7 +491,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
         const d = st.coin.big * bigScale;
         // each part's width (a VP's includes its number), height, and the space after it
         const sized = b.parts.map((p, i) => {
-          const s = bigPartSize(p, d, st, bigScale);
+          const s = bigPartSize(p, d, st, bigScale, m);
           const next = b.parts[i + 1];
           const gap = !next ? 0 : p.sym === "num" && next.sym !== "num" ? st.bigVp.gap * bigScale : 0.15 * d;
           if ((p.sym !== "vp" && p.sym !== "num") || !p.value) return { p, ...s, gap, nw: 0, font: null as FontSpec | null };
@@ -509,7 +527,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
           continue;
         }
         if (p.sym === "num") continue;
-        const valued = p.sym === "coin" || p.sym === "debt";
+        const valued = !!p.value && (p.sym === "coin" || p.sym === "debt" || isOwnSym(p.sym));
         items.push({
           kind: "sym", sym: p.sym, value: valued ? p.value : "", cx: x + s.w / 2, cy, h: s.h, w: s.w,
           numberSize: valued ? numeralSize(p.sym, s.h) : 0, src: p.src, line,

@@ -1,12 +1,40 @@
 // Paints a TextLayout onto a canvas, and provides the canvas-backed Measurer.
 import { drawScaled, type Picture } from "../render/scale";
 import { minionFont, timesFont } from "../render/fonts";
-import type { Sym } from "./markup";
+import { isOwnSym, type OwnSym, type Sym } from "./markup";
 import type { FontSpec, Measurer, TextLayout } from "./layout";
 
+/** Own symbols are added as cards need them. */
 export type SymbolImages = Record<Sym, Picture>;
+/** How large a set shows its own symbols, compared to a coin. */
+export type SymbolSizes = Partial<Record<OwnSym, number>>;
 
-export function canvasMeasurer(ctx: CanvasRenderingContext2D): Measurer {
+const sizeOf = (p: Picture): { w: number; h: number } => ({ w: p.width, h: p.height });
+
+/** Width / height of an own symbol, and its height compared to a coin's. */
+export function ownSymbol(images: SymbolImages, sizes: SymbolSizes | undefined, sym: OwnSym): { aspect: number; size: number } {
+  const p = images[sym] as Picture | undefined, { w, h } = p ? sizeOf(p) : { w: 1, h: 1 };
+  return { aspect: w / h, size: sizes?.[sym] ?? 1 };
+}
+
+const inks = new WeakMap<object, string>();
+/** Black or white, whichever reads better on the middle of a picture. */
+export function inkOn(p: Picture): string {
+  let ink = inks.get(p);
+  if (!ink) {
+    const g = new OffscreenCanvas(9, 9).getContext("2d")!;
+    g.fillStyle = "#bcbcbb"; // the text box, behind clear parts
+    g.fillRect(0, 0, 9, 9);
+    g.drawImage(p as CanvasImageSource, 0, 0, 9, 9);
+    const d = g.getImageData(3, 3, 3, 3).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!;
+    inks.set(p, (ink = sum / 9 < 110 ? "#fff" : "#000"));
+  }
+  return ink;
+}
+
+export function canvasMeasurer(ctx: CanvasRenderingContext2D, images?: SymbolImages, sizes?: SymbolSizes): Measurer {
   const cache = new Map<string, number>();
   const measure = (text: string, font: string) => {
     const key = `${font}|${text}`;
@@ -21,6 +49,7 @@ export function canvasMeasurer(ctx: CanvasRenderingContext2D): Measurer {
   return {
     text: (t: string, f: FontSpec) => measure(t, timesFont(f)),
     number: (t: string, size: number) => measure(t, minionFont(size)),
+    ...(images ? { symbol: (s: OwnSym) => ownSymbol(images, sizes, s) } : {}),
   };
 }
 
@@ -133,8 +162,19 @@ export function drawSymbol(
   h: number,
   numberSize: number,
 ): void {
-  drawScaled(ctx, images[sym], cx - w / 2, cy - h / 2, w, h);
+  const image = images[sym] as Picture | undefined;
+  if (image) drawScaled(ctx, image, cx - w / 2, cy - h / 2, w, h);
+  else {
+    // an own symbol whose picture is gone
+    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+    ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+  }
   if (!value || numberSize <= 0) return;
+  if (isOwnSym(sym)) {
+    ctx.fillStyle = image ? inkOn(image) : "#000";
+    drawNumber(ctx, value, numberSize, cx, cy);
+    return;
+  }
   ctx.fillStyle = sym === "debt" ? "#fff" : "#000";
   const off = NUMERAL[sym === "debt" ? "debt" : "coin"];
   drawNumber(ctx, value, numberSize, cx + w * off.dx, cy + h * off.dy);

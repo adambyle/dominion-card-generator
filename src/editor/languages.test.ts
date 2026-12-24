@@ -16,7 +16,7 @@ describe("types in other languages", () => {
   it("color the card as in English, and are shown as typed", () => {
     const d = card("Nacht - Dauer");
     expect(toCardDoc(d)).toMatchObject({ types: ["Night", "Duration"], typeLine: "Nacht - Dauer" });
-    expect(colorsOf(d, cardTypes(d), {})).toMatchObject({ banner1: "duration", banner2: null, night: true });
+    expect(colorsOf(d, cardTypes(d), { looks: {} })).toMatchObject({ banner1: "duration", banner2: null, night: true });
     expect([shownTypes(d), statsOf([d]).types.map(([t]) => t)]).toEqual([["Nacht", "Dauer"], ["Dauer", "Nacht"]]);
     expect(cardTypes(card("Aktion - Geld - Nacht"))).toEqual(["Action", "Treasure", "Night"]);
   });

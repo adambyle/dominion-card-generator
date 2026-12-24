@@ -1,9 +1,10 @@
 // The left pane: the current set and its cards, and the open card's versions and undo history.
 
 import type { Steps } from "../editor/editor";
-import type { EditorDoc } from "../editor/model";
+import type { EditorDoc, SetStyle } from "../editor/model";
 import { cardTypes, colorsOf, shapeOf, shownTypes, tintOf } from "../editor/model";
-import { isOwnColor, type Looks } from "../render/recolor";
+import { isOwnColor } from "../render/recolor";
+import { isOwnSym } from "../text/markup";
 import { landscapeType } from "../render/landscape";
 import { cardName, type CardRecord, type VersionRecord } from "../library/library";
 import { splitter } from "./splitter";
@@ -16,7 +17,7 @@ export interface SidebarState {
   /** The open card as it is now (it may not be saved yet). */
   doc: EditorDoc;
   versions: VersionRecord[];
-  looks: Looks;
+  style: SetStyle;
   /** The selected cards while all cards are shown; null while one is open. */
   picked: readonly string[] | null;
   steps: Steps;
@@ -45,7 +46,7 @@ export interface SidebarActions {
 function cost(doc: EditorDoc): [string, string][] {
   const out: [string, string][] = [];
   for (const n of doc.cost) {
-    if (n.t === "s") out.push([n.s, n.v]);
+    if (n.t === "s") out.push([isOwnSym(n.s) ? "own" : n.s, n.v]);
     else if (/[0-9?]/.test(n.c)) out.push(["coin", n.c]);
   }
   return out;
@@ -131,11 +132,11 @@ export class Sidebar {
       const doc = c.id === state.openId ? state.doc : c.doc;
       const types = cardTypes(doc);
       const land = shapeOf(doc) === "landscape" ? landscapeType(types) ?? doc.plate ?? "event" : null;
-      const tint = land && tintOf(doc, state.looks);
-      const colors = colorsOf(doc, types, state.looks);
+      const tint = land && tintOf(doc, state.style);
+      const colors = colorsOf(doc, types, state.style);
       const mate = (n: CardRecord | undefined) => !!c.link && n?.link === c.link;
       const [up, down] = [mate(state.cards[i - 1]), mate(state.cards[i + 1])];
-      return { wide: !!land, link: up ? (down ? "mid" : "last") : down ? "first" : "", id: c.id, name: cardName(doc), cost: cost(doc), colors: land ? [!tint ? land : typeof tint === "string" ? tint : tint.banner] : [colors.banner1, colors.banner2 ?? colors.banner1].map((c) => (isOwnColor(c) ? state.looks[c]!.banner : c)), types: shownTypes(doc).join(" - ") };
+      return { wide: !!land, link: up ? (down ? "mid" : "last") : down ? "first" : "", id: c.id, name: cardName(doc), cost: cost(doc), colors: land ? [!tint ? land : typeof tint === "string" ? tint : tint.banner] : [colors.banner1, colors.banner2 ?? colors.banner1].map((c) => (isOwnColor(c) ? state.style.looks[c]!.banner : c)), types: shownTypes(doc).join(" - ") };
     });
     const ck = JSON.stringify([state.setName, state.openId, rows]);
     if (ck !== this.keys.cards) {

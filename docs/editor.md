@@ -78,10 +78,14 @@ The menu of the card list (⋯ above it, or a right-click beside the cards, also
 message afterwards offers Undo. Landscapes go after the portrait cards, except by date. Linked cards keep together in their own
 order, where the first of them belongs.
 
-## All cards of a set
+## The set page
 
-The grid button (Ctrl+G) shows the whole set in place of the card; Esc, Enter or a double-click goes back to
-a card.
+The grid button (Ctrl+G) shows the page of the set in place of the card, with three tabs: **Cards**, **Style** and **Print**. Esc or *Back to card* goes back. The *Set* menu
+has all three (*Show all cards*, *Style…*, *Piles and backs…*). The properties pane shows what goes with the tab. Selecting cards in the list on the left returns to Cards.
+
+### Cards
+
+All cards of the set; Enter or a double-click opens one.
 
 - The card list on the left shows the selection too: a click there selects, a double-click opens. Versions and History, which are about one card, are hidden.
 - **Select** with a click, Ctrl or Shift+click, arrows, Space, Ctrl+A. The selected cards can be exported,
@@ -92,14 +96,34 @@ a card.
   change that order, and dragging is off meanwhile. Sorted, landscapes are listed below the portrait cards under a heading of
   their own; *Landscapes apart* turns that off.
 - **Images** dropped or pasted here make a new card each.
-- The properties pane shows the set: its name, what new cards start with, and how many cards there are of each
-  cost and type.
-- **New cards start with** (`SetRecord.defaults`): a set icon, whether cost symbols stand level, an illustration credit and a copyright line. They
-  are copied into a card when it is made. Cards that exist change only with *Use on all cards* or *Use on
-  selected*, which is one undo step on each card.
+- The properties pane shows the set's name, its check, and how many cards there are of each cost and type.
 - *Export set…* opens the [Export window](#files) for the whole set; the button at the top exports the selected cards as PNG images, in one ZIP file when there are several. Cards with the same name get a number.
 - Ctrl+A selects all cards wherever the keyboard is, except in a text field.
-- Ctrl+Z here undoes what the message at the bottom offers to undo.
+- Ctrl+Z here undoes what the message at the bottom offers to undo, or a step of the color tuner while that is open.
+
+### Style
+
+What the cards of a set share (`src/app/setpage.ts`). Everything here changes all cards at once, and removing something can be undone from the message.
+
+- **Colors**: the set's [own colors](#own-colors), with how many cards show each. A click opens the color tuner, with a card that has the color at the top of the page.
+- **Colors of types** (`SetRecord.typeColors`): a type such as Spirit gets a color, one of the app's or an own one, and cards with it are colored by themselves
+  ([colors.md](colors.md#colors-of-types-by-the-set)). Adding a type makes a color named after it and opens the tuner. Types of the set's cards that have no color are suggested.
+- **Symbols** (`SetRecord.symbols`): the user's own, from any picture, for texts, costs and corner values. They are in the strip, the Insert menu and the right-click menus beside the
+  built-in ones; *New symbol…* there adds one and puts it in the text. *Number inside* lets a number be typed into it as into a coin. *Size* compares it with a coin. A picture without clear
+  parts loses the white around it, but not inside. A symbol taken off the list stays on the cards that have it.
+- **Custom set icons**: the ones added, to rename or remove. A removed one stays on its cards.
+- The properties pane has the **set icon**: new cards get it, and cards that had the previous one change with it. **New cards start with** (`SetRecord.defaults`) is whether cost
+  symbols stand level, an illustration credit and a copyright line. They are copied into a card when it is made; cards that exist change only with *Use on all cards*, one undo step on each.
+
+### Print
+
+How many of each card there are, and what is on the back.
+
+- **Copies** are as in a real game (`usualCopies` in `sheet.ts`) until one is set by hand (`EditorDoc.copies`): Kingdom cards 10, Victory 12, landscapes 1, which the set can change in the properties pane (`SetRecord.counts`);
+  Heirloom 6; later Travellers half a pile; split piles share one.
+- **Back**: the usual one, a picture for all portrait cards or all landscapes of the set (`SetRecord.backs`), a picture for one card (`EditorDoc.back`), or another card of the same shape.
+  Then the card is **double-sided** (`CardRecord.reverse`): the two are linked, and the one on the back has no copies of its own.
+- The same is under *Copies and back* in the *Card* section of a card.
 
 ## Editing on the card
 
@@ -172,8 +196,7 @@ in the properties pane. The place and size are kept separately for portrait and 
   *Frame* choice.
 - **Own set icons**: *Custom icon → Add an icon…* takes any image, SVG included. Margins are trimmed, and
   white becomes clear if the picture has no clear parts. The icon joins the set's list, goes along when a
-  card is moved to another set, and is kept in the set file. *Manage custom icons…* under the menu, on a card or for the whole set, shows
-  them all with how many cards have each, to rename or delete. A deleted one stays on the cards that have it.
+  card is moved to another set, and is kept in the set file. *Manage custom icons…* under the menu opens the [Style tab](#style).
 
 ## Other languages
 
@@ -232,7 +255,7 @@ properties pane opens the others and has the menu to link and unlink.
 - **Making one**: *Heirloom* puts its name on the scroll (or uses the one there) and makes the Treasure - Heirloom card;
   *Study* does the same with the purple banner, adds the type Learning, and makes the Study;
   *Next Traveller* adds the exchange text and the type, and makes a Traveller that costs $1 more; *Other card of a
-  split pile* makes one with the same types.
+  split pile* makes one with the same types; *Other side of this card* makes the one on its [back](#print).
 - They stand together in the set, with a bar beside them, and move together, to other sets too. Dragging one next to
   its partners changes the order within the group; nothing lands in between. Deleting one leaves the others.
 
@@ -246,16 +269,15 @@ The *Check* section of the properties pane:
 - **The card**: missing parts, text that doesn't fit, art too small to be sharp (under 200 dots per inch at the size of a real card), and questions about
   what the text asks for: a type (`TYPE_WORDS` in `check.ts`: Liaison for +1 Favor, Fate for Boons, Omen for a Sun and so on), a `+` on the cost for
   Overpay, a `*` for "This is not in the Supply". × stops a question for that card. As with wording, a question may not come up on any real card (tested).
-- *Check all cards* in the overview lists what it finds in the whole set, and titles used twice. The list
+- *Check all cards* on the Cards tab lists what it finds in the whole set, and titles used twice. The list
   follows changes until another set is checked.
 
 ## Printing (hidden)
 
 Built, but hidden for now by the user's decision: `PRINTING` in `src/app/print.ts` brings back the menu entries and
 Ctrl+P. *Print* makes a PDF with cards at 59 × 91 mm, nine to a page on A4 or Letter without extra black. Landscapes lie on their side.
-Options: paper, copies (a number, or as many as the game has), cut marks, 2 mm of black around each card. The
-card's picture is slightly narrower than a real card; its black border fills the rest. The game's numbers
-(`copiesInGame`): 10; Victory 12; Heirloom 6; later Travellers 5; split piles 5 or 4 each; landscapes 1.
+Options: paper, copies (a number, or those of the [Print tab](#print)), cut marks, 2 mm of black around each card. The
+card's picture is slightly narrower than a real card; its black border fills the rest.
 
 ## Saving
 
@@ -274,7 +296,7 @@ card's picture is slightly narrower than a real card; its black border fills the
 
 ### Files
 
-- **Set files** (`.dcgset`, JSON) hold a set with its cards, versions, links, art, own icons, own colors and defaults. Chrome and Edge write back to
+- **Set files** (`.dcgset`, JSON) hold a set with its cards, versions, links, art, own icons, own colors and symbols, colors of types, numbers of cards, backs and defaults. Chrome and Edge write back to
   the same file; other browsers download a new one. Opening a file whose set is already in the library asks
   whether to replace it or keep both. A card that was moved to another set since then stays there too.
 - **Export** makes new files for handing out. The Export window (`export.ts`) asks *what*, the open or selected cards or the whole set, and as what:
@@ -308,9 +330,10 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/app/splitter.ts` | Resizing the panes |
 | `src/app/inspector.ts` | What the properties pane shows, as data |
 | `src/app/controls.ts` | Draws those controls and updates them in place |
-| `src/app/overview.ts` | All cards of a set: pictures, selection, dragging |
+| `src/app/overview.ts` | The set page: its tabs, and the pictures, selection and dragging of the cards |
 | `src/app/setlist.ts` | The windows *Your sets* and *Recently deleted* |
-| `src/app/setpane.ts` | The properties pane for a set, as data |
+| `src/app/setpage.ts` | The Style and Print tabs of the set page |
+| `src/app/setpane.ts` | The properties pane beside the set page, as data |
 | `src/app/menus.ts`, `help.ts` | The File, Edit, Insert, Help and right-click menus as data, the help page and the export guide |
 | `src/app/start.ts` | The Getting started window |
 | `src/app/tuner.ts` | The color tuner: the color being changed, its undo steps, its controls as data |
@@ -320,7 +343,7 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/app/oldcards.ts` | Importing from shardofhonor's generator: its dialog, loading linked pictures, the list of what is missing |
 | `src/app/print.ts`, `pdf.ts` | The print dialog and sheets, and the PDF writer |
 | `src/app/zip.ts`, `encoder.ts` | ZIP files, and PNG and JPEG encoding in workers |
-| `src/app/icons.ts`, `iconlist.ts` | Turns a picture into a set icon; the list of the user's icons |
+| `src/app/icons.ts` | Turns a picture into a set icon or symbol |
 | `src/app/` (others) | Left pane, zoom, files on disk, menus, dialogs and messages |
 
 - The editor never lays out text itself: it renders the card, then reads from `RenderInfo` where every
@@ -328,7 +351,7 @@ card's picture is slightly narrower than a real card; its black border fills the
 - A change from outside the editor goes through `editor.change(label, edit, merge)`, which makes it one undo
   step with that label. Changes with the same `merge` key in quick succession (a drag) are one step.
 - The overview draws cards that are in view, one at a time, apart from the open card (`paint()` in `main.ts`), and
-  again only when their document changes.
+  again only when their document changes, or what the set decides about it (`lookOf`).
 - A new property: add an optional field to `EditorDoc`, keep it in `clean.ts` and `cardfile.ts`, use it in `toCardDoc()`, and
   describe its control in `inspector.ts`.
 
@@ -341,6 +364,5 @@ Every planned step is built. Decided against: a test hand, and accounts, syncing
 - Phones: the card shows, with a note that the app is for computers, but touch editing isn't supported.
 - Type-line spacing and landscape title lettering have no controls (`EditorDoc.titleStyle` is
   only filled for real cards).
-- Symbols are the built-in ones only.
-- Print sheets have no card backs.
+- Print sheets have no card backs yet.
 - Long illustrator names are not condensed the way printed ones are.

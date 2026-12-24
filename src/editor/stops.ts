@@ -6,7 +6,7 @@ import type { LineField, ValueField } from "../render/info";
 import { timesFont } from "../render/fonts";
 import type { TextLayout } from "../text/layout";
 import { NUMERAL, placeNumber } from "../text/paint";
-import type { Pos } from "./edit";
+import { valued, type Pos } from "./edit";
 import type { Node } from "./model";
 
 export interface Frame {
@@ -103,7 +103,7 @@ export function valueFieldStops(field: ValueField, nodes: readonly Node[]): Stop
       for (let k = 0; k < b.number.advances.length; k++) add({ i: p.valueSrc + k }, b.number.x0 + b.number.advances[k]!);
     } else add({ i: p.src }, b.x0);
     const n = nodes[p.src];
-    if (n && n.t === "s" && (n.s === "coin" || n.s === "debt")) {
+    if (valued(n)) {
       if (b.number) for (let k = 0; k < b.number.advances.length; k++) add({ i: p.src, inner: k }, b.number.x0 + b.number.advances[k]!);
       else add({ i: p.src, inner: 0 }, (b.x0 + b.x1) / 2);
     }
@@ -142,9 +142,9 @@ export function elementStops(layout: TextLayout, bi: number, nodes: readonly Nod
     } else {
       add({ i: it.src }, line, it.cx - it.w / 2);
       const n = nodes[it.src];
-      if (n && n.t === "s" && (n.s === "coin" || n.s === "debt")) {
+      if (valued(n)) {
         if (n.v && it.numberSize > 0) {
-          const { x0, advances } = placeNumber(ctx, n.v, it.numberSize, it.cx + it.w * NUMERAL[n.s].dx, it.cy);
+          const { x0, advances } = placeNumber(ctx, n.v, it.numberSize, it.cx + it.w * (n.s === "coin" || n.s === "debt" ? NUMERAL[n.s].dx : 0), it.cy);
           advances.forEach((a, k) => add({ i: it.src!, inner: k }, line, x0 + a));
         } else add({ i: it.src, inner: 0 }, line, it.cx);
       }

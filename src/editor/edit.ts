@@ -10,7 +10,7 @@
 // The first Dominion generator typed "%" for VP and "^" for a potion. Those work too, so its texts can be
 // pasted, but the app doesn't mention them.
 
-import type { Sym } from "../text/markup";
+import { isOwnSym, numbered, type Sym } from "../text/markup";
 import { pref } from "./prefs";
 import { autoBold, plain, TYPE_SEP, type CharNode, type Node, type SymNode } from "./model";
 
@@ -35,7 +35,7 @@ export interface EditState {
   pending: Style | null;
 }
 
-export const valued = (n: Node | undefined): n is SymNode => !!n && n.t === "s" && (n.s === "coin" || n.s === "debt");
+export const valued = (n: Node | undefined): n is SymNode => !!n && n.t === "s" && (numbered.has(n.s) || (isOwnSym(n.s) && !!n.v));
 
 export function selection(st: EditState): [number, number] | null {
   if (st.anchor === null || st.caret.inner !== undefined || st.anchor === st.caret.i) return null;
@@ -103,7 +103,7 @@ function smartQuote(c: string, prev: Node | undefined): string {
 function innerAllowed(c: string, rules: Rules, s: SymNode): boolean {
   if (/^[0-9?]$/.test(c)) return true;
   if (rules === "para" && /^[XxYy]$/.test(c)) return true;
-  return rules === "cost" && s.s === "coin" && (c === "*" || c === "+") && !/[*+]$/.test(s.v);
+  return rules === "cost" && (s.s === "coin" || isOwnSym(s.s)) && (c === "*" || c === "+") && !/[*+]$/.test(s.v);
 }
 
 function styleFor(st: EditState): Style {
@@ -232,7 +232,7 @@ export function insertSymbol(st: EditState, sym: Sym, rules: Rules): void {
   const n = st.nodes;
   if (st.caret.inner !== undefined) {
     const s = n[st.caret.i] as SymNode;
-    if (sym === "coin" || sym === "debt") {
+    if (numbered.has(sym)) {
       // switch the symbol under the caret, keeping its number
       s.s = sym;
       s.auto = false;
@@ -243,7 +243,7 @@ export function insertSymbol(st: EditState, sym: Sym, rules: Rules): void {
   const i = st.caret.i;
   const style = rules === "para" ? styleFor(st) : {};
   n.splice(i, 0, { t: "s", s: sym, v: "", ...(style.i ? { i: true } : {}) });
-  setCaret(st, sym === "coin" || sym === "debt" ? { i, inner: 0 } : { i: i + 1 });
+  setCaret(st, numbered.has(sym) ? { i, inner: 0 } : { i: i + 1 });
 }
 
 /** Pasted / internal content (paragraphs only). */
@@ -435,5 +435,5 @@ export function toggleStyle(st: EditState, key: "b" | "i"): void {
 
 /** Plain text of a range (clipboard). Symbols become their shortcuts where they have one. */
 export function textOf(nodes: readonly Node[]): string {
-  return nodes.map((n) => (n.t === "c" ? n.c : n.s === "coin" ? `$${n.v}` : n.s === "vp" ? "VP" : n.s === "debt" ? `@${n.v}` : n.s === "potion" ? "^" : "")).join("");
+  return nodes.map((n) => (n.t === "c" ? n.c : n.s === "coin" ? `$${n.v}` : n.s === "vp" ? "VP" : n.s === "debt" ? `@${n.v}` : n.s === "potion" ? "^" : isOwnSym(n.s) ? n.v : "")).join("");
 }

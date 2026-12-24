@@ -2,6 +2,7 @@
 // look at them in.
 
 import { shapeOf, shownTypes, valuePieces, type EditorDoc } from "../editor/model";
+import { isOwnSym } from "../text/markup";
 import { cardName, type CardRecord } from "./library";
 
 export type Sort = "set" | "name" | "cost" | "type" | "added";
@@ -20,8 +21,9 @@ export function costOf(doc: EditorDoc): Cost {
   const potion = pieces.filter((p) => p.sym === "potion").length;
   const [coin, debt] = [sum("coin"), sum("debt")];
   const has = (sym: string) => pieces.some((p) => p.sym === sym);
-  // costs that go together are one label: "3P"; debt stands apart: "4 8D"
-  const label = [`${has("coin") ? coin : ""}${"P".repeat(potion)}`, has("debt") ? `${debt}D` : ""].filter(Boolean).join(" ");
+  // costs that go together are one label: "3P"; debt and symbols of one's own stand apart: "4 8D", "4 2★"
+  const others = pieces.filter((p) => isOwnSym(p.sym)).map((p) => `${p.value}★`);
+  const label = [`${has("coin") ? coin : ""}${"P".repeat(potion)}`, has("debt") ? `${debt}D` : "", ...others].filter(Boolean).join(" ");
   return { coin, debt, potion, label: label || "None" };
 }
 

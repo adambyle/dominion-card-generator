@@ -8,7 +8,7 @@
 - **Editable files** are for editing outside the app and for Git: one text file per card, pictures as ordinary files.
   Everything about a card is in it, sizes and places set by hand too, but not its saved versions.
 - **Single file**: one JSON file with everything as the app stores it, pictures (base64) and saved versions too.
-  It isn't meant to be read. A `.dcgcard` holds only the icons and colors its cards use.
+  It isn't meant to be read. A `.dcgcard` holds only the icons, colors and symbols its cards use.
 - *Open set or card file* (Ctrl+O), or dropping files on the window, reads them all. Cards go into the open set.
   Several set files, or ZIPs of sets, open one after the other; with sets among them, loose cards are left out.
   Unzipped files must be chosen or dropped together: the JSON with its pictures, a set with its `set.json`.
@@ -60,6 +60,10 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `blackBox` | `true` or `false`: Night's black text box, by hand |
 | `titleInk`, `textInk` | `black` or `white` lettering, by hand: title and types, rules text |
 | `textSize`, `layout` | Sizes and places by hand, as in `EditorDoc` |
+| `symbols` | The user's own symbols, by the name the texts have for them: `{ "pearl": { file, name, holdsNumber, size } }` |
+| `typeColors` | Colors the set gives the card's types: a built-in color's name, or an own one written out. Not in a set's cards, as `set.json` has them |
+| `copies` | How many there are, by hand |
+| `back` | What is on the back, if not the set's: `{ file }`, or `{ card }` with the `id` of another card (in a set, `doubleSided` says so) |
 | `printing`, `titleStyle`, `ignoreHints` | Rarely there: a real card's sizes, suggestions that were turned off |
 
 ## Text
@@ -73,6 +77,7 @@ The [markup of the card data](generator.md#text-markup), with these additions:
 | `> text` | A list, aligned left. Its lines are separated by `{br}` |
 | `\*` `\{` `\'` | The character itself. In JSON the backslash is written twice. Straight quotes otherwise become curly |
 | `{coin:5 dx=4 dy=-2}` | A symbol moved by hand |
+| `{symbol:pearl 3}`, `{symbol:leaf}` | A symbol of the user's own, with or without a number. Its name is a key of `symbols` |
 
 ## A set as text
 
@@ -92,7 +97,10 @@ The [markup of the card data](generator.md#text-markup), with these additions:
 
 `cards` is the order; files in the folder that it doesn't name come last. `linked` lists cards that belong
 together. `newCards` is what new cards start with: `icon`, `illustration`, `copyright`, `levelSymbols`. Each card file
-holds its own icon and colors, so it also works alone; a card's color is matched with the set's by name and values.
+holds its own icon, colors and symbols, so it also works alone; a card's color is matched with the set's by name and values.
+
+Also there when the set has them: `typeColors` (type → color), `symbols` (a list of `{ file, name, holdsNumber, size }`), `counts` (`standard`, `victory`, `landscape`:
+the usual numbers of cards), `backs` (`portrait`, `landscape`, each `{ file }`) and `doubleSided` (pairs of files: a card, and the one on its back).
 
 ## Cards from shardofhonor's generator
 

@@ -4,7 +4,8 @@ import { cardTypes, chars, costNodes, elementsFromMarkup, newElement, plain, SCR
 import type { ScrollKind } from "../render/card";
 import { costOf } from "./stats";
 
-export type Partner = "heirloom" | "study" | "traveller" | "pile";
+/** "reverse": the other side of a double-sided card. */
+export type Partner = "heirloom" | "study" | "traveller" | "pile" | "reverse";
 
 /** The name on a card's Heirloom scroll or Study banner, "" if it has another one or none. */
 export const scrollName = (doc: EditorDoc, kind: ScrollKind): string => (scrollOf(doc) === kind ? plain(doc.heirloom).replace(/^\s*(Heirloom|Study):\s*/i, "").trim() : "");
@@ -21,6 +22,7 @@ export function partnerOf(doc: EditorDoc, kind: Partner, name: string, blank: Ed
   if (kind === "heirloom") return { ...blank, title, types: chars("Treasure - Heirloom"), cost: costNodes({ coin: 2, debt: 0, potion: false }) };
   if (kind === "study") return { ...blank, title, types: chars("Study"), cost: [] };
   if (kind === "pile") return { ...blank, title, types: structuredClone(doc.types) };
+  if (kind === "reverse") return { ...blank, title, types: structuredClone(doc.types), cost: structuredClone(doc.cost), ...(doc.shape ? { shape: doc.shape } : {}), ...(doc.plate ? { plate: doc.plate } : {}) };
   // each Traveller costs $1 more than the one before
   const { coin } = costOf(doc);
   return { ...blank, title, types: chars("Action - Traveller"), cost: doc.cost.length ? costNodes({ coin: coin + 1, debt: 0, potion: false }) : [] };

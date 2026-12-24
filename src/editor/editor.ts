@@ -12,7 +12,7 @@ import { FONTS } from "../render/fonts";
 import type { ScrollKind } from "../render/card";
 import type { PartInfo, Rect, RenderInfo } from "../render/info";
 import { artAt, placeArt } from "../render/tweak";
-import type { Sym } from "../text/markup";
+import type { OwnSym, Sym } from "../text/markup";
 import { pieceScale } from "../render/cost";
 import {
   deleteBack, deleteForward, deleteSelection, insertNodes, insertSymbol, insertText, moveH, normalizeTypes,
@@ -23,6 +23,13 @@ import {
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
+
+/** One of the set's own symbols, and its picture. */
+export interface SymbolChoice {
+  key: OwnSym;
+  name: string;
+  src: string;
+}
 
 export type Target = { kind: "field"; id: FieldId } | { kind: "el"; id: number };
 
@@ -559,6 +566,18 @@ export class Editor {
     if (!this.focus) return true;
     const rules = this.rulesOf(this.focus);
     return rules === "para" || ((rules === "cost" || rules === "value") && sym !== "vp" && sym !== "sun" && sym !== "book");
+  }
+
+  /** The set's own symbols, for the toolbar and the menus. */
+  private own: readonly SymbolChoice[] = [];
+  get ownSymbols(): readonly SymbolChoice[] {
+    return this.own;
+  }
+  set ownSymbols(list: readonly SymbolChoice[]) {
+    if (JSON.stringify(list) === JSON.stringify(this.own)) return;
+    this.own = list;
+    this.toolbarKey = ""; // built again when it shows next
+    this.updateToolbar();
   }
 
   addSymbol(sym: Sym): void {
@@ -1892,12 +1911,13 @@ export class Editor {
       });
       bar.append(b);
     };
-    const NAMES: Record<Sym, string> = { coin: "Coin (type $)", debt: "Debt (type @)", potion: "Potion", vp: "Victory points (type VP)", sun: "Sun", book: "Book (Arcana)" };
+    const NAMES = { coin: "Coin (type $)", debt: "Debt (type @)", potion: "Potion", vp: "Victory points (type VP)", sun: "Sun", book: "Book (Arcana)" };
     // costs and Treasure corner values take no VP
-    const syms: Sym[] = k === "value" ? ["coin", "debt", "potion"] : ["coin", "debt", "potion", "vp", "sun", "book"];
+    const syms: (keyof typeof NAMES)[] = k === "value" ? ["coin", "debt", "potion"] : ["coin", "debt", "potion", "vp", "sun", "book"];
     for (const sym of syms) {
       button(Object.assign(document.createElement("img"), { src: `${ASSET_BASE}/symbols/${sym}.png`, alt: "", draggable: false }), NAMES[sym], () => this.symbol(sym));
     }
+    for (const { key, name, src } of this.own) button(Object.assign(document.createElement("img"), { src, alt: "", draggable: false }), name, () => this.symbol(key));
     if (k !== "value") {
       const line = Object.assign(document.createElement("span"), { className: "rule" });
       button(line, "Dividing line (type --- on a line of its own)", () => this.addRule());

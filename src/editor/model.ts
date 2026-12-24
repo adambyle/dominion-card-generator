@@ -7,19 +7,30 @@
 // rendered glyphs back to caret positions.
 
 import type { CardDoc, ScrollKind } from "../render/card";
-import { resolveColors, type CardColors, type ColorKey, type ColorName } from "../render/colors";
+import { resolveColors, type CardColors, type ColorKey, type ColorName, type TypeColors } from "../render/colors";
 import { isOwnColor, type ColorLook, type Ink, type Looks } from "../render/recolor";
 import type { ValuePiece } from "../render/cost";
+import type { SymbolSizes } from "../text/paint";
 import type { Rect } from "../render/info";
 import { CARD_LOOKS, LANDSCAPE_LAYOUT, LANDSCAPE_TYPES, landscapeType, type LandscapeDoc, type LandscapeType } from "../render/landscape";
 import { englishType, FOREIGN_BOLD } from "./languages";
 import type { ArtPlacement, FieldPart, PartLayout, Tweak } from "../render/tweak";
-import { isVanilla, parseMarkup, type BigPart, type Block, type Run, type Sym } from "../text/markup";
+import { isOwnSym, isVanilla, numbered, parseMarkup, type BigPart, type Block, type OwnSym, type Run, type Sym } from "../text/markup";
 
 export type CharNode = { t: "c"; c: string; b?: boolean; i?: boolean };
 /** `dx`, `dy`: moved by hand within a cost or corner value (ValuePiece). */
 export type SymNode = { t: "s"; s: Sym; v: string; b?: boolean; i?: boolean; auto?: boolean; dx?: number; dy?: number };
 export type Node = CharNode | SymNode;
+
+/** What a set decides about how its cards look. */
+export interface SetStyle {
+  /** The set's own colors by their key. */
+  looks: Looks;
+  /** Colors that types bring. */
+  types?: TypeColors;
+  symbols?: SymbolSizes;
+}
+const PLAIN: SetStyle = { looks: {} };
 
 export type ElementKind = "para" | "value" | "rule";
 
@@ -66,6 +77,10 @@ export interface EditorDoc {
   elements: TextElement[];
   /** Card art, by its id in the library, and how it sits in its window. */
   art?: { id: string } & ArtPlacement;
+  /** How many of it a game has; absent = by the types and the set (sheet.ts). */
+  copies?: number;
+  /** A back of its own: the id of a picture in the library. Absent = the set's. */
+  back?: string;
   /** Portrait or landscape by hand; absent = by the types. */
   shape?: Shape;
   /** The frame of a landscape card whose types have none. */
@@ -348,10 +363,11 @@ export function isEmpty(el: TextElement): boolean {
 // --- auto bold -----------------------------------------------------------------------------
 
 /** Placeholder characters for symbols, so keyword patterns can be regular expressions. */
-const PH: Record<Sym, string> = { coin: "\uE000", debt: "\uE001", potion: "\uE002", vp: "\uE003", sun: "\uE004", book: "\uE005" };
+const PH: Record<Exclude<Sym, OwnSym>, string> = { coin: "\uE000", debt: "\uE001", potion: "\uE002", vp: "\uE003", sun: "\uE004", book: "\uE005" };
+const PH_OWN = "\uE006";
 
 function flat(nodes: readonly Node[]): string {
-  return nodes.map((n) => (n.t === "c" ? n.c : PH[n.s])).join("");
+  return nodes.map((n) => (n.t === "c" ? n.c : isOwnSym(n.s) ? PH_OWN : PH[n.s])).join("");
 }
 
 const KEYWORDS = [
@@ -363,9 +379,9 @@ const KEYWORDS = [
   // Allies: a Favor, 5 Favors
   /(?<![\p{L}\d])(?:\d+ )?Favors?(?![\p{L}])/gu,
   // a plus before any symbol: +$2, +debt, + Sun, +potion
-  /\+ ?[\uE000-\uE004]/gu,
-  // +1 VP, +1 Sun
-  /\+\d+ ?[\uE003\uE004]/gu,
+  /\+ ?[\uE000-\uE004\uE006]/gu,
+  // +1 VP, +1 Sun, +1 and a symbol of one's own
+  /\+\d+ ?[\uE003\uE004\uE006]/gu,
   /(?<![\p{L}])(?:Setup|Overpay):/gu,
   ...FOREIGN_BOLD,
 ];
@@ -400,7 +416,7 @@ function folds(nodes: readonly Node[]): Map<number, { signSrc?: number; valueSrc
   const out = new Map<number, { signSrc?: number; valueSrc?: number; value: string; sign: string }>();
   nodes.forEach((n, i) => {
     if (n.t !== "s") return;
-    if (n.s === "coin" || n.s === "debt") {
+    if (n.s === "coin" || n.s === "debt" || isOwnSym(n.s)) {
       const p = nodes[i - 1];
       if (p && p.t === "c" && isSign(p.c) && wordStart(nodes, i - 1)) out.set(i, { signSrc: i - 1, value: n.v, sign: p.c === "+" ? "+" : "-" });
     } else if (n.s === "vp") {
@@ -538,12 +554,35 @@ export function valuePieces(nodes: readonly Node[]): ValuePiece[] {
   return out;
 }
 
+/** Every node of a card, wherever it is. */
+export const nodesOf = (doc: EditorDoc): Node[] =>
+  [doc.title, doc.types, doc.cost, doc.cornerLeft, doc.cornerRight, doc.creditLeft, doc.creditRight, doc.heirloom, ...doc.elements.map((e) => e.nodes)].flat();
+
+/** The user's own symbols on a card. */
+export const ownSymbolsOf = (doc: EditorDoc): OwnSym[] => [...new Set(nodesOf(doc).flatMap((n) => (n.t === "s" && isOwnSym(n.s) ? [n.s] : [])))];
+
+/** The types of a card a set can give colors to: as written, and in English where they are known. */
+export const colorTypes = (doc: EditorDoc): string[] => [...new Set([...cardTypes(doc), ...shownTypes(doc)])];
+
+/** The colors a card shows, whoever chose them. */
+export function colorsShown(doc: EditorDoc, style: SetStyle): string[] {
+  if (shapeOf(doc) === "portrait") {
+    const c = colorsOf(doc, cardTypes(doc), style);
+    return [...new Set([c.banner1, c.banner2, c.box1, c.box2])].filter((k) => k !== null);
+  }
+  const look = tintOf(doc, style);
+  const own = Object.keys(style.looks).find((k) => style.looks[k] === look);
+  return own ? [own] : [];
+}
+
 /** The keys of the user's own colors on a card. */
 export const ownColorsOf = (doc: EditorDoc): string[] => [...new Set([doc.color1, doc.color2])].filter(isOwnColor);
 
 /** What colors a landscape card: a type, or a look; undefined = as its frame is. */
-export function tintOf(doc: EditorDoc, looks: Looks = {}): LandscapeType | ColorLook | undefined {
-  const c = doc.color1;
+export function tintOf(doc: EditorDoc, { looks, types }: SetStyle = PLAIN): LandscapeType | ColorLook | undefined {
+  let c = doc.color1;
+  // a color the set no longer has counts as automatic
+  if (c === "auto" || (isOwnColor(c) && !looks[c])) c = colorTypes(doc).map((t) => types?.[t.toLowerCase()]).find((k) => k !== undefined) ?? "auto";
   if (c === "auto") return undefined;
   if (isOwnColor(c)) return looks[c];
   return isLandscapeColor(c) ? c : CARD_LOOKS[c];
@@ -551,29 +590,29 @@ export function tintOf(doc: EditorDoc, looks: Looks = {}): LandscapeType | Color
 const isLandscapeColor = (c: string): c is LandscapeType => (LANDSCAPE_TYPES as readonly string[]).includes(c);
 
 /** The colors a portrait card shows. */
-export const colorsOf = (doc: EditorDoc, types: string[], looks: Looks): CardColors => ({ ...resolveColors(types), ...colorOverrides(doc, types, looks) });
+export const colorsOf = (doc: EditorDoc, types: string[], style: SetStyle): CardColors => ({ ...resolveColors(types, style.types), ...colorOverrides(doc, types, style) });
 
 /** What was set by hand, applied to the colors the types give; undefined = nothing was. Night never shares the
  *  banners: beside another color it only makes the text box black, as on real cards. */
-export function colorOverrides(doc: EditorDoc, types: string[], looks: Looks = {}): CardColors | undefined {
+export function colorOverrides(doc: EditorDoc, types: string[], { looks, types: own }: SetStyle = PLAIN): CardColors | undefined {
   let { color1, color2 } = doc;
   if (isOwnColor(color1) && !looks[color1]) color1 = "auto";
   if (isOwnColor(color2) && !looks[color2]) color2 = "auto";
   if (isLandscapeColor(color1)) color1 = "auto"; // set while the card was a landscape
   if (color1 === "auto" && color2 === "auto" && doc.night === undefined) return undefined;
-  const c = resolveColors(types);
+  const c = resolveColors(types, own);
   if (color1 !== "auto") c.banner1 = c.box1 = color1;
   if (color2 !== "auto") c.banner2 = c.box2 = color2 === "none" ? null : color2;
   const beside = (a: ColorKey, b: ColorKey | null): [ColorKey, ColorKey | null] => (b === "night" ? [a, null] : a === "night" && b ? [b, null] : [a, b]);
   [c.banner1, c.banner2] = beside(c.banner1, c.banner2);
   [c.box1, c.box2] = beside(c.box1, c.box2);
-  c.night = doc.night ?? (types.includes("Night") || color1 === "night" || color2 === "night");
+  c.night = doc.night ?? (c.night || color1 === "night" || color2 === "night");
   if (!c.night && c.box1 === "night") c.box1 = "action";
   return c;
 }
 
 /** The renderers' input (portrait and landscape share it). */
-export function toCardDoc(doc: EditorDoc, looks?: Looks): CardDoc & LandscapeDoc {
+export function toCardDoc(doc: EditorDoc, style: SetStyle = PLAIN): CardDoc & LandscapeDoc {
   const types = cardTypes(doc);
   return {
     title: plain(doc.title),
@@ -603,10 +642,11 @@ export function toCardDoc(doc: EditorDoc, looks?: Looks): CardDoc & LandscapeDoc
     art: doc.art && { zoom: doc.art.zoom, x: doc.art.x, y: doc.art.y },
     layout: doc.layout?.[shapeOf(doc)],
     frame: landscapeType(types) ? undefined : doc.plate,
-    tint: tintOf(doc, looks),
+    tint: tintOf(doc, style),
     landscape: doc.titleStyle && { title: { ...LANDSCAPE_LAYOUT.title, maxWidth: 870, ...doc.titleStyle } },
-    colors: colorOverrides(doc, types, looks),
-    looks,
+    colors: colorOverrides(doc, types, style) ?? (style.types ? resolveColors(types, style.types) : undefined),
+    looks: style.looks,
+    symbolSizes: style.symbols,
     titleInk: doc.titleInk,
     textInk: doc.textInk,
     boxStyle: doc.boxStyle === "half" ? "fill" : doc.boxStyle === "edges" ? "edge" : undefined,
@@ -637,7 +677,7 @@ export function elementsFromMarkup(text: string): TextElement[] {
           const sign = r.sign === "-" ? "−" : r.sign;
           if (r.sym === "vp") nodes.push(...chars(sign + r.value), { t: "s", s: "vp", v: "" });
           else if (r.sym === "sun" && sign) nodes.push(...chars(`${sign}${r.value || "1"} `), { t: "s", s: "sun", v: "" });
-          else nodes.push(...chars(sign), { t: "s", s: r.sym, v: r.sym === "coin" || r.sym === "debt" ? r.value : "" });
+          else nodes.push(...chars(sign), { t: "s", s: r.sym, v: numbered.has(r.sym) ? r.value : "" });
         }
       }
       // keep only the bold flags that differ from the automatic ones

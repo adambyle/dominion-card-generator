@@ -4,14 +4,14 @@
 import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadSymbols } from "./assets/browser";
 import { showDisclosure } from "./app/about";
 import { ControlPane } from "./app/controls";
-import { download, fileName, pickFiles, remember, saveSetFile } from "./app/files";
-import { showIcons } from "./app/iconlist";
+import { download, fileName, pickFiles, pickImage, remember, saveSetFile } from "./app/files";
 import { makeIcon } from "./app/icons";
 import { chooseColor, inspect } from "./app/inspector";
 import { Sidebar } from "./app/sidebar";
 import { EncoderPool } from "./app/encoder";
 import { openPalette, type Entry } from "./app/palette";
 import { askPrint, makeSheets, PRINTING } from "./app/print";
+import { PrintPage, StylePage, type PileRow } from "./app/setpage";
 import { inspectSet } from "./app/setpane";
 import { showSets, showTrash, trashName } from "./app/setlist";
 import { splitter } from "./app/splitter";
@@ -22,14 +22,14 @@ import { loadOutlines, recordText, writeSvg, type Shape } from "./app/outlines";
 import { PdfPage, writePdf } from "./app/pdf";
 import { helpMenu, showExportGuide, showHelp } from "./app/help";
 import { askOldFile, getPictures, showLost, type Lost } from "./app/oldcards";
-import { Overview, THUMB } from "./app/overview";
+import { Overview, THUMB, type Tab } from "./app/overview";
 import { askChoice, askList, askText, icon, dismissMenu, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
 import { loadPrefs, preferencesMenu } from "./app/preferences";
 import { START_ROOM, StartWindow, wasStarted } from "./app/start";
 import { Viewport } from "./app/viewport";
 import { uniqueNames, unzip, Zip } from "./app/zip";
-import { Editor, recordIn, type History } from "./editor/editor";
-import { newDoc, ownColorsOf, ownIconId, ownIconKey, shapeOf, shownTypes, toCardDoc, type EditorDoc } from "./editor/model";
+import { Editor, recordIn, type History, type SymbolChoice } from "./editor/editor";
+import { cardTypes, colorsShown, colorTypes, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shapeOf, shownTypes, toCardDoc, type EditorDoc, type SetStyle } from "./editor/model";
 import { wordingHints } from "./editor/wording";
 import { checkCard } from "./library/check";
 import { cleanDoc } from "./library/clean";
@@ -37,16 +37,17 @@ import { memoryStore, openStore } from "./library/db";
 import { mention, partnerOf, scrollName, type Partner } from "./library/partners";
 import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
-import { CARD_MM, copiesOf } from "./library/sheet";
+import { CARD_MM, copiesOf, usualCopies } from "./library/sheet";
 import { arrange } from "./library/stats";
-import { applyDefaults, byFolder, cardName, Library, TRASH_DAYS, type Bundle, type TrashRecord, type VersionRecord } from "./library/library";
+import { applyDefaults, byFolder, cardName, Library, sameType, symbolKey, TRASH_DAYS, type Bundle, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
 import { CARD_FILE_EXT, importSet, readCardsFile, readSetFile, writeCardsFile, SET_FILE_EXT, writeSetFile } from "./library/setfile";
 import { renderCard, type Resources } from "./render/card";
 import { CARD_H, CARD_W, PlateCompositor } from "./render/plates";
 import type { ColorKey, ColorName } from "./render/colors";
 import type { RenderInfo } from "./render/info";
-import { isOwnColor, ownColorKey, type Looks, type OwnColor } from "./render/recolor";
+import { isOwnColor, ownColorKey, type OwnColor } from "./render/recolor";
+import { isOwnSym, numbered, type OwnSym } from "./text/markup";
 import { drawScaled } from "./render/scale";
 import { LANDSCAPE_H, LANDSCAPE_LOOKS, LANDSCAPE_W, renderLandscape, type LandscapeResources, type LandscapeType } from "./render/landscape";
 
@@ -110,16 +111,17 @@ function artFor(id: string): Promise<ImageBitmap | undefined> {
   return p;
 }
 
-const iconInput = $<HTMLInputElement>("own-icon");
+const nameOfFile = (f: File, or: string) => f.name.replace(/\.[^.]*$/, "").trim() || or;
 
-/** Adds a set icon of the user's own to the set, and puts it on the card, or on new cards when it was
- *  asked for from the overview. */
-async function addIcon(file: File): Promise<void> {
-  const card = openId, forNew = overview.isOpen;
+/** Adds a set icon of the user's own to the set, and puts it on the card, or makes it the set's when that was
+ *  asked for. */
+async function addIcon(to: "card" | "set" | "list"): Promise<void> {
+  const file = await pickImage(), card = openId;
+  if (!file) return;
   const id = await lib.addArt(await makeIcon(file));
-  await lib.addIcon(setOf(card), { id, name: file.name.replace(/\.[^.]*$/, "").trim() || "Your icon" });
-  if (forNew) await lib.updateSet(setOf(card), { defaults: { ...lib.set(setOf(card))?.defaults, icon: ownIconKey(id) } });
-  else if (openId === card) editor.change("Set icon", (d) => (d.icon = ownIconKey(id)));
+  await lib.addIcon(setOf(card), { id, name: nameOfFile(file, "Your icon") });
+  if (to === "set") await setSetIcon(ownIconKey(id));
+  else if (to === "card" && openId === card) editor.change("Set icon", (d) => (d.icon = ownIconKey(id)));
   refresh();
 }
 
@@ -137,17 +139,6 @@ async function removeIcon(key: string): Promise<void> {
   await lib.updateSet(setId, { icons: was.filter((i) => ownIconKey(i.id) !== key) });
   refresh();
   toast("Removed the icon from the set's list", { label: "Undo", on: () => run(lib.updateSet(setId, { icons: was }).then(refresh)) });
-}
-
-/** Shows the icons added to the set, to rename or delete them. */
-function manageIcons(): void {
-  const setId = setOf();
-  showIcons(lib.set(setId)?.icons ?? [], {
-    picture: (id) => lib.art(id),
-    used: (id) => lib.cardsOf(setId).filter((c) => (c.id === openId && !detached ? editor.doc : c.doc).icon === ownIconKey(id)).length,
-    rename: (i) => askText("Rename icon", i.name, "Rename"),
-    save: (icons) => run(lib.updateSet(setId, { icons }).then(refresh)),
-  });
 }
 
 const NOT_IMAGE = "That isn't an image this browser can open.";
@@ -236,8 +227,9 @@ let rendering: Promise<void> | null = null;
 let dirty = false;
 
 /** Draws a document into a canvas, which gets the size of the card. */
-async function paint(target: CanvasRenderingContext2D, doc: EditorDoc, art: Art | undefined, looks: Looks, onSize?: () => void): Promise<RenderInfo> {
-  const card = toCardDoc(doc, looks);
+async function paint(target: CanvasRenderingContext2D, doc: EditorDoc, art: Art | undefined, style: SetStyle, onSize?: () => void): Promise<RenderInfo> {
+  await needSymbols(ownSymbolsOf(doc));
+  const card = toCardDoc(doc, style);
   const land = shapeOf(doc) === "landscape";
   const [w, h] = land ? [LANDSCAPE_W, LANDSCAPE_H] : [CARD_W, CARD_H];
   if (target.canvas.width !== w || target.canvas.height !== h) {
@@ -249,11 +241,11 @@ async function paint(target: CanvasRenderingContext2D, doc: EditorDoc, art: Art 
 }
 
 /** A card of the library, drawn apart from the open one. */
-async function draw(doc: EditorDoc, looks = looksOf(), before?: (ctx: CanvasRenderingContext2D) => void): Promise<HTMLCanvasElement> {
+async function draw(doc: EditorDoc, style = styleOf(), before?: (ctx: CanvasRenderingContext2D) => void): Promise<HTMLCanvasElement> {
   const c = document.createElement("canvas");
   before?.(c.getContext("2d")!);
   const art = doc.art ? await artFor(doc.art.id) : undefined;
-  const info = await paint(c.getContext("2d")!, doc, art, looks);
+  const info = await paint(c.getContext("2d")!, doc, art, style);
   drawnIssues.set(doc, checkCard(doc, { info, art }).map((i) => i.text));
   return c;
 }
@@ -280,7 +272,7 @@ function render(): Promise<void> {
         const { art: ref } = editor.doc;
         const art = devArt ?? (ref ? await artFor(ref.id) : undefined);
         if (dirty) continue;
-        const info = await paint(ctx, editor.doc, art, looksOf(), () => viewport.layout());
+        const info = await paint(ctx, editor.doc, art, styleOf(), () => viewport.layout());
         shownArt = art;
         afterRender?.(ctx, info);
         editor.setInfo(info);
@@ -328,7 +320,7 @@ async function exportCards(ids: string[], format: ImageFormat = "png"): Promise<
   const setId = setOf(ids[0]), many = ids.length > 1;
   // as they are now: editing can go on meanwhile
   const docs = ids.map((id) => structuredClone(lib.card(id)!.doc));
-  const looks = looksOf(setId), title = many ? fileName(lib.set(setId)!.name, "Card set") : fileName(cardName(docs[0]!), "card");
+  const looks = styleOf(setId), title = many ? fileName(lib.set(setId)!.name, "Card set") : fileName(cardName(docs[0]!), "card");
   if (!many && format === "png") return download(await png(await draw(docs[0]!, looks)), `${title}.png`);
   const p = progress(many ? `Exporting ${docs.length} cards…` : "Exporting the card…");
   const pool = new EncoderPool(format === "png" ? "image/png" : "image/jpeg");
@@ -389,7 +381,7 @@ async function printCards(ids?: string[]): Promise<void> {
   const cards = all.filter((c) => !ids || ids.includes(c.id));
   const o = await askPrint(cards, all);
   if (!o) return;
-  const copies = copiesOf(cards, all, o.copies), looks = looksOf();
+  const copies = copiesOf(cards, all, o.copies, lib.set(setOf())!.counts), looks = styleOf();
   const jobs = cards.map((c, i) => ({ doc: structuredClone(c.doc), copies: copies[i]! }));
   const p = progress("Making the sheets…");
   let pdf: Blob | null;
@@ -404,7 +396,7 @@ async function printCards(ids?: string[]): Promise<void> {
 }
 
 /** What Print means now: the open card, or in the overview the selected cards (all when it's one or none). */
-const printShown = () => printCards(!overview.isOpen ? [openId] : overview.selected.size > 1 ? overview.ids : undefined);
+const printShown = () => printCards(!overview.isOpen ? [openId] : overview.ids.length > 1 ? overview.ids : undefined);
 
 // --- checking a set ------------------------------------------------------------------------------------
 
@@ -483,11 +475,11 @@ let keeps = true;
 
 // --- own colors ------------------------------------------------------------------------------------
 
-/** The looks of a set's own colors, with the one being adjusted as it is now. */
-function looksOf(setId = openId ? setOf() : ""): Looks {
-  const looks = lib.looksOf(setId);
-  if (tuner?.setId === setId) looks[ownColorKey(tuner.now.id)] = tuner.shown.look;
-  return looks;
+/** How a set's cards look, with the color being adjusted as it is now. */
+function styleOf(setId = openId ? setOf() : ""): SetStyle {
+  const style = lib.styleOf(setId);
+  if (tuner?.setId === setId) style.looks[ownColorKey(tuner.now.id)] = tuner.shown.look;
+  return style;
 }
 
 /** Writes the color being adjusted to the library if it changed. */
@@ -503,7 +495,7 @@ function tune(color: OwnColor, isNew: boolean, cancel: () => void): void {
   editor.clear(); // the pane is the tuner's until it is closed
   const setId = setOf();
   tuner = new Tuner(setId, color, isNew, {
-    changed: () => void render(),
+    changed: redrawColor,
     done: endTuning,
     cancel: () => {
       tuner = null;
@@ -528,12 +520,29 @@ function endTuning(): void {
   refresh();
 }
 
+/** The card shows the color being adjusted; on the set page, a preview does. */
+function redrawColor(): void {
+  void render();
+  void drawPreview();
+}
+
+/** Starts to show a color being adjusted. On the set page the preview is at the top. */
+function showTuning(): void {
+  $("overview").scrollTop = 0;
+  redrawColor();
+}
+
+/** A name no color of the set has yet. */
+function freeColorName(want = "Custom color"): string {
+  const names = (lib.set(setOf())?.colors ?? []).map((c) => c.name);
+  let name = want;
+  for (let i = 2; names.includes(name); i++) name = `${want} ${i}`;
+  return name;
+}
+
 async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType): Promise<void> {
-  const setId = setOf(), card = openId, { color1, color2 } = editor.doc;
-  const names = (lib.set(setId)?.colors ?? []).map((c) => c.name);
-  let name = "Custom color";
-  for (let i = 2; names.includes(name); i++) name = `Custom color ${i}`;
-  const like = isOwnColor(from) ? looksOf()[from]! : from in LANDSCAPE_LOOKS ? LANDSCAPE_LOOKS[from as LandscapeType] : await res.compositor.lookOf(from as ColorName);
+  const setId = setOf(), card = openId, { color1, color2 } = editor.doc, name = freeColorName();
+  const like = isOwnColor(from) ? styleOf().looks[from]! : from in LANDSCAPE_LOOKS ? LANDSCAPE_LOOKS[from as LandscapeType] : await res.compositor.lookOf(from as ColorName);
   if (openId !== card) return;
   const look = simpleLook(like.banner);
   const color: OwnColor = { id: crypto.randomUUID(), name, look };
@@ -550,7 +559,9 @@ async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeTyp
 
 function tuneColor(key: string): void {
   const color = lib.set(setOf())?.colors?.find((c) => ownColorKey(c.id) === key);
-  if (color) tune(structuredClone(color), false, () => run(lib.putColor(setOf(), color)));
+  if (!color) return;
+  tune(structuredClone(color), false, () => run(lib.putColor(setOf(), color)));
+  if (overview.isOpen) showTuning();
 }
 
 /** Takes a color out of the set; its cards show their automatic color while it is gone. */
@@ -566,7 +577,212 @@ async function removeColor(setId: string, id: string): Promise<void> {
   toast(`Deleted ${color.name}`, { label: "Undo", on: () => run(lib.putColor(setId, color).then(redraw)) });
 }
 
-const cardsWith = (key: string) => lib.cardsOf(setOf()).filter((c) => ownColorsOf(c.id === openId ? editor.doc : c.doc).includes(key)).length;
+/** The documents of the set as they are now. */
+const docsNow = () => lib.cardsOf(setOf()).map((c) => (c.id === openId && !detached ? editor.doc : c.doc));
+const cardsWith = (key: string) => {
+  const style = styleOf();
+  return docsNow().filter((d) => colorsShown(d, style).includes(key)).length;
+};
+
+// --- what else belongs to the set --------------------------------------------------------------------
+
+/** Changes the set; its cards may look different then. */
+async function changeSet(change: Parameters<Library["updateSet"]>[1], setId = setOf()): Promise<void> {
+  await lib.updateSet(setId, change);
+  void render();
+  refresh();
+}
+
+/** Pictures of the library shown in the panes, by id. */
+const urls = new Map<string, string>();
+function pictureUrl(id: string): string {
+  if (!urls.has(id)) {
+    urls.set(id, "");
+    run(lib.art(id).then((b) => {
+      if (!b) return;
+      urls.set(id, URL.createObjectURL(b));
+      refresh();
+    }));
+  }
+  return urls.get(id)!;
+}
+
+/** The set's symbols for the menus, once their pictures are loaded. Tells the editor which hold a number. */
+function symbolsOf(setId: string): SymbolChoice[] {
+  const all = lib.set(setId)?.symbols ?? [];
+  for (const s of [...numbered]) if (isOwnSym(s)) numbered.delete(s);
+  for (const s of all) if (s.number) numbered.add(symbolKey(s.id));
+  return all.map((s) => ({ key: symbolKey(s.id), name: s.name, src: pictureUrl(s.id) })).filter((s) => s.src);
+}
+
+/** Loads the pictures of symbols before a card with them is drawn. */
+async function needSymbols(keys: OwnSym[]): Promise<void> {
+  await Promise.all(keys.map(async (key) => {
+    if (res.symbols[key]) return;
+    const b = await lib.art(key.slice(4));
+    if (b) res.symbols[key] = await createImageBitmap(b);
+  }));
+}
+
+/** Adds a symbol to the set. `use`: puts it where the caret is, or at the end of the card's text. */
+async function newSymbol(use = !overview.isOpen): Promise<void> {
+  const setId = setOf(), card = openId, file = await pickImage();
+  if (!file) return;
+  const id = await lib.addArt(await makeIcon(file, true)), name = nameOfFile(file, "Symbol"), key = symbolKey(id);
+  await lib.addSymbol(setId, { id, name });
+  if (use && openId === card && !overview.isOpen) {
+    await needSymbols([key]);
+    editor.addSymbol(key);
+    toast(`Added ${name} to the symbols of this set`, { label: "Adjust", on: () => run(showTab("style")) });
+  }
+  refresh();
+}
+
+async function removeSymbol(id: string): Promise<void> {
+  const setId = setOf(), was = lib.set(setId)?.symbols ?? [], name = was.find((s) => s.id === id)?.name;
+  await changeSet({ symbols: was.filter((s) => s.id !== id) });
+  toast(`Removed ${name} from the set's symbols`, { label: "Undo", on: () => run(changeSet({ symbols: was }, setId)) });
+}
+
+/** Types that have a color, or need none, without the set's help. */
+const KNOWN_TYPES = new Set(["Action", "Treasure", "Victory", "Curse", "Reaction", "Duration", "Reserve", "Ruins", "Shelter", "Night", "Attack", "Looter", "Command",
+  "Event", "Landmark", "Project", "Way", "Ally", "Trait", "Prophecy", "Boon", "Hex", "State", "Artifact", "Study"]);
+/** For new colors, one after the other. */
+const NEW_COLORS = ["#5aa39a", "#d98c9a", "#8a73b8", "#a9bf5a", "#7fb2d8", "#e08a3c", "#c4544a", "#8f6b4a"];
+
+/** A new color to adjust on the set page, for a type if given. */
+async function colorForSet(type?: string): Promise<void> {
+  const setId = setOf(), { colors = [], typeColors = [] } = lib.set(setId)!;
+  const banner = NEW_COLORS.find((c) => !colors.some((o) => o.look.banner === c)) ?? NEW_COLORS[0]!;
+  const color: OwnColor = { id: crypto.randomUUID(), name: freeColorName(type), look: simpleLook(banner) };
+  await lib.putColor(setId, color);
+  if (type) {
+    const entry = { type, color: ownColorKey(color.id) };
+    await lib.updateSet(setId, { typeColors: typeColors.some((t) => sameType(t.type, type)) ? typeColors.map((t) => (sameType(t.type, type) ? entry : t)) : [...typeColors, entry] });
+  }
+  tune(color, true, () => run(changeSet({ colors: (lib.set(setId)?.colors ?? []).filter((c) => c.id !== color.id), ...(type ? { typeColors } : {}) }, setId)));
+  showTuning();
+}
+
+async function addType(name: string): Promise<void> {
+  const type = name[0]!.toUpperCase() + name.slice(1);
+  if (lib.set(setOf())?.typeColors?.some((t) => sameType(t.type, type))) return toast(`${type} has a color already`);
+  await colorForSet(type);
+}
+
+async function removeType(type: string): Promise<void> {
+  const setId = setOf(), was = lib.set(setId)?.typeColors ?? [];
+  await changeSet({ typeColors: was.filter((t) => t.type !== type) });
+  toast(`${type} has its usual color again`, { label: "Undo", on: () => run(changeSet({ typeColors: was }, setId)) });
+}
+
+/** Changes the set's icon, on the cards that have the one it had as well. */
+async function setSetIcon(icon: string): Promise<void> {
+  await flush();
+  const setId = setOf(), { icon: was = "", ...rest } = lib.set(setId)!.defaults ?? {};
+  if (icon === was) return;
+  const put = (v: string) => changeSet({ defaults: { ...rest, ...(v ? { icon: v } : {}) } }, setId);
+  await put(icon);
+  const ids = lib.cardsOf(setId).filter((c) => c.doc.icon === was).map((c) => c.id);
+  const n = await changeCards(ids, "Set icon", (d) => (d.icon = icon));
+  refresh();
+  if (n) toast(`Changed the icon of ${n === 1 ? "1 card" : `${n} cards`}`, { label: "Undo", on: () => run(put(was).then(() => changeCards(ids, "Undo the set icon", (d) => (d.icon = was))).then(refresh)) });
+}
+
+// --- backs -----------------------------------------------------------------------------------------
+
+async function pickBack(): Promise<string | null> {
+  const file = await pickImage();
+  if (!file) return null;
+  await checkImage(file);
+  return lib.addArt(file);
+}
+
+async function chooseSetBack(side: "portrait" | "landscape"): Promise<void> {
+  const setId = setOf(), id = await pickBack();
+  if (id) await changeSet({ backs: { ...lib.set(setId)?.backs, [side]: id } }, setId);
+}
+
+async function removeSetBack(side: "portrait" | "landscape"): Promise<void> {
+  const setId = setOf(), was = lib.set(setId)?.backs, { [side]: _, ...backs } = was ?? {};
+  await changeSet({ backs: Object.keys(backs).length ? backs : undefined });
+  toast("The usual back is used again", { label: "Undo", on: () => run(changeSet({ backs: was }, setId)) });
+}
+
+/** The usual number of a card, and what its back is called; null and the name of its front for a card that is the
+ *  back of another. */
+function pileOf(id: string): { usualCopies: number | null; back: string } {
+  const c = lib.card(id), front = c && lib.frontOf(id);
+  if (!c || detached) return { usualCopies: 10, back: "Usual" };
+  if (front) return { usualCopies: null, back: cardName(front.doc) };
+  const other = lib.reverseOf(id), set = lib.set(c.setId)!, doc = id === openId ? editor.doc : c.doc;
+  const back = other ? cardName(other.doc) : doc.back ? "Own picture" : set.backs?.[shapeOf(doc)] ? "The set’s" : "Usual";
+  return { usualCopies: usualCopies({ ...c, doc }, lib.cardsOf(c.setId).map((x) => (x.id === id ? { ...x, doc } : x)), set.counts), back };
+}
+
+/** Puts something on the back of a card: another card, a picture, or (null) what the set has. */
+async function setBack(id: string, back: { card: string } | { picture: string } | null): Promise<void> {
+  await flush();
+  const c = lib.card(id)!, was = lib.reverseOf(id)?.id, wasOn = back && "card" in back ? lib.frontOf(back.card)?.id : undefined, theirs = back && "card" in back ? lib.reverseOf(back.card)?.id : undefined;
+  const order = lib.cardsOf(c.setId).map((x) => x.id), picture = c.doc.back;
+  const link = (back && "card" in back && lib.linked(back.card).length === 0) || null;
+  const put = (p?: string) => changeCards([id], "Back of the card", (d) => {
+    if (p) d.back = p;
+    else delete d.back;
+  });
+  await lib.setReverse(id, back && "card" in back ? back.card : null);
+  await put(back && "picture" in back ? back.picture : undefined);
+  refresh();
+  if (!back || !("card" in back)) return;
+  toast(`${cardName(lib.card(back.card)!.doc)} is on the back of ${cardName(c.doc)}`, { label: "Undo", on: () => run((async () => {
+    await lib.setReverse(id, null);
+    if (link) await lib.unlink(back.card);
+    if (was) await lib.setReverse(id, was);
+    if (wasOn) await lib.setReverse(wasOn, back.card);
+    if (theirs) await lib.setReverse(back.card, theirs);
+    await put(picture);
+    await lib.moveCards(order, c.setId, 0);
+    refresh();
+  })()) });
+}
+
+function backMenu(id: string, at: HTMLElement): void {
+  if (detached) return;
+  const c = lib.card(id)!, other = lib.reverseOf(id), doc = id === openId ? editor.doc : c.doc;
+  const others = lib.cardsOf(c.setId).filter((x) => x.id !== id && shapeOf(x.doc) === shapeOf(doc));
+  openMenu(at, [
+    { label: lib.set(c.setId)?.backs?.[shapeOf(doc)] ? "The back of this set" : "The usual back", checked: !other && !doc.back, on: () => run(setBack(id, null)) },
+    { label: "Own picture…", checked: !other && !!doc.back, on: () => run(pickBack().then((picture) => (picture ? setBack(id, { picture }) : undefined))) },
+    {
+      label: other ? `Card: ${cardName(other.doc)}…` : "Another card of this set…", checked: !!other, disabled: !others.length,
+      on: () => openPalette("Which card is on the back?", others.map((x) => ({ ...cardEntry(x.id), on: () => run(setBack(id, { card: x.id })) }))),
+    },
+  ]);
+}
+
+/** What else decides how a card looks, for the pictures of the set page. */
+function lookOf(doc: EditorDoc): unknown {
+  const style = styleOf();
+  return [cardTypes(doc).map((t) => style.types?.[t.toLowerCase()]), colorsShown(doc, style).map((k) => [k, style.looks[k]]), ownSymbolsOf(doc).map((k) => style.symbols?.[k])];
+}
+
+let previewing = false, previewAgain = false;
+/** On the Style tab: a card with the color being adjusted. */
+async function drawPreview(): Promise<void> {
+  previewAgain = true;
+  if (previewing) return;
+  previewing = true;
+  try {
+    while (previewAgain && tuner && overview.isOpen) {
+      previewAgain = false;
+      const key = ownColorKey(tuner.now.id), style = styleOf(), docs = docsNow();
+      const doc = docs.find((d) => colorsShown(d, style).includes(key)) ?? { ...(docs.find((d) => shapeOf(d) === "portrait") ?? newDoc()), color1: key, color2: "none" as const };
+      await drawThumb(doc, stylePage.canvas);
+    }
+  } finally {
+    previewing = false;
+  }
+}
 
 // --- cards -----------------------------------------------------------------------------------------
 
@@ -630,7 +846,7 @@ async function newFrom(real: RealCard): Promise<void> {
 async function makePartner(kind: Partner): Promise<void> {
   const from = openId;
   const given = kind === "heirloom" || kind === "study" ? scrollName(editor.doc, kind) : "";
-  const name = given || (await askText(kind === "heirloom" ? "Name the Heirloom" : kind === "study" ? "Name the Study" : kind === "traveller" ? "Name the next Traveller" : "Name the other card of the pile", "", "Make card"));
+  const name = given || (await askText(kind === "heirloom" ? "Name the Heirloom" : kind === "study" ? "Name the Study" : kind === "traveller" ? "Name the next Traveller" : kind === "reverse" ? "Name the other side" : "Name the other card of the pile", "", "Make card"));
   if (!name || openId !== from) return;
   const doc = partnerOf(editor.doc, kind, name, lib.blankCard(setOf()));
   const next = structuredClone(editor.doc);
@@ -638,7 +854,8 @@ async function makePartner(kind: Partner): Promise<void> {
   if (JSON.stringify(next) !== JSON.stringify(editor.doc)) editor.change(kind === "heirloom" ? "Add Heirloom" : kind === "study" ? "Add Study" : "Lead to the next Traveller", (d) => mention(d, kind, name));
   await flush();
   const made = await lib.addCard(setOf(), doc, from);
-  await lib.link(made.id, from);
+  if (kind === "reverse") await lib.setReverse(from, made.id);
+  else await lib.link(made.id, from);
   await editCard(made.id);
 }
 
@@ -669,6 +886,7 @@ function linkMenu(at: HTMLElement | { x: number; y: number }): void {
     { label: study ? `Study: ${study}` : "Study", on: () => run(makePartner("study")) },
     { label: "Next Traveller", on: () => run(makePartner("traveller")) },
     { label: "Other card of a split pile", on: () => run(makePartner("pile")) },
+    { label: "Other side of this card", disabled: !!(lib.reverseOf(openId) ?? lib.frontOf(openId)), on: () => run(makePartner("reverse")) },
     ...(others.length ? ["line", {
       label: "Link a card of this set…", on: () => openPalette("Link which card?", others.map((c) => ({ ...cardEntry(c.id), on: () => run(linkTo(c.id)) }))),
     }] as MenuItem[] : []),
@@ -699,6 +917,9 @@ function quickSearch(): void {
     cmd("Recently deleted…", () => run(openTrash()), undefined, "trash bin restore undo undelete bring back"),
     cmd("Start from a real card…", chooseReal, undefined, "template copy official new"),
     cmd(all ? "Back to the open card" : "Show all cards", toggleOverview, "Ctrl+G", "overview grid"),
+    cmd("Style of the set", () => run(showTab("style")), undefined, "colors types symbols icons coins manage"),
+    cmd("Piles and backs", () => run(showTab("print")), undefined, "print copies count number double-sided back"),
+    cmd("New symbol…", () => run(newSymbol()), undefined, "custom coin inline icon"),
     ...(all ? [] : [
       cmd("Insert a dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
       cmd("Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
@@ -712,6 +933,7 @@ function quickSearch(): void {
       cmd("Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
       cmd("Make a Study", () => run(makePartner("study")), undefined, "link learning"),
       cmd("Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
+      cmd("Make the other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
     ]),
     ...(PRINTING ? [cmd("Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper")] : []),
     cmd("Your sets…", manageSets, undefined, "manage folders rename list"),
@@ -735,7 +957,7 @@ function quickSearch(): void {
 }
 
 async function startCheck(): Promise<void> {
-  if (!overview.isOpen) await openOverview();
+  await showTab("cards");
   checked = setOf();
   refresh();
   await checkSet();
@@ -936,19 +1158,26 @@ function selectCards(ids: string[]): void {
   overview.focus();
 }
 
-async function openOverview(): Promise<void> {
+async function openOverview(tab: Tab = "cards"): Promise<void> {
   endTuning();
   editor.clear();
   await flush();
-  overview.open(openId);
+  overview.open(openId, tab);
   document.body.classList.add("overview");
   overview.show(setOf(), lib.cardsOf(setOf()));
   overview.focus();
   refresh();
 }
 
+/** Shows a tab of the set page, which opens if it must. */
+async function showTab(tab: Tab): Promise<void> {
+  if (!overview.isOpen) return openOverview(tab);
+  overview.go(tab);
+}
+
 function closeOverview(): void {
   if (!overview.isOpen) return;
+  endTuning();
   overview.close();
   document.body.classList.remove("overview");
   refresh();
@@ -1029,6 +1258,7 @@ function setItems(id: string, done?: () => void): MenuItem[] {
   const act = (f: () => Promise<unknown>) => () => run(f().then(done));
   return [
     ...(cur && !overview.isOpen ? [{ label: "Show all cards", hint: "Ctrl+G", on: () => run(openOverview()) }] : []),
+    ...(cur ? [{ label: "Style…", on: () => run(showTab("style")) }, { label: "Piles and backs…", on: () => run(showTab("print")) }] : []),
     ...(cur ? [{ label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
     { label: "Rename set…", on: act(() => renameSet(id)) },
     { label: "Duplicate set", on: act(() => duplicateSet(id)) },
@@ -1228,7 +1458,7 @@ async function addCardFiles(files: File[]): Promise<void> {
     if (!pick) return;
     replace = pick === "replace";
   }
-  const setId = setOf(), made: string[] = [], changed: string[] = [], lost: string[] = [], links = new Map<string, string>();
+  const setId = setOf(), made: string[] = [], changed: string[] = [], lost: string[] = [], links = new Map<string, string>(), placed = new Map<string, string>();
   for (const r of reads) {
     const old = replace ? known(r) : undefined;
     const { doc, missing } = await takeIn(lib, old?.setId ?? setId, r, old?.doc);
@@ -1244,10 +1474,15 @@ async function addCardFiles(files: File[]): Promise<void> {
       const { id } = await lib.addCard(setId, doc, made.at(-1) ?? openId, r.id && !lib.card(r.id) ? r.id : undefined);
       made.push(id);
       lost.push(...missing);
+      if (r.id) placed.set(r.id, id);
       if (r.link && links.has(r.link)) await lib.link(id, links.get(r.link)!);
       else if (r.link) links.set(r.link, id);
     }
     await takeVersions(lib, lib.card(old?.id ?? made.at(-1)!)!, r);
+  }
+  for (const r of reads) {
+    const [front, back] = [placed.get(r.id ?? ""), placed.get(r.reverse ?? "")];
+    if (front && back) await lib.setReverse(front, back);
   }
   await flush();
   const ids = [...made, ...changed];
@@ -1352,6 +1587,72 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
 
 // --- the panes -------------------------------------------------------------------------------------------
 
+const stylePage = new StylePage(), printPage = new PrintPage();
+
+/** The tab of the set page that is on show, and the pane beside it. */
+function showSetPage(set: SetRecord): void {
+  const cards = lib.cardsOf(set.id), { tab } = overview, docs = cards.map((c) => c.doc);
+  const count = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+  if (tab === "style") {
+    overview.note = set.name;
+    const style = styleOf(), shown = docs.map((d) => colorsShown(d, style)), types = docs.map(colorTypes);
+    const has = (t: string) => set.typeColors?.some((x) => sameType(x.type, t));
+    stylePage.show({
+      set, tuning: tuner?.now.id,
+      uses: {
+        color: (key) => shown.filter((k) => k.includes(key)).length, type: (t) => types.filter((ts) => ts.some((x) => sameType(x, t))).length,
+        symbol: (id) => docs.filter((d) => ownSymbolsOf(d).includes(symbolKey(id))).length, icon: (id) => docs.filter((d) => d.icon === ownIconKey(id)).length,
+      },
+      freeTypes: [...new Set(types.flat())].filter((t) => !KNOWN_TYPES.has(t) && !has(t)).slice(0, 8),
+    }, {
+      picture: pictureUrl, newColor: () => run(colorForSet()), tuneColor: (id) => tuneColor(ownColorKey(id)),
+      addType: (t) => run(addType(t)), newTypeColor: (t) => run(colorForSet(t)), removeType: (t) => run(removeType(t)), setTypeColors: (typeColors) => run(changeSet({ typeColors })),
+      addSymbol: () => run(newSymbol(false)), removeSymbol: (id) => run(removeSymbol(id)),
+      setSymbol: (s) => run(changeSet({ symbols: set.symbols!.map((x) => (x.id === s.id ? s : x)) })),
+      addIcon: () => run(addIcon("list")), renameIcon: (id, name) => run(changeSet({ icons: set.icons!.map((i) => (i.id === id ? { id, name } : i)) })), removeIcon: (id) => run(removeIcon(ownIconKey(id))),
+    });
+  } else if (tab === "print") {
+    const copies = copiesOf(cards, cards, null, set.counts), land = cards.map((c) => shapeOf(c.doc) === "landscape");
+    const [tall, wide] = [false, true].map((l) => copies.reduce((n, k, i) => n + (land[i] === l ? k : 0), 0)) as [number, number];
+    overview.note = `${count(tall + wide, "card")} in all${wide ? `: ${tall} portrait, ${count(wide, "landscape")}` : ""}`;
+    printPage.show(cards.map((c, i): PileRow => {
+      const { usualCopies: usual, back } = pileOf(c.id);
+      return { id: c.id, name: cardName(c.doc), types: shownTypes(c.doc).join(" - "), copies: copies[i]!, own: c.doc.copies !== undefined, back, ...(usual === null ? { front: back } : {}) };
+    }), {
+      open: (id) => run(editCard(id)), backMenu,
+      setCopies: (id, n) => run(changeCards([id], n === null ? "Automatic copies" : "Copies", (d) => {
+        if (n === null) delete d.copies;
+        else d.copies = n;
+      }).then(refresh)),
+    });
+  }
+  overview.show(set.id, cards);
+  if (tuner) return;
+  pane.show(inspectSet(tab, set, cards, overview.ids, lib.iconsFor(set.id, set.defaults?.icon ?? ""), {
+    rename: (name) => run(changeSet({ name })),
+    setDefaults: (defaults) => run(changeSet({ defaults })),
+    setIcon: (icon) => run(setSetIcon(icon)),
+    addIcon: () => {
+      run(addIcon("set"));
+      pane.reset(); // the menu shows the icon in use again
+      refresh();
+    },
+    setCounts: (counts) => run(changeSet({ counts: Object.keys(counts).length ? counts : undefined })),
+    picture: pictureUrl,
+    chooseBack: (side) => run(chooseSetBack(side)),
+    removeBack: (side) => run(removeSetBack(side)),
+    useDefaults: (ids) => run(useDefaults(ids)),
+    open: (id) => run(editCard(id)),
+    export: (ids) => run(exportAs(ids)),
+    duplicate: (ids) => run(duplicateCards(ids)),
+    move: moveCardsTo,
+    remove: (ids) => run(deleteCards(ids)),
+    print: PRINTING ? (ids) => run(printCards(ids)) : undefined,
+    found: foundIn(set.id), checking, check: () => run(startCheck()),
+  }));
+  if (checked === set.id && !checking && cards.some((c) => !drawnIssues.has(c.doc))) run(checkSet());
+}
+
 let refreshing = 0;
 /** Updates everything around the card, once per frame. */
 function refresh(): void {
@@ -1361,35 +1662,15 @@ function refresh(): void {
     if (tuner && editor.active) endTuning(); // a part of the card was chosen: the pane and undo are the card's again
     const setId = setOf();
     const steps = editor.steps();
-    sidebar.show({ setName: lib.set(setId)?.name ?? "", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, looks: looksOf(), steps, picked: overview.isOpen ? overview.ids : null });
+    sidebar.show({ setName: lib.set(setId)?.name ?? "", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null });
     const all = overview.isOpen;
-    if (all) {
-      const set = lib.set(setId)!, cards = lib.cardsOf(setId);
-      overview.show(setId, cards);
-      pane.show(inspectSet(set, cards, overview.ids, lib.iconsFor(setId, set.defaults?.icon ?? ""), {
-        rename: (name) => run(lib.updateSet(setId, { name }).then(refresh)),
-        setDefaults: (defaults) => run(lib.updateSet(setId, { defaults }).then(refresh)),
-        addIcon: () => {
-          iconInput.click();
-          pane.reset(); // the menu shows the icon in use again
-          refresh();
-        },
-        manageIcons: set.icons?.length ? manageIcons : undefined,
-        useDefaults: (ids) => run(useDefaults(ids)),
-        open: (id) => run(editCard(id)),
-        export: (ids) => run(exportAs(ids)),
-        duplicate: (ids) => run(duplicateCards(ids)),
-        move: moveCardsTo,
-        remove: (ids) => run(deleteCards(ids)),
-        print: PRINTING ? (ids) => run(printCards(ids)) : undefined,
-        found: foundIn(setId), checking, check: () => run(startCheck()),
-      }));
-      if (checked === setId && !checking && cards.some((c) => !drawnIssues.has(c.doc))) run(checkSet());
-    } else if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), shapeOf(editor.doc) === "landscape"));
-    else pane.show(inspect(editor, {
+    if (all) showSetPage(lib.set(setId)!);
+    if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), shapeOf(editor.doc) === "landscape"));
+    else if (!all) pane.show(inspect(editor, {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
-      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => iconInput.click(), renameIcon: (k) => run(renameIcon(k)), removeIcon: (k) => run(removeIcon(k)), manageIcons: lib.set(setId)?.icons?.length ? manageIcons : undefined,
-      colors: lib.set(setId)?.colors ?? [], tuneColor,
+      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")), renameIcon: (k) => run(renameIcon(k)), removeIcon: (k) => run(removeIcon(k)), manageIcons: lib.set(setId)?.icons?.length ? () => run(showTab("style")) : undefined,
+      colors: lib.set(setId)?.colors ?? [], style: styleOf(), tuneColor,
+      ...pileOf(openId), backMenu: (at) => backMenu(openId, at),
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
       art: shownArt,
       redraw: refresh,
@@ -1398,11 +1679,12 @@ function refresh(): void {
         run(newColor(slot, from));
       },
     }));
+    editor.ownSymbols = symbolsOf(setId);
     const name = all ? lib.set(setId)!.name : cardName(editor.doc);
     $("name").textContent = name;
     $("cards").setAttribute("aria-pressed", String(all));
     $("zoom").hidden = all;
-    $<HTMLButtonElement>("copy").disabled = all && overview.selected.size !== 1;
+    $<HTMLButtonElement>("copy").disabled = all && overview.ids.length !== 1;
     const n = shownIds().length;
     $("export").textContent = n < 2 ? "Export as image" : `Export ${n} as images`;
     $("export").title = `${n < 2 ? "Save the card as a PNG image" : "Save the cards as PNG images in a ZIP file"} (Ctrl+Shift+E)`;
@@ -1410,15 +1692,15 @@ function refresh(): void {
     $("saved").textContent = detached ? "Not saved (comparison)" : { saved: "Saved", saving: "Saving…", failed: "Not saved", off: "Not saved in this browser" }[saveState];
     $("saved").classList.toggle("warn", saveState === "failed" || saveState === "off");
     $("zoom-label").textContent = `${Math.round(viewport.scale * 100)}%`;
-    $<HTMLButtonElement>("undo").disabled = all || !(tuner ? tuner.canUndo : steps.at);
-    $<HTMLButtonElement>("redo").disabled = all || !(tuner ? tuner.canRedo : steps.at < steps.changes.length);
+    $<HTMLButtonElement>("undo").disabled = tuner ? !tuner.canUndo : all || !steps.at;
+    $<HTMLButtonElement>("redo").disabled = tuner ? !tuner.canRedo : all || steps.at >= steps.changes.length;
     document.title = `${name} - Dominion Card Generator`;
   });
 }
 
 /** What the top bar exports: the open card, or the cards selected in the overview. */
 const shownIds = (): string[] => (overview.isOpen ? overview.ids : [openId]);
-const exportShown = () => (!overview.isOpen ? exportImage() : overview.selected.size ? exportCards(overview.ids) : exportSet());
+const exportShown = () => (!overview.isOpen ? exportImage() : overview.ids.length ? exportCards(overview.ids) : exportSet());
 
 function togglePanes(): void {
   const off = document.body.classList.toggle("no-panes");
@@ -1446,7 +1728,7 @@ function menuActions(): MenuActions {
   const steps = editor.steps();
   return {
     undo, redo, canUndo: tuner ? tuner.canUndo : steps.at > 0, canRedo: tuner ? tuner.canRedo : steps.at < steps.changes.length,
-    copy: (cut) => run(editor.copyText(cut)), paste: () => run(pasteFromMenu()), pickArt,
+    copy: (cut) => run(editor.copyText(cut)), paste: () => run(pasteFromMenu()), pickArt, newSymbol: () => run(newSymbol()),
     newCard: () => run(newCard()), startFromReal: chooseReal, card: cardItems([openId], true),
   };
 }
@@ -1492,9 +1774,9 @@ function onKey(e: KeyboardEvent): void {
     "=": () => viewport.step(1), "shift++": () => viewport.step(1), "+": () => viewport.step(1), "-": () => viewport.step(-1),
     }),
     // not all the text of the page
-    ...(typing ? {} : { a: () => { if (overview.isOpen) overview.selectAll(); } }),
+    ...(typing ? {} : { a: () => { if (overview.isOpen && overview.tab === "cards") overview.selectAll(); } }),
     // a text field in a pane keeps its own undo
-    ...(field ? {} : overview.isOpen ? { z: undoToast } : { z: undo, "shift+z": redo, y: redo }),
+    ...(field ? {} : overview.isOpen ? { z: () => (tuner ? undo() : undoToast()), ...(tuner ? { "shift+z": redo, y: redo } : {}) } : { z: undo, "shift+z": redo, y: redo }),
   };
   const f = keys[(e.shiftKey ? "shift+" : "") + k];
   if (!f) return;
@@ -1628,15 +1910,19 @@ async function init(): Promise<void> {
     },
   });
 
-  overview = new Overview($("overview"), {
+  overview = new Overview($("overview"), { style: stylePage.el, print: printPage.el }, {
     open: (id) => run(editCard(id)),
     close: closeOverview, exportSet: () => run(exportSet()),
     menu: cardMenu, listMenu,
     move: (ids, i) => run(reorder(ids, i)),
     remove: (ids) => run(deleteCards(ids)),
-    look: (doc) => ownColorsOf(doc).map((k) => lib.looksOf(setOf())[k] ?? null),
+    look: lookOf,
     draw: drawThumb,
     onSelect: refresh,
+    onTab: () => {
+      endTuning();
+      refresh();
+    },
   });
 
   splitter($("split-left"), { name: "--left", pane: $("sidebar"), label: "Resize the cards pane", axis: "x", dir: 1, min: 180, max: () => Math.min(480, innerWidth * 0.35) });
@@ -1666,11 +1952,6 @@ async function init(): Promise<void> {
     const f = artInput.files?.[0];
     if (f) run(setArt(f));
     artInput.value = "";
-  });
-  iconInput.addEventListener("change", () => {
-    const f = iconInput.files?.[0];
-    if (f) run(addIcon(f));
-    iconInput.value = "";
   });
   document.addEventListener("keydown", onKey);
   document.addEventListener("paste", (e) => {

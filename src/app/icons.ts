@@ -1,4 +1,4 @@
-// Turns the user's picture into a set icon: margins trimmed, white paper made clear, a sensible size.
+// Turns the user's picture into a set icon or a symbol: margins trimmed, white paper made clear, a sensible size.
 
 /** Longest side of the stored icon; it is printed about 80 px high. */
 const SIDE = 400;
@@ -31,6 +31,32 @@ export function clearPaper(px: Uint8ClampedArray): void {
   }
 }
 
+/** White paper around a drawing becomes clear, white inside it stays: for symbols in several colors, such as a coin
+ *  with a light rim. Pictures that already have clear parts are left as they are. */
+export function clearAround(px: Uint8ClampedArray, w: number, h: number): void {
+  for (let i = 3; i < px.length; i += 4) if (px[i]! < 250) return;
+  const white = (i: number) => Math.min(px[i * 4]!, px[i * 4 + 1]!, px[i * 4 + 2]!);
+  const out = new Uint8Array(w * h), todo: number[] = [];
+  const reach = (i: number) => {
+    if (out[i] || white(i) < 245) return;
+    out[i] = 1;
+    todo.push(i);
+  };
+  for (let x = 0; x < w; x++) reach(x), reach((h - 1) * w + x);
+  for (let y = 0; y < h; y++) reach(y * w), reach(y * w + w - 1);
+  const around = (i: number): number[] => [...(i % w ? [i - 1] : []), ...(i % w < w - 1 ? [i + 1] : []), ...(i >= w ? [i - w] : []), ...(i < w * (h - 1) ? [i + w] : [])];
+  while (todo.length) for (const n of around(todo.pop()!)) reach(n);
+  // the smoothed edge is part paper: as much of it goes as is white
+  const edge = [...out.keys()].filter((i) => !out[i] && around(i).some((n) => out[n]));
+  for (const i of edge) {
+    const a = 1 - white(i) / 255;
+    if (a > 0.9) continue;
+    for (let c = 0; c < 3; c++) px[i * 4 + c] = a ? (px[i * 4 + c]! - 255 * (1 - a)) / a : 0;
+    px[i * 4 + 3] = a * 255;
+  }
+  for (let i = 0; i < out.length; i++) if (out[i]) px[i * 4 + 3] = 0;
+}
+
 /** The part of the picture that shows anything. */
 export function inkBounds(px: Uint8ClampedArray, w: number, h: number): { x: number; y: number; w: number; h: number } | null {
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -44,7 +70,8 @@ export function inkBounds(px: Uint8ClampedArray, w: number, h: number): { x: num
   return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
-export async function makeIcon(file: Blob): Promise<Blob> {
+/** `symbol`: for the text, in its own colors, instead of a set icon. */
+export async function makeIcon(file: Blob, symbol = false): Promise<Blob> {
   const img = await read(file);
   const [nw, nh] = [img.naturalWidth || SIDE, img.naturalHeight || SIDE];
   const vector = file.type === "image/svg+xml";
@@ -55,7 +82,8 @@ export async function makeIcon(file: Blob): Promise<Blob> {
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, w, h);
   const data = ctx.getImageData(0, 0, w, h);
-  clearPaper(data.data);
+  if (symbol) clearAround(data.data, w, h);
+  else clearPaper(data.data);
   const b = inkBounds(data.data, w, h);
   if (!b) throw new Error("That picture is empty.");
   ctx.putImageData(data, 0, 0);

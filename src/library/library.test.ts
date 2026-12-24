@@ -242,9 +242,9 @@ describe("set files", () => {
     const copy = other.sets[0]!;
     expect(copy.colors).toEqual([{ ...sky, name: "Sky blue" }]);
     const doc = other.cardsOf(copy.id)[0]!.doc;
-    expect(colorsOf(doc, ["Action"], other.looksOf(copy.id)).banner1).toBe("own:c1");
+    expect(colorsOf(doc, ["Action"], other.styleOf(copy.id)).banner1).toBe("own:c1");
     // a color that is gone counts as automatic
-    expect(colorsOf(doc, ["Victory"], {}).banner1).toBe("victory");
+    expect(colorsOf(doc, ["Victory"], { looks: {} }).banner1).toBe("victory");
   });
 
   it("cleans damaged colors", () => {

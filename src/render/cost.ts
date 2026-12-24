@@ -11,8 +11,9 @@
 // The user can have the pieces of a row level instead, and move each one by itself.
 
 import { drawScaled } from "./scale";
-import type { SymbolImages } from "../text/paint";
-import { drawNumber, drawSymbol } from "../text/paint";
+import { OWN_NUMBER } from "../text/layout";
+import { isOwnSym, type OwnSym } from "../text/markup";
+import { drawNumber, drawSymbol, inkOn, ownSymbol, type SymbolImages, type SymbolSizes } from "../text/paint";
 import { FONTS, minionFont } from "./fonts";
 
 export interface Cost {
@@ -35,7 +36,7 @@ export const PORTRAIT_COST: CostAnchor = { cx: 144, cy: 1854, d: 141, numberSize
 
 /** One piece of a value row. Coins and debt carry their number inside; a VP shield's number precedes it. */
 export interface ValuePiece {
-  sym: "coin" | "debt" | "potion" | "vp";
+  sym: "coin" | "debt" | "potion" | "vp" | OwnSym;
   value: string;
   /** Editor: content index of the symbol, and of the first character of a VP's number. */
   src?: number;
@@ -83,6 +84,7 @@ export function drawValueRow(
   images: SymbolImages & { coin: ImageBitmap },
   align: "left" | "right" = "left",
   level = false,
+  sizes?: SymbolSizes,
 ): PieceBox[] {
   const k = pieceScale(a.d); // scale relative to the portrait measurements
   // place the pieces first, then shift right-aligned rows so the last piece sits on the anchor
@@ -91,7 +93,14 @@ export function drawValueRow(
   let right: number | null = null; // right edge of the previous piece
   for (const p of pieces) {
     let w: number, h: number, cx: number, cy: number;
-    if (p.sym === "coin") {
+    if (isOwnSym(p.sym)) {
+      // like a coin
+      const own = ownSymbol(images, sizes, p.sym);
+      h = 1.02 * a.d * own.size;
+      w = h * own.aspect;
+      cx = right === null ? a.cx : right + 21 * k + w / 2;
+      cy = a.cy;
+    } else if (p.sym === "coin") {
       h = 1.02 * a.d;
       w = 0.99 * h;
       cx = right === null ? a.cx : right + 21 * k + w / 2;
@@ -133,7 +142,13 @@ export function drawValueRow(
   const out: PieceBox[] = [];
   for (const { p, cx, cy, w, h } of placed) {
     const box: PieceBox = { piece: p, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2, dx: (p.dx ?? 0) * k, dy: (p.dy ?? 0) * k };
-    if (p.sym === "coin") {
+    if (isOwnSym(p.sym)) {
+      drawSymbol(ctx, images, p.sym, "", cx, cy, w, h, 0);
+      if (p.value) {
+        ctx.fillStyle = images[p.sym] ? inkOn(images[p.sym]!) : "#000";
+        box.number = drawNumber(ctx, p.value, a.numberSize * OWN_NUMBER * (h / (1.02 * a.d)), cx, cy);
+      }
+    } else if (p.sym === "coin") {
       drawScaled(ctx, images.coin, cx - w / 2, cy - h / 2, w, h);
       if (p.value) box.number = drawCoinNumber(ctx, p.value, cx, cy - 1.5 * k, a.numberSize);
     } else if (p.sym === "debt") {

@@ -41,6 +41,8 @@ export function showHelp(): void {
       h("li", {}, "The pane on the right has the settings of the selected part and of the card: shape, colors, set icon, text size."),
       h("li", {}, "Cards are saved in this browser. To keep a backup or use them elsewhere, save the set to a file (Ctrl+S)."),
       h("li", {}, "Deleted cards and sets can be brought back for 30 days: File → Recently deleted."),
+      h("li", {}, "Set → Style has what the cards of a set share: your own colors, colors for types such as Spirit, your own symbols, and the set icon."),
+      h("li", {}, "Set → Piles and backs has how many of each card there are, and what is on the back. Two cards can be the sides of one."),
       h("li", {}, "With many sets, put them in folders: click the name of the set, then Your sets."),
       h("li", {}, "Cards and sets can be exported as images (PNG, SVG or PDF), as files to edit, or in a single file. See Help → Export guide.")),
     h("h3", {}, "While typing"), table(TYPING),
