@@ -40,6 +40,8 @@ export function showHelp(): void {
       h("li", {}, "For art, drop an image on the card, paste one, or double-click the art. Then drag it to move it and turn the wheel to zoom."),
       h("li", {}, "The pane on the right has the settings of the selected part and of the card: shape, colors, set icon, text size."),
       h("li", {}, "Cards are saved in this browser. To keep a backup or use them elsewhere, save the set to a file (Ctrl+S)."),
+      h("li", {}, "Deleted cards and sets can be brought back for 30 days: File → Recently deleted."),
+      h("li", {}, "With many sets, put them in folders: click the name of the set, then Your sets."),
       h("li", {}, "Cards and sets can be exported as images, as files to edit, or in a single file. See Help → Export guide.")),
     h("h3", {}, "While typing"), table(TYPING),
     h("h3", {}, "Keyboard"), table(KEYS),

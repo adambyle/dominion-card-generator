@@ -9,13 +9,15 @@ import { h } from "./ui";
 /** Longer side of the stored pictures, in px; they are shown smaller. */
 export const THUMB = 640;
 const PREF = { size: "dcg.thumbs", sort: "dcg.sort", apart: "dcg.apart" };
-const SORTS: [Sort, string][] = [["set", "Set order"], ["cost", "Cost"], ["type", "Type"], ["name", "Name"]];
+const SORTS: [Sort, string][] = [["set", "Set order"], ["name", "Name"], ["cost", "Cost"], ["type", "Type"], ["added", "Date added"]];
 
 export interface OverviewActions {
   open(id: string): void;
   close(): void;
   exportSet(): void;
   menu(ids: string[], at: { x: number; y: number }): void;
+  /** Beside the cards. */
+  listMenu(at: { x: number; y: number }): void;
   /** Puts cards at an index among the cards that stay. */
   move(ids: string[], index: number): void;
   remove(ids: string[]): void;
@@ -89,14 +91,19 @@ export class Overview {
     size.addEventListener("input", resize);
     resize();
     root.append(
-      h("header", {}, this.title, h("label", {}, "Order", this.sorter), this.apartLabel, size,
+      h("header", {}, this.title, h("label", { title: "How the cards are shown here. The order of the set stays; to change it, drag cards, or sort them from the menu of the card list" }, "Show by", this.sorter), this.apartLabel, size,
         h("button", { title: "Save all cards of the set: as images, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"),
-        h("button", { title: "Back to the open card (Esc)", onclick: () => act.close() }, "Back to card")),
+        h("button", { title: "Back to the card that was open (Esc)", onclick: () => act.close() }, "Back to card")),
       this.grid,
     );
     this.grid.setAttribute("role", "listbox");
     this.grid.setAttribute("aria-multiselectable", "true");
     this.grid.setAttribute("aria-label", "Cards of the set");
+    root.addEventListener("contextmenu", (e) => {
+      if (e.defaultPrevented || (e.target as HTMLElement).closest("header")) return;
+      e.preventDefault();
+      act.listMenu({ x: e.clientX, y: e.clientY });
+    });
     root.addEventListener("wheel", (e) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
@@ -243,6 +250,14 @@ export class Overview {
   selectAll(): void {
     this.select(this.order);
     this.focus();
+  }
+
+  /** As a click on its tile, from elsewhere; shows it. */
+  pick(id: string, how: { add: boolean; to: boolean }): void {
+    if (how.to) this.extend(id, how.add);
+    else if (how.add) this.toggle(id);
+    else this.select([id], id);
+    this.tiles.get(id)?.el.scrollIntoView({ block: "nearest" });
   }
 
   private toggle(id: string): void {

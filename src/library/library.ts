@@ -30,6 +30,8 @@ export interface SetRecord {
   /** Card colors the user made. */
   colors?: OwnColor[];
   defaults?: CardDefaults;
+  /** The folder it is in, in the list of sets. How the user files sets is not part of the set: it isn't exported. */
+  folder?: string;
   /** When it was last saved to a file. */
   filed?: number;
 }
@@ -67,6 +69,19 @@ export interface Bundle {
   versions: VersionRecord[];
 }
 
+/** A deleted set, or cards deleted together. */
+export interface TrashRecord {
+  id: string;
+  time: number;
+  /** With a set in it, the whole set was deleted. */
+  bundle: Bundle;
+  /** The set, or the one the cards were in. */
+  from: SetRecord;
+}
+
+/** How long deleted things can be brought back. */
+export const TRASH_DAYS = 30;
+
 /** The library pictures a document shows. */
 export const picturesOf = (doc: EditorDoc): string[] => [doc.art?.id, ownIconId(doc.icon)].filter((id) => id !== undefined);
 
@@ -79,6 +94,28 @@ export const applyDefaults = (doc: EditorDoc, d: CardDefaults | undefined): void
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const uid = () => crypto.randomUUID();
 const DAY = 86_400_000;
+
+/** The same things under new ids, to stand beside the originals. */
+function renew(b: Bundle): Bundle {
+  const ids = new Map<string, string>();
+  const id = (old: string) => ids.get(old) ?? (ids.set(old, uid()), ids.get(old)!);
+  const { sets, cards, versions } = copy(b);
+  for (const s of sets) s.id = id(s.id);
+  for (const c of cards) {
+    [c.id, c.setId] = [id(c.id), id(c.setId)];
+    if (c.link) c.link = id(c.link);
+  }
+  for (const v of versions) [v.id, v.cardId] = [uid(), id(v.cardId)];
+  return { sets, cards, versions };
+}
+
+export const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+
+/** The sets by folder, all by name; the ones in no folder come last. */
+export function byFolder(sets: readonly SetRecord[]): { folder: string; sets: SetRecord[] }[] {
+  const names = [...new Set(sets.map((s) => s.folder ?? ""))].sort((a, b) => Number(!a) - Number(!b) || byName({ name: a }, { name: b }));
+  return names.map((folder) => ({ folder, sets: sets.filter((s) => (s.folder ?? "") === folder).sort(byName) }));
+}
 
 export const cardName = (doc: EditorDoc): string => plain(doc.title).trim() || "Untitled card";
 
@@ -122,7 +159,7 @@ export class Library {
     return s;
   }
 
-  async updateSet(id: string, change: Partial<Pick<SetRecord, "name" | "filed" | "icons" | "colors" | "defaults">>): Promise<void> {
+  async updateSet(id: string, change: Partial<Pick<SetRecord, "name" | "filed" | "icons" | "colors" | "defaults" | "folder">>): Promise<void> {
     const s = this.set(id);
     if (!s) return;
     Object.assign(s, change);
@@ -174,7 +211,42 @@ export class Library {
     });
   }
 
-  /** Deletes a set; `addBundle` with the result brings it back. */
+  /** Copies a set with its cards, their versions and links. */
+  async duplicateSet(id: string): Promise<SetRecord> {
+    const b = renew(await this.bundle(id)), s = b.sets[0]!;
+    s.created = s.modified = Date.now();
+    delete s.filed;
+    const names = this.sets.map((x) => x.name), name = `${s.name} (copy`;
+    s.name = `${name})`;
+    for (let i = 2; names.includes(s.name); i++) s.name = `${name} ${i})`;
+    await this.addBundle(b);
+    return this.set(s.id)!;
+  }
+
+  /** Gives a folder another name; "" takes its sets out of it. */
+  async renameFolder(from: string, to: string): Promise<void> {
+    const sets = this.sets.filter((s) => s.folder === from);
+    for (const s of sets) {
+      if (to) s.folder = to;
+      else delete s.folder;
+    }
+    await this.write({ put: sets.map((s) => ["sets", s]) });
+  }
+
+  /** Brings the icons and colors that cards use from their old set into this one. A color it has already is used
+   *  as it is there. */
+  async takeLooks(docs: readonly EditorDoc[], from: SetRecord, setId: string): Promise<void> {
+    for (const doc of docs) {
+      for (const k of [doc.color1, doc.color2]) {
+        const color = from.colors?.find((c) => ownColorKey(c.id) === k);
+        if (color && !this.looksOf(setId)[k]) await this.putColor(setId, copy(color));
+      }
+      const own = ownIconId(doc.icon);
+      if (own) await this.addIcon(setId, { id: own, name: from.icons?.find((i) => i.id === own)?.name ?? "Your icon" });
+    }
+  }
+
+  /** Deletes a set for good; `addBundle` with the result brings it back. */
   async deleteSet(id: string): Promise<Bundle> {
     const b = await this.bundle(id);
     this.sets = this.sets.filter((s) => s.id !== id);
@@ -182,13 +254,73 @@ export class Library {
     return b;
   }
 
-  private async drop(b: Bundle, withSets: boolean): Promise<void> {
+  private async drop(b: Bundle, withSets: boolean, keep?: TrashRecord): Promise<void> {
     for (const c of b.cards) this.cards.delete(c.id);
     await this.write({
+      ...(keep ? { put: [["trash", keep]] } : {}),
       del: [
         ...(withSets ? b.sets.map((r) => ["sets", r.id]) : []), ...b.cards.map((r) => ["cards", r.id]), ...b.versions.map((r) => ["versions", r.id]),
       ] as Write["del"],
     });
+  }
+
+  // --- recently deleted -------------------------------------------------------------------------
+
+  /** Deletes a set, but keeps it to `restore`. */
+  async trashSet(id: string): Promise<TrashRecord> {
+    const b = await this.bundle(id);
+    const t: TrashRecord = { id: uid(), time: Date.now(), bundle: b, from: b.sets[0]! };
+    this.sets = this.sets.filter((s) => s.id !== id);
+    await this.drop(b, true, t);
+    return t;
+  }
+
+  /** Deletes cards of one set, but keeps them to `restore`. */
+  async trashCards(ids: readonly string[]): Promise<TrashRecord> {
+    const b = await this.bundleOf(ids);
+    const t: TrashRecord = { id: uid(), time: Date.now(), bundle: b, from: copy(this.set(b.cards[0]!.setId)!) };
+    await this.drop(b, false, t);
+    return t;
+  }
+
+  /** What was deleted, the last first. */
+  async trash(): Promise<TrashRecord[]> {
+    return (await this.store.all<TrashRecord>("trash")).sort((a, b) => b.time - a.time);
+  }
+
+  /** Brings back what was deleted. Cards whose set is gone go to `into`. What is in the library again by now,
+   *  from a file, stays as it is: this comes beside it. */
+  async restore(id: string, into: string): Promise<{ setId: string; cards: string[] } | null> {
+    const t = await this.store.get<TrashRecord>("trash", id);
+    if (!t) return null;
+    let b = copy(t.bundle);
+    const whole = b.sets.length > 0;
+    if (b.sets.some((s) => this.set(s.id)) || b.cards.some((c) => this.cards.has(c.id))) {
+      b = renew(b);
+      for (const s of b.sets) if (this.sets.some((x) => x.name === s.name)) s.name += " (restored)";
+    }
+    const setId = b.sets[0]?.id ?? (this.set(t.from.id) ? t.from.id : into);
+    if (!whole) {
+      const last = this.cardsOf(setId).at(-1)?.pos ?? 0;
+      b.cards.forEach((c, i) => {
+        c.setId = setId;
+        if (setId !== t.from.id) c.pos = last + i + 1;
+      });
+      await this.takeLooks(b.cards.map((c) => c.doc), t.from, setId);
+    }
+    await this.addBundle(b);
+    await this.forget([id]);
+    return { setId, cards: b.cards.map((c) => c.id) };
+  }
+
+  /** Deletes for good what was deleted. */
+  async forget(ids: readonly string[]): Promise<void> {
+    if (ids.length) await this.write({ del: ids.map((id) => ["trash", id]) });
+  }
+
+  /** Lets go of what was deleted long ago. */
+  async collectTrash(olderThan = Date.now() - TRASH_DAYS * DAY): Promise<void> {
+    await this.forget((await this.trash()).filter((t) => t.time < olderThan).map((t) => t.id));
   }
 
   // --- cards ------------------------------------------------------------------------------------
@@ -295,10 +427,14 @@ export class Library {
     await this.place(moved, list, at);
   }
 
-  /** Deletes cards; `addBundle` with the result brings them back. */
-  async deleteCards(ids: readonly string[]): Promise<Bundle> {
+  private async bundleOf(ids: readonly string[]): Promise<Bundle> {
     const versions = (await this.store.all<VersionRecord>("versions")).filter((v) => ids.includes(v.cardId));
-    const b: Bundle = copy({ sets: [], cards: ids.map((id) => this.cards.get(id)).filter((c) => c !== undefined), versions });
+    return copy({ sets: [], cards: ids.map((id) => this.cards.get(id)).filter((c) => c !== undefined), versions });
+  }
+
+  /** Deletes cards for good; `addBundle` with the result brings them back. */
+  async deleteCards(ids: readonly string[]): Promise<Bundle> {
+    const b = await this.bundleOf(ids);
     await this.drop(b, false);
     return b;
   }
@@ -342,10 +478,12 @@ export class Library {
     return (await this.store.get<BlobRecord>("blobs", id))?.blob;
   }
 
-  /** Removes pictures no card, version or set uses. Recent art stays: an undo or another tab may want it. */
+  /** Removes pictures no card, version or set uses, deleted ones included. Recent art stays: an undo or another tab may want it. */
   async collectArt(olderThan = Date.now() - DAY): Promise<number> {
     const versions = await this.store.all<VersionRecord>("versions");
-    const used = new Set([...[...this.cards.values(), ...versions].flatMap((r) => picturesOf(r.doc)), ...this.sets.flatMap(setPictures)]);
+    const gone = await this.trash();
+    const docs = [...this.cards.values(), ...versions, ...gone.flatMap((t) => [...t.bundle.cards, ...t.bundle.versions])];
+    const used = new Set([...docs.flatMap((r) => picturesOf(r.doc)), ...[...this.sets, ...gone.map((t) => t.from)].flatMap(setPictures)]);
     const old = (await this.store.all<BlobRecord>("blobs")).filter((b) => !used.has(b.id) && b.added < olderThan);
     if (old.length) await this.store.write({ del: old.map((b) => ["blobs", b.id]) });
     return old.length;

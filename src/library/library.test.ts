@@ -3,7 +3,7 @@ import { ownColorKey } from "../render/recolor";
 import { chars, colorsOf, costNodes, newDoc, newElement, ownIconKey, plain, type EditorDoc } from "../editor/model";
 import { cleanColors, cleanDoc } from "./clean";
 import { memoryStore } from "./db";
-import { cardName, Library } from "./library";
+import { byFolder, cardName, Library } from "./library";
 import { arrange, sortCards, statsOf } from "./stats";
 import { importSet, readSetFile, writeSetFile } from "./setfile";
 
@@ -45,6 +45,76 @@ describe("library", () => {
     await lib.addBundle(gone);
     expect(names(lib, set.id)).toEqual(["A", "B"]);
     expect((await lib.versions(a.id)).map((v) => v.name)).toEqual(["First"]);
+  });
+
+  it("restores a deleted set, beside one that has its id by now", async () => {
+    const { lib, set, a, b } = await sample();
+    await lib.link(b.id, a.id);
+    await lib.addVersion(a.id, "First", a.doc);
+    const t = await lib.trashSet(set.id);
+    expect([lib.sets.length, (await lib.trash()).length]).toEqual([0, 1]);
+    const other = await lib.addSet("Other");
+    expect((await lib.restore(t.id, other.id))!.setId).toBe(set.id);
+    expect([names(lib, set.id), (await lib.trash()).length]).toEqual([["A", "B"], 0]);
+
+    const again = await lib.trashSet(set.id);
+    await lib.addBundle(again.bundle); // opened from a file meanwhile
+    const back = (await lib.restore(again.id, other.id))!;
+    expect(back.setId).not.toBe(set.id);
+    expect([names(lib, set.id), names(lib, back.setId)]).toEqual([["A", "B"], ["A", "B"]]);
+    expect(lib.linked(back.cards[0]!).map((c) => c.id)).toEqual(back.cards);
+    expect((await lib.versions(back.cards[0]!)).map((v) => v.name)).toEqual(["First"]);
+  });
+
+  it("restores cards to their set, or to another with their colors when it is gone", async () => {
+    const { lib, set, a, b } = await sample();
+    await lib.putColor(set.id, { id: "rose", name: "Rose", look: { banner: "#aa3355" } as never });
+    await lib.saveDoc(a.id, { ...lib.card(a.id)!.doc, color1: ownColorKey("rose") });
+    const other = await lib.addSet("Other");
+    const one = await lib.trashCards([a.id]);
+    expect(names(lib, set.id)).toEqual(["B"]);
+    await lib.restore(one.id, other.id);
+    expect(names(lib, set.id)).toEqual(["A", "B"]);
+    const two = await lib.trashCards([a.id, b.id]);
+    await lib.trashSet(set.id);
+    await lib.restore(two.id, other.id);
+    expect(names(lib, other.id)).toEqual(["A", "B"]);
+    expect(lib.set(other.id)!.colors!.map((c) => c.name)).toEqual(["Rose"]);
+    expect(await lib.restore("nothing", other.id)).toBeNull();
+  });
+
+  it("keeps the art of deleted cards until they are gone for good", async () => {
+    const { lib, a } = await sample();
+    const id = await lib.addArt(new Blob(["x"], { type: "image/png" }));
+    await lib.saveDoc(a.id, { ...lib.card(a.id)!.doc, art: { id } });
+    await lib.trashCards([a.id]);
+    expect(await lib.collectArt(Infinity)).toBe(0);
+    await lib.collectTrash(); // not old enough
+    expect((await lib.trash()).length).toBe(1);
+    await lib.collectTrash(Infinity);
+    expect(await lib.collectArt(Infinity)).toBe(1);
+  });
+
+  it("duplicates a set", async () => {
+    const { lib, set, a, b } = await sample();
+    await lib.link(b.id, a.id);
+    const two = await lib.duplicateSet(set.id);
+    expect([two.name, names(lib, two.id)]).toEqual(["Moonlit Court (copy)", ["A", "B"]]);
+    expect((await lib.duplicateSet(set.id)).name).toBe("Moonlit Court (copy 2)");
+    expect(lib.linked(a.id).map((c) => c.id)).toEqual([a.id, b.id]); // not with the copies
+  });
+
+  it("files sets in folders", async () => {
+    const { lib, set } = await sample();
+    const [ten, two] = [await lib.addSet("Set 10"), await lib.addSet("Set 2")];
+    for (const s of [ten, two]) await lib.updateSet(s.id, { folder: "Old" });
+    const shown = () => byFolder(lib.sets).map((g) => [g.folder, ...g.sets.map((s) => s.name)]);
+    expect(shown()).toEqual([["Old", "Set 2", "Set 10"], ["", "Moonlit Court"]]);
+    await lib.renameFolder("Old", "Done");
+    expect(shown()[0]![0]).toBe("Done");
+    await lib.renameFolder("Done", "");
+    expect(shown()).toEqual([["", "Moonlit Court", "Set 2", "Set 10"]]);
+    expect(set.folder).toBeUndefined();
   });
 
   it("moves and deletes several cards at once", async () => {

@@ -4,7 +4,7 @@
 import { shapeOf, shownTypes, valuePieces, type EditorDoc } from "../editor/model";
 import { cardName, type CardRecord } from "./library";
 
-export type Sort = "set" | "name" | "cost" | "type";
+export type Sort = "set" | "name" | "cost" | "type" | "added";
 
 export interface Cost {
   coin: number;
@@ -34,6 +34,7 @@ export function sortCards(cards: readonly CardRecord[], sort: Sort, apart = true
   const key = new Map(cards.map((c) => [c, { cost: costOf(c.doc), land: Number(apart && shapeOf(c.doc) === "landscape"), types: shownTypes(c.doc).join(" - ") }]));
   return [...cards].sort((a, b) => {
     const [x, y] = [key.get(a)!, key.get(b)!];
+    if (sort === "added") return x.land - y.land || a.created - b.created;
     const first = x.land - y.land || (sort === "cost" ? byCost(x.cost, y.cost) : sort === "type" ? x.types.localeCompare(y.types) || byCost(x.cost, y.cost) : 0);
     return first || byName(a.doc, b.doc);
   });

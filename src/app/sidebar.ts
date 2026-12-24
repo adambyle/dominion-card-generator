@@ -17,16 +17,22 @@ export interface SidebarState {
   doc: EditorDoc;
   versions: VersionRecord[];
   looks: Looks;
+  /** The selected cards while all cards are shown; null while one is open. */
+  picked: readonly string[] | null;
   steps: Steps;
 }
 
 export interface SidebarActions {
   setMenu(at: HTMLElement): void;
+  /** What can be done with the set. */
+  setActions(at: HTMLElement | { x: number; y: number }): void;
   exportSet(): void;
   newCard(): void;
   /** For the list as a whole. */
   listMenu(at: HTMLElement | { x: number; y: number }): void;
   openCard(id: string): void;
+  /** A click on a card while all cards are shown. */
+  pick(id: string, how: { add: boolean; to: boolean }): void;
   cardMenu(id: string, at: HTMLElement | { x: number; y: number }): void;
   moveCard(id: string, index: number): void;
   saveVersion(): void;
@@ -57,18 +63,26 @@ export class Sidebar {
   private state: SidebarState | null = null;
   private dragged: string | null = null;
   private readonly setButton: HTMLButtonElement;
+  private readonly split: HTMLElement;
   private readonly list = h("ol", { className: "cards" });
   private readonly count = h("span", { className: "count" });
+  private readonly bottom = h("div", { className: "bottom" });
   private readonly tabs = h("div", { className: "tabs", data: { keepFocus: "" } });
   private readonly lower = h("div", { className: "lower", data: { keepFocus: "" } });
 
   constructor(root: HTMLElement, private readonly act: SidebarActions) {
-    this.setButton = h("button", { className: "set", title: "Your sets", onclick: () => act.setMenu(this.setButton) });
-    const split = h("div", { data: { keepFocus: "" } });
-    const header = h("header", {}, h("h2", {}, "Cards"), this.count, iconButton("more", "Sort and more", (b) => act.listMenu(b)), iconButton("plus", "New card", () => act.newCard()));
+    this.setButton = h("button", { className: "set", title: "Open another set, or make one", onclick: () => act.setMenu(this.setButton) });
+    this.bottom.append(this.tabs, this.lower);
+    const split = this.split = h("div", { data: { keepFocus: "" } });
+    const header = h("header", {}, h("h2", {}, "Cards"), this.count, iconButton("more", "More for the cards", (b) => act.listMenu(b)), iconButton("plus", "New card", () => act.newCard()));
+    const set = h("div", { className: "set-row" }, this.setButton, iconButton("more", "More for this set", (b) => act.setActions(b)));
+    set.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      act.setActions({ x: e.clientX, y: e.clientY });
+    });
     root.append(
-      this.setButton, header,
-      this.list, h("button", { className: "export", title: "Save all cards of the set: as images, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"), split, h("div", { className: "bottom" }, this.tabs, this.lower),
+      set, header,
+      this.list, h("button", { className: "export", title: "Save all cards of the set: as images, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"), split, this.bottom,
     );
     splitter(split, { name: "--lower", pane: split.nextElementSibling as HTMLElement, label: "Resize versions and history", axis: "y", dir: -1, min: 120, max: () => innerHeight * 0.7 });
     for (const el of [header, this.list]) {
@@ -129,9 +143,17 @@ export class Sidebar {
       this.keys.cards = ck;
       this.setButton.replaceChildren(h("span", {}, state.setName), icon("down"));
       this.count.textContent = String(rows.length);
-      this.list.replaceChildren(...rows.map((r) => this.row(r, r.id === state.openId)));
-      if (opened) this.list.querySelector(".open")?.scrollIntoView({ block: "nearest" });
+      this.list.replaceChildren(...rows.map((r) => this.row(r)));
+      if (opened) this.list.children[rows.findIndex((r) => r.id === state.openId)]?.scrollIntoView({ block: "nearest" });
     }
+    // versions and history are the open card's
+    this.bottom.hidden = this.split.hidden = !!state.picked;
+    state.cards.forEach((c, i) => {
+      const li = this.list.children[i] as HTMLElement, on = state.picked ? state.picked.includes(c.id) : c.id === state.openId;
+      li.classList.toggle("open", on);
+      if (on) li.firstElementChild!.setAttribute("aria-current", "true");
+      else li.firstElementChild!.removeAttribute("aria-current");
+    });
     const lk = JSON.stringify([this.tab, this.tab === "versions" ? state.versions.map((v) => [v.id, v.name]) : state.steps]);
     if (lk !== this.keys.lower) {
       this.keys.lower = lk;
@@ -139,16 +161,20 @@ export class Sidebar {
     }
   }
 
-  private row(r: { wide: boolean; link: string; id: string; name: string; cost: [string, string][]; colors: string[]; types: string }, open: boolean): HTMLElement {
+  private row(r: { wide: boolean; link: string; id: string; name: string; cost: [string, string][]; colors: string[]; types: string }): HTMLElement {
     const swatch = h("span", { className: r.wide ? "swatch wide" : "swatch" }, ...r.colors.map((c) => {
       const i = h("i", { data: { color: c } });
       if (c.startsWith("#")) i.style.background = c;
       return i;
     }));
     const chips = h("span", { className: "cost" }, ...r.cost.map(([kind, v]) => h("b", { data: { kind } }, v)));
-    const main = h("button", { className: "open-card", title: r.types, onclick: () => this.act.openCard(r.id) }, swatch, h("span", { className: "name" }, r.name), chips);
-    if (open) main.setAttribute("aria-current", "true");
-    const li = h("li", { className: open ? "open" : "", draggable: true, ...(r.link ? { data: { link: r.link } } : {}) }, main, iconButton("more", `More for ${r.name}`, (b) => this.act.cardMenu(r.id, b)));
+    const main = h("button", { className: "open-card", title: r.types }, swatch, h("span", { className: "name" }, r.name), chips);
+    main.addEventListener("click", (e) => {
+      if (this.state?.picked) this.act.pick(r.id, { add: e.ctrlKey || e.metaKey, to: e.shiftKey });
+      else this.act.openCard(r.id);
+    });
+    main.addEventListener("dblclick", () => this.act.openCard(r.id));
+    const li = h("li", { draggable: true, ...(r.link ? { data: { link: r.link } } : {}) }, main, iconButton("more", `More for ${r.name}`, (b) => this.act.cardMenu(r.id, b)));
     li.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       this.act.cardMenu(r.id, { x: e.clientX, y: e.clientY });
@@ -172,7 +198,7 @@ export class Sidebar {
     }));
     if (this.tab === "versions") {
       this.lower.replaceChildren(
-        h("button", { className: "wide", title: "Keep the card as it is now under a name", onclick: () => this.act.saveVersion() }, "Save a version"),
+        h("button", { className: "wide", title: "Keep the card as it is now under a name", onclick: () => this.act.saveVersion() }, "Save a version…"),
         state.versions.length
           ? h("ol", {}, ...state.versions.map((v) => h("li", {},
             h("button", { title: "Go back to this version", onclick: () => this.act.restoreVersion(v) }, h("span", { className: "name" }, v.name), h("time", {}, when(v.time))),

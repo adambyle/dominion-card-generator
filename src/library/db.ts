@@ -1,7 +1,7 @@
 // Where the library is kept: IndexedDB in the browser, or plain memory (tests, and browsers that
 // refuse storage). Writes are grouped, so a set and its cards are saved together or not at all.
 
-export const STORES = ["sets", "cards", "versions", "blobs", "handles"] as const;
+export const STORES = ["sets", "cards", "versions", "blobs", "handles", "trash"] as const;
 export type StoreName = (typeof STORES)[number];
 
 export interface Write {
@@ -21,7 +21,7 @@ const done = <T>(r: IDBRequest<T>) => new Promise<T>((ok, fail) => {
 });
 
 export async function openStore(name = "dcg"): Promise<Store> {
-  const open = indexedDB.open(name, 1);
+  const open = indexedDB.open(name, 2); // 2 added "trash"
   open.onupgradeneeded = () => {
     for (const s of STORES) if (!open.result.objectStoreNames.contains(s)) open.result.createObjectStore(s, { keyPath: "id" });
   };

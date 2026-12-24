@@ -18,10 +18,8 @@ export interface MenuActions {
   pickArt(): void;
   newCard(): void;
   startFromReal(): void;
-  duplicate(): void;
-  copyImage(): void;
-  exportImage(): void;
-  exportAs(): void;
+  /** What can be done with the whole card. */
+  card: MenuItem[];
 }
 
 export interface FileActions {
@@ -36,7 +34,12 @@ export interface FileActions {
   exportSet(): void;
   /** Only when printing is on. */
   print?(): void;
+  deleted(): void;
 }
+
+/** "card", or "3 cards". */
+export const cardsText = (n: number): string => (n === 1 ? "card" : `${n} cards`);
+export const imageText = (n: number): string => (n === 1 ? "Export card as image" : `Export ${n} cards as images`);
 
 /** Everything that makes, opens, saves and exports. `count`: the open card, or how many are selected in the
  *  overview. */
@@ -52,10 +55,12 @@ export function fileMenu(act: FileActions, count: number): MenuItem[] {
     { label: "Save set to file", hint: "Ctrl+S", on: () => act.save(false) },
     { label: "Save set as a new file…", hint: "Ctrl+Shift+S", on: () => act.save(true) },
     "line",
-    { label: count > 1 ? `Export ${count} cards as images` : "Export card as image", hint: "Ctrl+Shift+E", disabled: !count, on: act.exportImage },
-    { label: count > 1 ? `Export ${count} cards as…` : "Export card as…", disabled: !count, on: act.exportAs },
+    { label: imageText(count || 1), hint: "Ctrl+Shift+E", disabled: !count, on: act.exportImage },
+    { label: `Export ${cardsText(count || 1)} as…`, disabled: !count, on: act.exportAs },
     { label: "Export set…", on: act.exportSet },
     ...(act.print ? ["line", { label: "Print…", hint: "Ctrl+P", on: act.print }] satisfies MenuItem[] : []),
+    "line",
+    { label: "Recently deleted…", on: act.deleted },
   ];
 }
 
@@ -238,9 +243,6 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
     { label: "Undo", hint: "Ctrl+Z", disabled: !act.canUndo, on: act.undo },
     { label: "Redo", hint: "Ctrl+Y", disabled: !act.canRedo, on: act.redo },
     "line",
-    { label: "Copy image", hint: "Ctrl+Shift+C", on: act.copyImage },
-    { label: "Export as image", hint: "Ctrl+Shift+E", on: act.exportImage },
-    { label: "Export as…", on: act.exportAs },
-    { label: "Duplicate card", on: act.duplicate },
+    ...act.card,
   ];
 }

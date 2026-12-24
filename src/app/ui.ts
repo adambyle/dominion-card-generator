@@ -50,6 +50,8 @@ export type MenuItem =
   | { label: string; hint?: string; checked?: boolean; danger?: boolean; disabled?: boolean; on: () => void }
   | "line"
   | { heading: string }
+  /** A part that folds open in place. */
+  | { folder: string; open: boolean; items: MenuItem[]; fold: (open: boolean) => void }
   /** Pictures side by side. */
   | { row: { label: string; src: string; disabled?: boolean; on: () => void }[] }
   /** On or off; the menu stays open, so several can be changed. */
@@ -98,9 +100,23 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
   const menu = h("div", { className: "menu", data: { keepFocus: "" } });
   menu.setAttribute("role", "menu");
   menu.tabIndex = -1;
-  for (const it of items) {
+  const add = (it: MenuItem, menu: HTMLElement) => {
     if (it === "line") menu.append(h("hr"));
     else if ("heading" in it) menu.append(h("p", { className: "heading" }, it.heading));
+    else if ("folder" in it) {
+      const inside = h("div", { className: "folded", hidden: !it.open }), mark = icon("down");
+      const b = h("button", { className: "folder" }, h("span", { className: "check" }, mark), h("span", { className: "label" }, it.folder), h("kbd", {}, String(it.items.length)));
+      b.setAttribute("role", "menuitem");
+      b.setAttribute("aria-expanded", String(it.open));
+      b.addEventListener("click", () => {
+        inside.hidden = !inside.hidden;
+        b.setAttribute("aria-expanded", String(!inside.hidden));
+        it.fold(!inside.hidden);
+        place();
+      });
+      for (const x of it.items) add(x, inside);
+      menu.append(b, inside);
+    }
     else if ("row" in it) {
       menu.append(h("div", { className: "row-items" }, ...it.row.map((r) => {
         const b = h("button", { title: r.label, disabled: !!r.disabled, onclick: () => { close(true); r.on(); } }, h("img", { src: r.src, alt: "", draggable: false }));
@@ -134,21 +150,26 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
       if (it.checked !== undefined) b.setAttribute("aria-checked", String(it.checked));
       menu.append(b);
     }
-  }
-  document.body.append(menu);
+  };
+  // what is outside an open dialog can't be used
+  ([...document.querySelectorAll("dialog[open]")].at(-1) ?? document.body).append(menu);
   const r = anchor?.getBoundingClientRect() ?? { left: (at as { x: number }).x, bottom: (at as { y: number }).y, top: (at as { y: number }).y };
-  const [w, hh] = [menu.offsetWidth, menu.offsetHeight];
-  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
-  menu.style.top = `${r.bottom + 4 + hh > innerHeight - 8 ? Math.max(8, r.top - hh - 4) : r.bottom + 4}px`;
+  const place = () => {
+    const [w, hh] = [menu.offsetWidth, menu.offsetHeight];
+    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+    menu.style.top = `${r.bottom + 4 + hh > innerHeight - 8 ? Math.max(8, r.top - hh - 4) : r.bottom + 4}px`;
+  };
+  for (const it of items) add(it, menu);
+  place();
   anchor?.setAttribute("aria-expanded", "true");
 
-  const buttons = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+  const usable = () => [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")].filter((b) => !b.closest("[hidden]"));
   const outside = (e: PointerEvent) => {
     const t = e.target as globalThis.Node;
     if (!menu.contains(t) && !anchor?.contains(t)) close(true); // what is clicked may take the keyboard after this
   };
   const key = (e: KeyboardEvent) => {
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const buttons = usable(), i = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === "Escape" || e.key === "Tab") close(true);
     else if (e.key === "ArrowDown") buttons[(i + 1) % buttons.length]?.focus();
     else if (e.key === "ArrowUp") buttons[(i <= 0 ? buttons.length : i) - 1]?.focus();
@@ -179,7 +200,7 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
   menu.addEventListener("pointerleave", () => {
     if (menu.isConnected) menu.focus({ preventScroll: true });
   });
-  ((keyed && buttons[0]) || menu).focus({ preventScroll: true });
+  ((keyed && usable()[0]) || menu).focus({ preventScroll: true });
 }
 
 // --- dialogs ---------------------------------------------------------------------------------------
@@ -191,6 +212,7 @@ export function showPage(title: string, body: Child[], className = ""): void {
     h("div", { className: "buttons" }, h("button", { type: "submit", className: "primary", autofocus: true }, "Close"))));
   d.setAttribute("aria-labelledby", "page-title");
   d.addEventListener("pointerdown", (e) => {
+    if (e.target !== d) return;
     const r = d.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); // the backdrop
   });
@@ -200,13 +222,20 @@ export function showPage(title: string, body: Child[], className = ""): void {
   d.scrollTop = 0;
 }
 
+interface DialogButton {
+  label: string;
+  value: string;
+  primary?: boolean;
+  danger?: boolean;
+}
+
 /** Shows a dialog and resolves with the value of the button pressed (null when dismissed). */
-function dialog(title: string, body: Child[], buttons: { label: string; value: string; primary?: boolean }[]): Promise<string | null> {
+function dialog(title: string, body: Child[], buttons: DialogButton[]): Promise<string | null> {
   return new Promise((ok) => {
     const form = h("form", { method: "dialog" },
       h("h2", {}, title), ...body,
-      h("div", { className: "buttons" }, ...buttons.map((b) => h("button", { type: "submit", value: b.value, className: b.primary ? "primary" : "", autofocus: !!b.primary }, b.label)),
-        h("button", { onclick: () => d.close("") }, "Cancel")));
+      h("div", { className: "buttons" }, ...buttons.map((b) => h("button", { type: "submit", value: b.value, className: b.danger ? "danger" : b.primary ? "primary" : "", autofocus: !!b.primary }, b.label)),
+        h("button", { onclick: () => d.close(""), autofocus: buttons.length > 0 && !buttons.some((b) => b.primary) }, "Cancel")));
     const d = h("dialog", { data: { keepFocus: "" } }, form);
     d.addEventListener("close", () => {
       d.remove();
@@ -225,8 +254,17 @@ export async function askText(title: string, value: string, button: string): Pro
   return (await r) === "ok" ? input.value.trim() || null : null;
 }
 
-export function askChoice(title: string, text: string, buttons: { label: string; value: string; primary?: boolean }[]): Promise<string | null> {
+export function askChoice(title: string, text: string, buttons: DialogButton[]): Promise<string | null> {
   return dialog(title, [h("p", {}, text)], buttons);
+}
+
+/** One of a list, each a button (null when dismissed). */
+export function askList(title: string, items: { label: string; value: string; checked?: boolean }[]): Promise<string | null> {
+  return dialog(title, [h("div", { className: "choices" }, ...items.map((i) => {
+    const b = h("button", { type: "submit", value: i.value, autofocus: !!i.checked }, h("span", { className: "check" }, i.checked ? "✓" : ""), i.label);
+    if (i.checked) b.setAttribute("aria-current", "true");
+    return b;
+  }))], []);
 }
 
 // --- messages --------------------------------------------------------------------------------------

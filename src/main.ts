@@ -13,14 +13,15 @@ import { EncoderPool } from "./app/encoder";
 import { openPalette, type Entry } from "./app/palette";
 import { askPrint, makeSheets, PRINTING } from "./app/print";
 import { inspectSet } from "./app/setpane";
+import { showSets, showTrash, trashName } from "./app/setlist";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
-import { editMenu, cardPartMenu, fileMenu, insertMenu, type MenuActions } from "./app/menus";
+import { cardsText, editMenu, cardPartMenu, fileMenu, imageText, insertMenu, type MenuActions } from "./app/menus";
 import { askExport, type ExportFormat } from "./app/export";
 import { helpMenu, showExportGuide, showHelp } from "./app/help";
 import { askOldFile, getPictures, showLost, type Lost } from "./app/oldcards";
 import { Overview, THUMB } from "./app/overview";
-import { askChoice, askText, icon, dismissMenu, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
+import { askChoice, askList, askText, icon, dismissMenu, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
 import { loadPrefs, preferencesMenu } from "./app/preferences";
 import { START_ROOM, StartWindow, wasStarted } from "./app/start";
 import { Viewport } from "./app/viewport";
@@ -36,7 +37,7 @@ import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
 import { copiesOf } from "./library/sheet";
 import { arrange } from "./library/stats";
-import { applyDefaults, cardName, Library, type Bundle, type VersionRecord } from "./library/library";
+import { applyDefaults, byFolder, cardName, Library, TRASH_DAYS, type Bundle, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
 import { CARD_FILE_EXT, importSet, readCardsFile, readSetFile, writeCardsFile, SET_FILE_EXT, writeSetFile } from "./library/setfile";
 import { renderCard, type Resources } from "./render/card";
@@ -300,10 +301,9 @@ function png(c: HTMLCanvasElement): Promise<Blob> {
   return new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error("Couldn't make the image."))), "image/png"));
 }
 
-async function copyImage(): Promise<void> {
-  const ids = overview.isOpen ? overview.ids : [openId];
+async function copyImage(ids = shownIds()): Promise<void> {
   if (ids.length !== 1) return toast("Select one card to copy its image");
-  const image = overview.isOpen ? flush().then(() => draw(lib.card(ids[0]!)!.doc)).then(png) : cardImage();
+  const image = overview.isOpen || ids[0] !== openId ? flush().then(() => draw(lib.card(ids[0]!)!.doc)).then(png) : cardImage();
   try {
     // the promise goes in directly: the browser wants the copy to start with the click
     await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
@@ -320,13 +320,14 @@ async function exportImage(): Promise<void> {
 
 /** Saves cards as PNG images: one as it is, more in a ZIP file. */
 async function exportCards(ids = lib.cardsOf(setOf()).map((c) => c.id)): Promise<void> {
+  if (!ids.length) return toast("There are no cards to export");
   await flush();
-  const setName = lib.set(setOf())!.name;
+  const setId = setOf(ids[0]), setName = lib.set(setId)!.name;
   // as they are now: editing can go on meanwhile
   const docs = ids.map((id) => structuredClone(lib.card(id)!.doc));
-  const looks = looksOf();
+  const looks = looksOf(setId);
   const names = uniqueNames(docs.map((d) => fileName(cardName(d), "card")), ".png");
-  if (docs.length === 1) return download(await png(await draw(docs[0]!)), names[0]!);
+  if (docs.length === 1) return download(await png(await draw(docs[0]!, looks)), names[0]!);
   const p = progress(`Exporting ${docs.length} cards…`);
   const pool = new EncoderPool("image/png");
   try {
@@ -625,7 +626,7 @@ async function unlinkCard(): Promise<void> {
   toast("Unlinked the card", { label: "Undo", on: () => run(lib.link(id, other.id).then(() => lib.moveCards(order, setOf(id), 0)).then(refresh)) });
 }
 
-function linkMenu(at: HTMLElement): void {
+function linkMenu(at: HTMLElement | { x: number; y: number }): void {
   if (detached) return;
   const group = lib.linked(openId).map((c) => c.id);
   const others = lib.cardsOf(setOf()).filter((c) => c.id !== openId && !group.includes(c.id));
@@ -663,15 +664,17 @@ function quickSearch(): void {
   openPalette("Search cards and commands", [
     ...lib.cardsOf(cur).map((c) => cardEntry(c.id)),
     cmd("New card", () => run(newCard())),
+    cmd("Recently deleted…", () => run(openTrash()), undefined, "trash bin restore undo undelete bring back"),
     cmd("Start from a real card…", chooseReal, undefined, "template copy official new"),
     cmd(all ? "Back to the open card" : "Show all cards", toggleOverview, "Ctrl+G", "overview grid"),
     ...(all ? [] : [
       cmd("Insert a dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
       cmd("Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
-      cmd("Export as image", () => run(exportImage()), "Ctrl+Shift+E", "png save download"),
+      cmd("Export card as image", () => run(exportImage()), "Ctrl+Shift+E", "png save download"),
       ...(PRINTING ? [cmd("Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper")] : []),
       cmd("Export card as…", () => run(exportAs([openId])), undefined, "save json zip text source git share editable single"),
-      cmd("Save a version", () => run(saveVersion()), undefined, "history draft"),
+      cmd("Save a version…", () => run(saveVersion()), undefined, "history draft"),
+      cmd("Move card to another set…", () => moveCardsTo([openId])),
       cmd("Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
       cmd("Delete card", () => run(deleteCards([openId])), undefined, "remove"),
       cmd("Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
@@ -679,12 +682,17 @@ function quickSearch(): void {
       cmd("Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
     ]),
     ...(PRINTING ? [cmd("Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper")] : []),
+    cmd("Your sets…", manageSets, undefined, "manage folders rename list"),
+    cmd("Rename set…", () => run(renameSet(cur))),
+    cmd("Duplicate set", () => run(duplicateSet(cur)), undefined, "copy"),
+    cmd("Move set to folder…", () => run(fileSet(cur)), undefined, "group organize"),
+    cmd("Delete set…", () => run(deleteSet(cur)), undefined, "remove"),
     cmd("Export set…", () => run(exportSet()), undefined, "all images png zip download json text git editable single"),
     cmd("Check all cards", () => run(startCheck()), undefined, "problems wording missing"),
     cmd("Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
-    cmd("Open set or card file", () => run(openFiles()), "Ctrl+O", "import load json zip"),
-    cmd("Import from shardofhonor’s generator", () => run(importOld()), undefined, "old shard of honor favorites json open load"),
-    cmd("New set", () => run(newSet()), undefined, "expansion collection"),
+    cmd("Open set or card file…", () => run(openFiles()), "Ctrl+O", "import load json zip"),
+    cmd("Import from shardofhonor’s generator…", () => run(importOld()), undefined, "old shard of honor favorites json open load"),
+    cmd("New set…", () => run(newSet()), undefined, "expansion collection"),
     cmd("Getting started", showStart, undefined, "help tips"),
     cmd("How to use the editor", showHelp, undefined, "help shortcuts keyboard"),
     cmd("Export guide", showExportGuide, undefined, "help formats files json git"),
@@ -705,9 +713,16 @@ async function duplicateCards(ids: string[]): Promise<void> {
   await flush();
   const made: string[] = [];
   for (const id of ids) made.push((await lib.addCard(setOf(id), lib.card(id)!.doc, id)).id);
-  if (!overview.isOpen) return openCard(made[0]!);
-  selectCards(made);
+  if (overview.isOpen) selectCards(made);
+  else await openCard(made[0]!);
+  toast(`Duplicated ${nameOf(ids)}`, { label: "Undo", on: () => run((async () => {
+    if (made.includes(openId) && lib.card(ids[0]!)) await openCard(ids[0]!);
+    await deleteCards(made, false);
+  })()) });
 }
+
+/** The name of a card, or how many there are. */
+const nameOf = (ids: readonly string[]) => (ids.length === 1 ? cardName(lib.card(ids[0]!)!.doc) : `${ids.length} cards`);
 
 /** Before cards leave the set: opens the nearest one that stays. When none does, it makes an empty card
  *  and returns its id. */
@@ -732,35 +747,80 @@ async function stepBack(made: string | null, ids: string[]): Promise<void> {
 
 async function deleteCards(ids: string[], tell = true): Promise<void> {
   await flush();
-  const name = ids.length === 1 ? cardName(lib.card(ids[0]!)!.doc) : `${ids.length} cards`;
+  ids = ids.filter((id) => lib.card(id));
+  if (!ids.length) return;
+  const name = nameOf(ids);
   const made = await stepAside(ids);
-  const gone = await lib.deleteCards(ids);
+  const gone = tell ? await lib.trashCards(ids) : (await lib.deleteCards(ids), null);
   refresh();
   if (overview.isOpen) requestAnimationFrame(() => overview.focus());
-  if (!tell) return;
-  toast(`Deleted ${name}`, { label: "Undo", on: () => run(lib.addBundle(gone).then(() => stepBack(made, ids)).then(() => {
-    if (!overview.isOpen) return openCard(ids[0]!);
-    selectCards(ids);
-  })) });
+  if (gone) toast(`Deleted ${name}`, { label: "Undo", on: () => run(restore(gone, made)) });
 }
 
-function moveItems(ids: string[]): MenuItem[] {
-  return lib.sets.filter((s) => s.id !== setOf(ids[0])).map((s) => ({ label: s.name, on: () => run(moveToSet(ids, s.id)) }));
+/** Brings back deleted cards or a set, and shows them. `made`: the empty card that was put in their place. */
+async function restore(t: TrashRecord, made: string | null = null): Promise<void> {
+  await flush();
+  const back = await lib.restore(t.id, setOf());
+  if (!back) throw new Error("That is no longer there.");
+  const { setId, cards } = back;
+  await stepBack(made, cards);
+  if (overview.isOpen) {
+    if (setId !== setOf()) await openFirst(setId);
+    if (!t.bundle.sets.length) selectCards(cards);
+  } else if (t.bundle.sets.length) await openFirst(setId);
+  else await openCard(cards[0]!);
+  refresh();
 }
 
-function cardMenu(ids: string[], at: HTMLElement | { x: number; y: number }): void {
-  const others = moveItems(ids);
-  openMenu(at, [
-    ...(ids.length === 1 && overview.isOpen ? [{ label: "Open", on: () => run(editCard(ids[0]!)) }] : []),
-    { label: "Duplicate", on: () => run(duplicateCards(ids)) },
-    { label: ids.length === 1 ? "Export as image" : `Export as ${ids.length} images`, on: () => run(exportCards(ids)) },
-    { label: "Export as…", on: () => run(exportAs(ids)) },
-    ...(PRINTING ? [{ label: "Print…", on: () => run(printCards(ids)) }] : []),
-    ...(others.length ? ["line", { heading: "Move to" }, ...others] as MenuItem[] : []),
-    "line",
-    { label: "Delete", danger: true, on: () => run(deleteCards(ids)) },
+const openTrash = () => showTrash({
+  list: () => lib.trash(),
+  restore: async (t) => run(restore(t).then(() => toast(`Restored ${trashName(t)[0]}`))),
+  forget: async (ts) => {
+    const what = ts.length === 1 ? trashName(ts[0]!)[0] : `all ${ts.length} of them`;
+    if (!ts.length || !(await askChoice(`Delete ${what} for good?`, "This can't be undone.", [{ label: "Delete for good", value: "yes", danger: true }]))) return false;
+    await lib.forget(ts.map((t) => t.id));
+    return true;
+  },
+});
+
+/** Asks which set the cards should go to. */
+function moveCardsTo(ids: string[]): void {
+  const sets = byFolder(lib.sets.filter((s) => s.id !== setOf(ids[0]))).flatMap((g) => g.sets), group = `Move ${nameOf(ids)} to`;
+  openPalette("Move to which set?", [
+    ...sets.map((s) => ({ label: s.name, detail: s.folder ?? "", group, on: () => run(moveToSet(ids, s.id)) })),
+    { label: "New set…", also: "make create", group, on: () => run(moveToNewSet(ids)) },
   ]);
 }
+
+/** Puts cards at another place in their set. */
+async function reorder(ids: string[], index: number): Promise<void> {
+  await flush();
+  const setId = setOf(ids[0]), order = () => lib.cardsOf(setId).map((c) => c.id), before = order();
+  await lib.moveCards(ids, setId, index);
+  refresh();
+  if (order().join() !== before.join()) toast(`Moved ${nameOf(ids)}`, { label: "Undo", on: () => run(lib.moveCards(before, setId, 0).then(refresh)) });
+}
+
+/** Everything that can be done with cards, the same in every menu. `keys`: the shortcuts act on these cards. */
+function cardItems(ids: string[], keys: boolean): MenuItem[] {
+  const what = cardsText(ids.length || 1), one = ids.length === 1 ? ids[0]! : null, none = !ids.length;
+  const open = one === openId && !overview.isOpen;
+  const hint = (k: string) => (keys ? k : undefined);
+  return [
+    ...(one && !open ? [{ label: "Open card", hint: overview.isOpen ? hint("Enter") : undefined, on: () => run(editCard(one)) }, "line"] satisfies MenuItem[] : []),
+    { label: `Duplicate ${what}`, disabled: none, on: () => run(duplicateCards(ids)) },
+    { label: `Move ${what} to another set…`, disabled: none, on: () => moveCardsTo(ids) },
+    ...(open ? [{ label: "Linked cards…", on: () => linkMenu($("menu-card")) }, { label: "Save a version…", on: () => run(saveVersion()) }] : []),
+    "line",
+    ...(one || none ? [{ label: "Copy card image", hint: hint("Ctrl+Shift+C"), disabled: none, on: () => run(copyImage(ids)) }] : []),
+    { label: imageText(ids.length || 1), hint: hint("Ctrl+Shift+E"), disabled: none, on: () => run(open ? exportImage() : exportCards(ids)) },
+    { label: `Export ${what} as…`, disabled: none, on: () => run(exportAs(ids)) },
+    ...(PRINTING ? [{ label: "Print…", disabled: none, on: () => run(printCards(ids)) }] : []),
+    "line",
+    { label: `Delete ${what}`, hint: overview.isOpen ? hint("Del") : undefined, danger: true, disabled: none, on: () => run(deleteCards(ids)) },
+  ];
+}
+const cardMenu = (ids: string[], at: HTMLElement | { x: number; y: number }) => openMenu(at, cardItems(ids, ids.join() === shownIds().join()));
 
 /** For the list of the set's cards. */
 function listMenu(at: HTMLElement | { x: number; y: number }): void {
@@ -772,8 +832,7 @@ function listMenu(at: HTMLElement | { x: number; y: number }): void {
     "line",
     { heading: "Sort by" },
     sort("Name", "name"), sort("Cost", "cost"), sort("Type", "type"), sort("Date added", "added"),
-    "line",
-    { label: "Export set…", on: () => run(exportSet()) },
+    ...(overview.isOpen ? ["line", { label: "Select all", hint: "Ctrl+A", on: () => overview.selectAll() }] satisfies MenuItem[] : []),
   ]);
 }
 
@@ -794,19 +853,10 @@ async function moveToSet(ids: string[], setId: string): Promise<void> {
   const order = lib.cardsOf(from).map((c) => c.id);
   ids = lib.withLinked(ids);
   const made = await stepAside(ids); // stay in the set being worked on
-  // their own icons and colors go along; a color the other set has already is used as it is there
-  const colors = lib.set(from)?.colors ?? [];
-  for (const id of ids) {
-    for (const k of ownColorsOf(lib.card(id)!.doc)) {
-      const color = colors.find((c) => ownColorKey(c.id) === k);
-      if (color && !lib.looksOf(setId)[k]) await lib.putColor(setId, structuredClone(color));
-    }
-    const key = lib.card(id)!.doc.icon, own = ownIconId(key);
-    if (own) await lib.addIcon(setId, { id: own, name: lib.iconsFor(from, key).find(([k]) => k === key)![1] });
-  }
+  await lib.takeLooks(ids.map((id) => lib.card(id)!.doc), lib.set(from)!, setId);
   await lib.moveCards(ids, setId);
   refresh();
-  toast(`Moved ${ids.length === 1 ? "" : `${ids.length} cards `}to ${lib.set(setId)!.name}`, { label: "Undo", on: () => run(lib.moveCards(order, from, 0).then(() => stepBack(made, ids)).then(refresh)) });
+  toast(`Moved ${nameOf(ids)} to ${lib.set(setId)!.name}`, { label: "Undo", on: () => run(lib.moveCards(order, from, 0).then(() => stepBack(made, ids)).then(refresh)) });
 }
 
 /** Changes several cards; each gets it as an undo step of its own. */
@@ -921,17 +971,94 @@ function versionMenu(v: VersionRecord, at: HTMLElement): void {
 // --- sets and files ------------------------------------------------------------------------------------
 
 function setMenu(at: HTMLElement): void {
-  const cur = setOf();
+  const cur = setOf(), seen = JSON.parse(localStorage.getItem(PREF_FOLDERS) ?? "[]") as string[];
   openMenu(at, [
-    ...lib.sets.map((s): MenuItem => ({ label: s.name, checked: s.id === cur, on: () => { if (s.id !== cur) run(openFirst(s.id)); } })),
+    ...byFolder(lib.sets).flatMap(({ folder, sets }): MenuItem[] => {
+      const items = sets.map((s): MenuItem => ({ label: s.name, checked: s.id === cur, on: () => { if (s.id !== cur) run(openFirst(s.id)); } }));
+      if (!folder) return items;
+      return [{
+        folder, items, open: seen.includes(folder) || sets.some((s) => s.id === cur), fold: (open) => {
+          const now = (JSON.parse(localStorage.getItem(PREF_FOLDERS) ?? "[]") as string[]).filter((f) => f !== folder);
+          localStorage.setItem(PREF_FOLDERS, JSON.stringify(open ? [...now, folder] : now));
+        },
+      }];
+    }),
     "line",
-    { label: "Show all cards", hint: "Ctrl+G", on: () => { if (!overview.isOpen) run(openOverview()); } },
-    "line",
-    { label: "New set", on: () => run(newSet()) },
-    { label: "Rename set", on: () => run(askText("Rename set", lib.set(cur)!.name, "Rename").then(async (name) => { if (name) await lib.updateSet(cur, { name }).then(refresh); })) },
-    "line",
-    { label: "Delete set", danger: true, on: () => run(deleteSet(cur)) },
+    { label: "New set…", on: () => run(newSet()) },
+    { label: "Your sets…", on: manageSets },
   ]);
+}
+/** The folders that are open in the menu of sets. */
+const PREF_FOLDERS = "dcg.folders";
+
+/** Everything that can be done with a set, the same in every menu. `done`: for the list of sets, runs after each. */
+function setItems(id: string, done?: () => void): MenuItem[] {
+  const cur = id === setOf() && !done;
+  const act = (f: () => Promise<unknown>) => () => run(f().then(done));
+  return [
+    ...(cur && !overview.isOpen ? [{ label: "Show all cards", hint: "Ctrl+G", on: () => run(openOverview()) }] : []),
+    ...(cur ? [{ label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
+    { label: "Rename set…", on: act(() => renameSet(id)) },
+    { label: "Duplicate set", on: act(() => duplicateSet(id)) },
+    { label: "Move set to folder…", on: act(() => fileSet(id)) },
+    "line",
+    { label: "Save set to file", hint: cur ? "Ctrl+S" : undefined, on: act(() => saveSet(false, id)) },
+    { label: "Export set…", on: act(() => exportSet(id)) },
+    "line",
+    { label: "Delete set…", danger: true, on: act(() => deleteSet(id)) },
+  ];
+}
+const setMenuNow = (): MenuItem[] => [
+  ...setItems(setOf()), "line",
+  { label: "New set…", on: () => run(newSet()) }, { label: "Your sets…", on: manageSets },
+];
+
+const manageSets = () => showSets({
+  sets: () => lib.sets, current: () => setOf(),
+  about: (id) => {
+    const cards = lib.cardsOf(id);
+    return { cards: cards.length, changed: Math.max(lib.set(id)!.modified, ...cards.map((c) => c.modified)) };
+  },
+  open: (id) => { if (id !== setOf()) run(openFirst(id)); },
+  menu: (id, done) => [{ heading: lib.set(id)!.name }, ...setItems(id, done)],
+  file: (id, folder) => putInFolder(id, folder),
+  renameFolder: async (name) => {
+    const next = await askText("Rename folder", name, "Rename");
+    if (next) await lib.renameFolder(name, next);
+  },
+  removeFolder: (name) => lib.renameFolder(name, ""),
+  add: () => run(newSet()), deleted: () => run(openTrash()),
+});
+
+async function renameSet(id: string): Promise<void> {
+  const name = await askText("Rename set", lib.set(id)!.name, "Rename");
+  if (!name) return;
+  await lib.updateSet(id, { name });
+  refresh();
+}
+
+async function duplicateSet(id: string): Promise<void> {
+  await flush();
+  const { name } = lib.set(id)!, made = await lib.duplicateSet(id);
+  // from the list of sets the open one stays
+  if (!document.querySelector("dialog[open]")) await openFirst(made.id);
+  refresh();
+  toast(`Duplicated ${name}`);
+}
+
+const putInFolder = (id: string, folder: string) => lib.updateSet(id, { folder: folder || undefined });
+
+async function fileSet(id: string): Promise<void> {
+  const { name, folder = "" } = lib.set(id)!, folders = byFolder(lib.sets).map((g) => g.folder).filter(Boolean);
+  const NEW = " new"; // no folder's name starts with a space
+  const pick = folders.length
+    ? await askList(`Move ${name} to a folder`, [...folders.map((f) => ({ label: f, value: `/${f}`, checked: f === folder })), { label: "No folder", value: "/", checked: !folder }, { label: "New folder…", value: NEW }])
+    : NEW;
+  if (!pick) return;
+  const to = pick === NEW ? await askText("Name the folder", "", "Move set") : pick.slice(1);
+  if (to === null || to === folder) return;
+  await putInFolder(id, to);
+  if (!document.querySelector("dialog[open]")) toast(to ? `Moved ${name} to ${to}` : `${name} is in no folder now`, { label: "Undo", on: () => run(putInFolder(id, folder)) });
 }
 
 async function moveToNewSet(ids: string[]): Promise<void> {
@@ -945,17 +1072,17 @@ async function newSet(): Promise<void> {
 }
 
 async function deleteSet(id: string): Promise<void> {
+  const { name } = lib.set(id)!, n = lib.cardsOf(id).length;
+  if (!(await askChoice(`Delete ${name}?`, `${n === 1 ? "Its card goes" : `Its ${n} cards go`} with it. For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }]))) return;
   await flush();
-  const { name } = lib.set(id)!;
-  const other = lib.sets.find((s) => s.id !== id) ?? (await lib.addSet("My cards"));
-  await openFirst(other.id);
-  const gone = await lib.deleteSet(id);
+  if (!lib.set(id)) return; // deleted in another tab meanwhile
+  if (id === setOf()) await openFirst((lib.sets.find((s) => s.id !== id) ?? (await lib.addSet("My cards"))).id);
+  const gone = await lib.trashSet(id);
   refresh();
-  toast(`Deleted ${name}`, { label: "Undo", on: () => run(lib.addBundle(gone).then(() => openFirst(id))) });
+  if (!document.querySelector("dialog[open]")) toast(`Deleted ${name}`, { label: "Undo", on: () => run(restore(gone)) });
 }
 
-async function saveSet(ask: boolean): Promise<void> {
-  const id = setOf();
+async function saveSet(ask: boolean, id = setOf()): Promise<void> {
   const { name } = lib.set(id)!;
   const saved = await saveSetFile(lib.store, id, name, async () => {
     await flush();
@@ -999,11 +1126,11 @@ async function exportIn(format: ExportFormat, ids: string[]): Promise<void> {
   toast(`Exported ${one || `${ids.length} cards`}`);
 }
 
-async function exportSet(): Promise<void> {
-  const id = setOf(), { name } = lib.set(id)!;
+async function exportSet(id = setOf()): Promise<void> {
+  const { name } = lib.set(id)!;
   const format = await askExport(`Export ${name}`, "set");
   if (!format) return;
-  if (format === "image") return exportCards();
+  if (format === "image") return exportCards(lib.cardsOf(id).map((c) => c.id));
   await flush();
   if (format === "single") download(await writeSetFile(lib, id), fileName(name, "Card set") + SET_FILE_EXT);
   else await downloadFiles(await writeSetFiles(lib, id), name);
@@ -1119,7 +1246,7 @@ async function addCardFiles(files: File[]): Promise<void> {
   await loadVersions();
   if (old.cards.length && showLost(old.cards.length, old, without)) return;
   if (lost.length) return toastLost(what, lost);
-  toast(changed.length ? (made.length ? `Opened ${what}` : `Replaced ${what}`) : `Opened ${what}`);
+  toast(changed.length && !made.length ? `Replaced ${what}` : `Opened ${what}`, changed.length ? undefined : { label: "Undo", on: () => run(deleteCards(made, false)) });
 }
 
 const toastLost = (what: string, lost: string[]) =>
@@ -1152,7 +1279,7 @@ async function addSetFile(file: File, handle?: FileSystemFileHandle): Promise<bo
 async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandle): Promise<boolean> {
   endTuning();
   await flush();
-  let old: Bundle | null = null;
+  let old: Bundle | null = null, gone: TrashRecord | null = null;
   let copy = false;
   if (lib.set(id)) {
     const pick = await askChoice(`${lib.set(id)!.name} is already in your library`, "You can replace it with the version in this file, or keep both.", [
@@ -1169,13 +1296,17 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
     editor.setFocus(null);
     openId = "";
     histories.clear();
-    await lib.deleteSet(id);
+    gone = await lib.trashSet(id);
   };
+  const { folder } = lib.set(id) ?? {};
+  if (old && folder) read.bundle.sets[0]!.folder = folder;
+  const settle = async () => { if (gone) await lib.forget([gone.id]); };
   try {
     await importSet(lib, read, old ? leave : undefined);
   } catch (e) {
     if (old && !openId) {
       await lib.addBundle(old); // the set as it was
+      await settle();
       await openFirst(id);
     }
     throw e;
@@ -1197,6 +1328,7 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
       histories.clear();
       await lib.deleteSet(id);
       await lib.addBundle(before);
+      await settle();
       await openFirst(id);
     })()),
   });
@@ -1214,7 +1346,7 @@ function refresh(): void {
     if (tuner && editor.active) endTuning(); // a part of the card was chosen: the pane and undo are the card's again
     const setId = setOf();
     const steps = editor.steps();
-    sidebar.show({ setName: lib.set(setId)?.name ?? "", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, looks: looksOf(), steps });
+    sidebar.show({ setName: lib.set(setId)?.name ?? "", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, looks: looksOf(), steps, picked: overview.isOpen ? overview.ids : null });
     const all = overview.isOpen;
     if (all) {
       const set = lib.set(setId)!, cards = lib.cardsOf(setId);
@@ -1232,10 +1364,7 @@ function refresh(): void {
         open: (id) => run(editCard(id)),
         export: (ids) => run(exportAs(ids)),
         duplicate: (ids) => run(duplicateCards(ids)),
-        move: (ids, at) => {
-          const items = moveItems(ids);
-          openMenu(at, items.length ? items : [{ label: "New set…", on: () => run(moveToNewSet(ids)) }]);
-        },
+        move: moveCardsTo,
         remove: (ids) => run(deleteCards(ids)),
         print: PRINTING ? (ids) => run(printCards(ids)) : undefined,
         found: foundIn(setId), checking, check: () => run(startCheck()),
@@ -1303,8 +1432,7 @@ function menuActions(): MenuActions {
   return {
     undo, redo, canUndo: tuner ? tuner.canUndo : steps.at > 0, canRedo: tuner ? tuner.canRedo : steps.at < steps.changes.length,
     copy: (cut) => run(editor.copyText(cut)), paste: () => run(pasteFromMenu()), pickArt,
-    newCard: () => run(newCard()), startFromReal: chooseReal, duplicate: () => run(duplicateCards([openId])),
-    copyImage: () => run(copyImage()), exportImage: () => run(exportImage()), exportAs: () => run(exportAs([openId])),
+    newCard: () => run(newCard()), startFromReal: chooseReal, card: cardItems([openId], true),
   };
 }
 
@@ -1313,6 +1441,7 @@ const fileMenuNow = (): MenuItem[] => fileMenu({
   open: () => run(openFiles()), importOld: () => run(importOld()), save: (ask) => run(saveSet(ask)),
   exportImage: () => run(exportShown()), exportAs: () => run(exportAs(shownIds())), exportSet: () => run(exportSet()),
   ...(PRINTING ? { print: () => run(printShown()) } : {}),
+  deleted: () => run(openTrash()),
 }, shownIds().length);
 
 /** The Edit menu of the overview acts on the selected cards. */
@@ -1323,8 +1452,8 @@ function editMenuNow(): MenuItem[] {
     { label: "Undo", hint: "Ctrl+Z", disabled: !canUndoToast(), on: undoToast },
     "line",
     { label: "Select all", hint: "Ctrl+A", on: () => overview.selectAll() },
-    { label: "Duplicate", disabled: none, on: () => run(duplicateCards(ids)) },
-    { label: "Delete", hint: "Del", danger: true, disabled: none, on: () => run(deleteCards(ids)) },
+    { label: `Duplicate ${cardsText(ids.length || 1)}`, disabled: none, on: () => run(duplicateCards(ids)) },
+    { label: `Delete ${cardsText(ids.length || 1)}`, hint: "Del", danger: true, disabled: none, on: () => run(deleteCards(ids)) },
   ];
 }
 
@@ -1389,7 +1518,7 @@ async function openLibrary(): Promise<void> {
     await lib.addCard(set.id, doc ?? newDoc());
     localStorage.setItem(MIGRATED, "1");
   }
-  void lib.collectArt().catch(console.error);
+  void lib.collectTrash().then(() => lib.collectArt()).catch(console.error);
 }
 
 let syncing = false, syncAgain = false;
@@ -1468,8 +1597,13 @@ async function init(): Promise<void> {
     newCard: () => run(newCard()),
     listMenu,
     openCard: (id) => run(editCard(id)),
-    cardMenu: (id, at) => cardMenu([id], at),
-    moveCard: (id, i) => run(flush().then(() => lib.moveCards([id], setOf(id), i)).then(refresh)),
+    setActions: (at) => openMenu(at, setItems(setOf())),
+    pick: (id, how) => overview.pick(id, how),
+    cardMenu: (id, at) => {
+      if (overview.isOpen && !overview.selected.has(id)) overview.select([id], id);
+      cardMenu(overview.isOpen ? overview.ids : [id], at);
+    },
+    moveCard: (id, i) => run(reorder([id], i)),
     saveVersion: () => run(saveVersion()),
     restoreVersion: (v) => run(restoreVersion(v)),
     versionMenu,
@@ -1482,8 +1616,8 @@ async function init(): Promise<void> {
   overview = new Overview($("overview"), {
     open: (id) => run(editCard(id)),
     close: closeOverview, exportSet: () => run(exportSet()),
-    menu: cardMenu,
-    move: (ids, i) => run(lib.moveCards(ids, setOf(), i).then(refresh)),
+    menu: cardMenu, listMenu,
+    move: (ids, i) => run(reorder(ids, i)),
     remove: (ids) => run(deleteCards(ids)),
     look: (doc) => ownColorsOf(doc).map((k) => lib.looksOf(setOf())[k] ?? null),
     draw: drawThumb,
@@ -1491,12 +1625,12 @@ async function init(): Promise<void> {
   });
 
   splitter($("split-left"), { name: "--left", pane: $("sidebar"), label: "Resize the cards pane", axis: "x", dir: 1, min: 180, max: () => Math.min(480, innerWidth * 0.35) });
-  splitter($("split-right"), { name: "--right", pane: $("inspector"), label: "Resize the properties pane", axis: "x", dir: -1, min: 230, max: () => Math.min(480, innerWidth * 0.35) });
+  splitter($("split-right"), { name: "--right", pane: $("inspector"), label: "Resize the properties pane", axis: "x", dir: -1, min: 264, max: () => Math.min(480, innerWidth * 0.35) });
   for (const [id, name, on] of [["undo", "undo", undo], ["redo", "redo", redo], ["find", "search", quickSearch], ["cards", "grid", toggleOverview], ["panes", "panes", togglePanes]] as const) {
     $(id).append(icon(name));
     $(id).addEventListener("click", on);
   }
-  menuBar([[$("menu-file"), fileMenuNow], [$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
+  menuBar([[$("menu-file"), fileMenuNow], [$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-card"), () => cardItems(shownIds(), true)], [$("menu-set"), setMenuNow], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
   // beside the card
   stage.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;

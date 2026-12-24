@@ -17,7 +17,7 @@ export interface SetPaneActions {
   open(id: string): void;
   export(ids: string[]): void;
   duplicate(ids: string[]): void;
-  move(ids: string[], at: HTMLElement): void;
+  move(ids: string[]): void;
   remove(ids: string[]): void;
   /** Absent while printing is hidden. */
   print?: (ids?: string[]) => void;
@@ -38,10 +38,10 @@ export function inspectSet(set: SetRecord, cards: readonly CardRecord[], ids: st
       controls: [{
         id: "sel", type: "buttons", buttons: [
           ...(one ? [{ label: "Open", title: "Edit this card (Enter, or double-click it)", on: () => act.open(one) }] : []),
-          { label: "Export…", title: "Save as an image, as text, or in one file", on: () => act.export(ids) },
+          { label: "Export as…", title: "Save as an image, as text, or in one file", on: () => act.export(ids) },
           ...(act.print ? [{ label: "Print…", title: "Make a PDF to print (Ctrl+P)", on: () => act.print!(ids) }] : []),
           { label: "Duplicate", title: "Add copies to this set", on: () => act.duplicate(ids) },
-          { label: "Move to…", title: "Move to another set", on: (b: HTMLElement) => act.move(ids, b) },
+          { label: "Move to…", title: "Move to another set", on: () => act.move(ids) },
           { label: "Delete", title: "Delete (Del)", danger: true, on: () => act.remove(ids) },
         ],
       }],

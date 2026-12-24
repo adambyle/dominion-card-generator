@@ -9,8 +9,8 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 
 ## The workspace
 
-- **Left**: the current set (its button opens the menu to choose, make, rename and delete sets), its cards (drag to reorder;
-  right-click or ⋯ for duplicate, move to another set, delete; the small picture shows its colors and lies flat for landscapes; right-click beside the cards, or ⋯ above them, for the [list's menu](#sorting-a-set)), and below them the open card's
+- **Left**: the current set (its button opens [another set](#sets-and-folders), ⋯ beside it has what can be done with this one), its cards (drag to reorder;
+  right-click or ⋯ for the card's menu; the small picture shows its colors and lies flat for landscapes; right-click beside the cards, or ⋯ above them, for the [list's menu](#sorting-a-set)), and below them the open card's
   **Versions** and undo **History**.
 - **Middle**: the card. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
   button (or Space while not typing) drags the view.
@@ -23,13 +23,17 @@ in effect; an overridden one is highlighted and has a button that makes it autom
   Dominion, the use of AI, and where to report bugs. The overview covers them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
   room.
-- **Top**: the File, Edit, Insert, Preferences and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
+- **Top**: the File, Edit, Insert, Card, Set, Preferences and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
 
 ## Menus
 
 - **File** (`fileMenu`) has everything that makes, opens, saves and exports: new card or set, start from a real card, open files,
-  [import from shardofhonor's generator](card-files.md#cards-from-shardofhonors-generator), save the set, export. Exporting acts on the open card, or in
-  the overview on the selected ones. A new operation on files goes here, not in the set menu.
+  [import from shardofhonor's generator](card-files.md#cards-from-shardofhonors-generator), save the set, export, and [Recently deleted](#deleting-and-undoing). Exporting acts on the open card, or in
+  the overview on the selected ones.
+- **Card** (`cardItems` in `main.ts`) has everything that can be done with whole cards: the open one, or the ones selected in the overview. The same items are in the ⋯
+  and right-click menus of cards everywhere, and beside the card. **Set** (`setItems`) does the same for the set, as do ⋯ beside its name and in *Your sets*. A new operation
+  goes into one of the two, never into a single menu.
+- **Wording**: an item that asks something first ends in "…"; items say what they act on ("Delete 3 cards", "Export set…").
 - **Edit, Insert, Help** in the top bar act on what is being edited or selected; what doesn't apply is grey. In the
   overview, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
 - **Preferences** turns off what the editor does by itself (`src/editor/prefs.ts`): while typing, symbols from `$`, `@` and `VP`, curly quotes, `---` as a
@@ -57,10 +61,20 @@ text, cost, types and corner values. Art, illustrator, set icon and the set's pr
 set's defaults apply instead. A card that is still empty is filled in, otherwise a new one is made. Also in the
 File menu.
 
+## Sets and folders
+
+- The button with the set's name lists all sets by name. *Your sets…* there, or in the Set menu, shows them in a window with how many cards they have
+  and when they changed, and each one's menu (`src/app/setlist.ts`).
+- **Folders**, one level, are optional: *Move set to folder…* makes one or chooses one; in *Your sets* sets can be dragged between them, and folders renamed or
+  removed (their sets stay). In the menu they fold; the one with the open set starts open, others as they were left (`localStorage` `dcg.folders`). A folder is a
+  name on its sets (`SetRecord.folder`), so one without sets is gone. It isn't exported; replacing a set from a file keeps it.
+- *Duplicate set* copies it with its cards, versions and links.
+- *Move card to another set…* asks for the set by name, or makes a new one.
+
 ## Sorting a set
 
-The menu of the card list sorts the set by name, cost, type or date added (`arrange` in `stats.ts`). Unlike the overview's
-*Order*, this changes the set's own order, once: cards added later aren't sorted in, and dragging still works. The
+The menu of the card list (⋯ above it, or a right-click beside the cards, also in the overview) sorts the set by name, cost, type or date added (`arrange` in `stats.ts`). Unlike the overview's
+*Show by*, this changes the set's own order, once: cards added later aren't sorted in, and dragging still works. The
 message afterwards offers Undo. Landscapes go after the portrait cards, except by date. Linked cards keep together in their own
 order, where the first of them belongs.
 
@@ -69,11 +83,12 @@ order, where the first of them belongs.
 The grid button (Ctrl+G) shows the whole set in place of the card; Esc, Enter or a double-click goes back to
 a card.
 
+- The card list on the left shows the selection too: a click there selects, a double-click opens. Versions and History, which are about one card, are hidden.
 - **Select** with a click, Ctrl or Shift+click, arrows, Space, Ctrl+A. The selected cards can be exported,
   duplicated, moved to another (or a new) set, or deleted, from the properties pane or with a right-click.
 - **Size**: all cards are shown at one scale, so a landscape is as wide as a portrait card is high, and has the same area. The
   pictures of a row stand on one line.
-- **Order**: drag cards to change the set's order. Sorting by cost, type or name is only a view: it doesn't
+- **Show by**: drag cards to change the set's order. Showing them by name, cost, type or date added is only a view: it doesn't
   change that order, and dragging is off meanwhile. Sorted, landscapes are listed below the portrait cards under a heading of
   their own; *Landscapes apart* turns that off.
 - **Images** dropped or pasted here make a new card each.
@@ -82,8 +97,7 @@ a card.
 - **New cards start with** (`SetRecord.defaults`): a set icon, whether cost symbols stand level, an illustration credit and a copyright line. They
   are copied into a card when it is made. Cards that exist change only with *Use on all cards* or *Use on
   selected*, which is one undo step on each card.
-- **Export all** saves every card as a PNG in one ZIP file, or only the selected ones when there are two or
-  more. It is also in the File menu. Cards with the same name get a number.
+- *Export set…* asks for the format; the button at the top exports the selected cards as PNG images, in one ZIP file when there are several. Cards with the same name get a number.
 - Ctrl+A selects all cards wherever the keyboard is, except in a text field.
 - Ctrl+Z here undoes what the message at the bottom offers to undo.
 
@@ -248,9 +262,17 @@ card's picture is slightly narrower than a real card; its black border fills the
   one set. Tabs that show the same library follow each other.
 - **Versions** are named copies of a card. Restoring one first keeps the current state as "Before …" if no
   version has it, because undo steps last only until the page is closed.
-- **Undo** covers every change to a card, art included; the history shows when each was made. Each card keeps its own steps. Deleting a card, set or
-  version is undone from the message that appears. The empty card made when a set's last card goes is taken away again by
+- **Undo** covers every change to a card, art included; the history shows when each was made. Each card keeps its own steps. Outside the card there is [another way](#deleting-and-undoing). The empty card made when a set's last card goes is taken away again by
   that undo, unless something was put on it.
+### Deleting and undoing
+
+- Messages after deleting, duplicating, moving, sorting and opening cards offer *Undo*. Deleting a set asks first.
+- **Recently deleted** (File menu) keeps deleted sets and cards for 30 days (`TRASH_DAYS`), with their versions and art, to restore or to delete for good. A set
+  that was replaced from a file is there too. Cards go back to their set; when it is gone, to the open one, with the colors and icons they use. What has come back
+  from a file meanwhile stays, and the restored one is put beside it.
+
+### Files
+
 - **Set files** (`.dcgset`, JSON) hold a set with its cards, versions, links, art, own icons, own colors and defaults. Chrome and Edge write back to
   the same file; other browsers download a new one. Opening a file whose set is already in the library asks
   whether to replace it or keep both. A card that was moved to another set since then stays there too.
@@ -278,11 +300,12 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/editor/wording.ts` | Wording suggestions; pure, tested on all real cards |
 | `src/editor/prefs.ts`, `src/app/preferences.ts` | What the user turned off; the Preferences menu |
 | `src/editor/shortcuts.ts` | What typing "Overpay" or the type Shadow adds; pure, tested |
-| `src/library/` | `library.ts` sets, cards, links, versions, art; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` single files; `cardfile.ts`, `cardtext.ts` editable files; `oldcards.ts` cards of shardofhonor's generator; `clean.ts` checks documents from outside; tested |
+| `src/library/` | `library.ts` sets, cards, links, versions, art, folders, what was deleted; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` single files; `cardfile.ts`, `cardtext.ts` editable files; `oldcards.ts` cards of shardofhonor's generator; `clean.ts` checks documents from outside; tested |
 | `src/app/splitter.ts` | Resizing the panes |
 | `src/app/inspector.ts` | What the properties pane shows, as data |
 | `src/app/controls.ts` | Draws those controls and updates them in place |
 | `src/app/overview.ts` | All cards of a set: pictures, selection, dragging |
+| `src/app/setlist.ts` | The windows *Your sets* and *Recently deleted* |
 | `src/app/setpane.ts` | The properties pane for a set, as data |
 | `src/app/menus.ts`, `help.ts` | The File, Edit, Insert, Help and right-click menus as data, the help page and the export guide |
 | `src/app/start.ts` | The Getting started window |
