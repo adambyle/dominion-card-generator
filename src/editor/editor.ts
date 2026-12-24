@@ -20,9 +20,13 @@ import {
 } from "./edit";
 import {
   cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+ownSymbolsOf,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
+
+/** With more symbols than this of its own, a set has a window to choose from. */
+const MANY_SYMBOLS = 8;
 
 /** One of the set's own symbols, and its picture. */
 export interface SymbolChoice {
@@ -96,6 +100,8 @@ export interface EditorHost {
   toolbar: HTMLElement;
   /** The part of the window the card is shown in; the toolbar stays inside it. */
   stage: HTMLElement;
+  /** Opens the window with all of the set's own symbols. */
+  pickSymbol(): void;
   /** The document changed: re-render. */
   onChange(): void;
   /** Something the panes show may have changed (the document, the selection, the layout). */
@@ -572,6 +578,15 @@ export class Editor {
   private own: readonly SymbolChoice[] = [];
   get ownSymbols(): readonly SymbolChoice[] {
     return this.own;
+  }
+  /** Too many of them for a menu: then it has those on this card, and a button for all. */
+  get manySymbols(): boolean {
+    return this.own.length > MANY_SYMBOLS;
+  }
+  get handySymbols(): readonly SymbolChoice[] {
+    if (!this.manySymbols) return this.own;
+    const used = ownSymbolsOf(this.doc);
+    return this.own.filter((s) => used.includes(s.key)).slice(0, MANY_SYMBOLS);
   }
   set ownSymbols(list: readonly SymbolChoice[]) {
     if (JSON.stringify(list) === JSON.stringify(this.own)) return;
@@ -1878,8 +1893,9 @@ export class Editor {
       bar.classList.remove("show");
       return;
     }
-    if (k !== this.toolbarKey) {
-      this.toolbarKey = k;
+    const key = `${k} ${this.handySymbols.map((s) => s.key).join()}`;
+    if (key !== this.toolbarKey) {
+      this.toolbarKey = key;
       bar.replaceChildren();
       this.buildToolbar(k);
     }
@@ -1917,7 +1933,8 @@ export class Editor {
     for (const sym of syms) {
       button(Object.assign(document.createElement("img"), { src: `${ASSET_BASE}/symbols/${sym}.png`, alt: "", draggable: false }), NAMES[sym], () => this.symbol(sym));
     }
-    for (const { key, name, src } of this.own) button(Object.assign(document.createElement("img"), { src, alt: "", draggable: false }), name, () => this.symbol(key));
+    for (const { key, name, src } of this.handySymbols) button(Object.assign(document.createElement("img"), { src, alt: "", draggable: false }), name, () => this.symbol(key));
+    if (this.manySymbols) button(Object.assign(document.createElement("b"), { textContent: "…" }), "All custom symbols", () => this.host.pickSymbol());
     if (k !== "value") {
       const line = Object.assign(document.createElement("span"), { className: "rule" });
       button(line, "Dividing line (type --- on a line of its own)", () => this.addRule());

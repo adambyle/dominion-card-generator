@@ -126,6 +126,9 @@ export async function loadOverlays(dir = `${ASSET_BASE}/portrait`) {
   return { heirloom, study, traveller };
 }
 
+/** The frame and banner over the art on the back of Shadow cards. */
+export const loadShadowFrame = (): Promise<ImageBitmap> => loadBitmap(`${ASSET_BASE}/backs/shadow.webp`);
+
 /** Set icons and their measured places (assets/icons); images load on first use. `own` finds the
  *  user's. */
 export async function loadIcons(own?: (key: string) => Promise<ImageBitmap | undefined> | undefined, dir = `${ASSET_BASE}/icons`): Promise<IconSource> {

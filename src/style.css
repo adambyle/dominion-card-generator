@@ -407,7 +407,7 @@ dialog .choices .check { width: 24px; text-align: center; }
 .menu .folder[aria-expanded="false"] .icon { rotate: -90deg; }
 .menu .folded { margin-left: 16px; }
 /* symbols side by side */
-.menu .row-items { display: flex; gap: 2px; padding: 2px 4px 2px 20px; }
+.menu .row-items { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px 4px 2px 20px; }
 .menu .row-items button { justify-content: center; width: 34px; height: 32px; padding: 0; }
 .menu .row-items img { width: 22px; height: 22px; object-fit: contain; }
 .menu .step { align-items: center; padding: 0 6px 0 24px; }
@@ -455,6 +455,11 @@ dialog .buttons { display: flex; flex-direction: row-reverse; justify-content: f
 .palette .result .label { flex: none; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette .detail { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .palette kbd { margin-left: auto; color: var(--muted); font: inherit; font-size: 12px; }
+.palette.pictures .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 2px; }
+.palette.pictures :is(.heading, .note) { grid-column: 1 / -1; }
+.palette.pictures .result { flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; }
+.palette.pictures .result img { width: 32px; height: 32px; object-fit: contain; }
+.palette.pictures .result .label { max-width: 100%; font-size: 12px; }
 .palette .note { padding: 10px 12px; }
 dialog .fields { display: grid; gap: 8px; margin-bottom: 12px; }
 dialog .fields label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

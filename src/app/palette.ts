@@ -9,6 +9,8 @@ export interface Entry {
   /** Other words that find it. */
   also?: string;
   keys?: string;
+  /** A picture before the label. */
+  src?: string;
   /** Heading it is listed under; entries of a group come together. */
   group: string;
   on: () => void;
@@ -39,15 +41,15 @@ export function find(query: string, entries: readonly Entry[], perGroup = 7): En
   });
   const lists = [...groups.values()].map((g) => g.sort((a, b) => a.score - b.score || a.i - b.i));
   if (query.trim()) lists.sort((a, b) => a[0]!.score - b[0]!.score);
-  return lists.flatMap((g) => g.slice(0, groups.size === 1 ? 60 : perGroup)).map((x) => x.e);
+  return lists.flatMap((g) => g.slice(0, groups.size === 1 ? Math.max(60, perGroup) : perGroup)).map((x) => x.e);
 }
 
-/** `later`: entries that take a moment to load. */
-export function openPalette(placeholder: string, entries: Entry[], later?: Promise<Entry[]>): void {
+/** `later`: entries that take a moment to load. `tiles`: all of them side by side, for choosing by the picture. */
+export function openPalette(placeholder: string, entries: Entry[], later?: Promise<Entry[]>, tiles = false): void {
   if (document.querySelector("dialog[open]")) return;
   const input = h("input", { type: "text", placeholder, spellcheck: false, autocomplete: "off", autofocus: true });
   const list = h("div", { className: "results", id: "palette-results" });
-  const d = h("dialog", { className: "palette", data: { keepFocus: "" } }, input, list);
+  const d = h("dialog", { className: `palette${tiles ? " pictures" : ""}`, data: { keepFocus: "" } }, input, list);
   d.setAttribute("aria-label", placeholder);
   list.setAttribute("role", "listbox");
   for (const [k, v] of [["role", "combobox"], ["aria-expanded", "true"], ["aria-controls", list.id], ["aria-label", placeholder]] as const) input.setAttribute(k, v);
@@ -67,9 +69,9 @@ export function openPalette(placeholder: string, entries: Entry[], later?: Promi
   const draw = () => {
     let group = "";
     list.replaceChildren();
-    shown = find(input.value, entries).map((e, i) => {
+    shown = find(input.value, entries, tiles ? Infinity : undefined).map((e, i) => {
       if (e.group !== group) list.append(h("p", { className: "heading" }, (group = e.group)));
-      const el = h("div", { id: `palette-${i}`, className: "result", onclick: () => run(e) },
+      const el = h("div", { id: `palette-${i}`, className: "result", title: tiles ? e.label : "", onclick: () => run(e) }, e.src ? h("img", { src: e.src, alt: "", draggable: false }) : null,
         h("span", { className: "label" }, e.label), e.detail ? h("span", { className: "detail" }, e.detail) : null, e.keys ? h("kbd", {}, e.keys) : null);
       el.setAttribute("role", "option");
       el.addEventListener("pointermove", () => {
@@ -84,7 +86,9 @@ export function openPalette(placeholder: string, entries: Entry[], later?: Promi
   };
   input.addEventListener("input", draw);
   d.addEventListener("keydown", (e) => {
-    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key];
+    const columns = tiles ? Math.max(1, shown.filter(({ el }) => el.offsetTop === shown[0]!.el.offsetTop).length) : 1;
+    const steps: Record<string, number> = { ArrowDown: columns, ArrowUp: -columns, PageDown: 8, PageUp: -8, ...(tiles ? { ArrowRight: 1, ArrowLeft: -1, PageDown: 4 * columns, PageUp: -4 * columns } : {}) };
+    const step = steps[e.key];
     if (step && shown.length) {
       at = Math.abs(step) === 1 ? (at + step + shown.length) % shown.length : Math.max(0, Math.min(shown.length - 1, at + step));
       mark();

@@ -55,6 +55,7 @@ the committed files exactly, so `git diff` shows precisely what a change did.
 | `cards.json` | The real cards to start from: names, types, costs and text, from the randomizer's data and `research/previews.json` (`tools/carddata.py`) |
 | `portrait/plates.json` | Which opacity each plate uses, box constants, overlay positions |
 | `portrait/heirloom.png`, `study.png`, `traveller.png` | Overlays |
+| `backs/shadow.webp` | The frame, its shadow and the empty banner of Shadow backs, clear where the art is; made by `tools/backs/shadow.py` ([sources.md](sources.md#card-backs)) |
 | `backs/portrait.jpg`, `backs/landscape.jpg` | The Dominion backs, made by `tools/backs/build.py` ([sources.md](sources.md#card-backs)) |
 | `landscape/<type>.jpg`, `alpha.png`, `alpha_trait.png`, `alpha_study.png` | Blank landscapes and their opacity; the Trait and the Study have art windows of their own |
 | `icons/<set>.png`, `icons.json` | Set icons, with center and height per card shape |

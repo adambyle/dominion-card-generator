@@ -2,7 +2,7 @@
 
 import type { Editor } from "../editor/editor";
 import type { PartId } from "../editor/snap";
-import { autoCorners, bigParts, CARD_COLORS, cardTypes, colorsOf, colorTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SetStyle, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
+import { autoCorners, bigParts, CARD_COLORS, cardTypes, colorsOf, colorTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, setShadowBack, shadowPlace, shadowText, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SetStyle, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
 import { textOf } from "../editor/edit";
 import { resolveColors, type ColorKey, type ColorName } from "../render/colors";
 import { isOwnColor, ownColorKey, type Ink, type OwnColor } from "../render/recolor";
@@ -31,6 +31,8 @@ export interface PaneActions {
   backMenu(at: HTMLElement): void;
   /** The picture of its other side, "" while it is drawn. */
   backSrc: string;
+  /** It has the back of Shadow cards, with settings of its own. */
+  shadowBack: boolean;
   showSides(): void;
   /** The set's own colors, and what else it says about how cards look. */
   colors: OwnColor[];
@@ -182,6 +184,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
     { id: "back.picture", type: "picture", src: act.backSrc, alt: "Its other side", title: "Show both sides", card: shapeOf(doc), on: () => act.showSides() },
     { id: "back", type: "buttons", buttons: [{ label: act.back, title: "Choose what is on the back", menu: true, on: act.backMenu }] },
   ];
+  if (act.shadowBack) pile.push(...shadowControls(editor));
   if (act.usualCopies === null) pile.push({ id: "back-of", type: "note", text: `This card is the back of ${act.frontName}.` });
   else pile.push({
     id: "copies", type: "number", label: "Copies", title: "How many of this card a game has. Automatic: by its types, and by the set. Drag to change", min: 0, max: MAX_COPIES, step: 1, value: doc.copies ?? act.usualCopies, own: doc.copies !== undefined,
@@ -409,6 +412,27 @@ function placeControls(editor: Editor): Control[] {
     },
     side("x", "Across %", "Which part of the picture is in the middle: 0 is its left edge"),
     side("y", "Down %", "Which part of the picture is in the middle: 0 is its top edge"),
+  ];
+}
+
+/** The back of a Shadow card: its banner, and how the art sits there. */
+function shadowControls(editor: Editor): Control[] {
+  const { doc } = editor, own = doc.shadowBack ?? {}, now = shadowPlace(doc);
+  const change = (label: string, v: Parameters<typeof setShadowBack>[1], merge?: string) => editor.change(label, (d) => setShadowBack(d, v), merge);
+  const number = (key: "zoom" | "x" | "y", label: string, title: string, min: number, max: number): Control => ({
+    id: `shadow.${key}`, type: "number", label, title: `${title}. Drag to change`, min, max, step: key === "zoom" ? 1 : 0.5, value: now[key] * 100, own: own[key] !== undefined,
+    set: (v) => change("Art on the back", { [key]: v / 100 }, `shadow.${key}`), reset: () => change("Automatic art on the back", { [key]: undefined }),
+  });
+  return [
+    {
+      id: "shadow.text", type: "text", label: "Banner", title: "The text on the back", value: shadowText(doc), own: own.text !== undefined,
+      set: (v) => change("Text on the back", { text: v }), reset: () => change("Automatic text on the back", { text: undefined }),
+    },
+    ...(doc.art ? [
+      number("zoom", "Art zoom %", "100 just fills the back", 100, 800),
+      number("x", "Art across %", "Which part of the art is in the middle: 0 is its left edge", 0, 100),
+      number("y", "Art down %", "Which part of the art is in the middle: 0 is its top edge", 0, 100),
+    ] : []),
   ];
 }
 

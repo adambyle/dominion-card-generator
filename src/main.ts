@@ -1,7 +1,7 @@
 // Starts the app and ties its parts together: the library (sets, cards, art), the editor on the
 // card, the renderer, and the panes around it.
 
-import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadSymbols } from "./assets/browser";
+import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadShadowFrame, loadSymbols } from "./assets/browser";
 import { showDisclosure } from "./app/about";
 import { ControlPane } from "./app/controls";
 import { download, fileName, pickFiles, pickImage, remember, saveSetFile } from "./app/files";
@@ -18,7 +18,7 @@ import { showSets, showTrash, trashName } from "./app/setlist";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
 import { ASSET_BASE } from "./assets/paths";
-import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, type MenuActions } from "./app/menus";
+import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, pickSymbol, type MenuActions } from "./app/menus";
 import { askExport, isImage, type ImageFormat } from "./app/export";
 import { loadOutlines, recordText, writeSvg, type Shape } from "./app/outlines";
 import { PdfPage, writePdf } from "./app/pdf";
@@ -32,7 +32,7 @@ import { START_ROOM, StartWindow, wasStarted } from "./app/start";
 import { Viewport } from "./app/viewport";
 import { uniqueNames, unzip, Zip } from "./app/zip";
 import { Editor, recordIn, type History, type SymbolChoice } from "./editor/editor";
-import { cardTypes, colorsShown, colorTypes, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shapeOf, shownTypes, toCardDoc, type EditorDoc, type SetStyle } from "./editor/model";
+import { cardTypes, colorsShown, colorTypes, isShadow, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shadowPlace, shadowText, shapeOf, shownTypes, toCardDoc, type EditorDoc, type SetStyle } from "./editor/model";
 import { wordingHints } from "./editor/wording";
 import { checkCard } from "./library/check";
 import { cleanDoc } from "./library/clean";
@@ -52,6 +52,7 @@ import type { RenderInfo } from "./render/info";
 import { isOwnColor, ownColorKey, type OwnColor } from "./render/recolor";
 import { isOwnSym, numbered, type OwnSym } from "./text/markup";
 import { drawScaled } from "./render/scale";
+import { renderShadowBack } from "./render/shadow";
 import { LANDSCAPE_H, LANDSCAPE_LOOKS, LANDSCAPE_W, renderLandscape, type LandscapeResources, type LandscapeType } from "./render/landscape";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -245,6 +246,19 @@ async function draw(doc: EditorDoc, style = styleOf(), before?: (ctx: CanvasRend
   return c;
 }
 
+let shadowFrame: Promise<ImageBitmap> | undefined;
+/** The back of a Shadow card, without the black margin, like `draw`. */
+async function drawShadowBack(doc: EditorDoc): Promise<HTMLCanvasElement> {
+  shadowFrame ??= loadShadowFrame().catch((e) => {
+    shadowFrame = undefined; // tried again next time
+    throw e;
+  });
+  const [frame, art] = await Promise.all([shadowFrame, doc.art && artFor(doc.art.id)]);
+  const c = h("canvas", { width: CARD_W, height: CARD_H });
+  renderShadowBack(c.getContext("2d")!, frame, art, shadowPlace(doc), shadowText(doc));
+  return c;
+}
+
 async function drawThumb(doc: EditorDoc, into: HTMLCanvasElement): Promise<void> {
   const full = await draw(doc);
   const k = THUMB / Math.max(full.width, full.height);
@@ -375,7 +389,7 @@ function printJobs(ids: readonly string[]): Job[] {
     const c = lib.card(id)!, side = shapeOf(c.doc), kind = backKind(id), picture = kind === "own" ? c.doc.back : lib.set(c.setId)?.backs?.[side];
     return {
       name: cardName(c.doc), land: side === "landscape", copies: c.doc.copies ?? pileOf(id).usualCopies ?? 1, front: `card:${id}`,
-      back: kind === "card" ? `card:${lib.reverseOf(id)!.id}` : kind === "self" ? `card:${id}` : kind === "dominion" ? dominionBack(side === "landscape") : `${side}:${picture}`,
+      back: kind === "shadow" ? `shadow:${id}` : kind === "card" ? `card:${lib.reverseOf(id)!.id}` : kind === "self" ? `card:${id}` : kind === "dominion" ? dominionBack(side === "landscape") : `${side}:${picture}`,
     };
   });
 }
@@ -389,10 +403,10 @@ function printScope(label: string, ids: readonly string[]): Scope {
 
 /** Draws the sides that `printJobs` names, from the cards as they are now: editing can go on meanwhile. */
 function sideDrawer(jobs: readonly Job[]): DrawFace {
-  const looks = styleOf(), docs = new Map(jobs.flatMap((j) => [j.front, j.back]).filter((s) => s.startsWith("card:")).map((s) => [s, structuredClone(lib.card(s.slice(5))!.doc)]));
+  const looks = styleOf(), docs = new Map(jobs.flatMap((j) => [j.front, j.back]).filter((s) => /^(card|shadow):/.test(s)).map((s) => [s, structuredClone(lib.card(s.slice(s.indexOf(":") + 1))!.doc)]));
   return async (side, bleed) => {
     const doc = docs.get(side);
-    if (doc) return face(await draw(doc, looks), { drawing: true, land: shapeOf(doc) === "landscape", bleed });
+    if (doc) return face(await (side.startsWith("shadow:") ? drawShadowBack(doc) : draw(doc, looks)), { drawing: true, land: shapeOf(doc) === "landscape", bleed });
     const at = side.indexOf(":"), [kind, of] = [side.slice(0, at), side.slice(at + 1)];
     if (kind === "dominion") return face(await dominionPicture(of as keyof typeof DOMINION_BACKS), { drawing: false, land: of === "landscape", bleed });
     const picture = await artFor(of);
@@ -745,10 +759,10 @@ async function removeSetBack(side: "portrait" | "landscape"): Promise<void> {
   toast("The Dominion back is used again", { label: "Undo", on: () => run(changeSet({ backs: was }, setId)) });
 }
 
-/** What can be on a back: the usual one, the set's picture, one of the card's own, the card again, or another card. */
-type BackKind = "dominion" | "set" | "own" | "self" | "card";
+/** What can be on a back: the one of Shadow cards, the usual one, the set's picture, one of the card's own, the card again, or another card. */
+type BackKind = "shadow" | "dominion" | "set" | "own" | "self" | "card";
 const BACK_NAMES: Record<BackKind, string> = {
-  dominion: "Dominion", set: "Custom (set-wide)", own: "Custom (this card)", self: "Double-sided (self)", card: "Double-sided (other card)",
+  shadow: "Shadow", dominion: "Dominion", set: "Custom (set-wide)", own: "Custom (this card)", self: "Double-sided (self)", card: "Double-sided (other card)",
 };
 const docOf = (id: string) => (id === openId ? editor.doc : lib.card(id)!.doc);
 
@@ -756,7 +770,8 @@ function backKind(id: string): BackKind {
   if (lib.reverseOf(id) ?? lib.frontOf(id)) return "card";
   const { back } = docOf(id);
   if (back === "self" || back === "dominion") return back;
-  return back ? "own" : lib.set(lib.card(id)!.setId)?.backs?.[shapeOf(docOf(id))] ? "set" : "dominion";
+  if (!back && isShadow(docOf(id))) return "shadow";
+  return back && back !== "set" ? "own" : lib.set(lib.card(id)!.setId)?.backs?.[shapeOf(docOf(id))] ? "set" : "dominion";
 }
 
 /** The usual number of a card, and what its back is called; null and the name of its front for a card that is the
@@ -772,16 +787,17 @@ function pileOf(id: string): { usualCopies: number | null; back: string; frontNa
 /** Small pictures of whole cards, black margin included, as a back has it too. */
 const cardPictures = new Map<string, { key: string; url: string }>();
 let picturing = Promise.resolve();
-/** The address of a card's picture, "" until it is drawn. */
-function cardPicture(id: string): string {
-  const { doc } = lib.card(id)!, key = JSON.stringify([doc, lookOf(doc)]), was = cardPictures.get(id);
+/** The address of a card's picture, "" until it is drawn; or of its Shadow back. */
+function cardPicture(id: string, shadow = false): string {
+  const { doc } = lib.card(id)!, at = shadow ? `shadow:${id}` : id, was = cardPictures.get(at);
+  const key = JSON.stringify(shadow ? [doc.art?.id, shadowPlace(doc), shadowText(doc)] : [doc, lookOf(doc)]);
   if (was?.key === key) return was.url;
   const now = { key, url: was?.url ?? "" };
-  cardPictures.set(id, now);
+  cardPictures.set(at, now);
   picturing = picturing.then(async () => {
-    if (cardPictures.get(id) !== now) return; // it has changed again
+    if (cardPictures.get(at) !== now) return; // it has changed again
     const c = h("canvas", { width: Math.round(THUMB * (shapeOf(doc) === "landscape" ? 1 : CARD_MM.w / CARD_MM.h)), height: Math.round(THUMB * (shapeOf(doc) === "landscape" ? CARD_MM.w / CARD_MM.h : 1)) });
-    drawScaled(c.getContext("2d")!, face(await draw(doc), { drawing: true, land: shapeOf(doc) === "landscape", bleed: 0 }), 0, 0, c.width, c.height);
+    drawScaled(c.getContext("2d")!, face(await (shadow ? drawShadowBack(doc) : draw(doc)), { drawing: true, land: shapeOf(doc) === "landscape", bleed: 0 }), 0, 0, c.width, c.height);
     const old = now.url;
     now.url = URL.createObjectURL(await png(c));
     if (old) URL.revokeObjectURL(old);
@@ -802,6 +818,7 @@ function backSrc(id: string): string {
   const kind = backKind(id), doc = docOf(id), side = shapeOf(doc);
   if (kind === "card") return cardPicture((lib.reverseOf(id) ?? lib.frontOf(id))!.id);
   if (kind === "self") return cardPicture(id);
+  if (kind === "shadow") return cardPicture(id, true);
   return kind === "own" ? pictureUrl(doc.back!) : kind === "set" ? setBackSrc(side, lib.card(id)!.setId) : DOMINION_BACKS[side];
 }
 
@@ -834,7 +851,7 @@ const ghost = h("button", { id: "reverse", hidden: true, onclick: () => {
 /** Puts it on the right of the card, or below it, where there is room; else it isn't shown. */
 function placeGhost(): void {
   const kind = !openId || detached || overview?.isOpen || !lib.card(openId) ? null : backKind(openId);
-  const src = kind === "own" || kind === "card" ? backSrc(openId) : "";
+  const src = kind === "own" || kind === "card" || kind === "shadow" ? backSrc(openId) : "";
   const card = canvas.getBoundingClientRect(), view = stage.getBoundingClientRect(), ratio = canvas.width > canvas.height ? CARD_MM.h / CARD_MM.w : CARD_MM.w / CARD_MM.h;
   // the strip of symbols is right beside the card
   const left = card.right + 62, top = card.bottom + 34;
@@ -880,17 +897,18 @@ async function setBack(id: string, back: { card: string } | string | undefined):
 
 function backMenu(id: string, at: HTMLElement): void {
   if (detached) return;
-  const { setId } = lib.card(id)!, side = shapeOf(docOf(id)), now = backKind(id), forSet = lib.set(setId)?.backs?.[side];
+  const { setId } = lib.card(id)!, side = shapeOf(docOf(id)), now = backKind(id), forSet = lib.set(setId)?.backs?.[side], shadow = isShadow(docOf(id));
   const others = lib.cardsOf(setId).filter((x) => x.id !== id && shapeOf(x.doc) === side);
   const on: Record<BackKind, () => unknown> = {
-    dominion: () => setBack(id, forSet ? "dominion" : undefined),
+    shadow: () => setBack(id, undefined),
+    dominion: () => setBack(id, forSet || shadow ? "dominion" : undefined),
     set: async () => {
       if (!forSet) {
         const picture = await pickBack();
         if (!picture) return;
         await changeSet({ backs: { ...lib.set(setId)?.backs, [side]: picture } }, setId);
       }
-      await setBack(id, undefined);
+      await setBack(id, shadow ? "set" : undefined);
     },
     own: async () => {
       const picture = await pickBack();
@@ -899,7 +917,7 @@ function backMenu(id: string, at: HTMLElement): void {
     self: () => setBack(id, "self"),
     card: () => openPalette("Which card is on the back?", others.map((x) => ({ ...cardEntry(x.id), on: () => run(setBack(id, { card: x.id })) }))),
   };
-  openMenu(at, (Object.keys(BACK_NAMES) as BackKind[]).map((k) => ({ label: BACK_NAMES[k], checked: k === now, disabled: k === "card" && !others.length, on: () => run(Promise.resolve(on[k]())) })));
+  openMenu(at, (Object.keys(BACK_NAMES) as BackKind[]).filter((k) => k !== "shadow" || shadow).map((k) => ({ label: BACK_NAMES[k], checked: k === now, disabled: k === "card" && !others.length, on: () => run(Promise.resolve(on[k]())) })));
 }
 
 /** What else decides how a card looks, for the pictures in the views of the set. */
@@ -1817,7 +1835,7 @@ function refresh(): void {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
       icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")),
       colors: lib.set(setId)?.colors ?? [], style: styleOf(), tuneColor,
-      ...pileOf(openId), backSrc: detached ? "" : backSrc(openId), showSides: () => run(showSides(openId)), backMenu: (at) => backMenu(openId, at),
+      ...pileOf(openId), backSrc: detached ? "" : backSrc(openId), shadowBack: !detached && backKind(openId) === "shadow", showSides: () => run(showSides(openId)), backMenu: (at) => backMenu(openId, at),
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
       art: shownArt,
       redraw: refresh,
@@ -2013,6 +2031,7 @@ async function init(): Promise<void> {
 
   editor = new Editor(newDoc(), {
     wrap: $("wrap"),
+    pickSymbol: () => pickSymbol(editor),
     canvas,
     overlay: $<HTMLCanvasElement>("overlay"),
     boxes: $("boxes"),

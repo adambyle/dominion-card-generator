@@ -133,13 +133,16 @@ How many of each card there are, and what is on the back.
 - **Copies** are as in a real game (`usualCopies` in `sheet.ts`) until one is set by hand (`EditorDoc.copies`): Kingdom cards 10, Victory 12, landscapes 1, which the set can change in the properties pane (`SetRecord.counts`);
   Heirloom 6; later Travellers half a pile; split piles share one.
 - **Back**, with the same menu here and under *Back and copies* in the pane of a card (`BACK_NAMES` in `main.ts`):
+  - *Shadow*: only for portrait cards with that type, which have it by themselves, also in a set with a back of its own: a card played from the deck must be recognized there. The app draws it from the card's art
+    (`src/render/shadow.ts`), with the same point of the art in the middle as on the front. The banner's text and the art's zoom and place can be changed under the picture of the back (`EditorDoc.shadowBack`). The text is English, or French for the type
+    *Ombre*. The other choices are then kept in words: `"dominion"`, `"set"`.
   - *Dominion*: the usual back (`assets/backs`). In a set with a back of its own this is kept as `back: "dominion"`.
   - *Custom (set-wide)*: the picture for all portrait cards or all landscapes of the set (`SetRecord.backs`). Without one it asks for it. Cards have it by themselves once the set does.
   - *Custom (this card)*: a picture for one card (its id in `EditorDoc.back`). Choosing it again replaces the picture.
   - *Double-sided (self)*: the card again (`back: "self"`).
   - *Double-sided (other card)*: another card of the same shape (`CardRecord.reverse`). The two are linked, and the one on the back has no copies of its own.
 - The eye shows the front and back side by side, as whole cards with their margin and round corners; so does the picture of the back in the pane of a card.
-- **Beside the open card** its back shows faintly as *REVERSE* when it is a picture of the card's own or another card, if there is room (`placeGhost`). A click opens that card, or shows both sides.
+- **Beside the open card** its back shows faintly as *REVERSE* when it is a picture of the card's own, another card or a Shadow back, if there is room (`placeGhost`). A click opens that card, or shows both sides.
 
 ## Editing on the card
 
@@ -170,6 +173,7 @@ How many of each card there are, and what is on the back.
 - **The first generator's symbols** `%` (VP) and `^` (potion) work as well, typed or pasted. This is left out of the app's
   own hints on purpose: `VP` is the way to go. No symbol is made in titles, types and credits, nor VP in costs.
 - **Symbols, a dividing line, B and I** are in a strip beside the card while text is edited, so nothing covers the card.
+  A set with more than 8 symbols of its own (`MANY_SYMBOLS`) shows only those on the card there and in the right-click menu; *…* and *Custom symbols…* open a window with all of them, by picture and name, with a search (`pickSymbol`, `openPalette` with `tiles`).
 - **Art**: drop an image anywhere, paste one, double-click the art to choose a file, or load a link.
 
 | Keys | |

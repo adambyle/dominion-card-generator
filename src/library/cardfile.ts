@@ -3,7 +3,7 @@
 // written. A whole set is the files of its cards and a set.json. docs/card-files.md describes the format;
 // older files must stay readable.
 
-import { backPicture, bigParts, isEmpty, ownIconId, ownIconKey, ownSymbolsOf, SET_ICONS, settleKind, type EditorDoc, type Node, type TextElement } from "../editor/model";
+import { backPicture, bigParts, isBackWord, isEmpty, ownIconId, ownIconKey, ownSymbolsOf, SET_ICONS, settleKind, type EditorDoc, type Node, type TextElement } from "../editor/model";
 import { isOwnColor, ownColorKey, type ColorLook } from "../render/recolor";
 import { readText, writeText, type SymbolNames } from "./cardtext";
 import { cleanColors, cleanCounts, cleanDoc, cleanSymbols, cleanTypeColors } from "./clean";
@@ -139,7 +139,7 @@ export async function writeCard(folder: Folder, lib: Library, card: CardRecord, 
     typeColors: inSet || !set ? undefined : writeTypeColors(typeColorsOf(set, [doc]), colors),
     blackBox: doc.night, titleInk: doc.titleInk, textInk: doc.textInk,
     textSize: doc.text, layout: doc.layout,
-    copies: doc.copies, back: other ? { card: other.id } : back ? { file: back } : doc.back === "dominion" || doc.back === "self" ? doc.back : undefined,
+    copies: doc.copies, back: other ? { card: other.id } : back ? { file: back } : isBackWord(doc.back) ? doc.back : undefined, shadowBack: doc.shadowBack,
     printing: doc.printing, titleStyle: doc.titleStyle, ignoreHints: doc.ignore,
   });
   folder.json(`${base}.json`, json, at);
@@ -268,7 +268,7 @@ export function readCardFile(text: string, find: Find, name = "That file"): Read
     creditLeft: readText(str(f.illustration)), creditRight: readText(str(f.copyright)),
     shape: f.shape, plate: f.plate, color1: isRaw(f.color1) ? "auto" : f.color1, color2: isRaw(f.color2) ? "auto" : f.color2, boxStyle: f.boxStyle,
     night: f.blackBox, titleInk: f.titleInk, textInk: f.textInk,
-    text: f.textSize, layout: f.layout, printing: f.printing, titleStyle: f.titleStyle, ignore: f.ignoreHints, copies: f.copies, back: f.back === "dominion" || f.back === "self" ? f.back : undefined,
+    text: f.textSize, layout: f.layout, printing: f.printing, titleStyle: f.titleStyle, ignore: f.ignoreHints, copies: f.copies, back: isBackWord(f.back) ? f.back : undefined, shadowBack: f.shadowBack,
   })!;
   const out: ReadCard = { doc, colors: [], ...(str(f.id) ? { id: str(f.id) } : {}) };
   if (isRaw(f.art) && str(f.art.file)) out.art = { file: str(f.art.file), blob: find(str(f.art.file)), zoom: f.art.zoom, x: f.art.x, y: f.art.y };

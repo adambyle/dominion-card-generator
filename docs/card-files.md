@@ -63,7 +63,8 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `symbols` | The user's own symbols, by the name the texts have for them: `{ "pearl": { file, name, holdsNumber, size } }` |
 | `typeColors` | Colors the set gives the card's types: a built-in color's name, or an own one written out. Not in a set's cards, as `set.json` has them |
 | `copies` | How many there are, by hand |
-| `back` | What is on the back, if not the set's: `"dominion"` (the usual back), `"self"` (this card again), `{ file }`, or `{ card }` with the `id` of another card (in a set, `doubleSided` says so) |
+| `back` | What is on the back, if not the set's: `"dominion"` (the usual back), `"self"` (this card again), `"set"` (the set's, on a Shadow card), `{ file }`, or `{ card }` with the `id` of another card (in a set, `doubleSided` says so) |
+| `shadowBack` | The back of a Shadow card, where changed: `{ text, zoom, x, y }`, the banner and how the art sits there |
 | `printing`, `titleStyle`, `ignoreHints` | Rarely there: a real card's sizes, suggestions that were turned off |
 
 ## Text

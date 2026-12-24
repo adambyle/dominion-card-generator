@@ -6,6 +6,7 @@ import type { Editor } from "../editor/editor";
 import { bigParts, cornerNodes, hasArrow, isCorner, isTimes, isValueField, scrollOf, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
 import type { Sym } from "../text/markup";
 import { alignElement, editElement, multiply, setLevel, setScroll, showArrow, sizeElement } from "./inspector";
+import { openPalette } from "./palette";
 import type { MenuItem } from "./ui";
 
 export interface MenuActions {
@@ -61,12 +62,16 @@ export function fileMenu(act: FileActions): MenuItem[] {
 
 const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"], ["book", "Book"]];
 
-const symbolRow = (editor: Editor): MenuItem => ({
+/** All of the set's own symbols, to choose from by picture or name. */
+export const pickSymbol = (editor: Editor): void =>
+  openPalette("Which symbol?", editor.ownSymbols.filter(({ key }) => editor.takes(key)).map(({ key, name, src }) => ({ label: name, src, group: "Custom symbols", on: () => editor.addSymbol(key) })), undefined, true);
+
+const symbolRow = (editor: Editor): MenuItem[] => [{
   row: [
     ...SYMBOLS.filter(([s]) => editor.takes(s)).map(([s, name, keys]) => ({ label: keys ? `${name} (type ${keys})` : name, src: `${ASSET_BASE}/symbols/${s}.png`, on: () => editor.addSymbol(s) })),
-    ...editor.ownSymbols.map(({ key, name, src }) => ({ label: name, src, on: () => editor.addSymbol(key) })),
+    ...editor.handySymbols.map(({ key, name, src }) => ({ label: name, src, on: () => editor.addSymbol(key) })),
   ],
-});
+}, ...(editor.manySymbols ? [{ label: "Custom symbols…", on: () => pickSymbol(editor) }] : [])];
 
 const clipboard = (editor: Editor, act: MenuActions): MenuItem[] => [
   { label: "Cut", hint: "Ctrl+X", disabled: !editor.hasSelection, on: () => act.copy(true) },
@@ -142,7 +147,8 @@ export function insertMenu(editor: Editor, act: MenuActions, card: boolean): Men
     { label: "Paragraph", hint: "Enter", on: () => editor.addParagraph() },
     "line",
     ...SYMBOLS.map(([s, label, keys]): MenuItem => ({ label, hint: keys && `type ${keys}`, disabled: !editor.takes(s), on: () => editor.addSymbol(s) })),
-    ...editor.ownSymbols.map(({ key, name }): MenuItem => ({ label: name, disabled: !editor.takes(key), on: () => editor.addSymbol(key) })),
+    ...(editor.manySymbols ? [{ label: "Custom symbols…", disabled: !editor.takes("coin"), on: () => pickSymbol(editor) }] : []),
+    ...(editor.manySymbols ? [] : editor.ownSymbols).map(({ key, name }): MenuItem => ({ label: name, disabled: !editor.takes(key), on: () => editor.addSymbol(key) })),
     { label: "New symbol…", disabled: !editor.takes("coin"), on: act.newSymbol },
     "line",
     { label: editor.doc.art ? "Replace art…" : "Art…", on: act.pickArt },
@@ -173,7 +179,7 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
       ...clipboard(editor, act), "line",
       ...format(editor), "line",
       { heading: "Insert" },
-      symbolRow(editor),
+      ...symbolRow(editor),
       { label: "Dividing line", hint: "type ---", on: () => editor.addRule() },
       { label: "Paragraph below", on: () => editor.addParagraph() }, "line",
       ...element(editor),
@@ -228,7 +234,7 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
     const first = row ? doc[row].findIndex((n) => n.t === "s") : -1;
     return [
       ...(typing ? [...clipboard(editor, act), "line"] satisfies MenuItem[] : [{ label: `Edit ${NAMES[part]}`, hint: "Enter", on: () => editor.setFocus({ kind: "field", id: part }) }]),
-      ...(typing && row ? [{ heading: "Insert" }, symbolRow(editor), "line"] satisfies MenuItem[] : []),
+      ...(typing && row ? [{ heading: "Insert" }, ...symbolRow(editor), "line"] satisfies MenuItem[] : []),
       ...(typing ? [{ label: "Move or resize", on: () => editor.selectPart(part) }] : []),
       ...(row && doc[row].length > 1 && first >= 0 ? [{ label: "Move symbols one by one", on: () => editor.selectPiece(row, first) }] : []),
       ...(isCorner(part) ? [{ label: "Multiplier ×", hint: "type x2", checked: isTimes(cornerNodes(doc, part)), on: () => multiply(editor, part, !isTimes(cornerNodes(doc, part))) }] : []),

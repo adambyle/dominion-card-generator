@@ -177,7 +177,7 @@ describe("files", () => {
     }
   });
   it("keep a back that isn't a picture", async () => {
-    for (const back of ["dominion", "self"]) {
+    for (const back of ["dominion", "self", "set"]) {
       const { lib, id, a } = await full();
       await lib.saveDoc(a.id, { ...a.doc, back });
       const one = await empty(), two = await empty(), set = (await readSetFiles(await writeSetFiles(lib, id)))!;

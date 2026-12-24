@@ -39,6 +39,8 @@ art, 51 × 83 mm, in the middle and 4 mm of black around it. [tools/backs/build.
 
 - `back_scan.webp`: a scan the user found, 768 × 1146 pixels, which is a card with 3 mm of bleed at 300 dpi.
 - `Randomizer.jpg` from the wiki, 296 pixels wide: only for the blue of the border.
+- `shadow/*.jpg`: the wiki's backs of the five Shadow cards (630 × 1008, at the scale of the fronts), for [tools/backs/shadow.py](../tools/backs/shadow.py). What all five share is the stone frame and the parchment banner; the
+  script takes the art and the words away and makes `assets/backs/shadow.webp` (1260 × 2016). The frame's inner shadow is a blur fitted to the scans.
 
 The size of the art was measured on this scan, on a scan of a real card and on the wiki's 600 dpi `Stash~Back~German~2019.jpg`; they agree to 0.2 mm. The wiki's own picture of the back (`Card_back.png`) is
 too pale and too blue: three scans of real cards agree on teal.

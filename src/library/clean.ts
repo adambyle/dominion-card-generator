@@ -1,7 +1,7 @@
 // Reads a card document that came from outside (a set file, old storage): keeps what is well formed
 // and drops the rest, so a damaged or hand-edited file can't break the editor.
 
-import { CARD_COLORS, newDoc, newId, type EditorDoc, type Node, type TextElement } from "../editor/model";
+import { CARD_COLORS, newDoc, newId, setShadowBack, type EditorDoc, type Node, type TextElement } from "../editor/model";
 import type { CardDefaults, Counts, OwnSymbol, TypeColor } from "./library";
 import type { Rect } from "../render/info";
 import { LANDSCAPE_TYPES } from "../render/landscape";
@@ -165,6 +165,10 @@ export function cleanDoc(v: unknown): EditorDoc | null {
   }
   Object.assign(doc, present({ copies: copies(v.copies) }));
   if (typeof v.back === "string" && OWN_ID.test(v.back)) doc.back = v.back;
+  if (isRaw(v.shadowBack)) {
+    const { text, zoom, x, y } = v.shadowBack;
+    setShadowBack(doc, present({ text: typeof text === "string" ? text.trim().slice(0, 200) : undefined, zoom: between(zoom, 1, 20), x: between(x, 0, 1), y: between(y, 0, 1) }));
+  }
   if (v.shape === "portrait" || v.shape === "landscape") doc.shape = v.shape;
   const plate = LANDSCAPE_TYPES.find((t) => t === v.plate);
   if (plate) doc.plate = plate;

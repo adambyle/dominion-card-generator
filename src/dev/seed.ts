@@ -155,6 +155,8 @@ export async function seed(lib: Library): Promise<void> {
   // the same on both sides; the Dominion back in a set with its own; another card on the back
   await add(moon, { title: "Twin Mirror", types: "Artifact", art: ["#6b8a94", "#2f3e46"], text: "At the start of your turn, +1 Card.", more: { back: "self" } });
   await add(moon, { title: "Stray Copper", types: "Treasure", coin: 0, art: ["#b87b4a", "#5a3a22"], text: "{coin:1}", more: { back: "dominion" } });
+  // a Shadow card: its art is on the back too
+  await add(moon, { title: "Quiet Step", types: "Action - Shadow", coin: 4, art: ["#4a5d8c", "#1b2238"], text: "+2 Cards\n---\nYou can play this from your deck as if in your hand." });
   const mild = await add(moon, { title: "Restless", types: "State", art: ["#6d7488", "#3b3f4d"], text: "At the start of your turn, discard a card." });
   const worse = await add(moon, { title: "Sleepless", types: "State", art: ["#4a3f5e", "#241f33"], text: "At the start of your turn, discard 2 cards." });
   await lib.setReverse(mild.id, worse.id);
@@ -172,6 +174,17 @@ export async function seed(lib: Library): Promise<void> {
   // for SVG and PDF: letters that the card fonts don't have, a multiplier
   await add(odd, { title: "Paper Lantern", types: "Treasure", coin: 5, art: ["#d98c5a", "#5a2f2a"], text: "{coin:×2}\n---\n+1 カードを引く\nYou may trash this. If you do, Taffy the Waiter’s office gives +1 Buy." });
   await add(odd, { title: "", types: "", text: "" });
+  // so many symbols that the menus have a window for them
+  const herbs = await set("Herbalist's Shelf", "Ideas");
+  const HERBS = ["Sage", "Thyme", "Mint", "Basil", "Dill", "Rue", "Yarrow", "Nettle", "Fennel", "Lovage", "Sorrel", "Borage"], KINDS = ["leaf", "root", "seed", "bloom"];
+  const shelf = await Promise.all(HERBS.flatMap((herb, i) => KINDS.map(async (kind, k) => {
+    const ink = `hsl(${i * 30} 45% ${32 + k * 6}%)`;
+    const shape = ['<path d="M50 6C14 30 14 70 50 94 86 70 86 30 50 6z"/>', '<path d="M30 8h40L56 94H44z"/>', '<ellipse cx="50" cy="50" rx="28" ry="42"/>', '<path d="M50 4l13 28 31 4-23 21 6 31-27-15-27 15 6-31L6 36l31-4z"/>'][k]!;
+    return { id: await lib.addArt(await makeIcon(svg(`<g fill="${ink}">${shape}</g>`), true)), name: `${herb} ${kind}` };
+  })));
+  await lib.updateSet(herbs, { symbols: shelf });
+  const herb = (i: number): Node => ({ t: "s", s: symbolKey(shelf[i]!.id), v: "" });
+  await add(herbs, { title: "Apothecary's Bench", types: "Action", coin: 4, art: ["#7d9a62", "#3f4a2c"], text: "", more: { elements: [para("+2 Cards"), newElement("rule"), para("You may pay ", herb(0), herb(9), " for +1 ", herb(23), ".")] } });
   const alchemy = await set("Second try at Alchemy", "Ideas");
   await add(alchemy, { title: "Copper Still", types: "Action", coin: 2, potion: true, text: "+2 Cards" });
 

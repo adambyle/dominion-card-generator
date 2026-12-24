@@ -55,7 +55,9 @@ export type BoxStyleChoice = "auto" | "half" | "edges";
 export type ColorChoice = "auto" | ColorKey | LandscapeType;
 
 /** The picture that is a card's own back, if it has one. */
-export const backPicture = ({ back }: Pick<EditorDoc, "back">): string | undefined => (back === "dominion" || back === "self" ? undefined : back);
+export const backPicture = ({ back }: Pick<EditorDoc, "back">): string | undefined => (isBackWord(back) ? undefined : back);
+/** Backs that aren't a picture: see `EditorDoc.back`. */
+export const isBackWord = (v: unknown): v is "dominion" | "self" | "set" => v === "dominion" || v === "self" || v === "set";
 
 export interface EditorDoc {
   v: 1;
@@ -82,9 +84,12 @@ export interface EditorDoc {
   art?: { id: string } & ArtPlacement;
   /** How many of it a game has; absent = by the types and the set (sheet.ts). */
   copies?: number;
-  /** What is on the back: the id of a picture in the library, "dominion" for the usual back, or "self" for this card
-   *  again. Absent = the set's back, or else the usual one. */
+  /** What is on the back: the id of a picture in the library, "dominion" for the usual back, "self" for this card
+   *  again, or "set" for the set's back on a Shadow card. Absent = a Shadow card's own back (`isShadow`), the set's
+   *  back, or else the usual one. */
   back?: string;
+  /** The back of a Shadow card: how the card's art sits there, and the text on the banner. Absent = automatic. */
+  shadowBack?: ArtPlacement & { text?: string };
   /** Portrait or landscape by hand; absent = by the types. */
   shape?: Shape;
   /** The frame of a landscape card whose types have none. */
@@ -227,6 +232,20 @@ export const shapeOf = (doc: EditorDoc): Shape => doc.shape ?? autoShape(doc);
 export const shownTypes = (doc: EditorDoc): string[] => typesOf(doc).map((t) => t[0]!.toUpperCase() + t.slice(1));
 /** Types as the renderers know them, in English whatever the card's language ("Aktion" → "Action"). */
 export const cardTypes = (doc: EditorDoc): string[] => shownTypes(doc).map(englishType);
+
+/** Shadow cards have a back with their own art, so that they are found in a deck. */
+export const isShadow = (doc: EditorDoc): boolean => shapeOf(doc) === "portrait" && cardTypes(doc).includes("Shadow");
+/** The text on that back, by the language of the type. */
+export const shadowText = (doc: EditorDoc): string => doc.shadowBack?.text ?? (typesOf(doc).some((t) => /^ombre$/i.test(t))
+  ? "Lorsque vous mélangez cette carte, placez-la en dessous de votre deck." : "When shuffling this, put it on the bottom of your deck.");
+/** How the art sits there: the same point of it in the middle as on the front. */
+export const shadowPlace = ({ art, shadowBack: s }: EditorDoc): Required<ArtPlacement> => ({ zoom: s?.zoom ?? 1, x: s?.x ?? art?.x ?? 0.5, y: s?.y ?? art?.y ?? 0.5 });
+/** Changes that back; undefined makes a value automatic again. */
+export function setShadowBack(doc: EditorDoc, change: NonNullable<EditorDoc["shadowBack"]>): void {
+  const next = Object.fromEntries(Object.entries({ ...doc.shadowBack, ...change }).filter(([, v]) => v !== undefined && v !== ""));
+  if (Object.keys(next).length) doc.shadowBack = next;
+  else delete doc.shadowBack;
+}
 
 export function setShape(doc: EditorDoc, shape: Shape): void {
   if (shape === autoShape(doc)) delete doc.shape;

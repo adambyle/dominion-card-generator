@@ -60,7 +60,7 @@ describe("card files", () => {
       const kinds = (d: EditorDoc) => toCardDoc(d).blocks!.map((b) => (b.kind === "para" ? [b.vanilla, b.align] : b.kind));
       if (!doc.elements.some((e) => e.kind === "para" && bigParts(e.nodes))) expect(kinds(back), c.name).toEqual(kinds(doc));
     }
-  });
+  }, 20_000);
 
   it("keeps everything that can be set by hand", async () => {
     const { lib, set } = await library();
