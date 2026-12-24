@@ -259,7 +259,7 @@ export class PrintPage {
 
   show(rows: readonly PileRow[], act: PileActions): void {
     this.table.show(rows, () => rows.map((r) => {
-      const back = h("button", { className: "opens", title: "Choose what is on the back", data: { key: `b${r.id}` } }, r.back, icon("down"));
+      const back = h("button", { className: "opens", title: "Choose what is on the back", data: { key: `b${r.id}` } }, h("span", {}, r.back), icon("down"));
       back.addEventListener("click", () => act.backMenu(r.id, back));
       const eye = iconButton("eye", `Show the front and back of ${r.name}`, () => act.preview(r.id));
       eye.dataset.key = `e${r.id}`;

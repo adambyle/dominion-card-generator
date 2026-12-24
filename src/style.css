@@ -344,6 +344,8 @@ body.overview #toolbar { display: none; }
 .piles th:nth-child(4) { width: 218px; }
 .piles th:nth-child(5) { width: 44px; }
 .piles .opens { width: 100%; }
+.piles .opens span { overflow: hidden; text-overflow: ellipsis; }
+.piles .opens .icon { flex: none; }
 .piles .link { max-width: 100%; padding: 0; overflow: hidden; background: none; font-weight: 600; text-overflow: ellipsis; }
 .piles .link:hover { text-decoration: underline; }
 /* with little room, names stay and what matters less goes */
@@ -366,6 +368,9 @@ body.overview #toolbar { display: none; }
   .list .num { width: 44px; }
   .piles .opens { gap: 2px; padding: 0 6px; }
   .piles th:nth-child(3) { width: 88px; }
+  .piles th:nth-child(4) { width: 192px; }
+}
+@container (max-width: 480px) {
   .piles th:nth-child(4) { width: 144px; }
 }
 .picture { box-sizing: border-box; justify-self: start; width: 56px; height: 56px; padding: 6px; background: #cfcfce; object-fit: contain; }
