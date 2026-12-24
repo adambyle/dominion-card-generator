@@ -1,5 +1,5 @@
-// The properties pane beside the set page: on its Cards tab the selected cards and the set, on Style the set icon
-// and what new cards start with, on Print the usual numbers and backs.
+// The properties pane beside the views of the set: in All cards what the check finds and the set in numbers, in Style the set icon
+// and what new cards start with, in Print the usual numbers and backs.
 
 import { chars, plain, SET_ICONS } from "../editor/model";
 import { MAX_COPIES } from "../library/clean";
@@ -11,7 +11,6 @@ import { LEVEL_HINT } from "./inspector";
 import type { Tab } from "./overview";
 
 export interface SetPaneActions {
-  rename(name: string): void;
   setDefaults(d: SetRecord["defaults"]): void;
   /** Changes the set's icon, also on the cards that have the one it had. */
   setIcon(icon: string): void;
@@ -23,40 +22,17 @@ export interface SetPaneActions {
   /** Gives cards the defaults; without ids, all of them. */
   useDefaults(ids?: string[]): void;
   open(id: string): void;
-  export(ids: string[]): void;
-  duplicate(ids: string[]): void;
-  move(ids: string[]): void;
-  remove(ids: string[]): void;
-  /** Absent while printing is hidden. */
-  print?: (ids?: string[]) => void;
   /** What the check found; null until it is asked for. */
   found: { id: string; name: string; problems: string[] }[] | null;
   checking: boolean;
   check(): void;
 }
 
-export function inspectSet(tab: Tab, set: SetRecord, cards: readonly CardRecord[], ids: string[], icons: [string, string][], act: SetPaneActions): Section[] {
+export function inspectSet(tab: Tab, set: SetRecord, cards: readonly CardRecord[], icons: [string, string][], act: SetPaneActions): Section[] {
   if (tab === "style") return styleSections(set, cards, icons, act);
   if (tab === "print") return printSections(set, act);
   const out: Section[] = [];
-  if (ids.length) {
-    const one = ids.length === 1 ? ids[0]! : null;
-    out.push({
-      title: one ? "Selected card" : `${ids.length} selected cards`,
-      controls: [{
-        id: "sel", type: "buttons", buttons: [
-          ...(one ? [{ label: "Open", title: "Edit this card (Enter, or double-click it)", on: () => act.open(one) }] : []),
-          { label: "Export…", title: "As an image, SVG or PDF, as text, or in one file", on: () => act.export(ids) },
-          ...(act.print ? [{ label: "Print…", title: "Make a PDF to print (Ctrl+P)", on: () => act.print!(ids) }] : []),
-          { label: "Duplicate", title: "Add copies to this set", on: () => act.duplicate(ids) },
-          { label: "Move to…", title: "Move to another set", on: () => act.move(ids) },
-          { label: "Delete", title: "Delete (Del)", danger: true, on: () => act.remove(ids) },
-        ],
-      }],
-    });
-  }
-  out.push({ title: "Set", controls: [{ id: "set.name", type: "text", label: "Name", value: set.name, set: (v) => { if (v) act.rename(v); } }] });
-
+  if (!cards.length) out.push({ title: "Set", controls: [{ id: "set.empty", type: "note", text: "This set has no cards yet." }] });
   if (cards.length) {
     const { found } = act;
     out.push({

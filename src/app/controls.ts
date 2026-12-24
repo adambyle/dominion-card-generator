@@ -27,7 +27,7 @@ export type Control =
   | { id: string; type: "hints"; items: HintItem[] }
   | { id: string; type: "note"; text: string; warn?: boolean }
   /** A picture on a surface like a card's; "" while there is none. */
-  | { id: string; type: "picture"; src: string; alt: string; tall?: boolean }
+  | { id: string; type: "picture"; src: string; alt: string; tall?: boolean; /** What a click does. */ on?: () => void; title?: string }
   /** Things of a set to open, each with its color. */
   | { id: string; type: "chips"; items: { label: string; color: string; note: string; title: string; pressed?: boolean; on: () => void }[] }
   | { id: string; type: "entry"; placeholder: string; button: string; submit: (v: string) => void };
@@ -174,8 +174,10 @@ export class ControlPane {
           const { src } = n as typeof first;
           img.hidden = !src;
           if (src && img.getAttribute("src") !== src) img.src = src;
+          if (open) open.hidden = !src;
         });
-        return img;
+        const open = first.on ? h("button", { className: "open-picture", title: first.title ?? "", onclick: () => (c as typeof first).on!() }, img) : null;
+        return open ?? img;
       }
       case "chips": {
         const list = h("div", { className: "chips" });

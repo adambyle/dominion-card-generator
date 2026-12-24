@@ -42,4 +42,5 @@ history is in git, and decisions and preferences are in Claude's memory.
 - The editor keeps every setting automatic until the user overrides it. A card belongs to one set. Desktop
   only. Cards are shared as files; no accounts, syncing or social features.
 - No test hand.
+- The interface gets simpler with each change, not fuller, and looks square and plain ([keeping it simple](editor.md#keeping-it-simple)).
 - Comparing with real cards is a developer tool, never part of the app itself.

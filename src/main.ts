@@ -16,14 +16,15 @@ import { inspectSet } from "./app/setpane";
 import { showSets, showTrash, trashName } from "./app/setlist";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
-import { cardsText, editMenu, cardPartMenu, fileMenu, imageText, insertMenu, type MenuActions } from "./app/menus";
+import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, type MenuActions } from "./app/menus";
 import { askExport, isImage, type ImageFormat } from "./app/export";
 import { loadOutlines, recordText, writeSvg, type Shape } from "./app/outlines";
 import { PdfPage, writePdf } from "./app/pdf";
 import { helpMenu, showExportGuide, showHelp } from "./app/help";
 import { askOldFile, getPictures, showLost, type Lost } from "./app/oldcards";
 import { Overview, THUMB, type Tab } from "./app/overview";
-import { askChoice, askList, askText, icon, dismissMenu, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
+import { Views, type View } from "./app/views";
+import { h, showPage, askChoice, askList, askText, icon, dismissMenu, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
 import { loadPrefs, preferencesMenu } from "./app/preferences";
 import { START_ROOM, StartWindow, wasStarted } from "./app/start";
 import { Viewport } from "./app/viewport";
@@ -74,6 +75,7 @@ const showStart = () => {
 let sidebar: Sidebar;
 let pane: ControlPane;
 let overview: Overview;
+let views: Views;
 /** Open while the user adjusts one of the set's colors. */
 let tuner: Tuner | null = null;
 
@@ -122,15 +124,6 @@ async function addIcon(to: "card" | "set" | "list"): Promise<void> {
   await lib.addIcon(setOf(card), { id, name: nameOfFile(file, "Your icon") });
   if (to === "set") await setSetIcon(ownIconKey(id));
   else if (to === "card" && openId === card) editor.change("Set icon", (d) => (d.icon = ownIconKey(id)));
-  refresh();
-}
-
-async function renameIcon(key: string): Promise<void> {
-  const setId = setOf(), id = ownIconId(key)!;
-  const name = await askText("Rename icon", lib.iconsFor(setId, editor.doc.icon).find(([k]) => k === key)?.[1] ?? "", "Rename");
-  if (!name) return;
-  const others = (lib.set(setId)?.icons ?? []);
-  await lib.updateSet(setId, { icons: others.some((i) => i.id === id) ? others.map((i) => (i.id === id ? { id, name } : i)) : [...others, { id, name }] });
   refresh();
 }
 
@@ -304,13 +297,9 @@ async function copyImage(ids = shownIds()): Promise<void> {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
   } catch (e) {
     console.error(e);
-    throw new Error("The browser didn't allow copying. Use Export as image instead.");
+    throw new Error("The browser didn't allow copying. Use Export instead.");
   }
   toast("Card image copied");
-}
-
-async function exportImage(): Promise<void> {
-  download(await cardImage(), `${fileName(cardName(editor.doc), "card")}.png`);
 }
 
 /** Saves cards as pictures: one as it is, more in a ZIP file, or as the pages of a PDF. */
@@ -520,13 +509,13 @@ function endTuning(): void {
   refresh();
 }
 
-/** The card shows the color being adjusted; on the set page, a preview does. */
+/** The card shows the color being adjusted; in the Style view, a preview does. */
 function redrawColor(): void {
   void render();
   void drawPreview();
 }
 
-/** Starts to show a color being adjusted. On the set page the preview is at the top. */
+/** Starts to show a color being adjusted. In the Style view the preview is at the top. */
 function showTuning(): void {
   $("overview").scrollTop = 0;
   redrawColor();
@@ -650,7 +639,7 @@ const KNOWN_TYPES = new Set(["Action", "Treasure", "Victory", "Curse", "Reaction
 /** For new colors, one after the other. */
 const NEW_COLORS = ["#5aa39a", "#d98c9a", "#8a73b8", "#a9bf5a", "#7fb2d8", "#e08a3c", "#c4544a", "#8f6b4a"];
 
-/** A new color to adjust on the set page, for a type if given. */
+/** A new color to adjust in the Style view, for a type if given. */
 async function colorForSet(type?: string): Promise<void> {
   const setId = setOf(), { colors = [], typeColors = [] } = lib.set(setId)!;
   const banner = NEW_COLORS.find((c) => !colors.some((o) => o.look.banner === c)) ?? NEW_COLORS[0]!;
@@ -720,6 +709,38 @@ function pileOf(id: string): { usualCopies: number | null; back: string } {
   return { usualCopies: usualCopies({ ...c, doc }, lib.cardsOf(c.setId).map((x) => (x.id === id ? { ...x, doc } : x)), set.counts), back };
 }
 
+/** Small pictures of whole cards, for the back of another. */
+const cardPictures = new Map<string, { key: string; url: string }>();
+let picturing = Promise.resolve();
+/** The address of a card's picture, "" until it is drawn. */
+function cardPicture(id: string): string {
+  const { doc } = lib.card(id)!, key = JSON.stringify([doc, lookOf(doc)]), was = cardPictures.get(id);
+  if (was?.key === key) return was.url;
+  const now = { key, url: was?.url ?? "" };
+  cardPictures.set(id, now);
+  picturing = picturing.then(async () => {
+    if (cardPictures.get(id) !== now) return; // it has changed again
+    const c = h("canvas");
+    await drawThumb(doc, c);
+    const old = now.url;
+    now.url = URL.createObjectURL(await png(c));
+    if (old) URL.revokeObjectURL(old);
+    refresh();
+  }).catch(console.error);
+  return now.url;
+}
+
+/** The picture of a card's other side, and what a click on it does; null for the usual back. */
+function otherSide(id: string): { src: string; title: string; on: () => void } | null {
+  const c = lib.card(id), other = c && (lib.reverseOf(id) ?? lib.frontOf(id));
+  if (!c || detached) return null;
+  if (other) return { src: cardPicture(other.id), title: `Edit ${cardName(other.doc)}`, on: () => run(editCard(other.id)) };
+  const doc = id === openId ? editor.doc : c.doc, picture = doc.back ?? lib.set(c.setId)!.backs?.[shapeOf(doc)];
+  if (!picture) return null;
+  const src = pictureUrl(picture), name = cardName(doc);
+  return { src, title: "Show it larger", on: () => showPage(`Back of ${name}`, [h("img", { src, alt: `Back of ${name}` })], "back-page") };
+}
+
 /** Puts something on the back of a card: another card, a picture, or (null) what the set has. */
 async function setBack(id: string, back: { card: string } | { picture: string } | null): Promise<void> {
   await flush();
@@ -760,14 +781,14 @@ function backMenu(id: string, at: HTMLElement): void {
   ]);
 }
 
-/** What else decides how a card looks, for the pictures of the set page. */
+/** What else decides how a card looks, for the pictures in the views of the set. */
 function lookOf(doc: EditorDoc): unknown {
   const style = styleOf();
   return [cardTypes(doc).map((t) => style.types?.[t.toLowerCase()]), colorsShown(doc, style).map((k) => [k, style.looks[k]]), ownSymbolsOf(doc).map((k) => style.symbols?.[k])];
 }
 
 let previewing = false, previewAgain = false;
-/** On the Style tab: a card with the color being adjusted. */
+/** In the Style view: a card with the color being adjusted. */
 async function drawPreview(): Promise<void> {
   previewAgain = true;
   if (previewing) return;
@@ -916,16 +937,15 @@ function quickSearch(): void {
     cmd("New card", () => run(newCard())),
     cmd("Recently deleted…", () => run(openTrash()), undefined, "trash bin restore undo undelete bring back"),
     cmd("Start from a real card…", chooseReal, undefined, "template copy official new"),
-    cmd(all ? "Back to the open card" : "Show all cards", toggleOverview, "Ctrl+G", "overview grid"),
-    cmd("Style of the set", () => run(showTab("style")), undefined, "colors types symbols icons coins manage"),
-    cmd("Piles and backs", () => run(showTab("print")), undefined, "print copies count number double-sided back"),
+    cmd(all ? "Show the open card" : "Show all cards", toggleOverview, "Ctrl+G", "view overview grid back"),
+    cmd("Show the style of the set", () => run(showTab("style")), undefined, "view colors types symbols icons coins manage"),
+    cmd("Show copies and backs", () => run(showTab("print")), undefined, "view print piles count number double-sided back"),
     cmd("New symbol…", () => run(newSymbol()), undefined, "custom coin inline icon"),
     ...(all ? [] : [
       cmd("Insert a dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
       cmd("Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
-      cmd("Export card as image", () => run(exportImage()), "Ctrl+Shift+E", "png save download"),
       ...(PRINTING ? [cmd("Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper")] : []),
-      cmd("Export…", () => run(exportAs([openId])), undefined, "save card svg pdf vector json zip text source git share editable single"),
+      cmd("Export card…", () => run(exportAs([openId])), "Ctrl+Shift+E", "save download image png svg pdf vector json zip text source git share editable single"),
       cmd("Save a version…", () => run(saveVersion()), undefined, "history draft"),
       cmd("Move card to another set…", () => moveCardsTo([openId])),
       cmd("Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
@@ -936,7 +956,8 @@ function quickSearch(): void {
       cmd("Make the other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
     ]),
     ...(PRINTING ? [cmd("Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper")] : []),
-    cmd("Your sets…", manageSets, undefined, "manage folders rename list"),
+    cmd("Sort cards…", () => run(chooseSort()), undefined, "order arrange name cost type"),
+    cmd("Manage sets and folders…", manageSets, undefined, "your sets rename list"),
     cmd("Rename set…", () => run(renameSet(cur))),
     cmd("Duplicate set", () => run(duplicateSet(cur)), undefined, "copy"),
     cmd("Move set to folder…", () => run(fileSet(cur)), undefined, "group organize"),
@@ -1067,27 +1088,32 @@ function cardItems(ids: string[], keys: boolean): MenuItem[] {
     ...(open ? [{ label: "Linked cards…", on: () => linkMenu($("menu-card")) }, { label: "Save a version…", on: () => run(saveVersion()) }] : []),
     "line",
     ...(one || none ? [{ label: "Copy card image", hint: hint("Ctrl+Shift+C"), disabled: none, on: () => run(copyImage(ids)) }] : []),
-    { label: imageText(ids.length || 1), hint: hint("Ctrl+Shift+E"), disabled: none, on: () => run(open ? exportImage() : exportCards(ids)) },
-    { label: "Export…", disabled: none, on: () => run(exportAs(ids)) },
+    { label: "Export…", hint: hint("Ctrl+Shift+E"), disabled: none, on: () => run(exportAs(ids)) },
     ...(PRINTING ? [{ label: "Print…", disabled: none, on: () => run(printCards(ids)) }] : []),
     "line",
     { label: `Delete ${what}`, hint: overview.isOpen ? hint("Del") : undefined, danger: true, disabled: none, on: () => run(deleteCards(ids)) },
   ];
 }
-const cardMenu = (ids: string[], at: HTMLElement | { x: number; y: number }) => openMenu(at, cardItems(ids, ids.join() === shownIds().join()));
+const cardMenu = (ids: string[], at: { x: number; y: number }) => openMenu(at, cardItems(ids, ids.join() === shownIds().join()));
 
-/** For the list of the set's cards. */
-function listMenu(at: HTMLElement | { x: number; y: number }): void {
-  const few = lib.cardsOf(setOf()).length < 2;
-  const sort = (label: string, by: Parameters<typeof arrange>[1]): MenuItem => ({ label, disabled: few, on: () => run(sortSet(by, label.toLowerCase())) });
+/** For a right-click beside the cards. */
+function listMenu(at: { x: number; y: number }): void {
   openMenu(at, [
     { label: "New card", on: () => run(newCard()) },
     { label: "Start from a real card…", on: chooseReal },
     "line",
-    { heading: "Sort by" },
-    sort("Name", "name"), sort("Cost", "cost"), sort("Type", "type"), sort("Date added", "added"),
-    ...(overview.isOpen ? ["line", { label: "Select all", hint: "Ctrl+A", on: () => overview.selectAll() }] satisfies MenuItem[] : []),
+    sortItem(),
+    ...(overview.isOpen ? [{ label: "Select all", hint: "Ctrl+A", on: () => overview.selectAll() }] satisfies MenuItem[] : []),
   ]);
+}
+
+const sortItem = (): MenuItem => ({ label: "Sort cards…", disabled: lib.cardsOf(setOf()).length < 2, on: () => run(chooseSort()) });
+
+async function chooseSort(): Promise<void> {
+  const orders: [Parameters<typeof arrange>[1], string][] = [["name", "Name"], ["cost", "Cost"], ["type", "Type"], ["added", "Date added"]];
+  const by = await askList("Sort the cards of the set by", orders.map(([value, label]) => ({ value, label })));
+  const order = orders.find(([value]) => value === by);
+  if (order) await sortSet(order[0], order[1].toLowerCase());
 }
 
 /** Puts the set's cards in a new order, once: cards added later go where they are put. */
@@ -1169,7 +1195,7 @@ async function openOverview(tab: Tab = "cards"): Promise<void> {
   refresh();
 }
 
-/** Shows a tab of the set page, which opens if it must. */
+/** Shows a view of the set. */
 async function showTab(tab: Tab): Promise<void> {
   if (!overview.isOpen) return openOverview(tab);
   overview.go(tab);
@@ -1183,7 +1209,12 @@ function closeOverview(): void {
   refresh();
 }
 
-const toggleOverview = () => (overview.isOpen ? closeOverview() : run(openOverview()));
+/** Another view in the strip above. Back at the card, the one selected among all cards opens. */
+function showView(v: View): void {
+  if (v !== "card") return run(showTab(v));
+  if (overview.isOpen) run(overview.ids.length === 1 ? editCard(overview.ids[0]!) : Promise.resolve(closeOverview()));
+}
+const toggleOverview = () => showView(overview.isOpen ? "card" : "cards");
 
 // --- versions ----------------------------------------------------------------------------------------
 
@@ -1246,7 +1277,7 @@ function setMenu(at: HTMLElement): void {
     }),
     "line",
     { label: "New set…", on: () => run(newSet()) },
-    { label: "Your sets…", on: manageSets },
+    { label: "Manage sets and folders…", on: manageSets },
   ]);
 }
 /** The folders that are open in the menu of sets. */
@@ -1257,23 +1288,18 @@ function setItems(id: string, done?: () => void): MenuItem[] {
   const cur = id === setOf() && !done;
   const act = (f: () => Promise<unknown>) => () => run(f().then(done));
   return [
-    ...(cur && !overview.isOpen ? [{ label: "Show all cards", hint: "Ctrl+G", on: () => run(openOverview()) }] : []),
-    ...(cur ? [{ label: "Style…", on: () => run(showTab("style")) }, { label: "Piles and backs…", on: () => run(showTab("print")) }] : []),
-    ...(cur ? [{ label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
     { label: "Rename set…", on: act(() => renameSet(id)) },
     { label: "Duplicate set", on: act(() => duplicateSet(id)) },
     { label: "Move set to folder…", on: act(() => fileSet(id)) },
     "line",
-    { label: "Save set to file", hint: cur ? "Ctrl+S" : undefined, on: act(() => saveSet(false, id)) },
+    ...(cur ? [sortItem(), { label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
+    // for the open set, that is in the File menu
+    ...(cur ? [] : [{ label: "Save set to file", on: act(() => saveSet(false, id)) }]),
     { label: "Export set…", on: act(() => exportSet(id)) },
     "line",
     { label: "Delete set…", danger: true, on: act(() => deleteSet(id)) },
   ];
 }
-const setMenuNow = (): MenuItem[] => [
-  ...setItems(setOf()), "line",
-  { label: "New set…", on: () => run(newSet()) }, { label: "Your sets…", on: manageSets },
-];
 
 const manageSets = () => showSets({
   sets: () => lib.sets, current: () => setOf(),
@@ -1589,12 +1615,13 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
 
 const stylePage = new StylePage(), printPage = new PrintPage();
 
-/** The tab of the set page that is on show, and the pane beside it. */
+/** The view of the set that is on show, and the pane beside it. */
 function showSetPage(set: SetRecord): void {
   const cards = lib.cardsOf(set.id), { tab } = overview, docs = cards.map((c) => c.doc);
+  views.show(tab);
   const count = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
   if (tab === "style") {
-    overview.note = set.name;
+    overview.note = "";
     const style = styleOf(), shown = docs.map((d) => colorsShown(d, style)), types = docs.map(colorTypes);
     const has = (t: string) => set.typeColors?.some((x) => sameType(x.type, t));
     stylePage.show({
@@ -1617,7 +1644,7 @@ function showSetPage(set: SetRecord): void {
     overview.note = `${count(tall + wide, "card")} in all${wide ? `: ${tall} portrait, ${count(wide, "landscape")}` : ""}`;
     printPage.show(cards.map((c, i): PileRow => {
       const { usualCopies: usual, back } = pileOf(c.id);
-      return { id: c.id, name: cardName(c.doc), types: shownTypes(c.doc).join(" - "), copies: copies[i]!, own: c.doc.copies !== undefined, back, ...(usual === null ? { front: back } : {}) };
+      return { id: c.id, name: cardName(c.doc), types: shownTypes(c.doc).join(" - "), copies: copies[i]!, own: c.doc.copies !== undefined, back, picture: otherSide(c.id)?.src ?? "", ...(usual === null ? { front: back } : {}) };
     }), {
       open: (id) => run(editCard(id)), backMenu,
       setCopies: (id, n) => run(changeCards([id], n === null ? "Automatic copies" : "Copies", (d) => {
@@ -1628,8 +1655,7 @@ function showSetPage(set: SetRecord): void {
   }
   overview.show(set.id, cards);
   if (tuner) return;
-  pane.show(inspectSet(tab, set, cards, overview.ids, lib.iconsFor(set.id, set.defaults?.icon ?? ""), {
-    rename: (name) => run(changeSet({ name })),
+  pane.show(inspectSet(tab, set, cards, lib.iconsFor(set.id, set.defaults?.icon ?? ""), {
     setDefaults: (defaults) => run(changeSet({ defaults })),
     setIcon: (icon) => run(setSetIcon(icon)),
     addIcon: () => {
@@ -1643,11 +1669,6 @@ function showSetPage(set: SetRecord): void {
     removeBack: (side) => run(removeSetBack(side)),
     useDefaults: (ids) => run(useDefaults(ids)),
     open: (id) => run(editCard(id)),
-    export: (ids) => run(exportAs(ids)),
-    duplicate: (ids) => run(duplicateCards(ids)),
-    move: moveCardsTo,
-    remove: (ids) => run(deleteCards(ids)),
-    print: PRINTING ? (ids) => run(printCards(ids)) : undefined,
     found: foundIn(set.id), checking, check: () => run(startCheck()),
   }));
   if (checked === set.id && !checking && cards.some((c) => !drawnIssues.has(c.doc))) run(checkSet());
@@ -1665,12 +1686,13 @@ function refresh(): void {
     sidebar.show({ setName: lib.set(setId)?.name ?? "", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null });
     const all = overview.isOpen;
     if (all) showSetPage(lib.set(setId)!);
+    else views.show("card");
     if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), shapeOf(editor.doc) === "landscape"));
     else if (!all) pane.show(inspect(editor, {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
-      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")), renameIcon: (k) => run(renameIcon(k)), removeIcon: (k) => run(removeIcon(k)), manageIcons: lib.set(setId)?.icons?.length ? () => run(showTab("style")) : undefined,
+      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")),
       colors: lib.set(setId)?.colors ?? [], style: styleOf(), tuneColor,
-      ...pileOf(openId), backMenu: (at) => backMenu(openId, at),
+      ...pileOf(openId), backPicture: otherSide(openId), backMenu: (at) => backMenu(openId, at),
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
       art: shownArt,
       redraw: refresh,
@@ -1682,13 +1704,8 @@ function refresh(): void {
     editor.ownSymbols = symbolsOf(setId);
     const name = all ? lib.set(setId)!.name : cardName(editor.doc);
     $("name").textContent = name;
-    $("cards").setAttribute("aria-pressed", String(all));
     $("zoom").hidden = all;
     $<HTMLButtonElement>("copy").disabled = all && overview.ids.length !== 1;
-    const n = shownIds().length;
-    $("export").textContent = n < 2 ? "Export as image" : `Export ${n} as images`;
-    $("export").title = `${n < 2 ? "Save the card as a PNG image" : "Save the cards as PNG images in a ZIP file"} (Ctrl+Shift+E)`;
-    for (const id of ["export", "export-more"]) $<HTMLButtonElement>(id).disabled = !n;
     $("saved").textContent = detached ? "Not saved (comparison)" : { saved: "Saved", saving: "Saving…", failed: "Not saved", off: "Not saved in this browser" }[saveState];
     $("saved").classList.toggle("warn", saveState === "failed" || saveState === "off");
     $("zoom-label").textContent = `${Math.round(viewport.scale * 100)}%`;
@@ -1700,7 +1717,7 @@ function refresh(): void {
 
 /** What the top bar exports: the open card, or the cards selected in the overview. */
 const shownIds = (): string[] => (overview.isOpen ? overview.ids : [openId]);
-const exportShown = () => (!overview.isOpen ? exportImage() : overview.ids.length ? exportCards(overview.ids) : exportSet());
+const exportShown = () => exportAs(shownIds());
 
 function togglePanes(): void {
   const off = document.body.classList.toggle("no-panes");
@@ -1736,10 +1753,10 @@ function menuActions(): MenuActions {
 const fileMenuNow = (): MenuItem[] => fileMenu({
   newCard: () => run(newCard()), startFromReal: chooseReal, newSet: () => run(newSet()),
   open: () => run(openFiles()), importOld: () => run(importOld()), save: (ask) => run(saveSet(ask)),
-  exportImage: () => run(exportShown()), exportAs: () => run(exportAs(shownIds())),
+  exportAs: () => run(exportShown()),
   ...(PRINTING ? { print: () => run(printShown()) } : {}),
   deleted: () => run(openTrash()),
-}, shownIds().length);
+});
 
 /** The Edit menu of the overview acts on the selected cards. */
 function editMenuNow(): MenuItem[] {
@@ -1890,12 +1907,12 @@ async function init(): Promise<void> {
   });
   pane = new ControlPane($("inspector"), () => editor.refocus());
   sidebar = new Sidebar($("sidebar"), {
-    setMenu, exportSet: () => run(exportSet()),
+    setMenu,
     newCard: () => run(newCard()),
     listMenu,
     openCard: (id) => run(editCard(id)),
     setActions: (at) => openMenu(at, setItems(setOf())),
-    pick: (id, how) => overview.pick(id, how),
+    pick: (id, how) => (overview.tab === "cards" ? overview.pick(id, how) : run(editCard(id))),
     cardMenu: (id, at) => {
       if (overview.isOpen && !overview.selected.has(id)) overview.select([id], id);
       cardMenu(overview.isOpen ? overview.ids : [id], at);
@@ -1910,9 +1927,10 @@ async function init(): Promise<void> {
     },
   });
 
-  overview = new Overview($("overview"), { style: stylePage.el, print: printPage.el }, {
+  views = new Views($("views"), showView);
+  overview = new Overview($("overview"), $("views"), { style: stylePage.el, print: printPage.el }, {
     open: (id) => run(editCard(id)),
-    close: closeOverview, exportSet: () => run(exportSet()),
+    close: () => showView("card"),
     menu: cardMenu, listMenu,
     move: (ids, i) => run(reorder(ids, i)),
     remove: (ids) => run(deleteCards(ids)),
@@ -1927,11 +1945,11 @@ async function init(): Promise<void> {
 
   splitter($("split-left"), { name: "--left", pane: $("sidebar"), label: "Resize the cards pane", axis: "x", dir: 1, min: 180, max: () => Math.min(480, innerWidth * 0.35) });
   splitter($("split-right"), { name: "--right", pane: $("inspector"), label: "Resize the properties pane", axis: "x", dir: -1, min: 264, max: () => Math.min(480, innerWidth * 0.35) });
-  for (const [id, name, on] of [["undo", "undo", undo], ["redo", "redo", redo], ["find", "search", quickSearch], ["cards", "grid", toggleOverview], ["panes", "panes", togglePanes]] as const) {
+  for (const [id, name, on] of [["undo", "undo", undo], ["redo", "redo", redo], ["find", "search", quickSearch], ["panes", "panes", togglePanes]] as const) {
     $(id).append(icon(name));
     $(id).addEventListener("click", on);
   }
-  menuBar([[$("menu-file"), fileMenuNow], [$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-card"), () => cardItems(shownIds(), true)], [$("menu-set"), setMenuNow], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
+  menuBar([[$("menu-file"), fileMenuNow], [$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-card"), () => cardItems(shownIds(), true)], [$("menu-set"), () => setItems(setOf())], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
   // beside the card
   stage.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;
@@ -1944,8 +1962,6 @@ async function init(): Promise<void> {
   $("disclosure").addEventListener("click", showDisclosure);
   $("copy").addEventListener("click", () => run(copyImage()));
   $("export").addEventListener("click", () => run(exportShown()));
-  $("export-more").append(icon("down"));
-  $("export-more").addEventListener("click", () => run(exportAs(shownIds())));
   for (const b of document.querySelectorAll("#topbar button")) b.addEventListener("pointerdown", (e) => e.preventDefault());
 
   artInput.addEventListener("change", () => {

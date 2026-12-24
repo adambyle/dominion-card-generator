@@ -3,9 +3,23 @@
 /** Longest side of the stored icon; it is printed about 80 px high. */
 const SIDE = 400;
 
-/** Reads any picture the browser can show, SVG drawings included (those have no size of their own). */
+/** An SVG drawing with its size written out. Many only have a `viewBox`, and browsers disagree on how large those
+ *  are: Firefox draws them half as wide as they should be. */
+async function withSize(file: Blob): Promise<Blob> {
+  const doc = new DOMParser().parseFromString(await file.text(), "image/svg+xml"), root = doc.documentElement;
+  const [, , w = 0, h = 0] = (root.getAttribute("viewBox") ?? "").trim().split(/[\s,]+/).map(Number);
+  if (root.localName !== "svg" || !(w > 0 && h > 0)) return file;
+  const k = (2 * SIDE) / Math.max(w, h);
+  root.setAttribute("width", String(w * k));
+  root.setAttribute("height", String(h * k));
+  return new Blob([new XMLSerializer().serializeToString(doc)], { type: file.type });
+}
+
+const isSvg = (file: Blob) => file.type === "image/svg+xml";
+
+/** Reads any picture the browser can show, SVG drawings included. */
 async function read(file: Blob): Promise<HTMLImageElement> {
-  const url = URL.createObjectURL(file);
+  const url = URL.createObjectURL(isSvg(file) ? await withSize(file) : file);
   try {
     const img = new Image();
     img.src = url;
@@ -74,8 +88,7 @@ export function inkBounds(px: Uint8ClampedArray, w: number, h: number): { x: num
 export async function makeIcon(file: Blob, symbol = false): Promise<Blob> {
   const img = await read(file);
   const [nw, nh] = [img.naturalWidth || SIDE, img.naturalHeight || SIDE];
-  const vector = file.type === "image/svg+xml";
-  const k = (vector ? 2 * SIDE : Math.min(Math.max(nw, nh), 2 * SIDE)) / Math.max(nw, nh);
+  const k = (isSvg(file) ? 2 * SIDE : Math.min(Math.max(nw, nh), 2 * SIDE)) / Math.max(nw, nh);
   const [w, h] = [Math.max(1, Math.round(nw * k)), Math.max(1, Math.round(nh * k))];
   const full = new OffscreenCanvas(w, h);
   const ctx = full.getContext("2d", { willReadFrequently: true })!;

@@ -59,9 +59,9 @@ const PEARL = '<circle cx="50" cy="50" r="46" fill="#5d86a8" stroke="#24394a" st
 const FEATHER = '<path d="M84 8C40 10 18 40 20 74l-8 18 7 3 8-17c34 2 58-24 57-70z" fill="#7a4a8c"/><path d="M26 72 72 24" stroke="#e8d8f0" stroke-width="4"/>';
 
 /** The back of the cards of a set: a frame and a moon. */
-async function backPicture(w: number, h: number): Promise<Blob> {
+async function backPicture(w: number, h: number, paper = "#1d2742"): Promise<Blob> {
   const c = new OffscreenCanvas(w, h), g = c.getContext("2d")!;
-  g.fillStyle = "#1d2742";
+  g.fillStyle = paper;
   g.fillRect(0, 0, w, h);
   g.strokeStyle = "#c9a95a";
   g.lineWidth = w / 60;
@@ -70,7 +70,7 @@ async function backPicture(w: number, h: number): Promise<Blob> {
   g.beginPath();
   g.arc(w / 2, h / 2, Math.min(w, h) * 0.2, 0, 7);
   g.fill();
-  g.fillStyle = "#1d2742";
+  g.fillStyle = paper;
   g.beginPath();
   g.arc(w / 2 + Math.min(w, h) * 0.08, h / 2 - Math.min(w, h) * 0.04, Math.min(w, h) * 0.17, 0, 7);
   g.fill();
@@ -151,7 +151,7 @@ export async function seed(lib: Library): Promise<void> {
   const para = (...parts: (string | Node)[]) => newElement("para", parts.flatMap((p) => (typeof p === "string" ? chars(p) : [p])));
   await add(moon, { title: "Will-o’-the-Wisp", types: "Action - Spirit", coin: 2, art: ["#5a5fa0", "#2a2c4d"], text: "", more: { elements: [para("+1 Card"), para("+1 Action"), para("+1 ", quill), newElement("rule"), para("You may pay ", pearls("2"), " to gain a ", quill, " from the supply.")] } });
   await add(moon, { title: "Drowned Bell", types: "Treasure - Spirit", art: ["#3f6f86", "#22343f"], text: "", more: { cost: [{ t: "s", s: "coin", v: "3" }, pearls("2")], elements: [newElement("value", [pearls("3")]), newElement("rule"), para("When you gain this, each other player gets ", pearls("1"), ".")] } });
-  await add(moon, { title: "Moon Dial", types: "Relic", coin: 5, art: ["#c7b27a", "#5b4a2a"], text: "{coin:2}\n---\n+1 Buy", more: { copies: 1, back: await lib.addArt(await picture(["#6b5a8a", "#2d2440"], 40)) } });
+  await add(moon, { title: "Moon Dial", types: "Relic", coin: 5, art: ["#c7b27a", "#5b4a2a"], text: "{coin:2}\n---\n+1 Buy", more: { copies: 1, back: await lib.addArt(await backPicture(1181, 1819, "#5a2440")) } });
   // a double-sided card
   const mild = await add(moon, { title: "Restless", types: "State", art: ["#6d7488", "#3b3f4d"], text: "At the start of your turn, discard a card." });
   const worse = await add(moon, { title: "Sleepless", types: "State", art: ["#4a3f5e", "#241f33"], text: "At the start of your turn, discard 2 cards." });

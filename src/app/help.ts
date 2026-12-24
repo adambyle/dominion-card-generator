@@ -23,8 +23,8 @@ const KEYS: [string, string][] = [
   ["Arrows, Shift+arrows", "move the selected part by 1 or 10 px"],
   ["Esc", "stop editing"],
   ["Ctrl+K", "search cards and commands"],
-  ["Ctrl+G", "all cards of the set"],
-  ["Ctrl+Shift+C, Ctrl+Shift+E", "copy or export the image"],
+  ["Ctrl+G", "all cards of the set, and back"],
+  ["Ctrl+Shift+C, Ctrl+Shift+E", "copy the image, export"],
   ["Ctrl+S, Ctrl+O", "save the set to a file, open a set or card file"],
   ["Ctrl+0, Ctrl+1, Ctrl+wheel", "fit, 100%, zoom"],
   ["Ctrl+\\", "show or hide the panes"],
@@ -41,9 +41,9 @@ export function showHelp(): void {
       h("li", {}, "The pane on the right has the settings of the selected part and of the card: shape, colors, set icon, text size."),
       h("li", {}, "Cards are saved in this browser. To keep a backup or use them elsewhere, save the set to a file (Ctrl+S)."),
       h("li", {}, "Deleted cards and sets can be brought back for 30 days: File → Recently deleted."),
-      h("li", {}, "Set → Style has what the cards of a set share: your own colors, colors for types such as Spirit, your own symbols, and the set icon."),
-      h("li", {}, "Set → Piles and backs has how many of each card there are, and what is on the back. Two cards can be the sides of one."),
-      h("li", {}, "With many sets, put them in folders: click the name of the set, then Your sets."),
+      h("li", {}, "Above the card you switch between Card, All cards, Style and Print. Style has what the cards of a set share: your own colors, colors for types such as Spirit, your own symbols, and the set icon."),
+      h("li", {}, "Print has how many of each card there are, and what is on the back. The back of one card is also in the pane on the right. Two cards can be the sides of one."),
+      h("li", {}, "With many sets, put them in folders: click the name of the set, then Manage sets and folders."),
       h("li", {}, "Cards and sets can be exported as images (PNG, SVG or PDF), as files to edit, or in a single file. See Help → Export guide.")),
     h("h3", {}, "While typing"), table(TYPING),
     h("h3", {}, "Keyboard"), table(KEYS),
@@ -75,7 +75,7 @@ const MARKUP: [string, string][] = [
 export function showExportGuide(): void {
   const p = (...text: Parameters<typeof h>[2][]) => h("p", {}, ...text), b = (t: string) => h("strong", {}, t);
   showPage("Export guide", [
-    p("Export as image saves the open card as a PNG at once. The arrow beside it, or Export… in the File menu, opens a window with all formats, for the card or the whole set. For some of the cards, show all cards (Ctrl+G) and select them first."),
+    p("Export (Ctrl+Shift+E) saves the open card or the whole set, in the format you choose. For some of the cards, go to All cards and select them first."),
     h("h3", {}, "Which format?"),
     h("ul", {},
       h("li", {}, b("PNG image. "), "A picture that works everywhere, sharp enough to print. If you are unsure, take this one."),

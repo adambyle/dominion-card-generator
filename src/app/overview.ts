@@ -10,14 +10,12 @@ import { h } from "./ui";
 export const THUMB = 640;
 /** What the page of a set shows: its cards, how they look, or how many there are and their backs. */
 export type Tab = "cards" | "style" | "print";
-const TABS: [Tab, string][] = [["cards", "Cards"], ["style", "Style"], ["print", "Print"]];
 const PREF = { size: "dcg.thumbs", sort: "dcg.sort", apart: "dcg.apart" };
 const SORTS: [Sort, string][] = [["set", "Set order"], ["name", "Name"], ["cost", "Cost"], ["type", "Type"], ["added", "Date added"]];
 
 export interface OverviewActions {
   open(id: string): void;
   close(): void;
-  exportSet(): void;
   menu(ids: string[], at: { x: number; y: number }): void;
   /** Beside the cards. */
   listMenu(at: { x: number; y: number }): void;
@@ -56,6 +54,7 @@ export class Overview {
   private drawing = false;
   private dragged: string[] | null = null;
   private drop: { id: string; after: boolean } | null = null;
+  private readonly tools = h("div", { className: "tools", hidden: true });
   private readonly grid = h("div", { className: "tiles" });
   private readonly title = h("p");
   private readonly sorter = h("select", {}, ...SORTS.map(([v, t]) => new Option(t, v)));
@@ -67,12 +66,11 @@ export class Overview {
 
   /** The tab on show. */
   tab: Tab = "cards";
-  private readonly tabs = new Map<Tab, HTMLButtonElement>();
-  /** What only the Cards tab has in the header. */
+  /** What only the Cards tab has. */
   private readonly forCards: HTMLElement[];
 
-  /** `pages`: the other tabs. */
-  constructor(private readonly root: HTMLElement, private readonly pages: Record<Exclude<Tab, "cards">, HTMLElement>, private readonly act: OverviewActions) {
+  /** `bar`: the strip above, where the controls go. `pages`: the other tabs. */
+  constructor(private readonly root: HTMLElement, bar: HTMLElement, private readonly pages: Record<Exclude<Tab, "cards">, HTMLElement>, private readonly act: OverviewActions) {
     this.seen = new IntersectionObserver((entries) => {
       for (const e of entries) {
         const t = this.tiles.get((e.target as HTMLElement).dataset.id!);
@@ -101,34 +99,17 @@ export class Overview {
     };
     size.addEventListener("input", resize);
     resize();
-    const bar = h("div", { className: "tabs" }, ...TABS.map(([tab, label]) => {
-      const b = h("button", { onclick: () => this.go(tab) }, label);
-      b.setAttribute("role", "tab");
-      this.tabs.set(tab, b);
-      return b;
-    }));
-    bar.setAttribute("role", "tablist");
-    bar.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      const i = TABS.findIndex(([t]) => t === this.tab), next = TABS[(i + (e.key === "ArrowRight" ? 1 : 2)) % 3]![0];
-      this.go(next);
-      this.tabs.get(next)!.focus();
-      e.preventDefault();
-    });
-    const by = h("label", { title: "How the cards are shown here. The order of the set stays; to change it, drag cards, or sort them from the menu of the card list" }, "Show by", this.sorter);
+    const by = h("label", { title: "How the cards are shown here. The order of the set stays; to change it, drag cards, or use Sort cards in the Set menu" }, "Show by", this.sorter);
     const apart = h("span", {}, this.apartLabel);
     this.forCards = [by, apart, size, this.grid];
-    root.append(
-      h("header", {}, bar, this.title, by, apart, size,
-        h("button", { title: "All cards of the set: as images, SVG or PDF, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"),
-        h("button", { title: "Back to the card that was open (Esc)", onclick: () => act.close() }, "Back to card")),
-      this.grid, pages.style, pages.print,
-    );
+    this.tools.append(this.title, by, apart, size);
+    bar.append(this.tools);
+    root.append(this.grid, pages.style, pages.print);
     this.grid.setAttribute("role", "listbox");
     this.grid.setAttribute("aria-multiselectable", "true");
     this.grid.setAttribute("aria-label", "Cards of the set");
     root.addEventListener("contextmenu", (e) => {
-      if (e.defaultPrevented || this.tab !== "cards" || (e.target as HTMLElement).closest("header")) return;
+      if (e.defaultPrevented || this.tab !== "cards") return;
       e.preventDefault();
       act.listMenu({ x: e.clientX, y: e.clientY });
     });
@@ -141,7 +122,7 @@ export class Overview {
     root.addEventListener("keydown", (e) => this.onKey(e));
     // the button that had the keyboard may be gone
     document.addEventListener("keydown", (e) => {
-      if (this.isOpen && e.target === document.body) this.onKey(e);
+      if (this.isOpen && (e.target === document.body || bar.contains(e.target as globalThis.Node))) this.onKey(e);
     });
     this.grid.addEventListener("click", (e) => {
       if (e.target === this.grid && !e.ctrlKey && !e.shiftKey) this.select([]);
@@ -166,7 +147,7 @@ export class Overview {
 
   /** Opens with one card selected, scrolled into view. */
   open(id: string, tab: Tab = "cards"): void {
-    this.root.hidden = false;
+    this.root.hidden = this.tools.hidden = false;
     this.put(tab);
     this.anchor = id;
     this.selected.clear();
@@ -183,10 +164,6 @@ export class Overview {
 
   private put(tab: Tab): void {
     this.tab = tab;
-    for (const [t, b] of this.tabs) {
-      b.setAttribute("aria-selected", String(t === tab));
-      b.tabIndex = t === tab ? 0 : -1;
-    }
     for (const el of this.forCards) el.hidden = tab !== "cards";
     this.pages.style.hidden = tab !== "style";
     this.pages.print.hidden = tab !== "print";
@@ -198,12 +175,12 @@ export class Overview {
   note = "";
 
   close(): void {
-    this.root.hidden = true;
+    this.root.hidden = this.tools.hidden = true;
   }
 
   /** Puts the keyboard on the selected card. */
   focus(): void {
-    if (this.tab !== "cards") return this.tabs.get(this.tab)!.focus({ preventScroll: true });
+    if (this.tab !== "cards") return this.root.focus({ preventScroll: true });
     const t = this.tiles.get(this.anchor) ?? this.tiles.get(this.order[0] ?? "");
     t?.el.focus({ preventScroll: true });
     t?.el.scrollIntoView({ block: "nearest" });

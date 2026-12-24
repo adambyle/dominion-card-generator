@@ -26,15 +26,14 @@ export interface SidebarState {
 export interface SidebarActions {
   setMenu(at: HTMLElement): void;
   /** What can be done with the set. */
-  setActions(at: HTMLElement | { x: number; y: number }): void;
-  exportSet(): void;
+  setActions(at: { x: number; y: number }): void;
   newCard(): void;
   /** For the list as a whole. */
-  listMenu(at: HTMLElement | { x: number; y: number }): void;
+  listMenu(at: { x: number; y: number }): void;
   openCard(id: string): void;
-  /** A click on a card while all cards are shown. */
+  /** A click on a card while the set is shown. */
   pick(id: string, how: { add: boolean; to: boolean }): void;
-  cardMenu(id: string, at: HTMLElement | { x: number; y: number }): void;
+  cardMenu(id: string, at: { x: number; y: number }): void;
   moveCard(id: string, index: number): void;
   saveVersion(): void;
   restoreVersion(v: VersionRecord): void;
@@ -75,15 +74,15 @@ export class Sidebar {
     this.setButton = h("button", { className: "set", title: "Open another set, or make one", onclick: () => act.setMenu(this.setButton) });
     this.bottom.append(this.tabs, this.lower);
     const split = this.split = h("div", { data: { keepFocus: "" } });
-    const header = h("header", {}, h("h2", {}, "Cards"), this.count, iconButton("more", "More for the cards", (b) => act.listMenu(b)), iconButton("plus", "New card", () => act.newCard()));
-    const set = h("div", { className: "set-row" }, this.setButton, iconButton("more", "More for this set", (b) => act.setActions(b)));
+    const header = h("header", {}, h("h2", {}, "Cards"), this.count, iconButton("plus", "New card", () => act.newCard()));
+    const set = h("div", { className: "set-row" }, this.setButton);
     set.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       act.setActions({ x: e.clientX, y: e.clientY });
     });
     root.append(
       set, header,
-      this.list, h("button", { className: "export", title: "All cards of the set: as images, SVG or PDF, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"), split, this.bottom,
+      this.list, split, this.bottom,
     );
     splitter(split, { name: "--lower", pane: split.nextElementSibling as HTMLElement, label: "Resize versions and history", axis: "y", dir: -1, min: 120, max: () => innerHeight * 0.7 });
     for (const el of [header, this.list]) {
@@ -175,7 +174,7 @@ export class Sidebar {
       else this.act.openCard(r.id);
     });
     main.addEventListener("dblclick", () => this.act.openCard(r.id));
-    const li = h("li", { draggable: true, ...(r.link ? { data: { link: r.link } } : {}) }, main, iconButton("more", `More for ${r.name}`, (b) => this.act.cardMenu(r.id, b)));
+    const li = h("li", { draggable: true, ...(r.link ? { data: { link: r.link } } : {}) }, main);
     li.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       this.act.cardMenu(r.id, { x: e.clientX, y: e.clientY });

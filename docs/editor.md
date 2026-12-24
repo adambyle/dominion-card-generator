@@ -9,9 +9,11 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 
 ## The workspace
 
-- **Left**: the current set (its button opens [another set](#sets-and-folders), ⋯ beside it has what can be done with this one), its cards (drag to reorder;
-  right-click or ⋯ for the card's menu; the small picture shows its colors and lies flat for landscapes; right-click beside the cards, or ⋯ above them, for the [list's menu](#sorting-a-set)), and below them the open card's
+- **Left**: the current set (its button opens [another set](#sets-and-folders)), its cards (drag to reorder;
+  the small picture shows its colors and lies flat for landscapes), and below them the open card's
   **Versions** and undo **History**.
+- **Above the middle**, a strip that is always there (`src/app/views.ts`) chooses what the middle shows: **Card**, or the set as [**All cards**](#all-cards), [**Style**](#style) or [**Print**](#print).
+  At its right are the controls of that view: zoom, or how the cards are shown. The properties pane goes with the view too.
 - **Middle**: the card. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
   button (or Space while not typing) drags the view.
 - **Right**: properties of the selected part, then of the whole card.
@@ -20,22 +22,30 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Getting started**: a small window left of the card with the basics of typing. Everyone sees it, also those who used
   the editor before it existed, until they close it (`localStorage` `dcg.started`); *Help → Getting started* brings it back. The card moves over, and shrinks if it must, so that it isn't covered (`Viewport.aside`).
 - **Bottom left of the middle**: links to the About page (`about.html`, which has its own styles), the GitHub repository and to the *Disclosure* (`src/app/about.ts`): who owns
-  Dominion, the use of AI, and where to report bugs. The overview covers them.
+  Dominion, the use of AI, and where to report bugs. The views of the set cover them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
   room.
-- **Top**: the File, Edit, Insert, Card, Set, Preferences and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export as image (PNG) and, behind its arrow, the [Export window](#files).
+- **Top**: the File, Edit, Insert, Card, Set, Preferences and Help menus, undo, redo, name and save state, quick search, show or hide the panes, Copy image, and [Export](#files).
+
+### Keeping it simple
+
+- Each thing has one place to be found, and right-click as a shortcut to it. What is done with a card is in the *Card* menu, with the set in the *Set* menu, with files in *File*.
+  A button elsewhere needs a reason; so does a ⋯ (only versions and the rows of *Your sets* have one, as no menu above covers them).
+- What the user made must be visible where it applies, not named only.
+- **Look** (`src/style.css`): square panes, menus and windows; 2 px corners on buttons and fields; thin rules between things, not boxes around them (`--line`, and `--edge` for the borders of
+  controls); one shadow, only for what floats (`--float`); controls 28 px high; tabs with a line under the current one. Only the cards themselves are round.
 
 ## Menus
 
 - **File** (`fileMenu`) has everything that makes, opens, saves and exports: new card or set, start from a real card, open files,
   [import from shardofhonor's generator](card-files.md#cards-from-shardofhonors-generator), save the set, export, and [Recently deleted](#deleting-and-undoing). Exporting acts on the open card, or in
-  the overview on the selected ones. There are two commands for it everywhere: *Export as image* makes a PNG at once, and *Export…* opens the window with all choices.
-- **Card** (`cardItems` in `main.ts`) has everything that can be done with whole cards: the open one, or the ones selected in the overview. The same items are in the ⋯
-  and right-click menus of cards everywhere, and beside the card. **Set** (`setItems`) does the same for the set, as do ⋯ beside its name and in *Your sets*. A new operation
+  All cards on the selected ones.
+- **Card** (`cardItems` in `main.ts`) has everything that can be done with whole cards: the open one, or the ones selected in All cards. The same items are in the
+  right-click menus of cards everywhere, and beside the card. **Set** (`setItems`) does the same for the set, as do a right-click on its name and ⋯ in *Your sets*. A new operation
   goes into one of the two, never into a single menu.
 - **Wording**: an item that asks something first ends in "…"; items say what they act on ("Delete 3 cards", "Export set…").
-- **Edit, Insert, Help** in the top bar act on what is being edited or selected; what doesn't apply is grey. In the
-  overview, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
+- **Edit, Insert, Help** in the top bar act on what is being edited or selected; what doesn't apply is grey. In
+  All cards, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
 - **Preferences** turns off what the editor does by itself (`src/editor/prefs.ts`): while typing, symbols from `$`, `@` and `VP`, curly quotes, `---` as a
   dividing line, large values and the [additions](#editing-on-the-card) for Overpay and Shadow; in the Check section, what is missing, questions about types and costs,
   and wording. The menu stays open while they are changed. Kept for all cards in this browser (`localStorage` `dcg.prefs`, only what is off).
@@ -63,7 +73,7 @@ File menu.
 
 ## Sets and folders
 
-- The button with the set's name lists all sets by name. *Your sets…* there, or in the Set menu, shows them in a window with how many cards they have
+- The button with the set's name lists all sets by name. *Manage sets and folders…* there shows them in a window, *Your sets*, with how many cards they have
   and when they changed, and each one's menu (`src/app/setlist.ts`).
 - **Folders**, one level, are optional: *Move set to folder…* makes one or chooses one; in *Your sets* sets can be dragged between them, and folders renamed or
   removed (their sets stay). In the menu they fold; the one with the open set starts open, others as they were left (`localStorage` `dcg.folders`). A folder is a
@@ -73,31 +83,30 @@ File menu.
 
 ## Sorting a set
 
-The menu of the card list (⋯ above it, or a right-click beside the cards, also in the overview) sorts the set by name, cost, type or date added (`arrange` in `stats.ts`). Unlike the overview's
-*Show by*, this changes the set's own order, once: cards added later aren't sorted in, and dragging still works. The
+*Set → Sort cards…* (also with a right-click beside the cards) sorts the set by name, cost, type or date added (`arrange` in `stats.ts`). Unlike
+*Show by* in All cards, this changes the set's own order, once: cards added later aren't sorted in, and dragging still works. The
 message afterwards offers Undo. Landscapes go after the portrait cards, except by date. Linked cards keep together in their own
 order, where the first of them belongs.
 
-## The set page
+## The views of the set
 
-The grid button (Ctrl+G) shows the page of the set in place of the card, with three tabs: **Cards**, **Style** and **Print**. Esc or *Back to card* goes back. The *Set* menu
-has all three (*Show all cards*, *Style…*, *Piles and backs…*). The properties pane shows what goes with the tab. Selecting cards in the list on the left returns to Cards.
+Ctrl+G switches between the card and all cards; Esc goes back to the card from any of the three. If one card is selected in All cards, that is the one that opens.
 
-### Cards
+### All cards
 
 All cards of the set; Enter or a double-click opens one.
 
-- The card list on the left shows the selection too: a click there selects, a double-click opens. Versions and History, which are about one card, are hidden.
+- The card list on the left shows the selection too: a click there selects, a double-click opens. (In Style and Print a click opens the card.) Versions and History, which are about one card, are hidden.
 - **Select** with a click, Ctrl or Shift+click, arrows, Space, Ctrl+A. The selected cards can be exported,
-  duplicated, moved to another (or a new) set, or deleted, from the properties pane or with a right-click.
+  duplicated, moved to another (or a new) set, or deleted, from the Card menu or with a right-click.
 - **Size**: all cards are shown at one scale, so a landscape is as wide as a portrait card is high, and has the same area. The
   pictures of a row stand on one line.
 - **Show by**: drag cards to change the set's order. Showing them by name, cost, type or date added is only a view: it doesn't
   change that order, and dragging is off meanwhile. Sorted, landscapes are listed below the portrait cards under a heading of
   their own; *Landscapes apart* turns that off.
 - **Images** dropped or pasted here make a new card each.
-- The properties pane shows the set's name, its check, and how many cards there are of each cost and type.
-- *Export set…* opens the [Export window](#files) for the whole set; the button at the top exports the selected cards as PNG images, in one ZIP file when there are several. Cards with the same name get a number.
+- The properties pane shows the set's check, and how many cards there are of each cost and type.
+- *Export* starts with the selected cards, or the whole set if there are none. Several images come in one ZIP file; cards with the same name get a number.
 - Ctrl+A selects all cards wherever the keyboard is, except in a text field.
 - Ctrl+Z here undoes what the message at the bottom offers to undo, or a step of the color tuner while that is open.
 
@@ -123,7 +132,8 @@ How many of each card there are, and what is on the back.
   Heirloom 6; later Travellers half a pile; split piles share one.
 - **Back**: the usual one, a picture for all portrait cards or all landscapes of the set (`SetRecord.backs`), a picture for one card (`EditorDoc.back`), or another card of the same shape.
   Then the card is **double-sided** (`CardRecord.reverse`): the two are linked, and the one on the back has no copies of its own.
-- The same is under *Copies and back* in the *Card* section of a card.
+- The list shows a small picture of each back. The same is under *Back and copies* in the pane of a card, larger: a click shows the back at full size, or opens the card that is on it.
+  The usual back has no picture yet.
 
 ## Editing on the card
 
@@ -162,7 +172,7 @@ How many of each card there are, and what is on the back.
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Ctrl+K | quick search: cards, commands, real cards |
 | Ctrl+G | all cards of the set, and back |
-| Ctrl+Shift+C, Ctrl+Shift+E | copy the image, export it |
+| Ctrl+Shift+C, Ctrl+Shift+E | copy the image, export |
 | Ctrl+S, Ctrl+Shift+S, Ctrl+O | save the set to its file, to a new file, open a set or card file |
 | Ctrl+0, Ctrl+1, Ctrl+= / - | fit, 100%, zoom |
 | Ctrl+\\ | show or hide the panes |
@@ -194,9 +204,9 @@ in the properties pane. The place and size are kept separately for portrait and 
   also how it is cropped.
 - **Shape**: automatic by the types, or forced. A landscape whose types have no landscape frame gets a
   *Frame* choice.
-- **Own set icons**: *Custom icon → Add an icon…* takes any image, SVG included. Margins are trimmed, and
+- **Own set icons**: *Custom icon → Add an icon…* takes any image, SVG included (its size is written out first, as browsers disagree about drawings with only a `viewBox`). Margins are trimmed, and
   white becomes clear if the picture has no clear parts. The icon joins the set's list, goes along when a
-  card is moved to another set, and is kept in the set file. *Manage custom icons…* under the menu opens the [Style tab](#style).
+  card is moved to another set, and is kept in the set file. [Style](#style) has the list, to rename or remove them.
 
 ## Other languages
 
@@ -269,14 +279,14 @@ The *Check* section of the properties pane:
 - **The card**: missing parts, text that doesn't fit, art too small to be sharp (under 200 dots per inch at the size of a real card), and questions about
   what the text asks for: a type (`TYPE_WORDS` in `check.ts`: Liaison for +1 Favor, Fate for Boons, Omen for a Sun and so on), a `+` on the cost for
   Overpay, a `*` for "This is not in the Supply". × stops a question for that card. As with wording, a question may not come up on any real card (tested).
-- *Check all cards* on the Cards tab lists what it finds in the whole set, and titles used twice. The list
+- *Check all cards* (Set menu, or the pane beside All cards) lists what it finds in the whole set, and titles used twice. The list
   follows changes until another set is checked.
 
 ## Printing (hidden)
 
 Built, but hidden for now by the user's decision: `PRINTING` in `src/app/print.ts` brings back the menu entries and
 Ctrl+P. *Print* makes a PDF with cards at 59 × 91 mm, nine to a page on A4 or Letter without extra black. Landscapes lie on their side.
-Options: paper, copies (a number, or those of the [Print tab](#print)), cut marks, 2 mm of black around each card. The
+Options: paper, copies (a number, or those of the [Print view](#print)), cut marks, 2 mm of black around each card. The
 card's picture is slightly narrower than a real card; its black border fills the rest.
 
 ## Saving
@@ -301,8 +311,7 @@ card's picture is slightly narrower than a real card; its black border fills the
   whether to replace it or keep both. A card that was moved to another set since then stays there too.
 - **Export** makes new files for handing out. The Export window (`export.ts`) asks *what*, the open or selected cards or the whole set, and as what:
   PNG, SVG or PDF to look at or print, a *single file* with everything inside (`.dcgcard`, `.dcgset`), or *editable files*, text with separate
-  pictures (`.json`, `.zip`). [card-files.md](card-files.md) describes the last two. The format used last is offered first. *Export…* in the menus, the arrow in the top bar and
-  *Export set…* (below the card list and in the overview) all open it; the top bar's button makes a PNG at once.
+  pictures (`.json`, `.zip`). [card-files.md](card-files.md) describes the last two. The format used last is offered first. The top bar's button, the menus and Ctrl+Shift+E all open it.
 - **SVG and PDF** (`outlines.ts`) hold the text, dividing lines and numbers as outlines, over a JPEG of everything else; the fonts themselves aren't in the file. The card is drawn as
   always, on a canvas whose text calls are written down instead of painted, so both look alike. Letters the card fonts don't have (Japanese), and text that a symbol lies over,
   stay in the picture. A PDF has a card to a page, 91 mm high.
@@ -330,10 +339,11 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/app/splitter.ts` | Resizing the panes |
 | `src/app/inspector.ts` | What the properties pane shows, as data |
 | `src/app/controls.ts` | Draws those controls and updates them in place |
-| `src/app/overview.ts` | The set page: its tabs, and the pictures, selection and dragging of the cards |
+| `src/app/overview.ts` | The views of the set: which is on show, and the pictures, selection and dragging of the cards |
+| `src/app/views.ts` | The strip above the middle that switches between the views |
 | `src/app/setlist.ts` | The windows *Your sets* and *Recently deleted* |
-| `src/app/setpage.ts` | The Style and Print tabs of the set page |
-| `src/app/setpane.ts` | The properties pane beside the set page, as data |
+| `src/app/setpage.ts` | The Style and Print views |
+| `src/app/setpane.ts` | The properties pane beside the views of the set, as data |
 | `src/app/menus.ts`, `help.ts` | The File, Edit, Insert, Help and right-click menus as data, the help page and the export guide |
 | `src/app/start.ts` | The Getting started window |
 | `src/app/tuner.ts` | The color tuner: the color being changed, its undo steps, its controls as data |
@@ -350,7 +360,7 @@ card's picture is slightly narrower than a real card; its black border fills the
   character went.
 - A change from outside the editor goes through `editor.change(label, edit, merge)`, which makes it one undo
   step with that label. Changes with the same `merge` key in quick succession (a drag) are one step.
-- The overview draws cards that are in view, one at a time, apart from the open card (`paint()` in `main.ts`), and
+- All cards draws the cards that are in view, one at a time, apart from the open card (`paint()` in `main.ts`), and
   again only when their document changes, or what the set decides about it (`lookOf`).
 - A new property: add an optional field to `EditorDoc`, keep it in `clean.ts` and `cardfile.ts`, use it in `toCardDoc()`, and
   describe its control in `inspector.ts`.

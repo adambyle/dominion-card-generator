@@ -1,4 +1,4 @@
-// The set page beside its cards: the Style tab (colors, colors of types, symbols, set icons) and the Print tab
+// The Style view (colors, colors of types, symbols, set icons) and the Print view
 // (how many of each card, and what is on their backs). overview.ts shows them; the pane beside them is setpane.ts.
 
 import { CARD_COLORS } from "../editor/model";
@@ -146,7 +146,7 @@ export class StylePage {
   }
 }
 
-/** One card of the Print tab. */
+/** One card of the Print view. */
 export interface PileRow {
   id: string;
   name: string;
@@ -154,8 +154,9 @@ export interface PileRow {
   copies: number;
   /** Set by hand. */
   own: boolean;
-  /** What is on its back. */
+  /** What is on its back, and the picture of it ("" for the usual one, or while it is drawn). */
   back: string;
+  picture: string;
   /** The card whose back this is: it has no copies of its own. */
   front?: string;
 }
@@ -166,6 +167,9 @@ export interface PileActions {
   setCopies(id: string, n: number | null): void;
   backMenu(id: string, at: HTMLElement): void;
 }
+
+/** Its other side, small. */
+const side = (r: PileRow) => (r.picture ? h("img", { src: r.picture, alt: "", draggable: false }) : null);
 
 export class PrintPage {
   private readonly body = h("tbody");
@@ -208,10 +212,10 @@ export class PrintPage {
         reset.classList.toggle("hidden", !r.own);
         count.append(h("div", {}, input, reset));
       }
-      const back = h("button", { title: "Choose what is on the back", data: { key: `b${r.id}` } }, r.back);
+      const back = h("button", { className: "back", title: "Choose what is on the back", data: { key: `b${r.id}` } }, side(r), r.back);
       back.addEventListener("click", () => act.backMenu(r.id, back));
       const name = h("button", { title: "Edit this card", data: { key: `o${r.id}` }, onclick: () => act.open(r.id) }, r.name);
-      const row = h("tr", {}, h("td", { className: "name" }, name), h("td", { className: "types" }, r.types), count, r.front === undefined ? h("td", {}, back) : h("td", { className: "types" }, `The back of ${r.front}`));
+      const row = h("tr", {}, h("td", { className: "name" }, name), h("td", { className: "types" }, r.types), count, r.front === undefined ? h("td", {}, back) : h("td", { className: "types" }, h("span", { className: "back" }, side(r), `The back of ${r.front}`)));
       row.dataset.row = String(i);
       return row;
     }));

@@ -31,7 +31,6 @@ export interface FileActions {
   open(): void;
   importOld(): void;
   save(ask: boolean): void;
-  exportImage(): void;
   exportAs(): void;
   /** Only when printing is on. */
   print?(): void;
@@ -40,11 +39,9 @@ export interface FileActions {
 
 /** "card", or "3 cards". */
 export const cardsText = (n: number): string => (n === 1 ? "card" : `${n} cards`);
-export const imageText = (n: number): string => (n === 1 ? "Export card as image" : `Export ${n} cards as images`);
 
-/** Everything that makes, opens, saves and exports. `count`: the open card, or how many are selected in the
- *  overview. */
-export function fileMenu(act: FileActions, count: number): MenuItem[] {
+/** Everything that makes, opens, saves and exports. */
+export function fileMenu(act: FileActions): MenuItem[] {
   return [
     { label: "New card", on: act.newCard },
     { label: "Start from a real card…", on: act.startFromReal },
@@ -56,8 +53,7 @@ export function fileMenu(act: FileActions, count: number): MenuItem[] {
     { label: "Save set to file", hint: "Ctrl+S", on: () => act.save(false) },
     { label: "Save set as a new file…", hint: "Ctrl+Shift+S", on: () => act.save(true) },
     "line",
-    { label: imageText(count || 1), hint: "Ctrl+Shift+E", disabled: !count, on: act.exportImage },
-    { label: "Export…", on: act.exportAs },
+    { label: "Export…", hint: "Ctrl+Shift+E", on: act.exportAs },
     ...(act.print ? ["line", { label: "Print…", hint: "Ctrl+P", on: act.print }] satisfies MenuItem[] : []),
     "line",
     { label: "Recently deleted…", on: act.deleted },
@@ -152,8 +148,6 @@ export function insertMenu(editor: Editor, act: MenuActions, card: boolean): Men
     "line",
     { label: editor.doc.art ? "Replace art…" : "Art…", on: act.pickArt },
     ...(shapeOf(editor.doc) === "portrait" ? [{ label: "Heirloom scroll", disabled: scroll === "heirloom", on: () => setScroll(editor, "heirloom") }, { label: "Study banner", disabled: scroll === "study", on: () => setScroll(editor, "study") }, { label: "Traveller arrow", disabled: hasArrow(editor.doc), on: () => showArrow(editor, true) }] : []),
-    "line",
-    ...newCards(act),
   ];
 }
 

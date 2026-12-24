@@ -2,7 +2,7 @@
 
 import type { Editor } from "../editor/editor";
 import type { PartId } from "../editor/snap";
-import { autoCorners, bigParts, CARD_COLORS, cardTypes, colorsOf, colorTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, ownIconId, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SetStyle, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
+import { autoCorners, bigParts, CARD_COLORS, cardTypes, colorsOf, colorTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SetStyle, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
 import { textOf } from "../editor/edit";
 import { resolveColors, type ColorKey, type ColorName } from "../render/colors";
 import { isOwnColor, ownColorKey, type Ink, type OwnColor } from "../render/recolor";
@@ -22,15 +22,13 @@ export interface PaneActions {
   /** The user's own set icons this card can choose from. */
   icons: [key: string, name: string][];
   addIcon(): void;
-  renameIcon(key: string): void;
-  removeIcon(key: string): void;
-  /** Absent when the set has no icons of its own. */
-  manageIcons?: () => void;
   /** The number of this card in a game when it isn't set by hand; null for the back of another card. */
   usualCopies: number | null;
   /** What is on its back, or whose back it is. */
   back: string;
   backMenu(at: HTMLElement): void;
+  /** The picture of its other side, "" while it is drawn; null for the usual back. */
+  backPicture: { src: string; title: string; on: () => void } | null;
   /** The set's own colors, and what else it says about how cards look. */
   colors: OwnColor[];
   style: SetStyle;
@@ -167,7 +165,6 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       editor.draw(); // the menu shows the card's icon again
     },
   }));
-  if (act.manageIcons) card.push({ id: "icons", type: "buttons", buttons: [{ label: "Manage custom icons…", title: "Rename or delete the set icons you added", on: act.manageIcons }] });
   if (portrait) {
     card.push({
       id: "scroll", type: "select", label: "Scroll", title: "At the bottom of the text: the yellow scroll that names a card's Heirloom, or the purple banner that names a Learning card's Study", value: scrollOf(doc) ?? "off", options: [["off", "None"], ["heirloom", "Heirloom (yellow)"], ["study", "Study (purple)"]],
@@ -177,11 +174,15 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       set: (v) => showArrow(editor, v === "on"),
     });
   }
-  const pile: Control[] = act.usualCopies === null ? [{ id: "back-of", type: "note", text: `The back of ${act.back}.` }] : [{
+  out.push({ title: "Card", controls: card });
+  const { backPicture: other } = act;
+  const picture: Control[] = other ? [{ id: "back.picture", type: "picture", src: other.src, alt: "Its other side", title: other.title, tall: true, on: other.on }] : [];
+  const pile: Control[] = act.usualCopies === null ? [{ id: "back-of", type: "note", text: `This card is the back of ${act.back}.` }, ...picture] : [...picture, {
+    id: "back", type: "buttons", buttons: [{ label: `Back: ${act.back}`, title: "Choose what is on the back", on: act.backMenu }],
+  }, {
     id: "copies", type: "number", label: "Copies", title: "How many of this card a game has. Automatic: by its types, and by the set. Drag to change", min: 0, max: MAX_COPIES, step: 1, value: doc.copies ?? act.usualCopies, own: doc.copies !== undefined,
     set: (v) => editor.change("Copies", (d) => (d.copies = v), "copies"), reset: () => editor.change("Automatic copies", (d) => delete d.copies),
-  }, { id: "back", type: "buttons", buttons: [{ label: `Back: ${act.back}`, title: "Choose what is on the back", on: act.backMenu }] }];
-  out.push({ title: "Card", controls: card, more: { label: "Copies and back", controls: pile } });
+  }];
   out.push(colorSection(editor, types, act, portrait));
   out.push({
     title: "Linked cards", controls: [
@@ -189,6 +190,8 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together: an Heirloom, a Study, the next Traveller, a split pile", on: act.linkMenu }] },
     ],
   });
+
+  out.push({ title: "Back and copies", controls: pile });
 
   const now = editor.textSizes();
   const own = doc.text ?? {};
@@ -330,14 +333,6 @@ function partSection(editor: Editor, id: PartId, act: PaneActions): Section | nu
         });
         editor.rematch();
       },
-    });
-  }
-  if (id === "icon" && ownIconId(doc.icon)) {
-    controls.push({
-      id: "own-icon", type: "buttons", buttons: [
-        { label: "Rename", title: "Rename this icon in the set's list", on: () => act.renameIcon(doc.icon) },
-        { label: "Remove from set", title: "Take this icon off the set's list; cards that have it keep it", danger: true, on: () => act.removeIcon(doc.icon) },
-      ],
     });
   }
   return { title, controls };
