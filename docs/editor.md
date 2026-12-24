@@ -299,7 +299,7 @@ A card that is the back of another is printed with that one. The [size of a card
   - *Backs*: after each sheet, for two-sided printing; after all the fronts, to put the paper in again; or none.
   - Pages are always upright, for printers that flip on the long edge: a back is mirrored left to right, so it lies behind its own card. A card lying on its side has its top to the right on the front and to the
     left on the back; turned over like a page of a book, both sides are upright.
-- **With a printing service** (`pictureFiles`): a ZIP with JPEGs of 65 × 97 mm (1536 × 2292 pixels, 600 dpi): the card and 3 mm of bleed. That is twice what MeinSpiel asks for, and fits the 1/8 inch of
+- **With a printing service** (`pictureFiles`): a ZIP, to unzip before uploading, with JPEGs (MakePlayingCards, Printer Studio and MeinSpiel all take them) of 65 × 97 mm (1536 × 2292 pixels, 600 dpi): the card and 3 mm of bleed. That is twice what MeinSpiel asks for, and fits the 1/8 inch of
   MakePlayingCards to a sixth of a millimeter. Folders `fronts` and `backs` have the same names, numbered in the order of the set, with the number of copies in the name; *A file for each copy* repeats them
   instead. If all backs are the same, there is one `back.jpg`. Landscapes lie on their side, as on a sheet.
 - **Pictures as backs** cover the whole card, cut to its shape, and are mirrored at the edges for the bleed.

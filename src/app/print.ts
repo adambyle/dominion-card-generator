@@ -102,7 +102,7 @@ export function askPrint(scopes: readonly Scope[], at: number): Promise<{ scope:
       h("div", { className: "fields" }, h("label", {}, "What", what), h("label", {}, "Copies", copies), randomizersRow),
       h("div", { className: "formats" }, h("fieldset", {},
         way("home", "At home", "A PDF with sheets of cards to cut out."),
-        way("service", "With a printing service", "A ZIP file with a picture of each front and back, to upload."))),
+        way("service", "With a printing service", "A picture of each front and back, in a ZIP file. Unzip it, then upload the pictures."))),
       home, service, sum,
       h("div", { className: "buttons" }, submit, h("button", { onclick: () => d.close("") }, "Cancel"), h("button", { className: "guide", onclick: showPrintGuide }, "Printing guide")));
     const read = (): PrintOptions => ({
