@@ -1,5 +1,8 @@
-// Writes PDF files of JPEG pictures, rectangles and lines: what print sheets need, and no more.
+// Writes PDF files of JPEG pictures, rectangles, lines and filled shapes: what cards and print sheets
+// need, and no more.
 // Lengths are in millimeters, from the top left.
+
+import type { Shape } from "./outlines";
 
 export interface Picture {
   /** JPEG bytes (RGB). */
@@ -10,6 +13,8 @@ export interface Picture {
 
 const PT = 72 / 25.4;
 const n = (v: number) => String(+v.toFixed(3));
+/** The colors text has: #rrggbb, as a canvas gives them. */
+const rgb = (hex: string) => [1, 3, 5].map((i) => n((parseInt(hex.slice(i, i + 2), 16) || 0) / 255)).join(" ");
 
 export class PdfPage {
   readonly ops: string[] = [];
@@ -19,6 +24,15 @@ export class PdfPage {
   /** Fills a rectangle with black. */
   box(x: number, y: number, w: number, h: number): void {
     this.ops.push(`0 g ${n(x * PT)} ${n((this.h - y - h) * PT)} ${n(w * PT)} ${n(h * PT)} re f`);
+  }
+
+  /** Fills shapes, whose pixels are `k` mm large, from the point x, y. */
+  shapes(shapes: readonly Shape[], x: number, y: number, k: number): void {
+    const at = (v: number, i: number) => n(i % 2 ? (this.h - y - v * k) * PT : (x + v * k) * PT);
+    const op = { M: "m", L: "l", C: "c", Z: "h" };
+    for (const { color, path } of shapes) {
+      this.ops.push(`${rgb(color)} rg`, ...path.map(([c, ...v]) => [...v.map((p, i) => at(p as number, i)), op[c]].join(" ")), "f");
+    }
   }
 
   line(x0: number, y0: number, x1: number, y1: number): void {

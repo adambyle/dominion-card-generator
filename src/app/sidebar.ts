@@ -82,7 +82,7 @@ export class Sidebar {
     });
     root.append(
       set, header,
-      this.list, h("button", { className: "export", title: "Save all cards of the set: as images, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"), split, this.bottom,
+      this.list, h("button", { className: "export", title: "All cards of the set: as images, SVG or PDF, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"), split, this.bottom,
     );
     splitter(split, { name: "--lower", pane: split.nextElementSibling as HTMLElement, label: "Resize versions and history", axis: "y", dir: -1, min: 120, max: () => innerHeight * 0.7 });
     for (const el of [header, this.list]) {

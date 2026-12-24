@@ -4,7 +4,7 @@
 
 Makes [Dominion](https://wiki.dominionstrategy.com) cards that look like the printed ones. You edit
 directly on the card: click a part and type. Cards are kept in sets in your browser, with versions and undo;
-sets can be saved as files, and cards copied or exported as PNG.
+sets can be saved as files, and cards copied or exported as PNG, SVG or PDF.
 
 It is a rewrite of [shardofhonor's generator](https://github.com/shardofhonor/dominion-card-generator),
 whose code is in git history (up to commit `b39ae96`). The card templates and text layout are checked against real

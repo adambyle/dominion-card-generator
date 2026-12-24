@@ -35,7 +35,7 @@ All other portrait types are text only (Attack, Command, Looter, Knight, Castle,
 | Tunnel (Victory - Reaction) | green, blue |
 | Ghost Town (Night - Duration) | orange banners, black box |
 
-The editor can override either color, force a single one (all that its simple mode offers), or use a color of the user's own.
+The editor can override either color, force a single one (the *Color* menu), or use a color of the user's own.
 **Night by hand** follows rule 4 as well (`colorOverrides` in [src/editor/model.ts](../src/editor/model.ts)): as one of two colors, in either
 order, it makes the box black and leaves the banners to the other. The black box is also a setting of its own (`EditorDoc.night`), so it goes with
 two other colors (Action - Treasure - Night), and can be turned off.

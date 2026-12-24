@@ -52,8 +52,8 @@ In the console, `__dcg`: `ref(name)`, `mode("wipe" | "blend" | "difference" | "o
 ## Example library
 
 `await __dcg.seed()` in the console of the dev server replaces everything in that browser's library with example folders, sets and cards, and
-reloads. It covers what a set or card can store: folders, own icon and colors, defaults, links, versions, landscapes, cards with problems, and
-deleted things. What is added to sets or cards later gets an example there (`seed.ts`). It is not in the published app.
+reloads. It covers what a set or card can store: folders, own icon and colors, defaults, links, versions, landscapes, cards with problems, text
+that SVG and PDF treat differently, and deleted things. What is added to sets or cards later gets an example there (`seed.ts`). It is not in the published app.
 
 ## Code (`src/dev/`)
 

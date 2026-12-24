@@ -1,32 +1,52 @@
-// Choosing how to export cards or a set.
+// The Export window: which cards, and as what.
 
 import { showExportGuide } from "./help";
 import { h } from "./ui";
 
-export type ExportFormat = "image" | "editable" | "single";
+export type ImageFormat = "png" | "svg" | "pdf";
+export type ExportFormat = ImageFormat | "editable" | "single";
+export const isImage = (f: ExportFormat): f is ImageFormat => f === "png" || f === "svg" || f === "pdf";
 const PREF = "dcg.export";
 
-const about = (what: "card" | "cards" | "set"): [ExportFormat, string, string][] => [
-  ["image", what === "card" ? "Image" : "Images", what === "card" ? "A PNG picture of the card." : "A PNG picture of each card, in a ZIP file."],
-  ["editable", "Editable files", what === "card"
-    ? "Text you can read and edit outside the app, with the pictures as separate files."
-    : "A text file for each card that you can read and edit outside the app, with the pictures as separate files."],
-  ["single", "Single file", what === "set"
-    ? "Everything in one file, pictures and saved versions too. Best for backups and for moving the set."
-    : "Everything in one file, pictures and saved versions too. Best for sending to someone who uses this app."],
+/** Something that can be exported: cards, or the whole set with what it holds beside them. */
+export interface Scope {
+  label: string;
+  /** How many cards. */
+  count: number;
+  set: boolean;
+}
+
+const GROUPS: [string, (s: Scope) => [ExportFormat, string, string][]][] = [
+  ["To look at or print", ({ count }) => [
+    ["png", count === 1 ? "PNG image" : "PNG images", count === 1 ? "A picture that works everywhere." : "A picture of each card, in a ZIP file."],
+    ["svg", "SVG", `The text stays sharp at any size; the frame and the art are a picture.${count === 1 ? "" : " One file for each card, in a ZIP file."}`],
+    ["pdf", "PDF", `The card${count === 1 ? "" : "s"} at real size, with text as sharp as in SVG.${count === 1 ? "" : " One card to a page."}`],
+  ]],
+  ["To keep, share or edit", ({ count, set }) => [
+    ["single", set ? "Set file" : count === 1 ? "Card file" : "Cards file", `Everything in one file, saved versions too. ${set ? "Best for backups and for moving the set." : "Best for sending to someone who uses this app."}`],
+    ["editable", "Editable files", "Text to read and edit outside the app, with the pictures as separate files."],
+  ]],
 ];
 
-/** Asks for the format; null when cancelled. The last choice is offered first. */
-export function askExport(title: string, what: "card" | "cards" | "set"): Promise<ExportFormat | null> {
-  const formats = about(what), last = localStorage.getItem(PREF), first = formats.find(([f]) => f === last)?.[0] ?? "image";
+/** Asks what to export (one of `scopes`, `at` first) and how; null when cancelled. The last format is offered first. */
+export function askExport(scopes: readonly Scope[], at: number): Promise<{ scope: number; format: ExportFormat } | null> {
+  const last = localStorage.getItem(PREF);
+  let scope = at, format: ExportFormat = (["png", "svg", "pdf", "single", "editable"] as const).find((f) => f === last) ?? "png";
   return new Promise((ok) => {
+    const list = h("div", { className: "formats" });
+    const show = () => list.replaceChildren(...GROUPS.map(([title, formats]) => h("fieldset", {}, h("legend", {}, title), ...formats(scopes[scope]!).map(([value, name, text]) => h("label", {},
+      h("input", { type: "radio", name: "format", value, checked: value === format, onchange: () => (format = value) }),
+      h("span", {}, h("strong", {}, name), text))))));
+    const what = h("select", { onchange: () => {
+      scope = what.selectedIndex;
+      show();
+    } }, ...scopes.map((s, i) => new Option(s.label, String(i), false, i === at)));
     const form = h("form", { method: "dialog" },
-      h("h2", { id: "export-title" }, title),
-      h("div", { className: "formats" }, ...formats.map(([value, name, text]) => h("label", {},
-        h("input", { type: "radio", name: "format", value, checked: value === first, autofocus: value === first }),
-        h("span", {}, h("strong", {}, name), text)))),
+      h("h2", { id: "export-title" }, "Export"),
+      h("label", { className: "what" }, "What", what),
+      list,
       h("div", { className: "buttons" },
-        h("button", { type: "submit", value: "ok", className: "primary" }, "Export"),
+        h("button", { type: "submit", value: "ok", className: "primary", autofocus: true }, "Export"),
         h("button", { onclick: () => d.close("") }, "Cancel"),
         h("button", { className: "guide", onclick: showExportGuide }, "Export guide")));
     const d = h("dialog", { className: "export-dialog", data: { keepFocus: "" } }, form);
@@ -34,10 +54,10 @@ export function askExport(title: string, what: "card" | "cards" | "set"): Promis
     d.addEventListener("close", () => {
       d.remove();
       if (d.returnValue !== "ok") return ok(null);
-      const chosen = new FormData(form).get("format") as ExportFormat;
-      localStorage.setItem(PREF, chosen);
-      ok(chosen);
+      localStorage.setItem(PREF, format);
+      ok({ scope, format });
     });
+    show();
     document.body.append(d);
     d.showModal();
   });

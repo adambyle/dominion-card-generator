@@ -127,6 +127,7 @@ function copyRuntimeFiles(): Plugin {
     writeBundle({ dir }) {
       const out = dir ?? "dist";
       cpSync("assets", resolve(out, "assets"), { recursive: true });
+      copyFileSync("node_modules/opentype.js/LICENSE", resolve(out, "opentype-license.txt")); // it is in the bundle
       writeFileSync(resolve(out, "_headers"), HEADERS);
       writeFileSync(resolve(out, "404.html"), NOT_FOUND);
       writeFileSync(resolve(out, "robots.txt"), ROBOTS);

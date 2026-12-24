@@ -7,7 +7,7 @@ import { ControlPane } from "./app/controls";
 import { download, fileName, pickFiles, remember, saveSetFile } from "./app/files";
 import { showIcons } from "./app/iconlist";
 import { makeIcon } from "./app/icons";
-import { inspect } from "./app/inspector";
+import { chooseColor, inspect } from "./app/inspector";
 import { Sidebar } from "./app/sidebar";
 import { EncoderPool } from "./app/encoder";
 import { openPalette, type Entry } from "./app/palette";
@@ -17,7 +17,9 @@ import { showSets, showTrash, trashName } from "./app/setlist";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
 import { cardsText, editMenu, cardPartMenu, fileMenu, imageText, insertMenu, type MenuActions } from "./app/menus";
-import { askExport, type ExportFormat } from "./app/export";
+import { askExport, isImage, type ImageFormat } from "./app/export";
+import { loadOutlines, recordText, writeSvg, type Shape } from "./app/outlines";
+import { PdfPage, writePdf } from "./app/pdf";
 import { helpMenu, showExportGuide, showHelp } from "./app/help";
 import { askOldFile, getPictures, showLost, type Lost } from "./app/oldcards";
 import { Overview, THUMB } from "./app/overview";
@@ -35,7 +37,7 @@ import { memoryStore, openStore } from "./library/db";
 import { mention, partnerOf, scrollName, type Partner } from "./library/partners";
 import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
-import { copiesOf } from "./library/sheet";
+import { CARD_MM, copiesOf } from "./library/sheet";
 import { arrange } from "./library/stats";
 import { applyDefaults, byFolder, cardName, Library, TRASH_DAYS, type Bundle, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
@@ -247,8 +249,9 @@ async function paint(target: CanvasRenderingContext2D, doc: EditorDoc, art: Art 
 }
 
 /** A card of the library, drawn apart from the open one. */
-async function draw(doc: EditorDoc, looks = looksOf()): Promise<HTMLCanvasElement> {
+async function draw(doc: EditorDoc, looks = looksOf(), before?: (ctx: CanvasRenderingContext2D) => void): Promise<HTMLCanvasElement> {
   const c = document.createElement("canvas");
+  before?.(c.getContext("2d")!);
   const art = doc.art ? await artFor(doc.art.id) : undefined;
   const info = await paint(c.getContext("2d")!, doc, art, looks);
   drawnIssues.set(doc, checkCard(doc, { info, art }).map((i) => i.text));
@@ -318,35 +321,65 @@ async function exportImage(): Promise<void> {
   download(await cardImage(), `${fileName(cardName(editor.doc), "card")}.png`);
 }
 
-/** Saves cards as PNG images: one as it is, more in a ZIP file. */
-async function exportCards(ids = lib.cardsOf(setOf()).map((c) => c.id)): Promise<void> {
+/** Saves cards as pictures: one as it is, more in a ZIP file, or as the pages of a PDF. */
+async function exportCards(ids: string[], format: ImageFormat = "png"): Promise<void> {
   if (!ids.length) return toast("There are no cards to export");
   await flush();
-  const setId = setOf(ids[0]), setName = lib.set(setId)!.name;
+  const setId = setOf(ids[0]), many = ids.length > 1;
   // as they are now: editing can go on meanwhile
   const docs = ids.map((id) => structuredClone(lib.card(id)!.doc));
-  const looks = looksOf(setId);
-  const names = uniqueNames(docs.map((d) => fileName(cardName(d), "card")), ".png");
-  if (docs.length === 1) return download(await png(await draw(docs[0]!, looks)), names[0]!);
-  const p = progress(`Exporting ${docs.length} cards…`);
-  const pool = new EncoderPool("image/png");
+  const looks = looksOf(setId), title = many ? fileName(lib.set(setId)!.name, "Card set") : fileName(cardName(docs[0]!), "card");
+  if (!many && format === "png") return download(await png(await draw(docs[0]!, looks)), `${title}.png`);
+  const p = progress(many ? `Exporting ${docs.length} cards…` : "Exporting the card…");
+  const pool = new EncoderPool(format === "png" ? "image/png" : "image/jpeg");
   try {
-    const files: Promise<Blob>[] = [];
+    const fonts = format === "png" ? null : await loadOutlines();
+    const cards: { width: number; height: number; image: Promise<Blob>; shapes: Shape[] }[] = [];
     for (const [i, doc] of docs.entries()) {
-      if (!p.update(`Exporting card ${i + 1} of ${docs.length}…`)) return;
-      const c = await draw(doc, looks);
-      files.push((await pool.encode(await createImageBitmap(c))).result);
+      if (!p.update(many ? `Exporting card ${i + 1} of ${docs.length}…` : "Exporting the card…")) return;
+      let text: ReturnType<typeof recordText> | undefined;
+      const c = await draw(doc, looks, fonts ? (ctx) => (text = recordText(ctx, fonts)) : undefined);
+      const { width, height } = c;
+      cards.push({ width, height, shapes: text?.finish() ?? [], image: (await pool.encode(await createImageBitmap(c))).result });
       c.width = 0;
     }
-    const zip = new Zip();
-    for (const [i, file] of files.entries()) await zip.add(names[i]!, await file);
-    if (!p.update("Saving…")) return;
-    download(zip.finish(), `${fileName(setName, "Card set")}.zip`);
+    if (format === "pdf") {
+      const pictures = await Promise.all(cards.map(async ({ width, height, image }) => ({ width, height, data: new Uint8Array(await (await image).arrayBuffer()) })));
+      const pages = cards.map(({ width, height, shapes }, i) => {
+        const k = CARD_MM.h / Math.max(width, height), page = new PdfPage(width * k, height * k); // real size
+        page.image(i, 0, 0, page.w, page.h);
+        page.shapes(shapes, 0, 0, k);
+        return page;
+      });
+      if (!p.update("Saving…")) return;
+      download(writePdf(pages, pictures), `${title}.pdf`);
+    } else {
+      const file = async (i: number): Promise<Blob> => {
+        const { width, height, image, shapes } = cards[i]!;
+        return format === "png" ? image : new Blob([writeSvg(cardName(docs[i]!), width, height, await dataUrl(await image), shapes)], { type: "image/svg+xml" });
+      };
+      if (!many) download(await file(0), `${title}.${format}`);
+      else {
+        const names = uniqueNames(docs.map((d) => fileName(cardName(d), "card")), `.${format}`), zip = new Zip();
+        for (const i of cards.keys()) await zip.add(names[i]!, await file(i));
+        if (!p.update("Saving…")) return;
+        download(zip.finish(), `${title}.zip`);
+      }
+    }
   } finally {
     pool.close();
     p.done();
   }
-  toast(`Exported ${docs.length} cards`);
+  toast(many ? `Exported ${docs.length} cards` : `Exported ${title}`);
+}
+
+function dataUrl(b: Blob): Promise<string> {
+  return new Promise((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result as string);
+    r.onerror = () => fail(new Error("Couldn't make the image."));
+    r.readAsDataURL(b);
+  });
 }
 
 /** Saves a PDF to print: these cards, or the whole set. */
@@ -495,20 +528,19 @@ function endTuning(): void {
   refresh();
 }
 
-/** `simple`: the color is all of the card, and only its banner color is taken over. */
-async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType, simple: boolean): Promise<void> {
+async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType): Promise<void> {
   const setId = setOf(), card = openId, { color1, color2 } = editor.doc;
   const names = (lib.set(setId)?.colors ?? []).map((c) => c.name);
   let name = "Own color";
   for (let i = 2; names.includes(name); i++) name = `Own color ${i}`;
-  const like = isOwnColor(from) ? structuredClone(looksOf()[from]!) : from in LANDSCAPE_LOOKS ? { ...LANDSCAPE_LOOKS[from as LandscapeType] } : await res.compositor.lookOf(from as ColorName);
+  const like = isOwnColor(from) ? looksOf()[from]! : from in LANDSCAPE_LOOKS ? LANDSCAPE_LOOKS[from as LandscapeType] : await res.compositor.lookOf(from as ColorName);
   if (openId !== card) return;
-  const look = simple ? simpleLook(like.banner) : like;
+  const look = simpleLook(like.banner);
   const color: OwnColor = { id: crypto.randomUUID(), name, look };
   await lib.putColor(setId, color);
   editor.change("New color", (d) => {
-    d[slot] = ownColorKey(color.id);
-    if (simple && shapeOf(d) === "portrait") d.color2 = "none";
+    if (slot === "color1" && shapeOf(d) === "portrait") chooseColor(d, ownColorKey(color.id));
+    else d[slot] = ownColorKey(color.id);
   });
   tune(color, true, () => {
     editor.change("Cancel new color", (d) => Object.assign(d, { color1, color2 }));
@@ -672,7 +704,7 @@ function quickSearch(): void {
       cmd("Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
       cmd("Export card as image", () => run(exportImage()), "Ctrl+Shift+E", "png save download"),
       ...(PRINTING ? [cmd("Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper")] : []),
-      cmd("Export card as…", () => run(exportAs([openId])), undefined, "save json zip text source git share editable single"),
+      cmd("Export…", () => run(exportAs([openId])), undefined, "save card svg pdf vector json zip text source git share editable single"),
       cmd("Save a version…", () => run(saveVersion()), undefined, "history draft"),
       cmd("Move card to another set…", () => moveCardsTo([openId])),
       cmd("Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
@@ -687,7 +719,7 @@ function quickSearch(): void {
     cmd("Duplicate set", () => run(duplicateSet(cur)), undefined, "copy"),
     cmd("Move set to folder…", () => run(fileSet(cur)), undefined, "group organize"),
     cmd("Delete set…", () => run(deleteSet(cur)), undefined, "remove"),
-    cmd("Export set…", () => run(exportSet()), undefined, "all images png zip download json text git editable single"),
+    cmd("Export set…", () => run(exportSet()), undefined, "all images png svg pdf vector zip download json text git editable single"),
     cmd("Check all cards", () => run(startCheck()), undefined, "problems wording missing"),
     cmd("Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
     cmd("Open set or card file…", () => run(openFiles()), "Ctrl+O", "import load json zip"),
@@ -814,7 +846,7 @@ function cardItems(ids: string[], keys: boolean): MenuItem[] {
     "line",
     ...(one || none ? [{ label: "Copy card image", hint: hint("Ctrl+Shift+C"), disabled: none, on: () => run(copyImage(ids)) }] : []),
     { label: imageText(ids.length || 1), hint: hint("Ctrl+Shift+E"), disabled: none, on: () => run(open ? exportImage() : exportCards(ids)) },
-    { label: `Export ${what} as…`, disabled: none, on: () => run(exportAs(ids)) },
+    { label: "Export…", disabled: none, on: () => run(exportAs(ids)) },
     ...(PRINTING ? [{ label: "Print…", disabled: none, on: () => run(printCards(ids)) }] : []),
     "line",
     { label: `Delete ${what}`, hint: overview.isOpen ? hint("Del") : undefined, danger: true, disabled: none, on: () => run(deleteCards(ids)) },
@@ -1110,32 +1142,27 @@ const isSetFile = (f: File) => f.name.toLowerCase().endsWith(SET_FILE_EXT);
 const PICTURE = /\.(png|jpe?g|webp|gif|avif|bmp|svg)$/i;
 const isCardFile = (f: File) => /\.(json|zip|dcgcard)$/i.test(f.name);
 
-/** Asks how to export some cards of a set, and does it. */
-async function exportAs(ids: string[]): Promise<void> {
-  const one = ids.length === 1;
-  const format = await askExport(`Export ${one ? cardName(lib.card(ids[0]!)!.doc) : `${ids.length} cards`}`, one ? "card" : "cards");
-  if (format) await exportIn(format, ids);
+/** The Export window. It starts with these cards, or without any with the whole set; the other is offered too. */
+async function exportAs(ids: string[], setId = setOf(ids[0])): Promise<void> {
+  const { name } = lib.set(setId)!, all = lib.cardsOf(setId).map((c) => c.id);
+  // for a set: the card that is open in it, or the ones selected
+  const cards = ids.length ? ids : setId === setOf() ? shownIds() : [];
+  const scopes = [
+    ...(cards.length ? [{ label: cards.length === 1 ? cardName(lib.card(cards[0]!)!.doc) : `${cards.length} selected cards`, count: cards.length, set: false }] : []),
+    { label: `Whole set: ${name} (${all.length === 1 ? "1 card" : `${all.length} cards`})`, count: all.length, set: true },
+  ];
+  const o = await askExport(scopes, ids.length ? 0 : scopes.length - 1);
+  if (!o) return;
+  const { format } = o, whole = scopes[o.scope]!.set, what = whole ? all : cards;
+  if (isImage(format)) return exportCards(what, format);
+  await flush();
+  const one = !whole && what.length === 1 ? cardName(lib.card(what[0]!)!.doc) : "", file = whole ? name : one || `${name} cards`;
+  if (format === "single") download(await (whole ? writeSetFile(lib, setId) : writeCardsFile(lib, what)), fileName(file, whole ? "Card set" : "Cards") + (whole ? SET_FILE_EXT : CARD_FILE_EXT));
+  else await downloadFiles(await (whole ? writeSetFiles(lib, setId) : writeCards(lib, what.map((id) => lib.card(id)!))), file);
+  toast(`Exported ${whole ? name : one || `${what.length} cards`}`);
 }
 
-async function exportIn(format: ExportFormat, ids: string[]): Promise<void> {
-  if (format === "image") return exportCards(ids);
-  await flush();
-  const one = ids.length === 1 ? cardName(lib.card(ids[0]!)!.doc) : "", name = one || `${lib.set(setOf(ids[0]))!.name} cards`;
-  if (format === "single") download(await writeCardsFile(lib, ids), fileName(name, "Cards") + CARD_FILE_EXT);
-  else await downloadFiles(await writeCards(lib, ids.map((id) => lib.card(id)!)), name);
-  toast(`Exported ${one || `${ids.length} cards`}`);
-}
-
-async function exportSet(id = setOf()): Promise<void> {
-  const { name } = lib.set(id)!;
-  const format = await askExport(`Export ${name}`, "set");
-  if (!format) return;
-  if (format === "image") return exportCards(lib.cardsOf(id).map((c) => c.id));
-  await flush();
-  if (format === "single") download(await writeSetFile(lib, id), fileName(name, "Card set") + SET_FILE_EXT);
-  else await downloadFiles(await writeSetFiles(lib, id), name);
-  toast(`Exported ${name}`);
-}
+const exportSet = (id = setOf()) => exportAs([], id);
 
 /** Editable files: one as it is, more in a ZIP file. */
 async function downloadFiles(files: NamedFile[], name: string): Promise<void> {
@@ -1143,18 +1170,6 @@ async function downloadFiles(files: NamedFile[], name: string): Promise<void> {
   const zip = new Zip();
   for (const f of files) await zip.add(f.name, f.blob);
   download(zip.finish(), `${fileName(name, "Cards")} (editable).zip`);
-}
-
-/** The formats beside Export as image: for the open card, or the ones selected in the overview. */
-function exportMenu(at: HTMLElement): void {
-  const ids = shownIds();
-  openMenu(at, [
-    { label: "Editable files", hint: "text and pictures", on: () => run(exportIn("editable", ids)) },
-    { label: "Single file", hint: "everything inside", on: () => run(exportIn("single", ids)) },
-    "line",
-    { label: "Export set…", on: () => run(exportSet()) },
-    { label: "Export guide", on: showExportGuide },
-  ]);
 }
 
 /** Opens card files, and the pictures chosen with them, into the set; or the sets, if there are any among them. */
@@ -1378,9 +1393,9 @@ function refresh(): void {
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
       art: shownArt,
       redraw: refresh,
-      newColor: (slot, from, simple) => {
+      newColor: (slot, from) => {
         pane.reset(); // the menu shows the color in use again
-        run(newColor(slot, from, simple));
+        run(newColor(slot, from));
       },
     }));
     const name = all ? lib.set(setId)!.name : cardName(editor.doc);
@@ -1439,7 +1454,7 @@ function menuActions(): MenuActions {
 const fileMenuNow = (): MenuItem[] => fileMenu({
   newCard: () => run(newCard()), startFromReal: chooseReal, newSet: () => run(newSet()),
   open: () => run(openFiles()), importOld: () => run(importOld()), save: (ask) => run(saveSet(ask)),
-  exportImage: () => run(exportShown()), exportAs: () => run(exportAs(shownIds())), exportSet: () => run(exportSet()),
+  exportImage: () => run(exportShown()), exportAs: () => run(exportAs(shownIds())),
   ...(PRINTING ? { print: () => run(printShown()) } : {}),
   deleted: () => run(openTrash()),
 }, shownIds().length);
@@ -1644,7 +1659,7 @@ async function init(): Promise<void> {
   $("copy").addEventListener("click", () => run(copyImage()));
   $("export").addEventListener("click", () => run(exportShown()));
   $("export-more").append(icon("down"));
-  $("export-more").addEventListener("click", () => exportMenu($("export-more")));
+  $("export-more").addEventListener("click", () => run(exportAs(shownIds())));
   for (const b of document.querySelectorAll("#topbar button")) b.addEventListener("pointerdown", (e) => e.preventDefault());
 
   artInput.addEventListener("change", () => {

@@ -2,7 +2,7 @@
 // change; controls that stay the same are updated in place, so a drag or a half-typed number isn't
 // interrupted. A value the user set (`own`) is marked, with a button that makes it automatic again.
 
-import { h, iconButton } from "./ui";
+import { h, icon, iconButton } from "./ui";
 
 interface Base {
   id: string;
@@ -41,21 +41,43 @@ export interface HintItem {
 export interface Section {
   title: string;
   controls: Control[];
+  /** Settings that few cards need: folded away, unless one of them is set by hand. */
+  more?: { label: string; controls: Control[] };
 }
+
+const PREF_MORE = "dcg.more";
+/** The folds the user opened (true) or closed (false). */
+const folds = (): Record<string, boolean> => {
+  try {
+    return (JSON.parse(localStorage.getItem(PREF_MORE) ?? "{}") ?? {}) as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+};
+const allOf = (s: Section): Control[] => [...s.controls, ...(s.more?.controls ?? [])];
+const isOwn = (c: Control): boolean => "own" in c && !!c.own;
 
 type Update = (c: Control) => void;
 
 /** What decides whether the controls must be rebuilt (rather than updated). */
-const shape = (s: Section[]) => JSON.stringify(s.map((x) => [x.title, x.controls.map((c) => [
+const shape = (s: Section[]) => JSON.stringify(s.map((x) => [x.title, x.controls.length, x.more?.label, allOf(x).map((c) => [
   c.id, c.type, "label" in c ? c.label : 0, "options" in c ? c.options : 0, c.type === "buttons" ? c.buttons.map((b) => b.label) : 0,
 ])]));
 
 export class ControlPane {
   private shape = "";
   private updates = new Map<string, Update>();
+  /** The fold the user is working in: it stays open. */
+  private busy = "";
 
   /** `after` runs once a control has been used. */
-  constructor(private readonly root: HTMLElement, private readonly after: () => void) {}
+  constructor(private readonly root: HTMLElement, private readonly after: () => void) {
+    for (const on of ["pointerdown", "focusin"]) {
+      document.addEventListener(on, ({ target }) => {
+        this.busy = (target instanceof Element && root.contains(target) && target.closest<HTMLElement>("details[open]")?.dataset.more) || "";
+      }, true);
+    }
+  }
 
   /** Builds the controls anew at the next `show`. */
   reset(): void {
@@ -67,9 +89,18 @@ export class ControlPane {
     if (k !== this.shape) {
       this.shape = k;
       this.updates.clear();
-      this.root.replaceChildren(...sections.map((s) => h("section", {}, h("h2", {}, s.title), ...s.controls.map((c) => this.build(c)))));
+      this.root.replaceChildren(...sections.map((s) => h("section", {}, h("h2", {}, s.title), ...s.controls.map((c) => this.build(c)), s.more ? this.fold(s.more) : null)));
     }
-    for (const s of sections) for (const c of s.controls) this.updates.get(c.id)!(c);
+    for (const s of sections) for (const c of allOf(s)) this.updates.get(c.id)!(c);
+    for (const { more } of sections) if (more) this.root.querySelector(`details[data-more="${more.label}"]`)?.classList.toggle("own", more.controls.some(isOwn));
+  }
+
+  private fold({ label, controls }: NonNullable<Section["more"]>): HTMLElement {
+    const head = h("summary", {}, icon("down"), label);
+    const d = h("details", { className: "more", open: this.busy === label || (folds()[label] ?? controls.some(isOwn)), data: { more: label } }, head, ...controls.map((c) => this.build(c)));
+    head.addEventListener("pointerdown", (e) => e.preventDefault()); // the card keeps the keyboard
+    head.addEventListener("click", () => localStorage.setItem(PREF_MORE, JSON.stringify({ ...folds(), [label]: !d.open })));
+    return d;
   }
 
   private build(first: Control): HTMLElement {

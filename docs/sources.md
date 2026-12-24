@@ -89,6 +89,8 @@ cards have no printing year in their file names yet and are not in `printings.js
 
 ## Fonts
 
+The app reads their outlines for SVG and PDF with [opentype.js](https://github.com/opentypejs/opentype.js) (MIT), loaded on the first such export.
+
 `fonts/` is git-ignored: the user holds the licenses. **Never commit them**; the published build
 bundles them instead (the user's decision). The app needs `Trajan Pro Bold.ttf`, `times.ttf`, `timesbd.ttf`, `timesi.ttf`,
 `timesbi.ttf` and `MinionStd-Black.otf`, and names any that are missing.

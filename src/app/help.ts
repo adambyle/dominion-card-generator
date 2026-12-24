@@ -42,7 +42,7 @@ export function showHelp(): void {
       h("li", {}, "Cards are saved in this browser. To keep a backup or use them elsewhere, save the set to a file (Ctrl+S)."),
       h("li", {}, "Deleted cards and sets can be brought back for 30 days: File → Recently deleted."),
       h("li", {}, "With many sets, put them in folders: click the name of the set, then Your sets."),
-      h("li", {}, "Cards and sets can be exported as images, as files to edit, or in a single file. See Help → Export guide.")),
+      h("li", {}, "Cards and sets can be exported as images (PNG, SVG or PDF), as files to edit, or in a single file. See Help → Export guide.")),
     h("h3", {}, "While typing"), table(TYPING),
     h("h3", {}, "Keyboard"), table(KEYS),
   ], "help");
@@ -73,12 +73,15 @@ const MARKUP: [string, string][] = [
 export function showExportGuide(): void {
   const p = (...text: Parameters<typeof h>[2][]) => h("p", {}, ...text), b = (t: string) => h("strong", {}, t);
   showPage("Export guide", [
-    p("Export as image and the arrow beside it export the open card. Export set…, below the list of cards, exports them all. For some of the cards, show all cards (Ctrl+G), select them and use the buttons at the top."),
+    p("Export as image saves the open card as a PNG at once. The arrow beside it, or Export… in the File menu, opens a window with all formats, for the card or the whole set. For some of the cards, show all cards (Ctrl+G) and select them first."),
     h("h3", {}, "Which format?"),
     h("ul", {},
-      h("li", {}, b("Image. "), "A PNG picture, to show or print. It can't be opened as a card again."),
+      h("li", {}, b("PNG image. "), "A picture that works everywhere, sharp enough to print. If you are unsure, take this one."),
+      h("li", {}, b("SVG. "), "For drawing programs such as Inkscape or Illustrator. The text is made of outlines and stays sharp at any size; the frame and the art are a picture, as they are in PNG."),
+      h("li", {}, b("PDF. "), "The same with a card to a page, at the size of real cards."),
+      h("li", {}, "None of these three can be opened as a card again. The next two can."),
       h("li", {}, b("Editable files. "), "A text file (.json) for each card, and its pictures as ordinary files. For editing cards outside the app, comparing changes, and version control such as Git. If there is more than one file, you get a ZIP. Sizes and places you changed by hand are kept; saved versions are not in it."),
-      h("li", {}, b("Single file. "), "Everything in one file, pictures and saved versions too: .dcgcard for cards, .dcgset for a set. For backups, and for sending cards to someone who uses this app. It isn't meant to be edited.")),
+      h("li", {}, b("Card or set file. "), "Everything in one file, pictures and saved versions too: .dcgcard for cards, .dcgset for a set. For backups, and for sending cards to someone who uses this app. It isn't meant to be edited.")),
     h("h3", {}, "Opening files again"),
     p("Drop the file on the window, or press Ctrl+O. Cards are added to the open set, and a set opens as a set. If you have them already, you can replace them or keep both."),
     p("If you unzipped the files, choose the .json files together with their pictures. For a whole set, choose everything in its folder, set.json included: it holds the set's name, the order of the cards and which are linked."),

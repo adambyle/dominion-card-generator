@@ -31,7 +31,6 @@ export interface FileActions {
   save(ask: boolean): void;
   exportImage(): void;
   exportAs(): void;
-  exportSet(): void;
   /** Only when printing is on. */
   print?(): void;
   deleted(): void;
@@ -56,8 +55,7 @@ export function fileMenu(act: FileActions, count: number): MenuItem[] {
     { label: "Save set as a new file…", hint: "Ctrl+Shift+S", on: () => act.save(true) },
     "line",
     { label: imageText(count || 1), hint: "Ctrl+Shift+E", disabled: !count, on: act.exportImage },
-    { label: `Export ${cardsText(count || 1)} as…`, disabled: !count, on: act.exportAs },
-    { label: "Export set…", on: act.exportSet },
+    { label: "Export…", on: act.exportAs },
     ...(act.print ? ["line", { label: "Print…", hint: "Ctrl+P", on: act.print }] satisfies MenuItem[] : []),
     "line",
     { label: "Recently deleted…", on: act.deleted },

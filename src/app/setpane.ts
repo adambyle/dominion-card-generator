@@ -38,7 +38,7 @@ export function inspectSet(set: SetRecord, cards: readonly CardRecord[], ids: st
       controls: [{
         id: "sel", type: "buttons", buttons: [
           ...(one ? [{ label: "Open", title: "Edit this card (Enter, or double-click it)", on: () => act.open(one) }] : []),
-          { label: "Export as…", title: "Save as an image, as text, or in one file", on: () => act.export(ids) },
+          { label: "Export…", title: "As an image, SVG or PDF, as text, or in one file", on: () => act.export(ids) },
           ...(act.print ? [{ label: "Print…", title: "Make a PDF to print (Ctrl+P)", on: () => act.print!(ids) }] : []),
           { label: "Duplicate", title: "Add copies to this set", on: () => act.duplicate(ids) },
           { label: "Move to…", title: "Move to another set", on: () => act.move(ids) },

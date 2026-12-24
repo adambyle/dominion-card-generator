@@ -92,7 +92,7 @@ export class Overview {
     resize();
     root.append(
       h("header", {}, this.title, h("label", { title: "How the cards are shown here. The order of the set stays; to change it, drag cards, or sort them from the menu of the card list" }, "Show by", this.sorter), this.apartLabel, size,
-        h("button", { title: "Save all cards of the set: as images, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"),
+        h("button", { title: "All cards of the set: as images, SVG or PDF, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"),
         h("button", { title: "Back to the card that was open (Esc)", onclick: () => act.close() }, "Back to card")),
       this.grid,
     );

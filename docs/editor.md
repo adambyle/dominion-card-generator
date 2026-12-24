@@ -23,13 +23,13 @@ in effect; an overridden one is highlighted and has a button that makes it autom
   Dominion, the use of AI, and where to report bugs. The overview covers them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
   room.
-- **Top**: the File, Edit, Insert, Card, Set, Preferences and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export (PNG).
+- **Top**: the File, Edit, Insert, Card, Set, Preferences and Help menus, undo, redo, name and save state, quick search, zoom, all cards, show or hide the panes, Copy image, Export as image (PNG) and, behind its arrow, the [Export window](#files).
 
 ## Menus
 
 - **File** (`fileMenu`) has everything that makes, opens, saves and exports: new card or set, start from a real card, open files,
   [import from shardofhonor's generator](card-files.md#cards-from-shardofhonors-generator), save the set, export, and [Recently deleted](#deleting-and-undoing). Exporting acts on the open card, or in
-  the overview on the selected ones.
+  the overview on the selected ones. There are two commands for it everywhere: *Export as image* makes a PNG at once, and *Export…* opens the window with all choices.
 - **Card** (`cardItems` in `main.ts`) has everything that can be done with whole cards: the open one, or the ones selected in the overview. The same items are in the ⋯
   and right-click menus of cards everywhere, and beside the card. **Set** (`setItems`) does the same for the set, as do ⋯ beside its name and in *Your sets*. A new operation
   goes into one of the two, never into a single menu.
@@ -97,7 +97,7 @@ a card.
 - **New cards start with** (`SetRecord.defaults`): a set icon, whether cost symbols stand level, an illustration credit and a copyright line. They
   are copied into a card when it is made. Cards that exist change only with *Use on all cards* or *Use on
   selected*, which is one undo step on each card.
-- *Export set…* asks for the format; the button at the top exports the selected cards as PNG images, in one ZIP file when there are several. Cards with the same name get a number.
+- *Export set…* opens the [Export window](#files) for the whole set; the button at the top exports the selected cards as PNG images, in one ZIP file when there are several. Cards with the same name get a number.
 - Ctrl+A selects all cards wherever the keyboard is, except in a text field.
 - Ctrl+Z here undoes what the message at the bottom offers to undo.
 
@@ -188,26 +188,26 @@ Cards can be made in any language; the app itself is English. `src/editor/langua
 - Not translated: wording suggestions, the types the check asks for, and the text made for linked cards.
 - Czech's `Vítězné body` can't be typed, as a space starts the next type; it can be read from a card file.
 
-## Simple and advanced colors
+## Card colors
 
-*Options* in the *Color* section and in the color tuner switches between the two; it is remembered for all cards (`localStorage`
-`dcg.colors`, simple at first).
+The *Color* section has one menu: automatic (by the types), the set's own colors, the real ones, and *New color…*. The color is that of the
+whole card (it sets `color1`, and `color2` to none). What few cards need is folded away under **More color options**:
 
-- **Simple**: one color for the whole card, a real one or an own one (it sets `color1`, and `color2` to none). The tuner has one color
-  to pick, with swatches, and the text box and lettering follow it. A new color starts on Action's neutral texture.
-- **Advanced**: two colors, how they share the box, and every value below.
-- **Both** have *Text box* (normal, or Night's black one, with any colors) and *Title lettering* and *Text lettering* (black or white). Landscapes have the lettering too.
-- *Two colors* (how they share the box) is only there when two colors do share it: not with one color or a black box.
-- Switching changes nothing on a card. One that has two colors by hand shows *Set in Advanced* until a color is chosen.
+- *Second color*, for a card of two colors. A chosen one stays when the first is changed. With a color chosen for the card, automatic means no second one.
+- *Two colors*: how they share the text box. Only there when they do share it: not with one color or a black box.
+- *Text box* (normal, or Night's black one, with any colors), *Title lettering* and *Text lettering* (black or white). Landscapes have only the lettering.
+
+A fold (`Section.more` in `controls.ts`) opens by itself while something in it is set by hand, and its name then has the color of
+changed settings. Opened or closed by the user, it stays so for all cards (`localStorage` `dcg.more`).
 
 ## Own colors
 
-*Color → New color…* (*Color 1* or *Color 2* in Advanced) makes a color for the set. In Advanced it starts as a copy of the color the card has, and
+*New color…* in the menu of either color makes a color for the set. It starts with the banner color the card has, on Action's neutral texture, and
 the properties pane becomes the **color tuner** while the card shows the result.
 
-- **Values** (in Advanced): banner color; which real color's texture, and how strong; the text box's edges, middle and edge
-  width; metal and wood; black or white lettering. While a landscape is open: banner, text box, metal and lettering.
-  The text box of landscapes is a value of its own (`wide`), so one color can serve both shapes. All but the banner color and texture are automatic until set.
+- **Values**: the banner color, with swatches; everything else follows it. Under *Fine tuning*: which real color's texture, and how strong; the
+  text box's edges, middle and edge width; metal and wood; black or white lettering. While a landscape is open: texture strength, text box, metal and lettering.
+  The text box of landscapes is a value of its own (`wide`), so one color can serve both shapes. What is set by hand stays when the banner color changes; ↺ makes it follow again.
 - Colors are picked with the browser's picker (which has an eyedropper) or typed as `#rrggbb`.
 - **Now / Before** compares with the color as it was when the tuner opened. Ctrl+Z and Ctrl+Y step through the
   changes to the color. *Cancel* puts everything back; a new color is then not made.
@@ -276,10 +276,13 @@ card's picture is slightly narrower than a real card; its black border fills the
 - **Set files** (`.dcgset`, JSON) hold a set with its cards, versions, links, art, own icons, own colors and defaults. Chrome and Edge write back to
   the same file; other browsers download a new one. Opening a file whose set is already in the library asks
   whether to replace it or keep both. A card that was moved to another set since then stays there too.
-- **Export** makes new files for handing out, in three formats: images (PNG), *editable files*, text with separate
-  pictures (`.json`, `.zip`), and a *single file* with everything inside (`.dcgcard`, `.dcgset`).
-  [card-files.md](card-files.md) describes them. The top bar exports the open or selected cards, with the other
-  formats behind its arrow; *Export set…* (below the card list and in the overview) and *Export as…* in the card menus ask in a dialog.
+- **Export** makes new files for handing out. The Export window (`export.ts`) asks *what*, the open or selected cards or the whole set, and as what:
+  PNG, SVG or PDF to look at or print, a *single file* with everything inside (`.dcgcard`, `.dcgset`), or *editable files*, text with separate
+  pictures (`.json`, `.zip`). [card-files.md](card-files.md) describes the last two. The format used last is offered first. *Export…* in the menus, the arrow in the top bar and
+  *Export set…* (below the card list and in the overview) all open it; the top bar's button makes a PNG at once.
+- **SVG and PDF** (`outlines.ts`) hold the text, dividing lines and numbers as outlines, over a JPEG of everything else; the fonts themselves aren't in the file. The card is drawn as
+  always, on a canvas whose text calls are written down instead of painted, so both look alike. Letters the card fonts don't have (Japanese), and text that a symbol lies over,
+  stay in the picture. A PDF has a card to a page, 91 mm high.
   *Save set to file* is separate: it keeps one `.dcgset` file up to date.
 - Art and own icons are stored once per picture under a hash of its bytes (`EditorDoc.art.id`, `icon: "own:<hash>"`). Pictures that nothing uses
   are removed at startup after a day.
@@ -309,9 +312,10 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/app/setpane.ts` | The properties pane for a set, as data |
 | `src/app/menus.ts`, `help.ts` | The File, Edit, Insert, Help and right-click menus as data, the help page and the export guide |
 | `src/app/start.ts` | The Getting started window |
-| `src/app/tuner.ts` | Simple or advanced colors, and the color tuner: the color being changed, its undo steps, its controls as data |
+| `src/app/tuner.ts` | The color tuner: the color being changed, its undo steps, its controls as data |
 | `src/app/palette.ts` | Quick search: ranking and the dialog |
-| `src/app/export.ts` | The export dialog |
+| `src/app/export.ts` | The Export window |
+| `src/app/outlines.ts` | Text as outlines, and the SVG writer |
 | `src/app/oldcards.ts` | Importing from shardofhonor's generator: its dialog, loading linked pictures, the list of what is missing |
 | `src/app/print.ts`, `pdf.ts` | The print dialog and sheets, and the PDF writer |
 | `src/app/zip.ts`, `encoder.ts` | ZIP files, and PNG and JPEG encoding in workers |

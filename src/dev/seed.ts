@@ -94,6 +94,10 @@ export async function seed(lib: Library): Promise<void> {
   await add(moon, { title: "Long Vigil", types: "Action - Duration", coin: 5, art: ["#c98544", "#59351f"], text: "At the start of your next turn, +1 Card and {coin:+2}." });
   await add(moon, { title: "Masked Guest", types: "Action - Attack", coin: 5, art: ["#7a3f4f", "#32202c"], text: "+2 Cards\n---\nEach other player discards down to 3 cards in hand.", more: { color1: rose, color2: "none" } });
   await add(moon, { title: "Tide Caller", types: "Action", coin: 4, art: ["#3f8f94", "#1d4a4f"], text: "+1 Card\n+2 Actions", more: { color1: ownColorKey(teal.id), color2: "none" } });
+  // more color options in use: a second color, white lettering; and a color with parts tuned by hand
+  await add(moon, { title: "Orchard Path", types: "Action", coin: 3, art: ["#a9c98a", "#6a8a3a"], text: "+1 Action\n+1 Buy", more: { color1: "victory", color2: "duration", boxStyle: "edges" } });
+  await lib.putColor(moon, { id: crypto.randomUUID(), name: "Ink", look: { texture: "night", banner: "#33405f", grain: 1.4, edge: "#6f7fa8", center: "#cfd6e6", metal: "#8c93a8" } });
+  await add(moon, { title: "Sealed Letter", types: "Action", coin: 4, art: ["#4b5a80", "#1f2638"], text: "+3 Cards\n---\nPut a card from your hand onto your deck.", more: { color1: ownColorKey(lib.set(moon)!.colors!.at(-1)!.id), color2: "none" } });
   const page = await add(moon, { title: "Stable Hand", types: "Action - Traveller", coin: 2, art: ["#90b5d1", "#6a7a3a"], text: "+1 Card\n+1 Action" });
   const rider = partnerOf(page.doc, "traveller", "Night Rider", lib.blankCard(moon));
   rider.elements = written("+2 Actions\n{coin:+1}");
@@ -120,6 +124,8 @@ export async function seed(lib: Library): Promise<void> {
   await add(odd, { title: "Rough Draft", types: "Action", coin: 4, text: "+2 card\n---\nPut a card from your hand in the graveyard" });
   await add(odd, { title: "Bottled Storm", types: "Action", coin: 3, potion: true, text: "+3 Cards\n+1 Action" });
   await add(odd, { title: "The Very Long Name of a Card", types: "Night - Duration - Attack", coin: 5, text: "Until your next turn, when another player gains a Treasure, they get {debt:+1}." });
+  // for SVG and PDF: letters that the card fonts don't have, a multiplier
+  await add(odd, { title: "Paper Lantern", types: "Treasure", coin: 5, art: ["#d98c5a", "#5a2f2a"], text: "{coin:×2}\n---\n+1 カードを引く\nYou may trash this. If you do, Taffy the Waiter’s office gives +1 Buy." });
   await add(odd, { title: "", types: "", text: "" });
   const alchemy = await set("Second try at Alchemy", "Ideas");
   await add(alchemy, { title: "Copper Still", types: "Action", coin: 2, potion: true, text: "+2 Cards" });
