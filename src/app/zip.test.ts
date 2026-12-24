@@ -6,8 +6,9 @@ import { crc32 as nodeCrc } from "node:zlib";
 import { expect, it } from "vitest";
 import { crc32, uniqueNames, unzip, Zip } from "./zip";
 
-// bsdtar comes with Windows and macOS; it checks every checksum
-const TAR = process.platform === "win32" ? "C:/Windows/System32/tar.exe" : "tar";
+// bsdtar comes with Windows and macOS; it checks every checksum. Linux has another tar, which can't read ZIP files:
+// there it is in the package libarchive-tools
+const TAR = process.platform === "win32" ? "C:/Windows/System32/tar.exe" : "bsdtar";
 
 it("computes checksums like zlib", () => {
   const bytes = new TextEncoder().encode("Moon Queen — 123456789");

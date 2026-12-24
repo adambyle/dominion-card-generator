@@ -37,6 +37,9 @@ jobs:
           done < ../.github/fonts.sha256
           sha256sum -c ../.github/fonts.sha256
 
+      - name: Get bsdtar, for the ZIP tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libarchive-tools
+
       - run: npm ci
 
       - name: Check, build and deploy
