@@ -32,8 +32,7 @@ export interface FileActions {
   importOld(): void;
   save(ask: boolean): void;
   exportAs(): void;
-  /** Only when printing is on. */
-  print?(): void;
+  print(): void;
   deleted(): void;
 }
 
@@ -54,7 +53,7 @@ export function fileMenu(act: FileActions): MenuItem[] {
     { label: "Save set as a new file…", hint: "Ctrl+Shift+S", on: () => act.save(true) },
     "line",
     { label: "Export…", hint: "Ctrl+Shift+E", on: act.exportAs },
-    ...(act.print ? ["line", { label: "Print…", hint: "Ctrl+P", on: act.print }] satisfies MenuItem[] : []),
+    { label: "Print…", hint: "Ctrl+P", on: act.print },
     "line",
     { label: "Recently deleted…", on: act.deleted },
   ];

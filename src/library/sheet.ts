@@ -3,25 +3,32 @@
 import { cardTypes, shapeOf, type EditorDoc } from "../editor/model";
 import type { CardRecord, Counts } from "./library";
 
+/** A real card. */
 export const CARD_MM = { w: 59, h: 91 };
+/** Card pixels in a millimeter. Cards are drawn like the wiki's scans: 600 dots per inch, without most of the black
+ *  margin. So a drawing is 53.3 x 85.3 mm, and lies in the middle of the card with 2.8 mm of black around it (measured
+ *  on a real card, docs/generator.md). */
+export const DPMM = 600 / 25.4;
 export const PAPERS = { a4: { name: "A4", w: 210, h: 297 }, letter: { name: "Letter", w: 215.9, h: 279.4 } };
 export type Paper = keyof typeof PAPERS;
 
 export interface SheetOptions {
   paper: Paper;
-  /** Black around each card beyond where it is cut, or 0. */
+  /** More of each side beyond where it is cut, or 0. */
   bleed: number;
-  /** Lines in the margin that show where to cut. */
-  marks: boolean;
 }
 
 /** Most printers can't print closer to the edge. */
-const MARGIN = 3;
+const MARGIN = 5;
 
 export interface Grid {
-  /** Page size, turned to hold the most cards. */
+  /** The page, always upright. */
   w: number;
   h: number;
+  /** Whether portrait cards lie on their side, as more fit then. */
+  lying: boolean;
+  /** The size of a card as it lies here. */
+  card: { w: number; h: number };
   /** The cards' cut edges. */
   xs: number[];
   ys: number[];
@@ -29,14 +36,16 @@ export interface Grid {
 
 export function gridFor({ paper, bleed }: SheetOptions): Grid {
   const { w, h } = PAPERS[paper];
-  const step = { x: CARD_MM.w + 2 * bleed, y: CARD_MM.h + 2 * bleed };
-  const fit = (pw: number, ph: number) => {
-    const nx = Math.floor((pw - 2 * MARGIN) / step.x), ny = Math.floor((ph - 2 * MARGIN) / step.y);
-    const at = (n: number, size: number, s: number) => Array.from({ length: n }, (_, i) => (size - n * s) / 2 + i * s + bleed);
-    return { w: pw, h: ph, xs: at(nx, pw, step.x), ys: at(ny, ph, step.y) };
+  const fit = (lying: boolean): Grid => {
+    const card = lying ? { w: CARD_MM.h, h: CARD_MM.w } : CARD_MM;
+    const at = (room: number, size: number) => {
+      const s = size + 2 * bleed, n = Math.floor((room - 2 * MARGIN) / s);
+      return Array.from({ length: n }, (_, i) => (room - n * s) / 2 + i * s + bleed);
+    };
+    return { w, h, lying, card, xs: at(w, card.w), ys: at(h, card.h) };
   };
-  const [tall, wide] = [fit(w, h), fit(h, w)];
-  return wide.xs.length * wide.ys.length > tall.xs.length * tall.ys.length ? wide : tall;
+  const [up, lying] = [fit(false), fit(true)];
+  return perPage(lying) > perPage(up) ? lying : up;
 }
 
 export const perPage = (g: Grid): number => g.xs.length * g.ys.length;
@@ -65,9 +74,22 @@ export function usualCopies(c: CardRecord, all: readonly CardRecord[], counts?: 
   if (backs.has(c.id)) return 0;
   const has = (x: CardRecord, type: string) => cardTypes(x.doc).includes(type);
   const line = group.filter((x) => has(x, "Traveller") && !backs.has(x.id));
-  if (line.length > 1 && line.includes(c)) return copiesInGame(c.doc, 1, line[0] === c ? counts : { ...counts, standard: Math.ceil((counts?.standard ?? COUNTS.standard) / 2) });
+  // by id: `c` may be a newer state of the one in the list
+  const isIt = (x: CardRecord) => x.id === c.id;
+  if (line.length > 1 && line.some(isIt)) return copiesInGame(c.doc, 1, isIt(line[0]!) ? counts : { ...counts, standard: Math.ceil((counts?.standard ?? COUNTS.standard) / 2) });
   const pile = group.filter((x) => !has(x, "Heirloom") && !has(x, "Traveller") && !backs.has(x.id) && shapeOf(x.doc) === "portrait");
-  return copiesInGame(c.doc, line.length || !pile.includes(c) ? 1 : pile.length, counts);
+  return copiesInGame(c.doc, line.length || !pile.some(isIt) ? 1 : pile.length, counts);
+}
+
+/** Types of cards that are not in a Kingdom pile. */
+const NOT_KINGDOM = ["Heirloom", "Shelter", "Reward", "Prize", "Loot", "Spirit", "Zombie", "Ruins", "Curse"];
+
+/** The Kingdom piles that these cards are from, each by its first card: a split pile or a Traveller line is one pile.
+ *  That card is on the pile's randomizer. */
+export function kingdomPiles(cards: readonly CardRecord[], all: readonly CardRecord[]): CardRecord[] {
+  const backs = new Set(all.map((x) => x.reverse));
+  const inPile = (x: CardRecord) => !backs.has(x.id) && shapeOf(x.doc) === "portrait" && !cardTypes(x.doc).some((t) => NOT_KINGDOM.includes(t));
+  return [...new Set(cards.filter(inPile).map((c) => (c.link && all.find((x) => x.link === c.link && inPile(x))) || c))];
 }
 
 /** The copies of each card: its own number, or the usual one; or (`copies`) the same number of all. */

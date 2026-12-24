@@ -29,6 +29,7 @@ export interface OverviewActions {
   /** The selection changed. */
   onSelect(): void;
   onTab(): void;
+  print(): void;
 }
 
 interface Tile {
@@ -68,6 +69,7 @@ export class Overview {
   tab: Tab = "cards";
   /** What only the Cards tab has. */
   private readonly forCards: HTMLElement[];
+  private readonly print: HTMLElement;
 
   /** `bar`: the strip above, where the controls go. `pages`: the other tabs. */
   constructor(private readonly root: HTMLElement, bar: HTMLElement, private readonly pages: Record<Exclude<Tab, "cards">, HTMLElement>, private readonly act: OverviewActions) {
@@ -102,7 +104,8 @@ export class Overview {
     const by = h("label", { title: "How the cards are shown here. The order of the set stays; to change it, drag cards, or use Sort cards in the Set menu" }, "Show by", this.sorter);
     const apart = h("span", {}, this.apartLabel);
     this.forCards = [by, apart, size, this.grid];
-    this.tools.append(this.title, by, apart, size);
+    this.print = h("button", { className: "primary", title: "Save sheets to cut out, or pictures for a printing service (Ctrl+P)", onclick: () => act.print() }, "Print…");
+    this.tools.append(this.title, by, apart, size, this.print);
     bar.append(this.tools);
     root.append(this.grid, pages.style, pages.print);
     this.grid.setAttribute("role", "listbox");
@@ -166,7 +169,7 @@ export class Overview {
     this.tab = tab;
     for (const el of this.forCards) el.hidden = tab !== "cards";
     this.pages.style.hidden = tab !== "style";
-    this.pages.print.hidden = tab !== "print";
+    this.pages.print.hidden = this.print.hidden = tab !== "print";
     this.root.scrollTop = 0;
     this.marks();
   }

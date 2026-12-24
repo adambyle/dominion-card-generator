@@ -10,7 +10,8 @@ import { chooseColor, inspect } from "./app/inspector";
 import { Sidebar } from "./app/sidebar";
 import { EncoderPool } from "./app/encoder";
 import { openPalette, type Entry } from "./app/palette";
-import { askPrint, makeSheets, PRINTING } from "./app/print";
+import { face } from "./app/faces";
+import { askPrint, dominionBack, makePrint, RANDOMIZER_BACK, type DrawFace, type Job, type Scope } from "./app/print";
 import { PrintPage, StylePage, type PileRow } from "./app/setpage";
 import { inspectSet } from "./app/setpane";
 import { showSets, showTrash, trashName } from "./app/setlist";
@@ -21,7 +22,7 @@ import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, type MenuActio
 import { askExport, isImage, type ImageFormat } from "./app/export";
 import { loadOutlines, recordText, writeSvg, type Shape } from "./app/outlines";
 import { PdfPage, writePdf } from "./app/pdf";
-import { helpMenu, showExportGuide, showHelp } from "./app/help";
+import { helpMenu, showExportGuide, showHelp, showPrintGuide } from "./app/help";
 import { askOldFile, getPictures, showLost, type Lost } from "./app/oldcards";
 import { Overview, THUMB, type Tab } from "./app/overview";
 import { Views, type View } from "./app/views";
@@ -39,7 +40,7 @@ import { memoryStore, openStore } from "./library/db";
 import { mention, partnerOf, scrollName, type Partner } from "./library/partners";
 import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
-import { CARD_MM, copiesOf, usualCopies } from "./library/sheet";
+import { CARD_MM, copiesOf, DPMM, kingdomPiles, usualCopies } from "./library/sheet";
 import { arrange } from "./library/stats";
 import { applyDefaults, byFolder, cardName, Library, sameType, symbolKey, TRASH_DAYS, type Bundle, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
@@ -328,9 +329,12 @@ async function exportCards(ids: string[], format: ImageFormat = "png"): Promise<
     if (format === "pdf") {
       const pictures = await Promise.all(cards.map(async ({ width, height, image }) => ({ width, height, data: new Uint8Array(await (await image).arrayBuffer()) })));
       const pages = cards.map(({ width, height, shapes }, i) => {
-        const k = CARD_MM.h / Math.max(width, height), page = new PdfPage(width * k, height * k); // real size
-        page.image(i, 0, 0, page.w, page.h);
-        page.shapes(shapes, 0, 0, k);
+        // a whole card at its real size, with the black margin that the drawing leaves out
+        const [w, high] = width > height ? [CARD_MM.h, CARD_MM.w] : [CARD_MM.w, CARD_MM.h], [x, y] = [(w - width / DPMM) / 2, (high - height / DPMM) / 2];
+        const page = new PdfPage(w, high);
+        page.box(0, 0, w, high);
+        page.image(i, x, y, width / DPMM, height / DPMM);
+        page.shapes(shapes, x, y, 1 / DPMM);
         return page;
       });
       if (!p.update("Saving…")) return;
@@ -364,29 +368,70 @@ function dataUrl(b: Blob): Promise<string> {
   });
 }
 
-/** Saves a PDF to print: these cards, or the whole set. */
-async function printCards(ids?: string[]): Promise<void> {
+/** Cards to print, with what is on their backs. A card that is the back of another is printed with that one. */
+function printJobs(ids: readonly string[]): Job[] {
+  const fronts = [...new Set(ids.map((id) => lib.frontOf(id)?.id ?? id))];
+  return fronts.map((id): Job => {
+    const c = lib.card(id)!, side = shapeOf(c.doc), kind = backKind(id), picture = kind === "own" ? c.doc.back : lib.set(c.setId)?.backs?.[side];
+    return {
+      name: cardName(c.doc), land: side === "landscape", copies: c.doc.copies ?? pileOf(id).usualCopies ?? 1, front: `card:${id}`,
+      back: kind === "card" ? `card:${lib.reverseOf(id)!.id}` : kind === "self" ? `card:${id}` : kind === "dominion" ? dominionBack(side === "landscape") : `${side}:${picture}`,
+    };
+  });
+}
+
+/** What the Print window offers for these cards. A pile whose cards are all left out (0 copies) has no randomizer. */
+function printScope(label: string, ids: readonly string[]): Scope {
+  const jobs = printJobs(ids), cards = jobs.filter((j) => j.copies > 0).map((j) => lib.card(j.front.slice(5))!);
+  const piles = kingdomPiles(cards, lib.cardsOf(setOf()));
+  return { label, jobs, randomizers: piles.map((c) => ({ name: `${cardName(c.doc)} (randomizer)`, front: `card:${c.id}`, back: RANDOMIZER_BACK, land: false, copies: 1 })) };
+}
+
+/** Draws the sides that `printJobs` names, from the cards as they are now: editing can go on meanwhile. */
+function sideDrawer(jobs: readonly Job[]): DrawFace {
+  const looks = styleOf(), docs = new Map(jobs.flatMap((j) => [j.front, j.back]).filter((s) => s.startsWith("card:")).map((s) => [s, structuredClone(lib.card(s.slice(5))!.doc)]));
+  return async (side, bleed) => {
+    const doc = docs.get(side);
+    if (doc) return face(await draw(doc, looks), { drawing: true, land: shapeOf(doc) === "landscape", bleed });
+    const at = side.indexOf(":"), [kind, of] = [side.slice(0, at), side.slice(at + 1)];
+    if (kind === "dominion") return face(await dominionPicture(of as keyof typeof DOMINION_BACKS), { drawing: false, land: of === "landscape", bleed });
+    const picture = await artFor(of);
+    if (!picture) throw new Error("The picture of a card back is missing. Choose it again in the Print view.");
+    return face(picture, { drawing: false, land: kind === "landscape", bleed });
+  };
+}
+
+async function dominionPicture(side: keyof typeof DOMINION_BACKS): Promise<ImageBitmap> {
+  const r = await fetch(DOMINION_BACKS[side]);
+  if (!r.ok) throw new Error("Couldn't load the Dominion back. Check your connection.");
+  return createImageBitmap(await r.blob());
+}
+
+/** The Print window. It starts with these cards, or without any with the whole set; the other is offered too. */
+async function printCards(ids: string[] = []): Promise<void> {
   await flush();
-  const all = lib.cardsOf(setOf()), setName = lib.set(setOf())!.name;
-  const cards = all.filter((c) => !ids || ids.includes(c.id));
-  const o = await askPrint(cards, all);
+  const set = lib.set(setOf())!, all = lib.cardsOf(set.id).map((c) => c.id), cards = ids.length ? ids : shownIds();
+  const scopes = [
+    ...(cards.length && cards.length < all.length ? [printScope(cards.length === 1 ? cardName(lib.card(cards[0]!)!.doc) : `${cards.length} selected cards`, cards)] : []),
+    printScope(`Whole set: ${set.name}`, all),
+  ];
+  const at = ids.length ? 0 : scopes.length - 1, name = (i: number) => (i < scopes.length - 1 && cards.length === 1 ? scopes[i]!.label : set.name);
+  const o = await askPrint(scopes, at);
   if (!o) return;
-  const copies = copiesOf(cards, all, o.copies, lib.set(setOf())!.counts), looks = styleOf();
-  const jobs = cards.map((c, i) => ({ doc: structuredClone(c.doc), copies: copies[i]! }));
-  const p = progress("Making the sheets…");
-  let pdf: Blob | null;
+  const which = scopes.findIndex((x) => x === o.scope), home = o.options.way === "home", p = progress("Drawing the cards…");
+  let file: Blob | null;
   try {
-    pdf = await makeSheets(jobs, o, (doc) => draw(doc, looks), (i) => p.update(`Drawing card ${i + 1} of ${jobs.length}…`));
+    file = await makePrint(o.jobs, o.options, sideDrawer(o.jobs), (i, of) => p.update(`Drawing ${i + 1} of ${of}…`));
   } finally {
     p.done();
   }
-  if (!pdf) return;
-  download(pdf, `${fileName(jobs.length === 1 ? cardName(jobs[0]!.doc) : setName, "Cards")}.pdf`);
-  toast("Saved the sheets. Print them at 100% size.");
+  if (!file) return;
+  download(file, `${fileName(name(which), "Cards")} (print).${home ? "pdf" : "zip"}`);
+  toast(home ? "Saved the sheets. Print them at 100% size." : "Saved the pictures", { label: "Printing guide", on: showPrintGuide });
 }
 
-/** What Print means now: the open card, or in the overview the selected cards (all when it's one or none). */
-const printShown = () => printCards(!overview.isOpen ? [openId] : overview.ids.length > 1 ? overview.ids : undefined);
+/** What Print means now: the open card, the cards selected in All cards (the set when it's one or none), or the set. */
+const printShown = () => printCards(!overview.isOpen ? [openId] : overview.tab === "cards" && overview.ids.length > 1 ? overview.ids : []);
 
 // --- checking a set ------------------------------------------------------------------------------------
 
@@ -724,7 +769,7 @@ function pileOf(id: string): { usualCopies: number | null; back: string; frontNa
   return { usualCopies: usualCopies({ ...c, doc }, lib.cardsOf(c.setId).map((x) => (x.id === id ? { ...x, doc } : x)), set.counts), back: BACK_NAMES[backKind(id)] };
 }
 
-/** Small pictures of whole cards, for the back of another. */
+/** Small pictures of whole cards, black margin included, as a back has it too. */
 const cardPictures = new Map<string, { key: string; url: string }>();
 let picturing = Promise.resolve();
 /** The address of a card's picture, "" until it is drawn. */
@@ -735,8 +780,8 @@ function cardPicture(id: string): string {
   cardPictures.set(id, now);
   picturing = picturing.then(async () => {
     if (cardPictures.get(id) !== now) return; // it has changed again
-    const c = h("canvas");
-    await drawThumb(doc, c);
+    const c = h("canvas", { width: Math.round(THUMB * (shapeOf(doc) === "landscape" ? 1 : CARD_MM.w / CARD_MM.h)), height: Math.round(THUMB * (shapeOf(doc) === "landscape" ? CARD_MM.w / CARD_MM.h : 1)) });
+    drawScaled(c.getContext("2d")!, face(await draw(doc), { drawing: true, land: shapeOf(doc) === "landscape", bleed: 0 }), 0, 0, c.width, c.height);
     const old = now.url;
     now.url = URL.createObjectURL(await png(c));
     if (old) URL.revokeObjectURL(old);
@@ -745,7 +790,7 @@ function cardPicture(id: string): string {
   return now.url;
 }
 
-const DOMINION_BACKS = { portrait: `${ASSET_BASE}/backs/portrait.jpg`, landscape: `${ASSET_BASE}/backs/landscape.jpg` };
+const DOMINION_BACKS = { portrait: `${ASSET_BASE}/backs/portrait.jpg`, landscape: `${ASSET_BASE}/backs/landscape.jpg`, randomizer: `${ASSET_BASE}/backs/randomizer.jpg` };
 /** The picture of the set's back, or of the usual one. */
 function setBackSrc(side: "portrait" | "landscape", setId = setOf()): string {
   const own = lib.set(setId)?.backs?.[side];
@@ -790,7 +835,7 @@ const ghost = h("button", { id: "reverse", hidden: true, onclick: () => {
 function placeGhost(): void {
   const kind = !openId || detached || overview?.isOpen || !lib.card(openId) ? null : backKind(openId);
   const src = kind === "own" || kind === "card" ? backSrc(openId) : "";
-  const card = canvas.getBoundingClientRect(), view = stage.getBoundingClientRect(), ratio = canvas.width / canvas.height;
+  const card = canvas.getBoundingClientRect(), view = stage.getBoundingClientRect(), ratio = canvas.width > canvas.height ? CARD_MM.h / CARD_MM.w : CARD_MM.w / CARD_MM.h;
   // the strip of symbols is right beside the card
   const left = card.right + 62, top = card.bottom + 34;
   const beside = Math.min(view.right - left - 24, card.width * 0.45, 190), below = Math.min(view.bottom - top - 20, card.height * 0.5) * ratio;
@@ -1020,7 +1065,7 @@ function quickSearch(): void {
     ...(all ? [] : [
       cmd("Insert a dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
       cmd("Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
-      ...(PRINTING ? [cmd("Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper")] : []),
+      cmd("Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper"),
       cmd("Export card…", () => run(exportAs([openId])), "Ctrl+Shift+E", "save download image png svg pdf vector json zip text source git share editable single"),
       cmd("Save a version…", () => run(saveVersion()), undefined, "history draft"),
       cmd("Move card to another set…", () => moveCardsTo([openId])),
@@ -1031,7 +1076,7 @@ function quickSearch(): void {
       cmd("Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
       cmd("Make the other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
     ]),
-    ...(PRINTING ? [cmd("Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper")] : []),
+    cmd("Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper"),
     cmd("Sort cards…", () => run(chooseSort()), undefined, "order arrange name cost type"),
     cmd("Manage sets and folders…", manageSets, undefined, "your sets rename list"),
     cmd("Rename set…", () => run(renameSet(cur))),
@@ -1165,7 +1210,7 @@ function cardItems(ids: string[], keys: boolean): MenuItem[] {
     "line",
     ...(one || none ? [{ label: "Copy card image", hint: hint("Ctrl+Shift+C"), disabled: none, on: () => run(copyImage(ids)) }] : []),
     { label: "Export…", hint: hint("Ctrl+Shift+E"), disabled: none, on: () => run(exportAs(ids)) },
-    ...(PRINTING ? [{ label: "Print…", disabled: none, on: () => run(printCards(ids)) }] : []),
+    { label: "Print…", hint: hint("Ctrl+P"), disabled: none, on: () => run(printCards(ids)) },
     "line",
     { label: `Delete ${what}`, hint: overview.isOpen ? hint("Del") : undefined, danger: true, disabled: none, on: () => run(deleteCards(ids)) },
   ];
@@ -1836,7 +1881,7 @@ const fileMenuNow = (): MenuItem[] => fileMenu({
   newCard: () => run(newCard()), startFromReal: chooseReal, newSet: () => run(newSet()),
   open: () => run(openFiles()), importOld: () => run(importOld()), save: (ask) => run(saveSet(ask)),
   exportAs: () => run(exportShown()),
-  ...(PRINTING ? { print: () => run(printShown()) } : {}),
+  print: () => run(printShown()),
   deleted: () => run(openTrash()),
 });
 
@@ -1867,7 +1912,7 @@ function onKey(e: KeyboardEvent): void {
   const keys: Record<string, () => void> = {
     s: () => run(saveSet(false)), "shift+s": () => run(saveSet(true)), o: () => run(openFiles()),
     "shift+c": () => run(copyImage()), "shift+e": () => run(exportShown()),
-    "\\": togglePanes, g: toggleOverview, k: quickSearch, ...(PRINTING ? { p: () => run(printShown()) } : {}),
+    "\\": togglePanes, g: toggleOverview, k: quickSearch, p: () => run(printShown()),
     ...(overview.isOpen ? {} : {
       "0": () => viewport.set("fit"), "1": () => viewport.set(1),
     "=": () => viewport.step(1), "shift++": () => viewport.step(1), "+": () => viewport.step(1), "-": () => viewport.step(-1),
@@ -2019,6 +2064,7 @@ async function init(): Promise<void> {
     move: (ids, i) => run(reorder(ids, i)),
     remove: (ids) => run(deleteCards(ids)),
     look: lookOf,
+    print: () => run(printCards()),
     draw: drawThumb,
     onSelect: refresh,
     onTab: () => {

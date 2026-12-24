@@ -90,6 +90,12 @@ include Traveller, or `CardDoc.arrow`); lists; all set icons.
 **Small known differences from print**: Sacrifice's aligned second column (the user said not now), Gold
 Mine's larger debt number, and brightness differences between print runs.
 
+## Size of a printed card
+
+A card is 59 × 91 mm. The drawing, 1260 × 2016 pixels, is at 600 dpi: 53.3 × 85.3 mm, without the black margin of 2.8 mm on all sides that a real card has. The editor and exported pictures show the drawing;
+printing, the PDF export and the views of both sides show the whole card (`CARD_MM` and `DPMM` in `sheet.ts`, `face` in `src/app/faces.ts`). Measured on a scan of a real card, the content of a printed front is
+within 0.4 mm of it at every edge.
+
 ## Building
 
 `npm run build` writes a self-contained site to `dist/` (git-ignored, since it includes the fonts): the

@@ -179,7 +179,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   }
   out.push({ title: "Card", controls: card });
   const pile: Control[] = [
-    { id: "back.picture", type: "picture", src: act.backSrc, alt: "Its other side", title: "Show both sides", tall: true, on: () => act.showSides() },
+    { id: "back.picture", type: "picture", src: act.backSrc, alt: "Its other side", title: "Show both sides", card: shapeOf(doc), on: () => act.showSides() },
     { id: "back", type: "buttons", buttons: [{ label: act.back, title: "Choose what is on the back", menu: true, on: act.backMenu }] },
   ];
   if (act.usualCopies === null) pile.push({ id: "back-of", type: "note", text: `This card is the back of ${act.frontName}.` });

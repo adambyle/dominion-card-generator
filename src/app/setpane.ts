@@ -98,9 +98,9 @@ function printSections(set: SetRecord, act: SetPaneActions): Section[] {
   const back = (side: "portrait" | "landscape", title: string): Section => {
     const id = set.backs?.[side];
     return { title, controls: [
-      { id: `back.${side}`, type: "picture", src: act.backSrc(side), alt: title, tall: true },
+      { id: `back.${side}`, type: "picture", src: act.backSrc(side), alt: title, card: side },
       { id: `back.${side}.do`, type: "buttons", buttons: [
-        { label: id ? "Replace…" : "Custom…", title: "A picture of the whole back", on: () => act.chooseBack(side) },
+        { label: id ? "Replace…" : "Custom…", title: "A picture of the whole back, 59 × 91 mm. It is cut to that shape", on: () => act.chooseBack(side) },
         ...(id ? [{ label: "Remove", title: "Use the Dominion back", danger: true, on: () => act.removeBack(side) }] : []),
       ] },
     ] };

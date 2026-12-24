@@ -39,11 +39,12 @@ export class PdfPage {
     this.ops.push(`0.25 w 0 G ${n(x0 * PT)} ${n((this.h - y0) * PT)} m ${n(x1 * PT)} ${n((this.h - y1) * PT)} l S`);
   }
 
-  /** Puts a picture (its index in the file) into a rectangle, on its side with `turned`: its top to the right. */
-  image(i: number, x: number, y: number, w: number, h: number, turned = false): void {
+  /** Puts a picture (its index in the file) into a rectangle, on its side with `turn`:
+   *  its top to the right (1) or to the left (-1). */
+  image(i: number, x: number, y: number, w: number, h: number, turn: 0 | 1 | -1 = 0): void {
     this.pictures.add(i);
     const [X, Y, W, H] = [x * PT, (this.h - y - h) * PT, w * PT, h * PT];
-    const m = turned ? [0, -H, W, 0, X, Y + H] : [W, 0, 0, H, X, Y];
+    const m = turn === 1 ? [0, -H, W, 0, X, Y + H] : turn ? [0, H, -W, 0, X + W, Y] : [W, 0, 0, H, X, Y];
     this.ops.push(`q ${m.map(n).join(" ")} cm /P${i} Do Q`);
   }
 }

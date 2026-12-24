@@ -5,6 +5,7 @@ import { OVERPAY } from "../editor/shortcuts";
 import { cardTypes, isEmpty, plain, shapeOf, type EditorDoc, type FieldId } from "../editor/model";
 import type { RenderInfo } from "../render/info";
 import { NO_COST } from "./realcards";
+import { DPMM } from "./sheet";
 
 export interface Issue {
   text: string;
@@ -14,8 +15,8 @@ export interface Issue {
   key?: string;
 }
 
-/** Card pixels per inch at print size: the card's picture is 91 mm high, or wide. */
-const DPI = 2016 / (91 / 25.4);
+/** Card pixels per inch at print size. */
+const DPI = DPMM * 25.4;
 /** Below this a picture looks soft at the size of a real card. */
 const MIN_DPI = 200;
 

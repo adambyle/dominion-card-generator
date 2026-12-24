@@ -138,7 +138,7 @@ How many of each card there are, and what is on the back.
   - *Custom (this card)*: a picture for one card (its id in `EditorDoc.back`). Choosing it again replaces the picture.
   - *Double-sided (self)*: the card again (`back: "self"`).
   - *Double-sided (other card)*: another card of the same shape (`CardRecord.reverse`). The two are linked, and the one on the back has no copies of its own.
-- The eye shows the front and back side by side; so does the picture of the back in the pane of a card.
+- The eye shows the front and back side by side, as whole cards with their margin and round corners; so does the picture of the back in the pane of a card.
 - **Beside the open card** its back shows faintly as *REVERSE* when it is a picture of the card's own or another card, if there is room (`placeGhost`). A click opens that card, or shows both sides.
 
 ## Editing on the card
@@ -179,6 +179,7 @@ How many of each card there are, and what is on the back.
 | Ctrl+K | quick search: cards, commands, real cards |
 | Ctrl+G | all cards of the set, and back |
 | Ctrl+Shift+C, Ctrl+Shift+E | copy the image, export |
+| Ctrl+P | print |
 | Ctrl+S, Ctrl+Shift+S, Ctrl+O | save the set to its file, to a new file, open a set or card file |
 | Ctrl+0, Ctrl+1, Ctrl+= / - | fit, 100%, zoom |
 | Ctrl+\\ | show or hide the panes |
@@ -288,12 +289,23 @@ The *Check* section of the properties pane:
 - *Check all cards* (Set menu, or the pane beside All cards) lists what it finds in the whole set, and titles used twice. The list
   follows changes until another set is checked.
 
-## Printing (hidden)
+## Printing
 
-Built, but hidden for now by the user's decision: `PRINTING` in `src/app/print.ts` brings back the menu entries and
-Ctrl+P. *Print* makes a PDF with cards at 59 × 91 mm, nine to a page on A4 or Letter without extra black. Landscapes lie on their side.
-Options: paper, copies (a number, or those of the [Print view](#print)), cut marks, 2 mm of black around each card. The
-card's picture is slightly narrower than a real card; its black border fills the rest.
+*Print…* (Ctrl+P, the File and Card menus, and the Print view) prints the open card, the selected cards or the set, with the copies and backs of the [Print view](#print) or one of each.
+A card that is the back of another is printed with that one. The [size of a card](generator.md#size-of-a-printed-card) is the same everywhere: 59 × 91 mm, black margin included (`src/app/faces.ts`).
+
+- **At home** (`layOut` in `print.ts`): a PDF with nine cards to a sheet of A4, or eight lying on their side on Letter (`gridFor` in `sheet.ts`), 5 mm or more from the edge of the paper. Options: cut marks (on the
+  fronts), and 2 mm of bleed around each card.
+  - *Backs*: after each sheet, for two-sided printing; after all the fronts, to put the paper in again; or none.
+  - Pages are always upright, for printers that flip on the long edge: a back is mirrored left to right, so it lies behind its own card. A card lying on its side has its top to the right on the front and to the
+    left on the back; turned over like a page of a book, both sides are upright.
+- **With a printing service** (`pictureFiles`): a ZIP with JPEGs of 65 × 97 mm (1536 × 2292 pixels, 600 dpi): the card and 3 mm of bleed. That is twice what MeinSpiel asks for, and fits the 1/8 inch of
+  MakePlayingCards to a sixth of a millimeter. Folders `fronts` and `backs` have the same names, numbered in the order of the set, with the number of copies in the name; *A file for each copy* repeats them
+  instead. If all backs are the same, there is one `back.jpg`. Landscapes lie on their side, as on a sheet.
+- **Pictures as backs** cover the whole card, cut to its shape, and are mirrored at the edges for the bleed.
+- **Randomizers** (an option, off at first): one more card for each Kingdom pile (`kingdomPiles`), after the others, with the blue-bordered back of real randomizers whatever the backs of the set are. A split pile or
+  a Traveller line has one, with its first card. Landscapes, Heirlooms, Rewards and other cards outside the Kingdom have none.
+- *Help → Printing guide* (`showPrintGuide`) has the ways to print at home, sleeves, and shops that make this size.
 
 ## Saving
 
@@ -320,7 +332,7 @@ card's picture is slightly narrower than a real card; its black border fills the
   pictures (`.json`, `.zip`). [card-files.md](card-files.md) describes the last two. The format used last is offered first. The top bar's button, the menus and Ctrl+Shift+E all open it.
 - **SVG and PDF** (`outlines.ts`) hold the text, dividing lines and numbers as outlines, over a JPEG of everything else; the fonts themselves aren't in the file. The card is drawn as
   always, on a canvas whose text calls are written down instead of painted, so both look alike. Letters the card fonts don't have (Japanese), and text that a symbol lies over,
-  stay in the picture. A PDF has a card to a page, 91 mm high.
+  stay in the picture. A PDF has a card to a page, 59 × 91 mm with the black margin of a real card.
   *Save set to file* is separate: it keeps one `.dcgset` file up to date.
 - Art and own icons are stored once per picture under a hash of its bytes (`EditorDoc.art.id`, `icon: "own:<hash>"`). Pictures that nothing uses
   are removed at startup after a day.
@@ -357,7 +369,7 @@ card's picture is slightly narrower than a real card; its black border fills the
 | `src/app/export.ts` | The Export window |
 | `src/app/outlines.ts` | Text as outlines, and the SVG writer |
 | `src/app/oldcards.ts` | Importing from shardofhonor's generator: its dialog, loading linked pictures, the list of what is missing |
-| `src/app/print.ts`, `pdf.ts` | The print dialog and sheets, and the PDF writer |
+| `src/app/print.ts`, `faces.ts`, `pdf.ts` | The Print window, sheets and pictures for services; whole sides of cards; the PDF writer |
 | `src/app/zip.ts`, `encoder.ts` | ZIP files, and PNG and JPEG encoding in workers |
 | `src/app/icons.ts` | Turns a picture into a set icon or symbol |
 | `src/app/` (others) | Left pane, zoom, files on disk, menus, dialogs and messages |
@@ -380,5 +392,4 @@ Every planned step is built. Decided against: a test hand, and accounts, syncing
 - Phones: the card shows, with a note that the app is for computers, but touch editing isn't supported.
 - Type-line spacing and landscape title lettering have no controls (`EditorDoc.titleStyle` is
   only filled for real cards).
-- Print sheets have no card backs yet.
 - Long illustrator names are not condensed the way printed ones are.

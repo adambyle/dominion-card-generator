@@ -27,7 +27,7 @@ export type Control =
   | { id: string; type: "hints"; items: HintItem[] }
   | { id: string; type: "note"; text: string; warn?: boolean }
   /** A picture on a surface like a card's; "" while there is none. */
-  | { id: string; type: "picture"; src: string; alt: string; tall?: boolean; /** What a click does. */ on?: () => void; title?: string }
+  | { id: string; type: "picture"; src: string; alt: string; /** A side of a card, in its shape. */ card?: "portrait" | "landscape"; /** What a click does. */ on?: () => void; title?: string }
   | { id: string; type: "entry"; placeholder: string; button: string; submit: (v: string) => void };
 
 export interface HintItem {
@@ -167,7 +167,7 @@ export class ControlPane {
         return list;
       }
       case "picture": {
-        const img = h("img", { alt: first.alt, className: `picture${first.tall ? " tall" : ""}`, draggable: false });
+        const img = h("img", { alt: first.alt, className: `picture${first.card ? ` card ${first.card}` : ""}`, draggable: false });
         on((n) => {
           const { src } = n as typeof first;
           img.hidden = !src;

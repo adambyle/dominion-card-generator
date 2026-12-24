@@ -356,15 +356,19 @@ body.overview #toolbar { display: none; }
 .sides { display: flex; gap: 20px; }
 .sides.landscape { flex-direction: column; }
 .sides figure { margin: 0; }
-.sides img { display: block; height: min(520px, 62vh); aspect-ratio: 5 / 8; border-radius: 8px; object-fit: contain; }
-.sides.landscape img { height: min(300px, 32vh); aspect-ratio: 8 / 5; }
+/* a side of a card as it is printed: 59 x 91 mm with round corners of 5 mm */
+.sides img, #reverse img, .picture.card { display: block; aspect-ratio: 59 / 91; border-radius: 8.5% / 5.5%; object-fit: cover; }
+.sides.landscape img, .picture.card.landscape { aspect-ratio: 91 / 59; border-radius: 5.5% / 8.5%; }
+.sides img { height: min(520px, 62vh); }
+.sides.landscape img { height: min(300px, 32vh); }
 .sides figcaption { margin-top: 8px; color: var(--muted); }
 /* the back beside the open card */
 #reverse { position: fixed; z-index: 1; min-height: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; }
-#reverse img { display: block; margin-top: 4px; border-radius: 4px; opacity: 0.45; object-fit: cover; }
+#reverse img { margin-top: 4px; opacity: 0.45; }
 #reverse:is(:hover, :focus-visible) { color: var(--text); }
 #reverse:is(:hover, :focus-visible) img { opacity: 0.9; }
-.picture.tall { width: 100px; height: auto; max-height: 160px; padding: 0; background: none; }
+.picture.card { width: 100px; height: auto; padding: 0; background: none; }
+.picture.card.landscape { width: 154px; }
 
 /* symbols, bold and italic, beside the card */
 #toolbar {
@@ -481,6 +485,8 @@ dialog .summary { font-weight: 600; }
 .export-dialog { width: min(440px, calc(100vw - 32px)); }
 .export-dialog .what { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .export-dialog .what select { flex: 1; min-width: 0; }
+dialog.print-dialog .fields select { width: 62%; }
+.print-dialog .formats { margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .formats { display: grid; gap: 12px; }
 .formats fieldset { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; }
 .formats legend { padding: 0 0 6px; color: var(--muted); }
@@ -493,7 +499,7 @@ dialog .summary { font-weight: 600; }
 .formats strong { display: block; font-weight: 600; }
 .export-dialog .guide { margin-right: auto; border-color: transparent; background: none; color: var(--own); }
 .help pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); background: var(--field); font: 12px/1.5 Consolas, monospace; }
-.help p + p, .help p + dl, .help dl + p { margin-top: 8px; }
+.help p + p, .help p + dl, .help dl + p, .help ul + p, .help p + ul { margin-top: 8px; }
 
 /* --- getting started, beside the card --- */
 #start { position: fixed; z-index: 2; width: 240px; max-height: calc(100vh - 120px); padding: 10px 14px 14px; overflow-y: auto; border: 1px solid var(--line); background: var(--panel); }

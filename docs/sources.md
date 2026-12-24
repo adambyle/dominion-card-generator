@@ -34,8 +34,14 @@ Full card scans, normally 1260 × 2016, from `wiki.dominionstrategy.com`.
 
 ### Card backs
 
-`assets/backs` has the usual backs, from the wiki's `Card_back.png` (384 × 606) and `Card_back_landscape.jpg` (380 × 248), with the corners filled in black. That is
-about 165 dpi, the best the wiki has under these names: enough to look at, coarse in print.
+`assets/backs` has the usual back upright, the same lying on its side for landscapes, and the back of randomizers, which has a blue border instead of tan. Each is a whole card: 59 × 91 mm at 600 dpi, with the
+art, 51 × 83 mm, in the middle and 4 mm of black around it. [tools/backs/build.py](../tools/backs/build.py) makes them from `research/backs` (not in the repo):
+
+- `back_scan.webp`: a scan the user found, 768 × 1146 pixels, which is a card with 3 mm of bleed at 300 dpi.
+- `Randomizer.jpg` from the wiki, 296 pixels wide: only for the blue of the border.
+
+The size of the art was measured on this scan, on a scan of a real card and on the wiki's 600 dpi `Stash~Back~German~2019.jpg`; they agree to 0.2 mm. The wiki's own picture of the back (`Card_back.png`) is
+too pale and too blue: three scans of real cards agree on teal.
 
 ### Other languages
 

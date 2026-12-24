@@ -13,7 +13,7 @@ interface Pickers {
   showSaveFilePicker?(o: object): Promise<Handle>;
   showOpenFilePicker?(o: object): Promise<Handle[]>;
 }
-const pickers = window as unknown as Pickers;
+const pickers = globalThis as unknown as Pickers;
 const TYPES = [{ description: "Card set", accept: { "application/json": [SET_FILE_EXT] } }];
 const PICTURES = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".bmp"];
 const OPEN_TYPES = [{ description: "Card sets and cards", accept: { "application/json": [SET_FILE_EXT, CARD_FILE_EXT, ".json"], "application/zip": [".zip"], "image/*": PICTURES } }];

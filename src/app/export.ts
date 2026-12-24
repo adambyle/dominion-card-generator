@@ -17,10 +17,10 @@ export interface Scope {
 }
 
 const GROUPS: [string, (s: Scope) => [ExportFormat, string, string][]][] = [
-  ["To look at or print", ({ count }) => [
+  ["To look at or share", ({ count }) => [
     ["png", count === 1 ? "PNG image" : "PNG images", count === 1 ? "A picture that works everywhere." : "A picture of each card, in a ZIP file."],
     ["svg", "SVG", `The text stays sharp at any size; the frame and the art are a picture.${count === 1 ? "" : " One file for each card, in a ZIP file."}`],
-    ["pdf", "PDF", `The card${count === 1 ? "" : "s"} at real size, with text as sharp as in SVG.${count === 1 ? "" : " One card to a page."}`],
+    ["pdf", "PDF", `The card${count === 1 ? "" : "s"} at real size, black margin included, with text as sharp as in SVG.${count === 1 ? "" : " One card to a page."}`],
   ]],
   ["To keep, share or edit", ({ count, set }) => [
     ["single", set ? "Set file" : count === 1 ? "Card file" : "Cards file", `Everything in one file, saved versions too. ${set ? "Best for backups and for moving the set." : "Best for sending to someone who uses this app."}`],
