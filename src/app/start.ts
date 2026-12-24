@@ -6,12 +6,14 @@ import { h, iconButton } from "./ui";
 
 const PREF = "dcg.started";
 /** Its width in style.css, and the room around it. */
-const WIDTH = 240, GAP = 12;
+const WIDTH = 240,
+  GAP = 12;
 /** Room it needs on the left of the card. */
 export const START_ROOM = WIDTH + 2 * GAP;
 
 const key = (text: string) => h("kbd", {}, text);
-const symbol = (name: string, alt: string) => h("img", { src: `${ASSET_BASE}/symbols/${name}.png`, alt, draggable: false });
+const symbol = (name: string, alt: string) =>
+  h("img", { src: `${ASSET_BASE}/symbols/${name}.png`, alt, draggable: false });
 
 export const wasStarted = (): boolean => localStorage.getItem(PREF) !== null;
 
@@ -27,18 +29,58 @@ export class StartWindow {
 
   open(): void {
     if (this.el) return;
-    const link = h("button", { className: "link", onclick: showHelp }, "How to use the editor");
-    this.el = h("section", { id: "start", data: { keepFocus: "" } },
-      h("header", {}, h("h2", { id: "start-title" }, "Getting started"), iconButton("close", "Close", () => this.close())),
-      h("ul", {},
-        h("li", {}, "Use ", key("$"), " and ", key("VP"), " to create symbols like ", symbol("coin", "a coin"), " and ", symbol("vp", "a victory point shield"), "."),
-        h("li", {}, "Use ", key("shift+enter"), " to control line breaks. Pressing ", key("enter"), " by itself will create a new paragraph with space between paragraphs."),
+    const link = h(
+      "button",
+      { className: "link", onclick: showHelp },
+      "How to use the editor",
+    );
+    this.el = h(
+      "section",
+      { id: "start", data: { keepFocus: "" } },
+      h(
+        "header",
+        {},
+        h("h2", { id: "start-title" }, "Getting started"),
+        iconButton("close", "Close", () => this.close()),
+      ),
+      h(
+        "ul",
+        {},
+        h(
+          "li",
+          {},
+          "Use ",
+          key("$"),
+          " and ",
+          key("VP"),
+          " to create symbols like ",
+          symbol("coin", "a coin"),
+          " and ",
+          symbol("vp", "a victory point shield"),
+          ".",
+        ),
+        h(
+          "li",
+          {},
+          "Use ",
+          key("Shift+Enter"),
+          " to control line breaks. Pressing ",
+          key("Enter"),
+          " by itself will create a new paragraph with space between paragraphs.",
+        ),
         h("li", {}, "Use ", key("---"), " to create a dividing line."),
-        h("li", {}, "Most formatting, layout, and coloring is controlled automatically, but you can fine tune in the right-side pane.")),
-      h("p", {}, "See ", link, " for more details."));
+        h(
+          "li",
+          {},
+          "Most formatting, layout, and coloring is controlled automatically, but you can fine tune in the right-side pane.",
+        ),
+      ),
+      h("p", {}, "See ", link, " for more details."),
+    );
     this.el.setAttribute("aria-labelledby", "start-title");
     // what is being typed on the card goes on
-    for (const b of this.el.querySelectorAll("button")) b.addEventListener("pointerdown", (e) => e.preventDefault());
+    for (const b of this.el.querySelectorAll("button"))
+      b.addEventListener("pointerdown", (e) => e.preventDefault());
     document.body.append(this.el);
     this.onToggle();
   }
