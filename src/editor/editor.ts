@@ -294,6 +294,11 @@ export class Editor {
     return t.kind === "field" ? RULES[t.id] : "para";
   }
 
+  /** Whether any part of the card is being edited or selected. */
+  get active(): boolean {
+    return !!this.focus || this.selected !== null || this.artActive || !!this.frame;
+  }
+
   /** The text-box element being edited or selected. */
   get element(): TextElement | undefined {
     if (this.focus?.kind === "el") return this.el(this.focus.id);
@@ -330,7 +335,7 @@ export class Editor {
 
   /** Returns the keyboard to the card after a control elsewhere was used. */
   refocus(): void {
-    if (this.focus || this.selected !== null || this.artActive || this.frame) this.host.input.focus({ preventScroll: true });
+    if (this.active) this.host.input.focus({ preventScroll: true });
   }
 
   // --- history --------------------------------------------------------------------------------
@@ -407,6 +412,12 @@ export class Editor {
     this.focus = null;
     this.st = null;
     if (s.focus && this.nodesOf(s.focus)) this.bind(s.focus, s.caret);
+    if (this.focus || s.selected !== null) {
+      // only one part is active: not also the art or a part selected since
+      this.artActive = false;
+      this.frame = null;
+      this.pieceAt = null;
+    }
     this.lastEdit = { key: "", time: 0 };
     this.changed();
   }
@@ -603,6 +614,7 @@ export class Editor {
     if (!el) return;
     this.setFocus(null);
     this.deleteElement(el.id);
+    this.refocus(); // the keys go on with the element selected next
   }
 
   selectText(): void {

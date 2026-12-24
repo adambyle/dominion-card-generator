@@ -20,7 +20,7 @@ import { askExport, type ExportFormat } from "./app/export";
 import { helpMenu, showExportGuide, showHelp } from "./app/help";
 import { askOldFile, getPictures, showLost, type Lost } from "./app/oldcards";
 import { Overview, THUMB } from "./app/overview";
-import { askChoice, askText, icon, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
+import { askChoice, askText, icon, dismissMenu, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
 import { loadPrefs, preferencesMenu } from "./app/preferences";
 import { START_ROOM, StartWindow, wasStarted } from "./app/start";
 import { Viewport } from "./app/viewport";
@@ -147,11 +147,12 @@ function manageIcons(): void {
   });
 }
 
+const NOT_IMAGE = "That isn't an image this browser can open.";
 async function checkImage(blob: Blob): Promise<void> {
   try {
     (await createImageBitmap(blob)).close();
   } catch {
-    throw new Error("That isn't an image this browser can open.");
+    throw new Error(NOT_IMAGE);
   }
 }
 
@@ -160,6 +161,7 @@ async function setArt(blob: Blob): Promise<void> {
   await checkImage(blob);
   const id = await lib.addArt(blob);
   if (openId !== card) return; // another card was opened meanwhile
+  endTuning();
   devArt = undefined;
   editor.change(editor.doc.art ? "Replace art" : "Add art", (d) => (d.art = { id }));
 }
@@ -179,13 +181,16 @@ async function setArtFromUrl(url: string): Promise<void> {
 
 /** A new card for each image (dropped or pasted in the overview). */
 async function cardsFromImages(files: File[]): Promise<void> {
-  const setId = setOf(), ids: string[] = [];
-  for (const f of files) {
-    await checkImage(f);
+  const setId = setOf(), ids: string[] = [], good: File[] = [];
+  for (const f of files) if (await checkImage(f).then(() => true, () => false)) good.push(f);
+  if (!good.length) throw new Error(NOT_IMAGE);
+  const bad = files.length - good.length;
+  for (const f of good) {
     ids.push((await lib.addCard(setId, { ...lib.blankCard(setId), art: { id: await lib.addArt(f) } })).id);
   }
   selectCards(ids);
-  toast(ids.length === 1 ? "Made a card with this art" : `Made ${ids.length} cards with this art`, { label: "Undo", on: () => run(deleteCards(ids, false)) });
+  const made = ids.length === 1 ? "Made a card with this art" : `Made ${ids.length} cards with this art`;
+  toast(bad ? `${made}. ${bad} ${bad === 1 ? "file isn't an image" : "files aren't images"} this browser can open.` : made, { label: "Undo", on: () => run(deleteCards(ids, false)) });
 }
 
 const imagesIn = (files: Iterable<File>) => [...files].filter((f) => f.type.startsWith("image/"));
@@ -704,23 +709,36 @@ async function duplicateCards(ids: string[]): Promise<void> {
   selectCards(made);
 }
 
-/** Before cards leave the set: opens the nearest one that stays. */
-async function stepAside(ids: string[]): Promise<void> {
-  if (!ids.includes(openId)) return;
+/** Before cards leave the set: opens the nearest one that stays. When none does, it makes an empty card
+ *  and returns its id. */
+async function stepAside(ids: string[]): Promise<string | null> {
+  if (!ids.includes(openId)) return null;
   const setId = setOf(), list = lib.cardsOf(setId), at = list.findIndex((c) => c.id === openId);
   const stays = (c: { id: string }) => !ids.includes(c.id);
-  await openCard((list.slice(at).find(stays) ?? list.slice(0, at).reverse().find(stays) ?? (await lib.addCard(setId))).id);
+  const next = list.slice(at).find(stays) ?? list.slice(0, at).reverse().find(stays);
+  const made = next ? null : (await lib.addCard(setId)).id;
+  await openCard(next?.id ?? made!);
+  return made;
+}
+
+/** When the cards are back: opens the first in place of the empty card made by `stepAside`, which goes
+ *  unless something was put on it. */
+async function stepBack(made: string | null, ids: string[]): Promise<void> {
+  if (!made || !lib.card(made)) return;
+  if (openId === made) await openCard(ids[0]!);
+  const { doc, setId } = lib.card(made)!;
+  if (made !== openId && JSON.stringify(cleanDoc(doc)) === JSON.stringify(cleanDoc(lib.blankCard(setId)))) await lib.deleteCards([made]);
 }
 
 async function deleteCards(ids: string[], tell = true): Promise<void> {
   await flush();
   const name = ids.length === 1 ? cardName(lib.card(ids[0]!)!.doc) : `${ids.length} cards`;
-  await stepAside(ids);
+  const made = await stepAside(ids);
   const gone = await lib.deleteCards(ids);
   refresh();
   if (overview.isOpen) requestAnimationFrame(() => overview.focus());
   if (!tell) return;
-  toast(`Deleted ${name}`, { label: "Undo", on: () => run(lib.addBundle(gone).then(() => {
+  toast(`Deleted ${name}`, { label: "Undo", on: () => run(lib.addBundle(gone).then(() => stepBack(made, ids)).then(() => {
     if (!overview.isOpen) return openCard(ids[0]!);
     selectCards(ids);
   })) });
@@ -775,7 +793,7 @@ async function moveToSet(ids: string[], setId: string): Promise<void> {
   const from = setOf(ids[0]);
   const order = lib.cardsOf(from).map((c) => c.id);
   ids = lib.withLinked(ids);
-  await stepAside(ids); // stay in the set being worked on
+  const made = await stepAside(ids); // stay in the set being worked on
   // their own icons and colors go along; a color the other set has already is used as it is there
   const colors = lib.set(from)?.colors ?? [];
   for (const id of ids) {
@@ -788,7 +806,7 @@ async function moveToSet(ids: string[], setId: string): Promise<void> {
   }
   await lib.moveCards(ids, setId);
   refresh();
-  toast(`Moved ${ids.length === 1 ? "" : `${ids.length} cards `}to ${lib.set(setId)!.name}`, { label: "Undo", on: () => run(lib.moveCards(order, from, 0).then(refresh)) });
+  toast(`Moved ${ids.length === 1 ? "" : `${ids.length} cards `}to ${lib.set(setId)!.name}`, { label: "Undo", on: () => run(lib.moveCards(order, from, 0).then(() => stepBack(made, ids)).then(refresh)) });
 }
 
 /** Changes several cards; each gets it as an undo step of its own. */
@@ -870,6 +888,7 @@ async function saveVersion(): Promise<void> {
 
 async function restoreVersion(v: VersionRecord): Promise<void> {
   if (detached) return; // a real card shown for comparison
+  endTuning();
   editor.setFocus(null);
   const now = JSON.stringify(cleanDoc(editor.doc));
   const same = (d: EditorDoc) => JSON.stringify(cleanDoc(d)) === now;
@@ -950,8 +969,8 @@ async function saveSet(ask: boolean): Promise<void> {
 async function openFiles(): Promise<void> {
   const picked = await pickFiles();
   if (!picked.length) return;
-  const set = picked.find((p) => isSetFile(p.file));
-  if (set) return addSetFile(set.file, set.handle);
+  const sets = picked.filter((p) => isSetFile(p.file));
+  if (sets.length) return addSets(sets.map((p) => ({ name: p.file.name, add: () => addSetFile(p.file, p.handle) })));
   if (!picked.some((p) => isCardFile(p.file))) throw new Error("Choose a set or card file: .dcgset, .dcgcard, .json or .zip.");
   await addCardFiles(picked.map((p) => p.file));
 }
@@ -1011,16 +1030,21 @@ function exportMenu(at: HTMLElement): void {
   ]);
 }
 
-/** Opens card files, and the pictures chosen with them, into the set; or a set, if there is one among them. */
+/** Opens card files, and the pictures chosen with them, into the set; or the sets, if there are any among them. */
 async function addCardFiles(files: File[]): Promise<void> {
   endTuning();
   await flush();
   const all: NamedFile[] = [];
   const exact: ReadCard[] = [];
   const old: OldCards = { cards: [], left: [] };
+  const sets: { name: string; add: () => Promise<boolean> }[] = [];
   for (const f of files) {
-    if (f.name.toLowerCase().endsWith(CARD_FILE_EXT)) exact.push(...cardsIn(await readCardsFile(await f.text())));
-    else for (const x of /\.zip$/i.test(f.name) ? await unzip(f) : [{ name: f.name, blob: f }]) {
+    if (f.name.toLowerCase().endsWith(CARD_FILE_EXT)) {
+      exact.push(...cardsIn(await readCardsFile(await f.text())));
+      continue;
+    }
+    const zipped = /\.zip$/i.test(f.name), inside: NamedFile[] = [];
+    for (const x of zipped ? await unzip(f) : [{ name: f.name, blob: f }]) {
       const from = /\.json$/i.test(x.name) ? readOldCards(await x.blob.text()) : null;
       if (from) {
         old.cards.push(...from.cards);
@@ -1028,11 +1052,15 @@ async function addCardFiles(files: File[]): Promise<void> {
         continue;
       }
       // a damaged picture is told as missing
-      if (!PICTURE.test(x.name) || (await checkImage(x.blob).then(() => true, () => false))) all.push(x);
+      if (!PICTURE.test(x.name) || (await checkImage(x.blob).then(() => true, () => false))) inside.push(x);
     }
+    const set = zipped ? await readSetFiles(inside) : null; // each ZIP can be a set
+    if (set) sets.push({ name: f.name, add: () => addSet(set) });
+    else all.push(...inside);
   }
   const set = await readSetFiles(all);
-  if (set) return addSet(set);
+  if (set) sets.push({ name: set.name, add: () => addSet(set) });
+  if (sets.length) return addSets(sets);
   const reads = [...exact, ...(await readCards(all)), ...old.cards.map((c) => c.read)];
   if (!reads.length) throw new Error(old.left.length ? "That file only has double cards, pile markers or mats, which this app doesn't make." : "There is no card in that file.");
   let without: Lost[] = [];
@@ -1097,13 +1125,31 @@ async function addCardFiles(files: File[]): Promise<void> {
 const toastLost = (what: string, lost: string[]) =>
   toast(`Opened ${what} without ${lost.length === 1 ? lost[0]! : `${lost.length} pictures`}. Open the text files together with their pictures to include them.`, { label: "OK", on: () => {} });
 
-async function addSetFile(file: File, handle?: FileSystemFileHandle): Promise<void> {
+/** Opens one set after the other; one that can't be read doesn't stop the rest. */
+async function addSets(sets: { name: string; add: () => Promise<boolean> }[]): Promise<void> {
+  if (sets.length === 1) return void (await sets[0]!.add());
+  let n = 0;
+  const failed: string[] = [];
+  for (const { name, add } of sets) {
+    try {
+      if (await add()) n++;
+    } catch (e) {
+      console.error(e);
+      failed.push(`Couldn't open ${name}: ${errorText(e)}`);
+    }
+  }
+  const text = [...(n ? [`Opened ${n} ${n === 1 ? "set" : "sets"}`] : []), ...failed].join(". ");
+  if (text) toast(text);
+}
+
+/** False when the user cancelled. */
+async function addSetFile(file: File, handle?: FileSystemFileHandle): Promise<boolean> {
   const text = await file.text(), first = await readSetFile(text), { id, name } = first.bundle.sets[0]!;
-  await addSet({ id, name, read: async ({ asCopy }) => ({ read: asCopy ? await readSetFile(text, true) : first, missing: [] }) }, handle);
+  return addSet({ id, name, read: async ({ asCopy }) => ({ read: asCopy ? await readSetFile(text, true) : first, missing: [] }) }, handle);
 }
 
 /** Adds a set from files, or puts it in place of the one it is in the library already. */
-async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandle): Promise<void> {
+async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandle): Promise<boolean> {
   endTuning();
   await flush();
   let old: Bundle | null = null;
@@ -1112,7 +1158,7 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
     const pick = await askChoice(`${lib.set(id)!.name} is already in your library`, "You can replace it with the version in this file, or keep both.", [
       { label: "Replace", value: "replace" }, { label: "Keep both", value: "copy", primary: true },
     ]);
-    if (!pick) return;
+    if (!pick) return false;
     copy = pick === "copy";
     if (!copy) old = await lib.bundle(id);
   }
@@ -1137,10 +1183,16 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
   const set = read.bundle.sets[0]!;
   if (handle && !copy) await remember(lib.store, set.id, handle);
   await openFirst(set.id);
-  if (!old) return missing.length ? toastLost(set.name, missing) : toast(`Opened ${set.name}`);
+  if (!old) {
+    if (missing.length) toastLost(set.name, missing);
+    else toast(`Opened ${set.name}`);
+    return true;
+  }
   const before = old;
   toast(`Replaced ${set.name}`, {
     label: "Undo", on: () => run((async () => {
+      endTuning();
+      await flush(); // another set may be open by now
       openId = "";
       histories.clear();
       await lib.deleteSet(id);
@@ -1148,6 +1200,7 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
       await openFirst(id);
     })()),
   });
+  return true;
 }
 
 // --- the panes -------------------------------------------------------------------------------------------
@@ -1158,6 +1211,7 @@ function refresh(): void {
   refreshing ||= requestAnimationFrame(() => {
     refreshing = 0;
     if (!openId || !editor) return;
+    if (tuner && editor.active) endTuning(); // a part of the card was chosen: the pane and undo are the card's again
     const setId = setOf();
     const steps = editor.steps();
     sidebar.show({ setName: lib.set(setId)?.name ?? "", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, looks: looksOf(), steps });
@@ -1276,9 +1330,14 @@ function editMenuNow(): MenuItem[] {
 
 /** Shortcuts that work wherever the keyboard is; the editor handles its own first. */
 function onKey(e: KeyboardEvent): void {
-  if (e.defaultPrevented || e.altKey || !(e.ctrlKey || e.metaKey) || document.querySelector("dialog[open]")) return;
+  if (e.defaultPrevented || e.altKey || !(e.ctrlKey || e.metaKey)) return;
   const k = e.key.toLowerCase();
+  if (document.querySelector("dialog[open]")) {
+    if (k === "s" || k === "o") e.preventDefault(); // not the browser's own, which are about the page
+    return;
+  }
   const el = e.target as HTMLElement;
+  const typing = el.matches?.('textarea, input:not([type="range"], [type="checkbox"])');
   const field = el.matches?.('input[type="text"]:not(.num)');
   const keys: Record<string, () => void> = {
     s: () => run(saveSet(false)), "shift+s": () => run(saveSet(true)), o: () => run(openFiles()),
@@ -1288,12 +1347,15 @@ function onKey(e: KeyboardEvent): void {
       "0": () => viewport.set("fit"), "1": () => viewport.set(1),
     "=": () => viewport.step(1), "shift++": () => viewport.step(1), "+": () => viewport.step(1), "-": () => viewport.step(-1),
     }),
+    // not all the text of the page
+    ...(typing ? {} : { a: () => { if (overview.isOpen) overview.selectAll(); } }),
     // a text field in a pane keeps its own undo
     ...(field ? {} : overview.isOpen ? { z: undoToast } : { z: undo, "shift+z": redo, y: redo }),
   };
   const f = keys[(e.shiftKey ? "shift+" : "") + k];
   if (!f) return;
   e.preventDefault();
+  dismissMenu();
   f();
 }
 
@@ -1330,26 +1392,36 @@ async function openLibrary(): Promise<void> {
   void lib.collectArt().catch(console.error);
 }
 
-let syncing = false;
+let syncing = false, syncAgain = false;
 async function syncTabs(): Promise<void> {
-  if (syncing || detached || !openId) return;
+  if (detached || !openId) return;
+  syncAgain = true;
+  if (syncing) return; // more has changed since it began: it goes round once more
   syncing = true;
   try {
-    const card = lib.card(openId);
-    const edited = !!card && JSON.stringify(card.doc) !== JSON.stringify(editor.doc);
-    await lib.load();
-    const now = lib.card(openId);
-    if (!now) {
-      openId = "";
-      await openFirst((lib.sets[0] ?? (await lib.addSet("My cards"))).id);
-    } else if (!edited && JSON.stringify(now.doc) !== JSON.stringify(editor.doc)) {
-      editor.replace("Change in another tab", now.doc);
+    while (syncAgain) {
+      syncAgain = false;
+      await syncOnce();
     }
-    await loadVersions();
-    void render(); // the set's colors may have changed
   } finally {
     syncing = false;
   }
+}
+
+async function syncOnce(): Promise<void> {
+  const id = openId, card = lib.card(id), before = JSON.stringify(card?.doc);
+  await lib.load();
+  if (openId !== id) return refresh(); // another card was opened meanwhile
+  const edited = !!card && before !== JSON.stringify(editor.doc); // also what was typed meanwhile
+  const now = lib.card(openId);
+  if (!now) {
+    openId = "";
+    await openFirst((lib.sets[0] ?? (await lib.addSet("My cards"))).id);
+  } else if (!edited && JSON.stringify(now.doc) !== JSON.stringify(editor.doc)) {
+    editor.replace("Change in another tab", now.doc);
+  }
+  await loadVersions();
+  void render(); // the set's colors may have changed
 }
 
 /** What the checks look for has changed. */
@@ -1401,7 +1473,10 @@ async function init(): Promise<void> {
     saveVersion: () => run(saveVersion()),
     restoreVersion: (v) => run(restoreVersion(v)),
     versionMenu,
-    goTo: (i) => editor.goTo(i),
+    goTo: (i) => {
+      endTuning();
+      editor.goTo(i);
+    },
   });
 
   overview = new Overview($("overview"), {
@@ -1461,9 +1536,9 @@ async function init(): Promise<void> {
     const files = [...(e.dataTransfer?.files ?? [])];
     if (!files.length) return;
     e.preventDefault();
-    const set = files.find(isSetFile);
+    const sets = files.filter(isSetFile);
     const images = imagesIn(files);
-    if (set) run(addSetFile(set));
+    if (sets.length) run(addSets(sets.map((f) => ({ name: f.name, add: () => addSetFile(f) }))));
     else if (files.some(isCardFile)) run(addCardFiles(files));
     else if (images.length) run(overview.isOpen ? cardsFromImages(images) : setArt(images[0]!));
     else toast("Drop an image, a set file or a card file");

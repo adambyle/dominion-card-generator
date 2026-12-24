@@ -57,12 +57,19 @@ export type MenuItem =
   /** A value with − and +; the menu stays open while it is changed. */
   | { step: string; value: () => string; on: (dir: -1 | 1) => void };
 
-let closeMenu: (() => void) | null = null;
+let closeMenu: ((restore?: boolean) => void) | null = null;
+/** Whether the last thing used was a key: a menu opened with one starts on its first item. */
+let keyed = false;
 /** Where the keyboard was before the open menu. */
 let menuBack: HTMLElement | null = null;
 
+/** Closes the open menu, if any, and gives the keyboard back to what had it. */
+export const dismissMenu = (): void => closeMenu?.(true);
+
 /** Menus side by side, as in a menu bar: while one is open, pointing at another or ← and → opens that. */
 export function menuBar(menus: [button: HTMLElement, items: () => MenuItem[]][]): void {
+  document.addEventListener("keydown", () => (keyed = true), true);
+  document.addEventListener("pointerdown", () => (keyed = false), true);
   const open = (i: number) => {
     const [button, items] = menus[(i + menus.length) % menus.length]!;
     openMenu(button, items(), (dir) => open(i + dir));
@@ -71,7 +78,10 @@ export function menuBar(menus: [button: HTMLElement, items: () => MenuItem[]][])
     button.setAttribute("aria-haspopup", "menu");
     button.addEventListener("click", () => open(i));
     button.addEventListener("pointerenter", () => {
-      if (button.getAttribute("aria-expanded") !== "true" && menus.some(([b]) => b.getAttribute("aria-expanded") === "true")) open(i);
+      if (button.getAttribute("aria-expanded") !== "true" && menus.some(([b]) => b.getAttribute("aria-expanded") === "true")) {
+        keyed = false;
+        open(i);
+      }
     });
   });
 }
@@ -87,6 +97,7 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
   const back = (menuBack = from);
   const menu = h("div", { className: "menu", data: { keepFocus: "" } });
   menu.setAttribute("role", "menu");
+  menu.tabIndex = -1;
   for (const it of items) {
     if (it === "line") menu.append(h("hr"));
     else if ("heading" in it) menu.append(h("p", { className: "heading" }, it.heading));
@@ -157,10 +168,18 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
     document.removeEventListener("pointerdown", outside, true);
     if (restore) back?.focus({ preventScroll: true });
   };
-  closeMenu = () => close(false);
+  closeMenu = (restore = false) => close(restore);
   document.addEventListener("pointerdown", outside, true);
   menu.addEventListener("keydown", key);
-  buttons[0]?.focus({ preventScroll: true });
+  // the item with the keyboard is the one highlighted, and it follows the pointer
+  menu.addEventListener("pointermove", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button:not(:disabled)");
+    if ((b ?? menu) !== document.activeElement) (b ?? menu).focus({ preventScroll: true });
+  });
+  menu.addEventListener("pointerleave", () => {
+    if (menu.isConnected) menu.focus({ preventScroll: true });
+  });
+  ((keyed && buttons[0]) || menu).focus({ preventScroll: true });
 }
 
 // --- dialogs ---------------------------------------------------------------------------------------
@@ -186,7 +205,7 @@ function dialog(title: string, body: Child[], buttons: { label: string; value: s
   return new Promise((ok) => {
     const form = h("form", { method: "dialog" },
       h("h2", {}, title), ...body,
-      h("div", { className: "buttons" }, ...buttons.map((b) => h("button", { type: "submit", value: b.value, className: b.primary ? "primary" : "" }, b.label)),
+      h("div", { className: "buttons" }, ...buttons.map((b) => h("button", { type: "submit", value: b.value, className: b.primary ? "primary" : "", autofocus: !!b.primary }, b.label)),
         h("button", { onclick: () => d.close("") }, "Cancel")));
     const d = h("dialog", { data: { keepFocus: "" } }, form);
     d.addEventListener("close", () => {
@@ -243,5 +262,5 @@ export function toast(text: string, action?: { label: string; on: () => void }):
   t.setAttribute("role", "status");
   if (action) t.append(h("button", { onclick: () => { t.remove(); action.on(); } }, action.label));
   document.body.append(t);
-  toastTimer = window.setTimeout(() => t.remove(), action ? 9000 : 3500);
+  toastTimer = window.setTimeout(() => t.remove(), action ? 9000 : Math.max(3500, text.length * 70)); // long ones take longer to read
 }

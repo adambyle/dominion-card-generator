@@ -10,6 +10,7 @@
 - **Single file**: one JSON file with everything as the app stores it, pictures (base64) and saved versions too.
   It isn't meant to be read. A `.dcgcard` holds only the icons and colors its cards use.
 - *Open set or card file* (Ctrl+O), or dropping files on the window, reads them all. Cards go into the open set.
+  Several set files, or ZIPs of sets, open one after the other; with sets among them, loose cards are left out.
   Unzipped files must be chosen or dropped together: the JSON with its pictures, a set with its `set.json`.
 - What is in the library already (by `id`) can be replaced or kept beside the new one. Replacing a card is one undo
   step; a replaced set can be brought back from the message. Saved versions stay.

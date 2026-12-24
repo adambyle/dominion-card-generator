@@ -301,7 +301,9 @@ body.overview #toolbar { display: none; }
 /* --- menus, dialogs, messages --- */
 .menu { position: fixed; z-index: 20; min-width: 200px; max-width: 320px; max-height: calc(100vh - 16px); padding: 4px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
 .menu button { display: flex; align-items: center; width: 100%; padding: 0 10px 0 4px; border: 0; background: none; text-align: left; }
-.menu button:is(:hover, :focus-visible) { outline: 0; background: var(--on); }
+.menu:focus { outline: 0; }
+.menu button { background: none; }
+.menu button:focus { outline: 0; background: var(--on); }
 /* symbols side by side */
 .menu .row-items { display: flex; gap: 2px; padding: 2px 4px 2px 20px; }
 .menu .row-items button { justify-content: center; width: 34px; height: 32px; padding: 0; }

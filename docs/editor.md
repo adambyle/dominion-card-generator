@@ -43,6 +43,8 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Bold and italic** act on the selected text, or on all of a paragraph selected by its outline.
 - *Insert → Dividing line* splits the paragraph at the caret, or adds a line under the selected element or at the end.
   Typing goes on below it. The strip beside the card has a button for it too.
+- The highlighted item of a menu is the one with the keyboard. It follows the pointer; a menu opened with a key starts on
+  its first item, one opened with the mouse on none. Any shortcut closes the menu.
 - Pasting from a menu needs the browser's permission; without it a message says to use Ctrl+V.
 
 ## Quick search
@@ -82,6 +84,7 @@ a card.
   selected*, which is one undo step on each card.
 - **Export all** saves every card as a PNG in one ZIP file, or only the selected ones when there are two or
   more. It is also in the File menu. Cards with the same name get a number.
+- Ctrl+A selects all cards wherever the keyboard is, except in a text field.
 - Ctrl+Z here undoes what the message at the bottom offers to undo.
 
 ## Editing on the card
@@ -194,6 +197,8 @@ the properties pane becomes the **color tuner** while the card shows the result.
 - Colors are picked with the browser's picker (which has an eyedropper) or typed as `#rrggbb`.
 - **Now / Before** compares with the color as it was when the tuner opened. Ctrl+Z and Ctrl+Y step through the
   changes to the color. *Cancel* puts everything back; a new color is then not made.
+- Choosing or editing a part of the card closes the tuner and keeps the color, as opening another card does; the
+  pane and undo are the card's again.
 - *Adjust …* under the color menu opens the tuner again. A change shows on every card of the set with that color.
 - Deleting a color can be undone from the message. Without it, its cards show their automatic color.
 - Colors go along when a card is moved to another set (one that is there already is used as it is there), and
@@ -244,7 +249,8 @@ card's picture is slightly narrower than a real card; its black border fills the
 - **Versions** are named copies of a card. Restoring one first keeps the current state as "Before …" if no
   version has it, because undo steps last only until the page is closed.
 - **Undo** covers every change to a card, art included; the history shows when each was made. Each card keeps its own steps. Deleting a card, set or
-  version is undone from the message that appears.
+  version is undone from the message that appears. The empty card made when a set's last card goes is taken away again by
+  that undo, unless something was put on it.
 - **Set files** (`.dcgset`, JSON) hold a set with its cards, versions, links, art, own icons, own colors and defaults. Chrome and Edge write back to
   the same file; other browsers download a new one. Opening a file whose set is already in the library asks
   whether to replace it or keep both. A card that was moved to another set since then stays there too.
