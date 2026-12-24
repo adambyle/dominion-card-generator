@@ -170,9 +170,9 @@ in the properties pane. The place and size are kept separately for portrait and 
   also how it is cropped.
 - **Shape**: automatic by the types, or forced. A landscape whose types have no landscape frame gets a
   *Frame* choice.
-- **Own set icons**: *Set icon → Add your own…* takes any image, SVG included. Margins are trimmed, and
+- **Own set icons**: *Custom icon → Add an icon…* takes any image, SVG included. Margins are trimmed, and
   white becomes clear if the picture has no clear parts. The icon joins the set's list, goes along when a
-  card is moved to another set, and is kept in the set file. *Your icons…* under the menu, on a card or for the whole set, shows
+  card is moved to another set, and is kept in the set file. *Manage custom icons…* under the menu, on a card or for the whole set, shows
   them all with how many cards have each, to rename or delete. A deleted one stays on the cards that have it.
 
 ## Other languages
@@ -190,10 +190,11 @@ Cards can be made in any language; the app itself is English. `src/editor/langua
 
 ## Card colors
 
-The *Color* section has one menu: automatic (by the types), the set's own colors, the real ones, and *New color…*. The color is that of the
-whole card (it sets `color1`, and `color2` to none). What few cards need is folded away under **More color options**:
+*Color* has what the app comes with: automatic (by the types) and the real colors. *Custom color* under it has the set's own ones and *New color…*.
+The two are one value: with a custom color the first menu says *Custom*, and choosing there, or *None* below, takes the custom one away. Set icons have
+the same pair (`choice` in `controls.ts`). The color is that of the whole card (it sets `color1`, and `color2` to none). What few cards need is folded away under **More color options**:
 
-- *Second color*, for a card of two colors. A chosen one stays when the first is changed. With a color chosen for the card, automatic means no second one.
+- *Second color*, with a *Custom color* of its own, for a card of two colors. A chosen one stays when the first is changed. With a color chosen for the card, automatic means no second one.
 - *Two colors*: how they share the text box. Only there when they do share it: not with one color or a black box.
 - *Text box* (normal, or Night's black one, with any colors), *Title lettering* and *Text lettering* (black or white). Landscapes have only the lettering.
 
@@ -202,7 +203,7 @@ changed settings. Opened or closed by the user, it stays so for all cards (`loca
 
 ## Own colors
 
-*New color…* in the menu of either color makes a color for the set. It starts with the banner color the card has, on Action's neutral texture, and
+*Custom color → New color…*, for either color, makes a color for the set. It starts with the banner color the card has, on Action's neutral texture, and
 the properties pane becomes the **color tuner** while the card shows the result.
 
 - **Values**: the banner color, with swatches; everything else follows it. Under *Fine tuning*: which real color's texture, and how strong; the

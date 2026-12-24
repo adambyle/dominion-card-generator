@@ -51,6 +51,6 @@ export function showIcons(icons: readonly OwnIcon[], act: IconListActions): void
     draw();
     return row;
   }));
-  showPage("Your set icons", [list, h("p", { className: "note" }, "Cards that have a deleted icon keep it until you give them another one.")], "icons-page");
+  showPage("Custom set icons", [list, h("p", { className: "note" }, "Cards that have a deleted icon keep it until you give them another one.")], "icons-page");
   list.closest("dialog")!.addEventListener("close", () => urls.forEach((u) => URL.revokeObjectURL(u)));
 }

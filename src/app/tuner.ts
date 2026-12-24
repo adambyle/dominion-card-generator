@@ -111,7 +111,7 @@ export class Tuner {
       set: (v) => this.set(key, v === "auto" ? undefined : (v as "black" | "white")), reset: () => this.set(key, undefined),
     });
     return [{
-      title: "Own color",
+      title: "Custom color",
       controls: [
         { id: "tune.name", type: "text", label: "Name", value: name, set: (v) => { if (v) this.change("name", (c) => (c.name = v)); } },
         color("banner", "Color", "The banners. The text box and the lettering follow it", look.banner),

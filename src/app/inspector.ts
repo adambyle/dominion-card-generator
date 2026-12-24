@@ -11,7 +11,7 @@ import type { ScrollKind } from "../render/card";
 import { LANDSCAPE_TYPES, landscapeType, type LandscapeType } from "../render/landscape";
 import { wordingHints } from "../editor/wording";
 import { checkCard, type Issue } from "../library/check";
-import type { Control, Section } from "./controls";
+import { choice, type Control, type Section } from "./controls";
 import { COLOR_NAMES } from "./tuner";
 
 export interface PaneActions {
@@ -40,7 +40,6 @@ export interface PaneActions {
 }
 
 /** Menu entry that is an action rather than an icon or color. */
-export const ADD_ICON = "+";
 
 export const LEVEL_HINT = "Real cards print debt a little higher than the coin beside it; Level lines them up";
 
@@ -152,15 +151,15 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
     });
   }
   if (portrait && (types.includes("Treasure") || cornerNodes(doc, "cornerLeft").length || cornerNodes(doc, "cornerRight").length)) card.push(cornerSource(editor));
-  card.push({
-    id: "icon", type: "select", label: "Set icon", value: doc.icon, options: [["", "None"], ...act.icons, ...SET_ICONS, [ADD_ICON, "Add your own…"]],
-    set: (v) => {
-      if (v !== ADD_ICON) return editor.change("Set icon", (d) => (d.icon = v));
+  card.push(...choice({
+    id: "icon", label: "Set icon", customLabel: "Custom icon", value: doc.icon, builtIn: [["", "None"], ...SET_ICONS], custom: act.icons, none: "", addLabel: "Add an icon…",
+    set: (v) => editor.change("Set icon", (d) => (d.icon = v)),
+    add: () => {
       act.addIcon();
       editor.draw(); // the menu shows the card's icon again
     },
-  });
-  if (act.manageIcons) card.push({ id: "icons", type: "buttons", buttons: [{ label: "Your icons…", title: "Rename or delete the set icons you added", on: act.manageIcons }] });
+  }));
+  if (act.manageIcons) card.push({ id: "icons", type: "buttons", buttons: [{ label: "Manage custom icons…", title: "Rename or delete the set icons you added", on: act.manageIcons }] });
   if (portrait) {
     card.push({
       id: "scroll", type: "select", label: "Scroll", title: "At the bottom of the text: the yellow scroll that names a card's Heirloom, or the purple banner that names a Learning card's Study", value: scrollOf(doc) ?? "off", options: [["off", "None"], ["heirloom", "Heirloom (yellow)"], ["study", "Study (purple)"]],
@@ -458,17 +457,18 @@ function colorSection(editor: Editor, types: string[], act: PaneActions, portrai
   const { doc } = editor;
   const own = act.colors.map((c): [string, string] => [ownColorKey(c.id), c.name]);
   const wide = portrait ? [] : LANDSCAPE_TYPES.map((t): [string, string] => [t, cap(t)]);
-  const colors: [string, string][] = [...own, ...wide, ...CARD_COLORS.map((c): [string, string] => [c, COLOR_NAMES[c]]), [ADD_ICON, "New color…"]];
+  const colors: [string, string][] = [...wide, ...CARD_COLORS.map((c): [string, string] => [c, COLOR_NAMES[c]])];
   // a color that this shape or the set doesn't have counts as automatic
-  const known = (v: string) => (v === "none" || colors.some(([k]) => k === v) ? v : "auto");
+  const known = (v: string) => (v === "none" || [...own, ...colors].some(([k]) => k === v) ? v : "auto");
   const slot = (id: "color1" | "color2", label: string, title: string, now: ColorKey | LandscapeType, first: [string, string][], isOwn: boolean, put: (d: EditorDoc, v: string) => void): Control[] => {
     const chosen = known(doc[id]), mine = own.find(([k]) => k === chosen);
     const reset = () => editor.change(`Automatic ${label.toLowerCase()}`, (d) => put(d, "auto"));
     return [
-      {
-        id, type: "select", label, title, value: chosen, own: isOwn, options: [...first, ...colors], reset,
-        set: (v) => (v === ADD_ICON ? act.newColor(id, chosen === "auto" || chosen === "none" ? now : (chosen as ColorKey | LandscapeType)) : v === "auto" ? reset() : editor.change(label, (d) => put(d, v))),
-      },
+      ...choice({
+        id, label, customLabel: "Custom color", title, value: chosen, own: isOwn, builtIn: [...first, ...colors], custom: own, none: "auto", reset, addLabel: "New color…",
+        add: () => act.newColor(id, chosen === "auto" || chosen === "none" ? now : (chosen as ColorKey | LandscapeType)),
+        set: (v) => (v === "auto" ? reset() : editor.change(label, (d) => put(d, v))),
+      }),
       ...(mine ? [{ id: `${id}.tune`, type: "buttons" as const, buttons: [{ label: `Adjust ${mine[1]}…`, title: "Change this color, on every card of the set that has it", on: () => act.tuneColor(chosen) }] }] : []),
     ];
   };

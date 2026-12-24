@@ -3,8 +3,8 @@
 import { chars, plain, SET_ICONS } from "../editor/model";
 import type { CardRecord, SetRecord } from "../library/library";
 import { statsOf } from "../library/stats";
-import type { Control, Section } from "./controls";
-import { ADD_ICON, LEVEL_HINT } from "./inspector";
+import { choice, type Control, type Section } from "./controls";
+import { LEVEL_HINT } from "./inspector";
 
 export interface SetPaneActions {
   rename(name: string): void;
@@ -68,11 +68,11 @@ export function inspectSet(set: SetRecord, cards: readonly CardRecord[], ids: st
     set: (v) => change({ [key]: v ? chars(v.replace(/\(c\)/gi, "©")) : undefined }),
   });
   const defaults: Control[] = [
-    {
-      id: "set.icon", type: "select", label: "Set icon", value: d.icon ?? "", options: [["", "None"], ...icons, ...SET_ICONS, [ADD_ICON, "Add your own…"]],
-      set: (v) => (v === ADD_ICON ? act.addIcon() : change({ icon: v || undefined })),
-    },
-    ...(act.manageIcons ? [{ id: "set.icons", type: "buttons" as const, buttons: [{ label: "Your icons…", title: "Rename or delete the set icons you added", on: act.manageIcons }] }] : []),
+    ...choice({
+      id: "set.icon", label: "Set icon", customLabel: "Custom icon", value: d.icon ?? "", builtIn: [["", "None"], ...SET_ICONS], custom: icons, none: "", addLabel: "Add an icon…",
+      add: () => act.addIcon(), set: (v) => change({ icon: v || undefined }),
+    }),
+    ...(act.manageIcons ? [{ id: "set.icons", type: "buttons" as const, buttons: [{ label: "Manage custom icons…", title: "Rename or delete the set icons you added", on: act.manageIcons }] }] : []),
     {
       id: "set.level", type: "segments", label: "Cost symbols", title: LEVEL_HINT, value: d.level ? "level" : "print", options: [["print", "Printed"], ["level", "Level"]],
       set: (v) => change({ level: v === "level" }),

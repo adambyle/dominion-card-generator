@@ -531,8 +531,8 @@ function endTuning(): void {
 async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType): Promise<void> {
   const setId = setOf(), card = openId, { color1, color2 } = editor.doc;
   const names = (lib.set(setId)?.colors ?? []).map((c) => c.name);
-  let name = "Own color";
-  for (let i = 2; names.includes(name); i++) name = `Own color ${i}`;
+  let name = "Custom color";
+  for (let i = 2; names.includes(name); i++) name = `Custom color ${i}`;
   const like = isOwnColor(from) ? looksOf()[from]! : from in LANDSCAPE_LOOKS ? LANDSCAPE_LOOKS[from as LandscapeType] : await res.compositor.lookOf(from as ColorName);
   if (openId !== card) return;
   const look = simpleLook(like.banner);

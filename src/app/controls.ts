@@ -45,6 +45,30 @@ export interface Section {
   more?: { label: string; controls: Control[] };
 }
 
+type Options = [value: string, label: string][];
+const ADD = "+", CUSTOM = "custom";
+
+/** Two menus for one value: what the app comes with, and the user's own, with a way to add one. */
+export function choice(o: {
+  id: string; label: string; customLabel: string; title?: string; value: string; builtIn: Options; custom: readonly Options[number][];
+  /** The value when the user takes their own away again. */
+  none: string;
+  addLabel: string; add: () => void; set: (v: string) => void; own?: boolean; reset?: () => void;
+}): Control[] {
+  const mine = o.custom.some(([k]) => k === o.value);
+  const state = (on: boolean) => ({ own: on && o.own, reset: on ? o.reset : undefined });
+  return [
+    {
+      id: o.id, type: "select", label: o.label, title: o.title, value: mine ? CUSTOM : o.value, ...state(!mine),
+      options: [...(mine ? [[CUSTOM, "Custom"]] satisfies Options : []), ...o.builtIn], set: (v) => v !== CUSTOM && o.set(v),
+    },
+    {
+      id: `${o.id}.custom`, type: "select", label: o.customLabel, title: "The ones you made, in this set", value: mine ? o.value : "", ...state(mine),
+      options: [["", "None"], ...o.custom, [ADD, o.addLabel]], set: (v) => (v === ADD ? o.add() : v ? o.set(v) : mine && o.set(o.none)),
+    },
+  ];
+}
+
 const PREF_MORE = "dcg.more";
 /** The folds the user opened (true) or closed (false). */
 const folds = (): Record<string, boolean> => {
