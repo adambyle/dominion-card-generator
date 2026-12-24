@@ -1,0 +1,140 @@
+// Dev-only: fills the library with examples of everything a set can have. From the browser console:
+//
+//   await __dcg.seed()      replaces the whole library of this browser and reloads
+//
+// A feature of sets or cards that is stored gets an example here in the same change.
+
+import { makeIcon } from "../app/icons";
+import { chars, costNodes, elementsFromMarkup, ownIconKey, type EditorDoc, type TextElement } from "../editor/model";
+import { mention, partnerOf } from "../library/partners";
+import type { Library, CardRecord } from "../library/library";
+import { ownColorKey } from "../render/recolor";
+
+interface Card {
+  title: string;
+  types: string;
+  coin?: number;
+  debt?: number;
+  potion?: boolean;
+  text: string;
+  /** Two colors for the made-up picture; without them there is none. */
+  art?: [string, string];
+  more?: Partial<EditorDoc>;
+}
+
+/** Text as if it had been typed: bonuses turn bold by themselves. */
+function written(text: string): TextElement[] {
+  const out = elementsFromMarkup(text);
+  for (const e of out) for (const x of e.nodes) delete x.b;
+  return out;
+}
+
+/** A made-up picture: a sky, a sun and hills. */
+async function picture([sky, land]: [string, string], n: number): Promise<Blob> {
+  const c = new OffscreenCanvas(1400, 1000), g = c.getContext("2d")!;
+  const fade = g.createLinearGradient(0, 0, 0, 1000);
+  fade.addColorStop(0, sky);
+  fade.addColorStop(1, "#f4e3c1");
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 1400, 1000);
+  g.fillStyle = "#fff6d8";
+  g.beginPath();
+  g.arc(300 + ((n * 230) % 800), 260, 90, 0, 7);
+  g.fill();
+  g.fillStyle = land;
+  for (let hill = 0; hill < 3; hill++) {
+    g.globalAlpha = 0.45 + hill * 0.27;
+    g.beginPath();
+    g.moveTo(0, 1000);
+    for (let x = 0; x <= 1400; x += 20) g.lineTo(x, 600 + hill * 120 + 80 * Math.sin(x / (170 + hill * 60) + n + hill * 2));
+    g.lineTo(1400, 1000);
+    g.fill();
+  }
+  return c.convertToBlob({ type: "image/jpeg", quality: 0.9 });
+}
+
+const MOON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M62 8a44 44 0 1 0 30 58A36 36 0 0 1 62 8z"/></svg>';
+
+export async function seed(lib: Library): Promise<void> {
+  for (const s of [...lib.sets]) await lib.deleteSet(s.id);
+  await lib.forget((await lib.trash()).map((t) => t.id));
+
+  let n = 0;
+  const add = async (setId: string, c: Card): Promise<CardRecord> => {
+    const doc = lib.blankCard(setId);
+    doc.title = chars(c.title);
+    doc.types = chars(c.types);
+    if (c.coin !== undefined || c.debt || c.potion) doc.cost = costNodes({ coin: c.coin ?? null, debt: c.debt ?? 0, potion: !!c.potion });
+    doc.elements = written(c.text);
+    if (c.art) doc.art = { id: await lib.addArt(await picture(c.art, n++)) };
+    return lib.addCard(setId, Object.assign(doc, c.more));
+  };
+  const set = async (name: string, folder?: string) => {
+    const s = await lib.addSet(name);
+    if (folder) await lib.updateSet(s.id, { folder });
+    return s.id;
+  };
+
+  // --- a full set: own icon, own colors, defaults, links, versions, landscapes ---
+  const moon = await set("Moonlit Court", "Finished");
+  const icon = await lib.addArt(await makeIcon(new Blob([MOON], { type: "image/svg+xml" })));
+  await lib.addIcon(moon, { id: icon, name: "Crescent" });
+  await lib.putColor(moon, { id: crypto.randomUUID(), name: "Rose", look: { texture: "action", banner: "#c9788f" } });
+  const teal = { id: crypto.randomUUID(), name: "Teal", look: { texture: "action" as const, banner: "#4f9c9a" } };
+  await lib.putColor(moon, teal);
+  const rose = ownColorKey(lib.set(moon)!.colors![0]!.id);
+  await lib.updateSet(moon, { defaults: { icon: ownIconKey(icon), creditLeft: chars("Illustration: Example"), creditRight: chars("© 2026 Example") } });
+
+  const lantern = await add(moon, { title: "Lantern Keeper", types: "Action", coin: 3, art: ["#27406b", "#1f3b2d"], text: "+1 Card\n+1 Action\n---\nLook at the top 2 cards of your deck. Discard any number of them and put the rest back in any order." });
+  await lib.addVersion(lantern.id, "First draft", { ...lantern.doc, cost: costNodes({ coin: 2, debt: 0, potion: false }), elements: written("+1 Card\n+1 Action") });
+  await lib.addVersion(lantern.id, "Costs more", { ...lantern.doc, cost: costNodes({ coin: 4, debt: 0, potion: false }) });
+  await add(moon, { title: "Night Garden", types: "Action - Victory", coin: 5, art: ["#40356b", "#2c5a3a"], text: "+2 Cards\n---\n{vp:2}" });
+  await add(moon, { title: "Silver Moon", types: "Treasure", coin: 6, art: ["#8fa3bd", "#56657d"], text: "{coin:3}\n---\nWhen you play this, you may trash a card from your hand." });
+  await add(moon, { title: "Gate Guard", types: "Action - Reaction", coin: 4, art: ["#6b87a8", "#3d4654"], text: "+2 Cards\n---\nWhen another player plays an Attack card, you may first reveal this from your hand, to be unaffected by it." });
+  await add(moon, { title: "Long Vigil", types: "Action - Duration", coin: 5, art: ["#c98544", "#59351f"], text: "At the start of your next turn, +1 Card and {coin:+2}." });
+  await add(moon, { title: "Masked Guest", types: "Action - Attack", coin: 5, art: ["#7a3f4f", "#32202c"], text: "+2 Cards\n---\nEach other player discards down to 3 cards in hand.", more: { color1: rose, color2: "none" } });
+  await add(moon, { title: "Tide Caller", types: "Action", coin: 4, art: ["#3f8f94", "#1d4a4f"], text: "+1 Card\n+2 Actions", more: { color1: ownColorKey(teal.id), color2: "none" } });
+  const page = await add(moon, { title: "Stable Hand", types: "Action - Traveller", coin: 2, art: ["#90b5d1", "#6a7a3a"], text: "+1 Card\n+1 Action" });
+  const rider = partnerOf(page.doc, "traveller", "Night Rider", lib.blankCard(moon));
+  rider.elements = written("+2 Actions\n{coin:+1}");
+  mention(page.doc, "traveller", "Night Rider");
+  await lib.saveDoc(page.id, structuredClone(page.doc));
+  await lib.link((await lib.addCard(moon, rider, page.id)).id, page.id);
+  const heir = await add(moon, { title: "Old Steward", types: "Action", coin: 4, art: ["#a8926a", "#5d4a30"], text: "+1 Card\n+1 Action\n{coin:+1}" });
+  const key = partnerOf(heir.doc, "heirloom", "Rusty Key", lib.blankCard(moon));
+  key.elements = written("{coin:1}");
+  const named = structuredClone(heir.doc);
+  mention(named, "heirloom", "Rusty Key");
+  await lib.saveDoc(heir.id, named);
+  await lib.link((await lib.addCard(moon, key, heir.id)).id, heir.id);
+  await add(moon, { title: "Midnight Feast", types: "Event", coin: 3, art: ["#33406b", "#4d3a2a"], text: "Gain a card costing up to {cost:4}." });
+  await add(moon, { title: "Observatory", types: "Landmark", art: ["#2a2f55", "#30344a"], text: "When scoring, 1 {vp} per differently named Night card you have." });
+
+  const coast = await set("Harbor Lights", "Finished");
+  await add(coast, { title: "Pilot Boat", types: "Action - Duration", coin: 3, art: ["#79b3cf", "#2f5f78"], text: "+1 Action\n---\nAt the start of your next turn, +2 Cards." });
+  await add(coast, { title: "Smuggled Goods", types: "Treasure", debt: 5, art: ["#b98b5a", "#4b3323"], text: "{coin:2}\n---\n+1 Buy" });
+  await add(coast, { title: "Tide Pool", types: "Victory", coin: 4, art: ["#8fc7bd", "#356b5f"], text: "Worth 1 {vp} per 3 Action cards you have." });
+
+  // --- unfinished work: something for the check to find, old costs, a long name ---
+  const odd = await set("Odds and ends", "Ideas");
+  await add(odd, { title: "Rough Draft", types: "Action", coin: 4, text: "+2 card\n---\nPut a card from your hand in the graveyard" });
+  await add(odd, { title: "Bottled Storm", types: "Action", coin: 3, potion: true, text: "+3 Cards\n+1 Action" });
+  await add(odd, { title: "The Very Long Name of a Card", types: "Night - Duration - Attack", coin: 5, text: "Until your next turn, when another player gains a Treasure, they get {debt:+1}." });
+  await add(odd, { title: "", types: "", text: "" });
+  const alchemy = await set("Second try at Alchemy", "Ideas");
+  await add(alchemy, { title: "Copper Still", types: "Action", coin: 2, potion: true, text: "+2 Cards" });
+
+  const first = await set("My cards");
+  await add(first, { title: "Village Fair", types: "Action", coin: 4, art: ["#86b6e0", "#5b8a43"], text: "+1 Card\n+2 Actions\n+1 Buy" });
+
+  // --- recently deleted: a set, and cards ---
+  const gone = await set("Abandoned Set");
+  await add(gone, { title: "Lost Cause", types: "Action", coin: 1, text: "+1 Action" });
+  await add(gone, { title: "Dead End", types: "Curse", coin: 0, text: "{vp:-1}" });
+  await lib.trashSet(gone);
+  const a = await add(coast, { title: "Leaky Barrel", types: "Action", coin: 2, text: "+1 Buy" }), b = await add(coast, { title: "Driftwood", types: "Treasure", coin: 1, text: "{coin:1}" });
+  await lib.trashCards([a.id, b.id]);
+
+  localStorage.setItem("dcg.open", lantern.id);
+  location.reload();
+}

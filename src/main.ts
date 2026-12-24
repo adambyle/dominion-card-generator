@@ -1699,6 +1699,7 @@ async function init(): Promise<void> {
     const { installDevTools } = await import("./dev/compare");
     await installDevTools({
       editor,
+      lib,
       res,
       landRes,
       canvas,

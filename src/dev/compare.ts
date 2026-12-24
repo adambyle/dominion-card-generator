@@ -8,6 +8,8 @@
 //
 // Needs research/ref (scans) and the randomizer's cards.json (vite.config.ts serves both in dev).
 
+import type { Library } from "../library/library";
+import { seed } from "./seed";
 import type { Editor } from "../editor/editor";
 import { toCardDoc } from "../editor/model";
 import { alignedScan, loadCardData, loadReg, applyFit, applyTitle, loadFits, loadTitles, savedDoc, saveDoc, scanArt } from "./cards";
@@ -23,6 +25,7 @@ type Mode = "off" | "blend" | "difference" | "wipe";
 
 export interface DevApp {
   editor: Editor;
+  lib: Library;
   res: Resources;
   landRes: LandscapeResources;
   canvas: HTMLCanvasElement;
@@ -171,7 +174,7 @@ export async function installDevTools(app: DevApp): Promise<void> {
 
   Object.assign(window, {
     __dcg: {
-      ...app, scans, ref, mode: setMode, renderNow, save, sheet, getScan: () => scan,
+      ...app, seed: () => seed(app.lib), scans, ref, mode: setMode, renderNow, save, sheet, getScan: () => scan,
       doc: () => app.editor.doc,
     },
   });
