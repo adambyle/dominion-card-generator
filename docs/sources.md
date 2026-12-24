@@ -92,3 +92,6 @@ cards have no printing year in their file names yet and are not in `printings.js
 `fonts/` is git-ignored: the user holds the licenses. **Never commit them**; the published build
 bundles them instead (the user's decision). The app needs `Trajan Pro Bold.ttf`, `times.ttf`, `timesbd.ttf`, `timesi.ttf`,
 `timesbi.ttf` and `MinionStd-Black.otf`, and names any that are missing.
+
+The deploy workflow downloads these files from the live site and checks them against `.github/fonts.sha256`. When a font is
+added or changed, update that file and run `npm run deploy` once on a computer that has the font, before pushing.

@@ -1,0 +1,46 @@
+# Checks, builds and publishes the app on every push to master. See "Published" in docs/README.md.
+name: Deploy
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one at a time, so an older commit never lands on top of a newer one
+concurrency:
+  group: deploy
+
+jobs:
+  deploy:
+    # not in forks, and not from other branches when started by hand
+    if: github.repository == 'adambyle/dominion-card-generator' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # The fonts are licensed and never in the repo: take them from the site as it is now, and check
+      # that they are the right ones. fonts.sha256 lists every file in FONT_FILES (src/render/fonts.ts).
+      - name: Get the fonts
+        run: |
+          mkdir -p fonts
+          cd fonts
+          while read -r _ file; do
+            curl -fsS --retry 5 --retry-all-errors -o "$file" "https://dominion-generator.pages.dev/fonts/${file// /%20}"
+          done < ../.github/fonts.sha256
+          sha256sum -c ../.github/fonts.sha256
+
+      - run: npm ci
+
+      - name: Check, build and deploy
+        run: npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
