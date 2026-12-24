@@ -10,7 +10,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 ## The workspace
 
 - **Left**: the current set (its button opens the menu to choose, make, rename and delete sets), its cards (drag to reorder;
-  right-click or ⋯ for duplicate, move to another set, delete; the small picture shows its colors and lies flat for landscapes), and below them the open card's
+  right-click or ⋯ for duplicate, move to another set, delete; the small picture shows its colors and lies flat for landscapes; right-click beside the cards, or ⋯ above them, for the [list's menu](#sorting-a-set)), and below them the open card's
   **Versions** and undo **History**.
 - **Middle**: the card. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
   button (or Space while not typing) drags the view.
@@ -54,6 +54,13 @@ apostrophes don't matter. Enter runs the marked one.
 text, cost, types and corner values. Art, illustrator, set icon and the set's printed sizes are left out; the
 set's defaults apply instead. A card that is still empty is filled in, otherwise a new one is made. Also in the
 File menu.
+
+## Sorting a set
+
+The menu of the card list sorts the set by name, cost, type or date added (`arrange` in `stats.ts`). Unlike the overview's
+*Order*, this changes the set's own order, once: cards added later aren't sorted in, and dragging still works. The
+message afterwards offers Undo. Landscapes go after the portrait cards, except by date. Linked cards keep together in their own
+order, where the first of them belongs.
 
 ## All cards of a set
 

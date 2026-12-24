@@ -4,7 +4,7 @@ import { chars, colorsOf, costNodes, newDoc, newElement, ownIconKey, plain, type
 import { cleanColors, cleanDoc } from "./clean";
 import { memoryStore } from "./db";
 import { cardName, Library } from "./library";
-import { sortCards, statsOf } from "./stats";
+import { arrange, sortCards, statsOf } from "./stats";
 import { importSet, readSetFile, writeSetFile } from "./setfile";
 
 const card = (title: string): EditorDoc => ({ ...newDoc(), title: chars(title), elements: [newElement("para", chars("+1 Card"))] });
@@ -239,6 +239,21 @@ describe("linked cards", () => {
     expect(now()).toBe("BDENCA");
     expect(lib.linked(e.id)).toEqual([]);
     expect(lib.linked(a.id)).toEqual([]);
+  });
+
+  it("stay together when the set is sorted", async () => {
+    const { lib, set, a, b } = await sample();
+    const put = async (title: string, cost: number) => lib.addCard(set.id, { ...card(title), cost: costNodes({ coin: cost, debt: 0, potion: false }) });
+    const [z, d, c] = [await put("Z", 2), await put("D", 5), await put("C", 4)];
+    await lib.link(b.id, z.id); // Z B
+    const sort = async (by: Parameters<typeof arrange>[1]) => {
+      await lib.moveCards(arrange(lib.cardsOf(set.id), by).map((x) => x.id), set.id, 0);
+      return names(lib, set.id).join("");
+    };
+    expect(await sort("name")).toBe("ACDZB");
+    expect(await sort("cost")).toBe("ZBCDA");
+    [d, z, a, c, b].forEach((x, i) => (lib.card(x.id)!.created = i));
+    expect(await sort("added")).toBe("DZBAC");
   });
 
   it("go to another set together, and back in order", async () => {

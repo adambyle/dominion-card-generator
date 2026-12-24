@@ -24,6 +24,8 @@ export interface SidebarActions {
   setMenu(at: HTMLElement): void;
   exportSet(): void;
   newCard(): void;
+  /** For the list as a whole. */
+  listMenu(at: HTMLElement | { x: number; y: number }): void;
   openCard(id: string): void;
   cardMenu(id: string, at: HTMLElement | { x: number; y: number }): void;
   moveCard(id: string, index: number): void;
@@ -63,12 +65,19 @@ export class Sidebar {
   constructor(root: HTMLElement, private readonly act: SidebarActions) {
     this.setButton = h("button", { className: "set", title: "Your sets", onclick: () => act.setMenu(this.setButton) });
     const split = h("div", { data: { keepFocus: "" } });
+    const header = h("header", {}, h("h2", {}, "Cards"), this.count, iconButton("more", "Sort and more", (b) => act.listMenu(b)), iconButton("plus", "New card", () => act.newCard()));
     root.append(
-      this.setButton,
-      h("header", {}, h("h2", {}, "Cards"), this.count, iconButton("plus", "New card", () => act.newCard())),
+      this.setButton, header,
       this.list, h("button", { className: "export", title: "Save all cards of the set: as images, as text, or in one file", onclick: () => act.exportSet() }, "Export set…"), split, h("div", { className: "bottom" }, this.tabs, this.lower),
     );
     splitter(split, { name: "--lower", pane: split.nextElementSibling as HTMLElement, label: "Resize versions and history", axis: "y", dir: -1, min: 120, max: () => innerHeight * 0.7 });
+    for (const el of [header, this.list]) {
+      el.addEventListener("contextmenu", (e) => {
+        if (e.defaultPrevented) return; // a card has its own menu
+        e.preventDefault();
+        act.listMenu({ x: e.clientX, y: e.clientY });
+      });
+    }
     this.list.addEventListener("dragover", (e) => {
       if (!this.dragged) return;
       e.preventDefault();

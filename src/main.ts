@@ -35,6 +35,7 @@ import { mention, partnerOf, scrollName, type Partner } from "./library/partners
 import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
 import { copiesOf } from "./library/sheet";
+import { arrange } from "./library/stats";
 import { applyDefaults, cardName, Library, type Bundle, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
 import { CARD_FILE_EXT, importSet, readCardsFile, readSetFile, writeCardsFile, SET_FILE_EXT, writeSetFile } from "./library/setfile";
@@ -743,6 +744,32 @@ function cardMenu(ids: string[], at: HTMLElement | { x: number; y: number }): vo
   ]);
 }
 
+/** For the list of the set's cards. */
+function listMenu(at: HTMLElement | { x: number; y: number }): void {
+  const few = lib.cardsOf(setOf()).length < 2;
+  const sort = (label: string, by: Parameters<typeof arrange>[1]): MenuItem => ({ label, disabled: few, on: () => run(sortSet(by, label.toLowerCase())) });
+  openMenu(at, [
+    { label: "New card", on: () => run(newCard()) },
+    { label: "Start from a real card…", on: chooseReal },
+    "line",
+    { heading: "Sort by" },
+    sort("Name", "name"), sort("Cost", "cost"), sort("Type", "type"), sort("Date added", "added"),
+    "line",
+    { label: "Export set…", on: () => run(exportSet()) },
+  ]);
+}
+
+/** Puts the set's cards in a new order, once: cards added later go where they are put. */
+async function sortSet(by: Parameters<typeof arrange>[1], name: string): Promise<void> {
+  await flush();
+  const setId = setOf(), before = lib.cardsOf(setId).map((c) => c.id);
+  const after = arrange(lib.cardsOf(setId), by).map((c) => c.id);
+  if (after.join() === before.join()) return toast(`The cards are already sorted by ${name}`);
+  await lib.moveCards(after, setId, 0);
+  refresh();
+  toast(`Sorted the cards by ${name}`, { label: "Undo", on: () => run(lib.moveCards(before, setId, 0).then(refresh)) });
+}
+
 async function moveToSet(ids: string[], setId: string): Promise<void> {
   await flush();
   const from = setOf(ids[0]);
@@ -1367,6 +1394,7 @@ async function init(): Promise<void> {
   sidebar = new Sidebar($("sidebar"), {
     setMenu, exportSet: () => run(exportSet()),
     newCard: () => run(newCard()),
+    listMenu,
     openCard: (id) => run(editCard(id)),
     cardMenu: (id, at) => cardMenu([id], at),
     moveCard: (id, i) => run(flush().then(() => lib.moveCards([id], setOf(id), i)).then(refresh)),

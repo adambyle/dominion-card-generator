@@ -39,6 +39,16 @@ export function sortCards(cards: readonly CardRecord[], sort: Sort, apart = true
   });
 }
 
+/** The cards in a new order for the set. Linked cards stay together in their own order, where the first of them
+ *  belongs. */
+export function arrange(cards: readonly CardRecord[], by: "name" | "cost" | "type" | "added"): CardRecord[] {
+  const groups = new Map<string, CardRecord[]>();
+  for (const c of cards) groups.set(c.link ?? c.id, [...(groups.get(c.link ?? c.id) ?? []), c]);
+  const first = [...groups.values()].map((g) => g[0]!);
+  const sorted = by === "added" ? first.sort((a, b) => a.created - b.created) : sortCards(first, by);
+  return sorted.flatMap((c) => groups.get(c.link ?? c.id)!);
+}
+
 export interface Stats {
   portrait: number;
   landscape: number;
