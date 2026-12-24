@@ -58,9 +58,32 @@ describe("layoutText", () => {
     expect((l.top + l.bottom) / 2).toBeCloseTo(S.centerY);
   });
 
+  const wordTexts = (markup: string) =>
+    words(parseRuns(markup), 80, false, S, fake).map((w) => w.atoms.map((a) => (a.kind === "text" ? a.text : `{${a.run.sym}}`)).join(""));
+
   it("keeps a plus with its number", () => {
-    const texts = words(parseRuns("a **+ 1 Karte** b + c"), 80, false, S, fake).map((w) => w.atoms.map((a) => (a.kind === "text" ? a.text : "")).join(""));
-    expect(texts).toEqual(["a", "+ 1", "Karte", "b", "+", "c"]);
+    expect(wordTexts("a + 1 Karte b + c")).toEqual(["a", "+ 1", "Karte", "b", "+", "c"]);
+  });
+
+  it("keeps a bold bonus together", () => {
+    expect(wordTexts("get **+2 Actions**.")).toEqual(["get", "+2 Actions."]);
+    expect(wordTexts("**+1 Card +1 Action** now")).toEqual(["+1 Card", "+1 Action", "now"]);
+    expect(wordTexts("**+1 (+3) Cards**")).toEqual(["+1 (+3) Cards"]);
+    expect(wordTexts("a **+ 1 Karte** b")).toEqual(["a", "+ 1 Karte", "b"]);
+    expect(wordTexts("**+카드 1장** **+동전 토큰 2개**")).toEqual(["+카드 1장", "+동전 토큰 2개"]);
+    expect(wordTexts("**+1 {sun}**")).toEqual(["+1 {sun}"]);
+    // only bold ones, and no more than the bonus
+    expect(wordTexts("your +1 Card token")).toEqual(["your", "+1", "Card", "token"]);
+    expect(wordTexts("**+1 Card per Curse**")).toEqual(["+1 Card", "per", "Curse"]);
+  });
+
+  it("never breaks a line inside a bold bonus", () => {
+    for (let n = 1; n < 40; n++) {
+      const l = layoutText(parseMarkup("x".repeat(n) + " **+2 Actions** and then some more words"), fake);
+      const y = (t: string) => l.items.flatMap((i) => (i.kind === "text" && i.text.includes(t) ? [i.y] : []))[0];
+      expect(y("+2")).toBeDefined();
+      expect(y("+2")).toBe(y("Actions"));
+    }
   });
 
   it("breaks long paragraphs into balanced lines within the width", () => {

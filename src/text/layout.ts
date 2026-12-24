@@ -15,11 +15,12 @@
 // - The block (first ink top → last baseline / ink bottom) is centered on y ≈ 1420 inside
 //   y 1100–1735. When it doesn't fit, gaps are compressed first, then everything shrinks.
 // - Lines are centered on x = 630, at most 1070 px wide, broken into the fewest lines possible,
-//   with the breaks chosen to balance the line widths ({br} forces a break). Real cards are set by
+//   with the breaks chosen to balance the line widths ({br} forces a break). A bold bonus
+//   ("+2 Actions") is never broken. Real cards are set by
 //   hand, sometimes greedy (Bat, Moat) and sometimes balanced (Chapel); this is a compromise.
 // - A block with align "left" (choice lists: Ironworks, Aristocrat) is flush left inside itself.
 
-import type { BigPart, Block, Run, Sym, SymRun } from "./markup";
+import type { BigPart, Block, Run, Sym, SymRun, TextRun } from "./markup";
 
 export interface FontSpec {
   size: number;
@@ -269,7 +270,22 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
   return parts;
 }
 
-/** Splits runs into words (atoms between spaces). */
+/** Bold bonuses stay on one line: "+2 Actions", "+1 (+3) Cards", "+ 1 Karte"; Korean puts the number last. */
+const BONUSES = [/[+＋] *[\dX]+ +(?:\(\+\d+\) +)?\p{L}/gu, /\+ *\p{Script=Hangul}+ +(?:토큰 +)?\d/gu];
+/** The same with a symbol for the noun: "+1 " in front of a Sun. */
+const BONUS_BEFORE_SYMBOL = /[+＋] *[\dX]* +$/gu;
+
+/** Where the spaces inside a run's bonuses start; lines don't break there. */
+function keptSpaces(r: TextRun, next: Run | undefined): Set<number> {
+  const out = new Set<number>();
+  if (!r.bold) return out;
+  for (const re of next?.kind === "sym" && next.bold ? [...BONUSES, BONUS_BEFORE_SYMBOL] : BONUSES) {
+    for (const m of r.text.matchAll(re)) for (const s of m[0].matchAll(/ +/g)) out.add(m.index + s.index);
+  }
+  return out;
+}
+
+/** Splits runs into words (atoms between spaces; a bold bonus such as "+2 Actions" is one word). */
 export function words(runs: Run[], size: number, vanilla: boolean, st: TextBoxStyle, m: Measurer): Word[] {
   const out: Word[] = [];
   let cur: Atom[] = [];
@@ -289,7 +305,7 @@ export function words(runs: Run[], size: number, vanilla: boolean, st: TextBoxSt
     p.after = pad;
     a.w += pad;
   };
-  for (const r of runs) {
+  for (const [n, r] of runs.entries()) {
     if (r.kind === "break") continue;
     if (r.kind === "sym") {
       const parts = symbolParts(r, size, vanilla, st, m);
@@ -298,12 +314,13 @@ export function words(runs: Run[], size: number, vanilla: boolean, st: TextBoxSt
     }
     const font: FontSpec = { size, bold: r.bold, italic: r.italic };
     const pieces = r.text.split(/( +)/);
+    const kept = keptSpaces(r, runs[n + 1]);
     let off = 0;
     for (const [k, p] of pieces.entries()) {
       if (p === "") continue;
       // "+ 1 Karte", as German cards print it: the plus stays with its number
       const plus = pieces[k - 1] === "+" && cur.length === 1 && /^\d/.test(pieces[k + 1] ?? "");
-      if (p.startsWith(" ") && !plus) {
+      if (p.startsWith(" ") && !plus && !kept.has(off)) {
         lastFont = font;
         padSymbol(cur, false);
         end();

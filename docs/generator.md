@@ -52,6 +52,8 @@ PNG and the comparison with scans are the same picture.
 
 - `markup.ts`: markup → blocks. `layout.ts`: blocks → placed text, symbols and lines; pure, and tested
   with a fake measurer. `paint.ts`: onto the canvas.
+- Lines break at spaces, but never inside a bold bonus ("+2 Actions", "+1 (+3) Cards"): `words` makes it one word. Plain ones
+  ("+1 Card token") can break, and `{br}` always does.
 - Fitting: tighten the gaps, then shrink the text, unless the document fixes its size.
 - A block can have its own size factor `k` (for a dividing line: its length).
 - Everything adjustable is in `TextBoxStyle`. Defaults → set style → `CardDoc.textStyle` (which also wins over
