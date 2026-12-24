@@ -305,7 +305,8 @@ A card that is the back of another is printed with that one. The [size of a card
 - **Pictures as backs** cover the whole card, cut to its shape, and are mirrored at the edges for the bleed.
 - **Randomizers** (an option, off at first): one more card for each Kingdom pile (`kingdomPiles`), after the others, with the blue-bordered back of real randomizers whatever the backs of the set are. A split pile or
   a Traveller line has one, with its first card. Landscapes, Heirlooms, Rewards and other cards outside the Kingdom have none.
-- *Help → Printing guide* (`showPrintGuide`) has the ways to print at home, sleeves, and shops that make this size.
+- *Help → Printing guide* (`showPrintGuide`) has the ways to print at home, sleeves, labels on blank cards, and shops that make this size.
+  Sleeves and labels are the advice of the wiki's [Fan Card Creation Guide](https://wiki.dominionstrategy.com/index.php/Fan_Card_Creation_Guide#Printing).
 
 ## Saving
 

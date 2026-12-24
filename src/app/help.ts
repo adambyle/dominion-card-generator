@@ -114,8 +114,11 @@ export function showPrintGuide(): void {
       li("For cards with backs, choose to print on both sides and to ", b("flip on the long edge"), ". If your printer can’t do that, choose Backs → After all the fronts: print the fronts, put the paper back in, and print the rest. Try it with one sheet, to see which way the paper goes in."),
       li("Hold the first sheet against the light. If the backs are off by a millimeter or two, that is the printer; 2 mm of bleed hides it at the edges.")),
     h("h3", {}, "The simplest way: sleeves"),
-    p("Print only the fronts (Backs → None) on normal paper, cut them out, and put each in a sleeve in front of a spare card. They feel like real cards, and you need no thick paper. Sleeves for Dominion are about 59 × 92 mm, often called Standard European. Read what card size they are for: some with 59 × 91 mm on the pack are for smaller cards. Sleeve the other cards of the game too. With backs you can’t see through, nobody can tell the printed cards from the real ones."),
-    p("Without sleeves, use card stock of about 300 g/m², if your printer takes it. Cut with a sharp knife and a metal ruler or a paper trimmer, and round the corners with a 5 mm corner punch."),
+    p("Print only the fronts (Backs → None) on normal paper, cut them out, and put each in a sleeve in front of a spare card. They feel like real cards, you need no thick paper, and you can swap the slips when you change a card. Sleeves for Dominion are about 59 × 92 mm, often called Standard European. Read what card size they are for: some with 59 × 91 mm on the pack are for smaller cards. Sleeve the other cards of the game too. With backs you can’t see through, nobody can tell the printed cards from the real ones."),
+    p("Good spare cards are ", a("https://boardgamegeekstore.com/products/dominion-blank-cards", "blank Dominion cards"), ": a pack has 10, and a randomizer with its blue back."),
+    h("h3", {}, "Without sleeves"),
+    p("Stick the fronts on blank Dominion cards: print them (Backs → None) on full-sheet labels, clear or white, made for your kind of printer, inkjet or laser. Cut them a little smaller than the card. The cards get slightly thicker, but the backs are real."),
+    p("Or print both sides on card stock of about 300 g/m², if your printer takes it. Cut with a sharp knife and a metal ruler or a paper trimmer, and round the corners with a 5 mm corner punch."),
     h("h3", {}, "Have them printed"),
     h("ul", {},
       li("Choose ", b("With a printing service"), " and unzip the file: shops take the pictures in it, not the ZIP. There is a folder with the fronts and one with the backs, in the same order and under the same names. If all backs are the same, there is one file, back.jpg."),
@@ -129,7 +132,8 @@ export function showPrintGuide(): void {
       li(a("https://www.makeplayingcards.com/design/custom-skat-cards.html", "MakePlayingCards"), ": Custom Skat Size Cards, 18 to 612 cards in a deck."),
       li(a("https://www.printerstudio.com/", "Printer Studio"), ": look for 59 × 91 mm."),
       li(a("https://www.meinspiel.de/gestaltungsleitfaden-spielkarten-format-59x91-mm/", "MeinSpiel"), " (in German): from a single deck.")),
-    p("They have nothing to do with this app. Print fan cards for yourself, not to sell. The Dominion back belongs to the game’s publisher, so a shop may turn it down; a back of your own avoids that. Cards from another printer never match real ones exactly, so sleeves help here as well."),
+    p("They have nothing to do with this app. Print fan cards for yourself, not to sell. The Dominion back belongs to the game’s publisher, so a shop may turn it down; a back of your own avoids that. Cards from another printer never match real ones exactly in thickness, surface and color, so sleeves help here as well."),
+    p("More about making fan cards, from the idea to playtesting: the ", a("https://wiki.dominionstrategy.com/index.php/Fan_Card_Creation_Guide", "Fan Card Creation Guide"), " of the Dominion Strategy Wiki."),
   ], "help");
 }
 
