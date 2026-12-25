@@ -20,7 +20,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - In a window under 900 px wide the panes start hidden.
 - Drag the edges of the panes, or the line above Versions, to resize them; double-click for the usual size.
 - **Getting started**: a small window left of the card with the basics of typing. Everyone sees it, also those who used
-  the editor before it existed, until they close it (`localStorage` `dcg.started`); *Help → Getting started* brings it back. The card moves over, and shrinks if it must, so that it isn't covered (`Viewport.aside`).
+  the editor before it existed, until they close it (`localStorage` `dcg.started`); *Help → Getting started* brings it back. The card moves over, and shrinks if it must, so that it isn't covered (`Viewport.aside`). In Rules, where there is no room for it, it is hidden.
 - **Bottom left of the middle**: links to the About page (`about.html`, which has its own styles), the GitHub repository and to the *Disclosure* (`src/app/about.ts`): who owns
   Dominion, the use of AI, and where to report bugs. The views of the set cover them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is

@@ -69,13 +69,15 @@ let landRes: LandscapeResources;
 let lib: Library;
 let editor: Editor;
 let viewport: Viewport;
-const startWindow = new StartWindow(() => {
-  viewport.aside = startWindow.isOpen ? START_ROOM : 0;
+const startWindow = new StartWindow(() => makeStartRoom());
+/** The card moves over for the Getting started window, which isn't shown in Rules. */
+function makeStartRoom(): void {
+  viewport.aside = startWindow.isOpen && !rulesOpen ? START_ROOM : 0;
   viewport.layout();
-});
-/** From the menu; it is beside the card, so the overview makes way. */
+}
+/** From the menu; it is beside the card, so the other views make way. */
 const showStart = () => {
-  closeOverview();
+  showView("card");
   startWindow.open();
 };
 let sidebar: Sidebar;
@@ -1391,6 +1393,7 @@ function showRules(on: boolean): void {
   rulesOpen = on;
   $("rules").hidden = !on;
   document.body.classList.toggle("rules", on);
+  makeStartRoom();
 }
 
 /** Another view in the strip above. Back at the card, the one selected among all cards opens. */

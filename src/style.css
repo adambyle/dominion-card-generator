@@ -556,6 +556,7 @@ dialog.print-dialog .fields select { width: 62%; }
 
 /* --- getting started, beside the card --- */
 #start { position: fixed; z-index: 2; width: 240px; max-height: calc(100vh - 120px); padding: 10px 14px 14px; overflow-y: auto; border: 1px solid var(--line); background: var(--panel); }
+body.rules #start { display: none; } /* there is no room beside the card */
 #start header { display: flex; align-items: center; justify-content: space-between; margin: 0 -6px 6px 0; }
 #start h2 { font-size: 15px; }
 #start ul { display: grid; gap: 8px; margin: 0; padding-left: 16px; }
