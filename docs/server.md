@@ -96,17 +96,8 @@ The tests run the real server code against SQLite in memory: `server/server.test
 
 ## Opening it
 
-Each step needs the owner of the Cloudflare account.
+The owner's steps are in [setup.md](setup.md), in parts: the database first, then the usage statistics, accounts last. Accounts open when `SECRET` is set. Until then `/api/me` says `{"off":true}`, even with a database.
 
-1. Make a D1 database and an R2 bucket, and bind them to the Pages project as `DB` and `PICTURES`, for **production only**. Preview addresses are public: give them a database and bucket of their own, or none.
-2. Set the secret `SECRET` to a long random text and keep a copy somewhere safe.
-3. Make a Turnstile widget for the site's address; set `TURNSTILE_KEY` (the site key) and the secret `TURNSTILE_SECRET`. Without them nobody can sign up.
-4. For Google (optional): an OAuth client with the redirect address `https://dominion-generator.pages.dev/api/google/back`; set `GOOGLE_ID` and the secret `GOOGLE_SECRET`. Whether Google accepts a `pages.dev` address is not known yet.
-5. Deploy, sign up, take the admin role, and check in Cloudflare's dashboard that a login and a save stay under 10 ms of processor time.
-6. Set a billing alert.
-
-`about.html` and `privacy.html` speak of accounts already, so merge into `master` when accounts open, or shortly before.
-
-Accounts can be closed again with the switch on the admin page; taking away the bindings hides them, and loses nothing.
+The branch may go into `master` before accounts open, as the statistics need it to. `about.html` and `privacy.html` speak of accounts already, so until then they have to say that accounts aren't open yet.
 
 Not built: email (so no address except Google's), deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.
