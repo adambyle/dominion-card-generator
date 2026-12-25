@@ -1,6 +1,6 @@
 // Small building blocks for the app's own interface: elements, icons, menus, dialogs, messages.
 
-type Child = globalThis.Node | string | null | false;
+export type Child = globalThis.Node | string | null | false;
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { data?: Record<string, string> } = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
   const { data, ...rest } = props;

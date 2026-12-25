@@ -80,6 +80,8 @@ async function backPicture(w: number, h: number, paper = "#1d2742"): Promise<Blo
 const MOON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M62 8a44 44 0 1 0 30 58A36 36 0 0 1 62 8z"/></svg>';
 
 export async function seed(lib: Library): Promise<void> {
+  // sets in the cloud stay there: they are only no longer in this browser
+  await lib.store.write({ del: (await lib.store.all<{ id: string }>("cloud")).map((k) => ["cloud", k.id]) });
   for (const s of [...lib.sets]) await lib.deleteSet(s.id);
   await lib.forget((await lib.trash()).map((t) => t.id));
 

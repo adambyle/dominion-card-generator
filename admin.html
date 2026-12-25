@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Admin - Dominion Card Generator</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <style>
+      :root { color-scheme: light dark; --back: #f4f4f5; --text: #1c1d20; --muted: #62656c; --line: #d3d4d8; --bad: #b3261e; font: 14px/1.5 system-ui, sans-serif; }
+      @media (prefers-color-scheme: dark) { :root { --back: #26272a; --text: #e8e8ea; --muted: #a0a3aa; --line: #45474d; --bad: #ff8f86; } }
+      body { max-width: 1040px; margin: 0 auto; padding: 28px 20px; background: var(--back); color: var(--text); }
+      h1 { margin: 0 0 16px; font-size: 22px; }
+      h2 { margin: 32px 0 8px; font-size: 16px; }
+      .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; }
+      .facts strong { display: block; font-size: 20px; }
+      .facts meter { width: 100%; }
+      .muted { color: var(--muted); }
+      .bad { color: var(--bad); }
+      .scroll { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+      th { color: var(--muted); font-weight: 400; }
+      .number { text-align: right; font-variant-numeric: tabular-nums; }
+      button, input { height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 0; background: transparent; color: inherit; font: inherit; }
+      td button { margin-right: 4px; }
+      label { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+      label input { height: auto; }
+      .days { display: flex; align-items: flex-end; gap: 2px; height: 60px; border-bottom: 1px solid var(--line); }
+      .days i { flex: 1; min-height: 1px; background: #1769c7; }
+    </style>
+  </head>
+  <body>
+    <h1>Admin</h1>
+    <main id="main">Loading…</main>
+    <script type="module" src="/src/admin/main.ts"></script>
+  </body>
+</html>

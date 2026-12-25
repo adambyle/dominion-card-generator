@@ -1,0 +1,98 @@
+// The admin page (admin.html): how full the site is, its users, and switches. The server checks every request.
+
+import { h } from "../app/ui";
+import { makeApi } from "../cloud/api";
+
+const api = makeApi(), main = document.getElementById("main")!;
+const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(1)} MB`);
+const day = (t: number) => new Date(t).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+const DAY = 86_400_000;
+
+interface Overview {
+  settings: { bytes: number; signups: number; uploads: number };
+  users: { n: number; suspended: number | null; active: number | null };
+  days: { day: number; n: number }[];
+  sets: { n: number; cards: number };
+  events: { time: number; what: string; detail: string; name: string | null }[];
+  database: number;
+  limits: { pictures: number; database: number };
+}
+interface UserRow {
+  id: string;
+  name: string;
+  email: string | null;
+  role: string;
+  status: string;
+  created: number;
+  seen: number;
+  bytes: number;
+  sets: number;
+  quota: number;
+  ownQuota: number | null;
+}
+
+const table = (head: string[], rows: (Node | string)[][], numbers: number[] = []) => {
+  const cell = (tag: "td" | "th", x: Node | string, i: number) => h(tag, { className: numbers.includes(i) ? "number" : "" }, x);
+  return h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ...head.map((x, i) => cell("th", x, i)))), h("tbody", {}, ...rows.map((r) => h("tr", {}, ...r.map((x, i) => cell("td", x, i)))))));
+};
+
+function fail(e: unknown): void {
+  alert(e instanceof Error ? e.message : String(e));
+}
+
+async function draw(): Promise<void> {
+  const o = await api.call<Overview>("GET", "admin");
+  const full = (name: string, now: number, max: number) => {
+    const m = h("meter", { value: now, max, high: max * 0.8 });
+    m.setAttribute("aria-label", name);
+    return h("div", {}, h("span", { className: "muted" }, name), h("strong", {}, mb(now)), m, h("span", { className: "muted" }, `of ${mb(max)}`));
+  };
+  const fact = (name: string, value: string, more: string) => h("div", {}, h("span", { className: "muted" }, name), h("strong", {}, value), h("span", { className: "muted" }, more));
+  const setting = (key: "signups" | "uploads", label: string) => {
+    const box = h("input", { type: "checkbox", checked: !!o.settings[key] });
+    box.addEventListener("change", () => void api.call("POST", "admin/settings", { [key]: box.checked }).catch(fail).then(draw));
+    return h("label", {}, box, label);
+  };
+  const today = Math.floor(Date.now() / DAY), days = Array.from({ length: 30 }, (_, i) => today - 29 + i).map((d) => ({ d, n: o.days.find((x) => x.day === d)?.n ?? 0 })), most = Math.max(1, ...days.map((x) => x.n));
+  const search = h("input", { type: "search", placeholder: "Username or email" }), users = h("div", {});
+  search.setAttribute("aria-label", "Find a user");
+  search.addEventListener("change", () => void drawUsers(users, search.value).catch(fail));
+  main.replaceChildren(
+    h("div", { className: "facts" }, full("Pictures", o.settings.bytes, o.limits.pictures), full("Database", o.database, o.limits.database),
+      fact("Accounts", String(o.users.n), `${o.users.active ?? 0} used in 30 days, ${o.users.suspended ?? 0} suspended`), fact("Sets", String(o.sets.n), `${o.sets.cards} cards`)),
+    h("p", { className: "muted" }, "At these limits the server refuses new pictures and cards. Requests and database rows of today are in Cloudflare’s dashboard."),
+    h("h2", {}, "Switches"), setting("signups", "New accounts can be made"), setting("uploads", "New sets and pictures can be uploaded"),
+    h("h2", {}, "New accounts in the last 30 days"),
+    h("div", { className: "days" }, ...days.map(({ d, n }) => {
+      const bar = h("i", { title: `${day(d * DAY + DAY / 2)}: ${n}` });
+      bar.style.height = `${(n / most) * 100}%`;
+      return bar;
+    })),
+    h("p", { className: "muted" }, `${days.reduce((a, x) => a + x.n, 0)} in all, at most ${Math.max(...days.map((x) => x.n))} a day`),
+    h("h2", {}, "Users"), search, users,
+    h("h2", {}, "Log"), table(["Time", "User", "What", "Detail"], o.events.map((e) => [new Date(e.time).toLocaleString(), e.name ?? "", e.what, e.detail])));
+  await drawUsers(users, "");
+}
+
+async function drawUsers(into: HTMLElement, q: string): Promise<void> {
+  const { users } = await api.call<{ users: UserRow[] }>("GET", `admin/users?q=${encodeURIComponent(q)}`);
+  const act = (u: UserRow, what: string, more: object = {}) => void api.call("POST", `admin/users/${u.id}`, { do: what, ...more }).catch(fail).then(() => drawUsers(into, q)).catch(fail);
+  into.replaceChildren(table(["User", "Email", "Joined", "Last used", "Sets", "Storage", "Limit", ""], users.map((u) => [
+    h("span", { className: u.status === "active" ? "" : "bad" }, u.name + (u.role === "admin" ? " (admin)" : u.status === "active" ? "" : ` (${u.status})`)), u.email ?? "", day(u.created), day(u.seen), String(u.sets), mb(u.bytes), mb(u.quota) + (u.ownQuota === null ? "" : " *"),
+    h("span", {},
+      h("button", { onclick: () => {
+        const v = prompt(`Storage for ${u.name}, in MB. Leave it empty for the usual limit.`, String(u.quota / 1e6));
+        if (v !== null && (v.trim() === "" || Number(v) >= 0)) act(u, "quota", { quota: v.trim() === "" ? null : Number(v) * 1e6 });
+      } }, "Limit…"),
+      h("button", { onclick: () => act(u, "end sessions") }, "Log out"),
+      h("button", { onclick: () => {
+        if (u.status !== "active" || confirm(`Suspend ${u.name}? They are logged out and can't log in.`)) act(u, u.status === "active" ? "suspend" : "allow");
+      } }, u.status === "active" ? "Suspend" : "Allow"),
+      h("button", { className: "bad", onclick: () => {
+        if (prompt(`This deletes ${u.name} and all their sets for good. Type the username to go on.`) === u.name) act(u, "delete");
+      } }, "Delete…")),
+  ]), [4, 5, 6]));
+  if (!users.length) into.replaceChildren(h("p", { className: "muted" }, "Nobody found."));
+}
+
+draw().catch((e: unknown) => (main.textContent = e instanceof Error ? e.message : String(e)));

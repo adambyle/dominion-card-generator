@@ -2,7 +2,7 @@
 // and drops the rest, so a damaged or hand-edited file can't break the editor.
 
 import { CARD_COLORS, newDoc, newId, setShadowBack, type EditorDoc, type Node, type TextElement } from "../editor/model";
-import type { CardDefaults, Counts, OwnSymbol, TypeColor } from "./library";
+import type { CardDefaults, Counts, OwnSymbol, SetRecord, TypeColor } from "./library";
 import type { Rect } from "../render/info";
 import { LANDSCAPE_TYPES } from "../render/landscape";
 import type { FieldPart, PartLayout, Tweak } from "../render/tweak";
@@ -132,6 +132,20 @@ export function cleanCounts(v: unknown): Counts | undefined {
   const types = Object.entries(isRaw(v.types) ? v.types : {}).flatMap(([t, n]) => (t.trim() && copies(n) !== undefined ? [[t.trim(), copies(n)!] as const] : []));
   const c: Counts = present({ standard: copies(v.standard), victory: copies(v.victory), landscape: copies(v.landscape), types: types.length ? Object.fromEntries(types) : undefined });
   return Object.keys(c).length ? c : undefined;
+}
+
+/** What a set holds besides its name and cards. */
+export const SET_PARTS = ["icons", "colors", "typeColors", "symbols", "counts", "backs", "defaults"] as const;
+export type SetParts = Pick<SetRecord, (typeof SET_PARTS)[number]>;
+
+/** `has`: whether a picture is there. */
+export function cleanSetParts(v: Raw, has: (picture: string) => boolean): SetParts {
+  const icons = (Array.isArray(v.icons) ? v.icons : []).filter((i) => isRaw(i) && typeof i.id === "string" && has(i.id)).map((i: Raw) => ({ id: i.id as string, name: typeof i.name === "string" && i.name ? i.name : "Your icon" }));
+  const colors = cleanColors(v.colors), typeColors = cleanTypeColors(v.typeColors), symbols = cleanSymbols(v.symbols).filter((s) => has(s.id));
+  const from = isRaw(v.backs) ? v.backs : {}, back = (x: unknown) => (typeof x === "string" && has(x) ? x : undefined);
+  const backs = present({ portrait: back(from.portrait), landscape: back(from.landscape) });
+  const some = <T>(list: T[]) => (list.length ? list : undefined);
+  return present({ icons: some(icons), colors: some(colors), typeColors: some(typeColors), symbols: some(symbols), counts: cleanCounts(v.counts), backs: Object.keys(backs).length ? backs : undefined, defaults: cleanDefaults(v.defaults) });
 }
 
 export function cleanDoc(v: unknown): EditorDoc | null {

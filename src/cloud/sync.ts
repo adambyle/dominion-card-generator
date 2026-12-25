@@ -1,0 +1,590 @@
+// Keeps sets in the cloud. The library stays the place the app works with; for each set in the cloud a record beside it
+// says what the server had when they last met: a number for the set and for each card, and a sum of its content. What
+// differs from that was changed here, and what has a higher number on the server was changed elsewhere. So nothing has
+// to be noted when something changes, and a closed window or a lost connection costs nothing.
+
+import { cleanSetParts, SET_PARTS } from "../library/clean";
+import type { Write } from "../library/db";
+import type { CardRecord, Library, SetRecord, VersionRecord } from "../library/library";
+import { CloudError, type About, type Api, type CloudUser } from "./api";
+import { cleanCloudCard, cleanCloudSet, picturesIn, type CloudCard, type CloudSet } from "./records";
+
+/** What the server had of a set. */
+interface Known {
+  id: string;
+  user: string;
+  seq: number;
+  /** The number of the set's own document, the sums of its parts, and the order of its cards. */
+  setSeq: number;
+  parts: Record<string, string>;
+  order: string[];
+  cards: Record<string, [seq: number, sum: string]>;
+}
+
+/** A set as the server lists it. */
+export interface CloudEntry {
+  id: string;
+  name: string;
+  seq: number;
+  bytes: number;
+  count: number;
+  modified: number;
+  deleted: number | null;
+}
+
+export interface CloudHooks {
+  /** Saves what is being edited and reads the library again: another tab may have changed it. */
+  fresh(): Promise<void>;
+  /** The library was changed; `label` names the change if it didn't come from another computer. */
+  applied(label?: string): Promise<void>;
+  /** Something on show changed: who is logged in, the list of sets, the state. */
+  changed(): void;
+  /** Cards that were changed both here and elsewhere: the change from here is a version now. */
+  conflicts(cards: string[]): void;
+  /** A set was deleted elsewhere. It is among the recently deleted. */
+  removed(name: string): void;
+  /** A smaller picture for the cloud, or null when it is fine as it is. */
+  shrink(blob: Blob): Promise<Blob | null>;
+}
+
+const BATCH = 20, BATCH_SIZE = 150_000; // the free plan gives the server 10 ms for a request
+const WAIT = 10_000, WAIT_LONGEST = 60_000, RETRY = 60_000, RETRY_LATE = 600_000;
+const GONE = "";
+export const CONFLICT_NAME = "Your change from this computer";
+const PARTS = ["name", ...SET_PARTS] as const;
+
+/** A short sum of a text (cyrb53): enough to notice a change. */
+export function sumOf(s: string): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `${s.length.toString(36)}-${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`;
+}
+
+const docSums = new WeakMap<object, string>(); // a changed card gets a new document
+function cardSum(c: Pick<CardRecord, "doc" | "link" | "reverse">): string {
+  let s = docSums.get(c.doc);
+  if (!s) docSums.set(c.doc, (s = sumOf(JSON.stringify(c.doc))));
+  return `${s} ${c.link ?? ""} ${c.reverse ?? ""}`;
+}
+const cloudCard = ({ doc, link, reverse, created, modified }: CardRecord): CloudCard => ({ doc, ...(link ? { link } : {}), ...(reverse ? { reverse } : {}), created, modified });
+/** Whether two cards say the same, whatever the order they say it in. */
+const sameCard = (a: CloudCard, b: CloudCard): boolean => {
+  const plain = (c: CloudCard) => JSON.stringify({ ...cleanCloudCard(c), created: 0, modified: 0 });
+  return plain(a) === plain(b);
+};
+const cloudSet = (s: SetRecord, order: string[]): CloudSet => ({ name: s.name, created: s.created, ...cleanSetParts({ ...s }, () => true), order });
+const partSums = (s: CloudSet): Record<string, string> => Object.fromEntries(PARTS.map((k) => [k, sumOf(JSON.stringify(s[k]) ?? "")]));
+
+/** `ids` in the order of `first`; what that doesn't have goes behind the card it follows in `second`. */
+export function arrangeBy(first: readonly string[], second: readonly string[], ids: ReadonlySet<string>): string[] {
+  const out = first.filter((id) => ids.has(id)), has = new Set(out);
+  let before = "";
+  for (const id of [...second, ...ids]) {
+    if (ids.has(id) && !has.has(id)) {
+      out.splice(before ? out.indexOf(before) + 1 : second.includes(id) ? 0 : out.length, 0, id);
+      has.add(id);
+    }
+    if (has.has(id)) before = id;
+  }
+  return out;
+}
+
+/** Both sides changed a list: the server's entries, and those it doesn't have. */
+function bothOf<T>(server: T, mine: T): T {
+  if (!Array.isArray(server) || !Array.isArray(mine)) return server ?? mine;
+  const key = (x: { id?: string; type?: string }) => x.id ?? x.type?.toLowerCase();
+  return [...server, ...mine.filter((x) => !server.some((y) => key(y) === key(x)))] as T;
+}
+
+async function inTurn<T>(items: readonly T[], at: number, f: (x: T) => Promise<void>): Promise<void> {
+  const list = [...items];
+  await Promise.all(Array.from({ length: at }, async () => {
+    for (let x = list.shift(); x !== undefined; x = list.shift()) await f(x);
+  }));
+}
+
+/** Only one tab talks to the server at a time. */
+type Lock = <T>(f: () => Promise<T>) => Promise<T>;
+function makeLock(): Lock {
+  if (globalThis.navigator?.locks) return (f) => navigator.locks.request("dcg.cloud", f) as Promise<Awaited<ReturnType<typeof f>>>;
+  let last: Promise<unknown> = Promise.resolve();
+  return (f) => {
+    const p = last.then(f);
+    last = p.catch(() => {});
+    return p;
+  };
+}
+
+export type SetState = "local" | "saved" | "saving" | "waiting" | "login";
+
+export class Cloud {
+  /** Undefined until the server has said. */
+  about: About | undefined;
+  /** All sets of the account, deleted ones too. */
+  sets: CloudEntry[] = [];
+  /** Why the last try failed. */
+  problem: CloudError | null = null;
+  private known = new Map<string, Known>();
+  private busy = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private since = 0;
+  /** Pictures that are on the server for sure. */
+  private sent = new Set<string>();
+
+  constructor(private readonly lib: Library, readonly api: Api, private readonly hooks: CloudHooks, private readonly lock: Lock = makeLock()) {}
+
+  get user(): CloudUser | null {
+    return this.about && !this.about.off ? this.about.user : null;
+  }
+
+  // --- what the app shows -------------------------------------------------------------------------
+
+  /** Whether a set is in the cloud. */
+  has(id: string): boolean {
+    const k = this.known.get(id);
+    return !!k && (!this.user || k.user === this.user.id);
+  }
+
+  stateOf(id: string): SetState {
+    if (!this.has(id)) return "local";
+    if (!this.user) return this.about || this.changedHere(id) ? "login" : "saved";
+    if (this.changedHere(id)) return this.busy ? "saving" : "waiting";
+    return "saved";
+  }
+
+  /** Sets of the account that aren't in this browser. */
+  get elsewhere(): CloudEntry[] {
+    return this.sets.filter((s) => !s.deleted && !this.known.has(s.id));
+  }
+
+  private changedHere(id: string): boolean {
+    const k = this.known.get(id), s = this.lib.set(id);
+    if (!k || !s) return !!k;
+    const cards = this.lib.cardsOf(id);
+    return !k.setSeq || this.changedCards(k, cards).length > 0 || this.goneCards(k, cards).length > 0 || this.setChanged(k, cloudSet(s, cards.map((c) => c.id)));
+  }
+  private changedCards(k: Known, cards: CardRecord[]): CardRecord[] {
+    return cards.filter((c) => k.cards[c.id]?.[1] !== cardSum(c));
+  }
+  private goneCards(k: Known, cards: CardRecord[]): string[] {
+    const here = new Set(cards.map((c) => c.id));
+    return Object.keys(k.cards).filter((id) => !here.has(id) && k.cards[id]![1] !== GONE);
+  }
+  private setChanged(k: Known, s: CloudSet): boolean {
+    return this.orderChanged(k, s.order) || Object.entries(partSums(s)).some(([p, sum]) => k.parts[p] !== sum);
+  }
+  private orderChanged(k: Known, order: string[]): boolean {
+    const here = new Set(order);
+    return k.order.filter((id) => here.has(id)).join() !== order.join();
+  }
+
+  // --- when -----------------------------------------------------------------------------------------
+
+  /** Asks the server who is logged in, and catches up. */
+  async start(): Promise<void> {
+    await this.load();
+    await this.sync();
+  }
+
+  /** The library was written to. */
+  noticed(): void {
+    if (!this.user || ![...this.known.keys()].some((id) => this.has(id) && this.changedHere(id))) return;
+    const now = Date.now();
+    this.since ||= now;
+    this.later(Math.min(WAIT, Math.max(0, this.since + WAIT_LONGEST - now)));
+  }
+
+  /** Saves without waiting if there is something to save: a card or the page is left. */
+  hurry(): void {
+    if (this.since) this.later(0);
+  }
+
+  private later(ms: number): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.sync(false), ms);
+  }
+
+  /** Saves what changed here; with `ask`, also gets what changed elsewhere. Failures are kept in `problem`. */
+  async sync(ask = true): Promise<boolean> {
+    clearTimeout(this.timer);
+    if (!this.about) {
+      this.about = await this.api.call<About>("GET", "me").catch(() => undefined);
+      this.hooks.changed();
+    }
+    if (!this.user) return false;
+    return this.exclusive(async () => {
+      await this.syncAll(ask);
+    }).then(() => true, () => false);
+  }
+
+  private async syncAll(ask: boolean): Promise<void> {
+    if (ask) await this.list();
+    await this.hooks.fresh();
+    this.since = 0;
+    let failed: unknown = null;
+    for (const id of [...this.known.keys()]) {
+      if (!this.has(id)) continue;
+      try {
+        await this.syncSet(id, ask ? this.sets.find((s) => s.id === id) ?? null : undefined);
+      } catch (e) {
+        if (!(e instanceof CloudError) || ["offline", "login"].includes(e.code)) throw e;
+        failed = e; // one set doesn't keep the others
+      }
+    }
+    if (failed) throw failed;
+  }
+
+  private async exclusive<T>(f: () => Promise<T>): Promise<T> {
+    this.busy++;
+    this.hooks.changed();
+    try {
+      const r = await this.lock(async () => {
+        await this.load();
+        return f();
+      });
+      this.problem = null;
+      return r;
+    } catch (e) {
+      const p = e instanceof CloudError ? e : new CloudError("error", e instanceof Error ? e.message : String(e));
+      if (!(e instanceof CloudError)) console.error(e);
+      this.problem = p;
+      if (p.code === "login" && this.about && !this.about.off) this.about.user = null;
+      else this.later(p.code === "offline" || p.code === "busy" ? RETRY : RETRY_LATE);
+      throw p;
+    } finally {
+      this.busy--;
+      this.hooks.changed();
+    }
+  }
+
+  private async load(): Promise<void> {
+    this.known = new Map((await this.lib.store.all<Known>("cloud")).map((k) => [k.id, k]));
+  }
+
+  private async list(): Promise<void> {
+    this.sets = (await this.api.call<{ sets: CloudEntry[] }>("GET", "sets")).sets;
+  }
+
+  // --- what the user does --------------------------------------------------------------------------
+
+  private blank(id: string): Known {
+    return { id, user: this.user!.id, seq: 0, setSeq: 0, parts: {}, order: [], cards: {} };
+  }
+
+  /** Puts a set in the cloud. One that is there already under the same id becomes one with it. */
+  async keep(id: string): Promise<void> {
+    await this.exclusive(async () => {
+      await this.hooks.fresh();
+      await this.list();
+      const k = this.blank(id);
+      this.known.set(id, k);
+      try {
+        await this.syncSet(id, this.sets.find((s) => s.id === id && !s.deleted), true);
+      } catch (e) {
+        if (!k.seq) this.known.delete(id); // nothing of it is there
+        throw e;
+      }
+      await this.list();
+    });
+  }
+
+  /** Takes a set out of the cloud; this browser has all of it. */
+  async release(id: string): Promise<void> {
+    await this.exclusive(async () => {
+      await this.list();
+      await this.hooks.fresh();
+      const entry = this.sets.find((s) => s.id === id && !s.deleted);
+      if (entry) await this.syncSet(id, entry);
+      await this.api.call("DELETE", `sets/${encodeURIComponent(id)}`);
+      this.known.delete(id);
+      await this.lib.store.write({ del: [["cloud", id]] });
+      await this.list();
+    });
+  }
+
+  /** Deletes a set that isn't in this browser. */
+  async removeThere(id: string): Promise<void> {
+    await this.exclusive(async () => {
+      await this.api.call("DELETE", `sets/${encodeURIComponent(id)}`);
+      await this.list();
+    });
+  }
+
+  /** Gets a set of the account into this browser. */
+  async download(id: string): Promise<void> {
+    await this.exclusive(async () => {
+      if (!this.known.has(id)) this.known.set(id, this.blank(id));
+      try {
+        await this.syncSet(id, null, true);
+      } catch (e) {
+        if (!this.lib.set(id)) this.known.delete(id);
+        throw e;
+      }
+    });
+  }
+
+  /** Brings back a set that was deleted in the cloud, into this browser too. */
+  async restore(id: string): Promise<void> {
+    await this.exclusive(async () => {
+      await this.api.call("POST", `sets/${encodeURIComponent(id)}/restore`);
+      await this.list();
+    });
+    if (!this.lib.set(id)) await this.download(id);
+  }
+
+  /** Somebody logged in or out, or changed the account. */
+  async enter(): Promise<void> {
+    this.about = await this.api.call<About>("GET", "me");
+    [this.sent, this.problem] = [new Set(), null];
+    if (!this.user) this.sets = [];
+    await this.load();
+    this.hooks.changed();
+  }
+
+  /** Saves everything, then takes the account's sets out of this browser. */
+  async leave(): Promise<void> {
+    await this.exclusive(async () => {
+      await this.syncAll(true);
+      const ids = [...this.known.keys()].filter((id) => this.has(id));
+      if (ids.some((id) => this.changedHere(id))) throw new CloudError("busy", "Something changed meanwhile. Try again.");
+      const cards = ids.flatMap((id) => this.lib.cardsOf(id).map((c) => c.id)), versions = await this.lib.store.all<VersionRecord>("versions");
+      await this.api.call("POST", "logout");
+      await this.lib.store.write({
+        del: [...ids.flatMap((id): NonNullable<Write["del"]> => [["sets", id], ["cloud", id]]), ...cards.map((id): ["cards", string] => ["cards", id]), ...versions.filter((v) => cards.includes(v.cardId)).map((v): ["versions", string] => ["versions", v.id])],
+      });
+      this.forget();
+      await this.hooks.applied();
+    });
+  }
+
+  /** The account was deleted: its sets here are this browser's own now. */
+  async orphan(): Promise<void> {
+    await this.lib.store.write({ del: [...this.known.keys()].filter((id) => this.has(id)).map((id) => ["cloud", id]) });
+    await this.load();
+    this.forget();
+    this.hooks.changed();
+  }
+
+  private forget(): void {
+    if (this.about && !this.about.off) this.about.user = null;
+    [this.sets, this.since] = [[], 0];
+    this.sent.clear();
+    clearTimeout(this.timer);
+  }
+
+  // --- how -------------------------------------------------------------------------------------------
+
+  /** `entry`: the set on the server, null if it isn't there, undefined if nobody asked. `fresh`: it is new here or there. */
+  private async syncSet(id: string, entry: CloudEntry | null | undefined, fresh = false): Promise<void> {
+    const k = this.known.get(id)!;
+    if (!fresh && k.setSeq && !this.lib.set(id)) return this.deleteThere(id);
+    if (!fresh && entry !== undefined && (!entry || entry.deleted)) return this.deleteHere(id);
+    let ask = fresh ? entry !== undefined : !!entry && entry.seq > k.seq;
+    for (let i = 0; i < 6; i++) {
+      try {
+        if (ask) await this.pull(k);
+        if (!(await this.push(k, fresh && !entry && entry !== null))) return;
+      } catch (e) {
+        if (!fresh && e instanceof CloudError && e.code === "gone") return this.deleteHere(id);
+        throw e;
+      }
+      ask = true;
+    }
+    throw new CloudError("busy", "The set is being changed by many at once. Try again.");
+  }
+
+  private async deleteThere(id: string): Promise<void> {
+    await this.api.call("DELETE", `sets/${encodeURIComponent(id)}`);
+    this.known.delete(id);
+    await this.lib.store.write({ del: [["cloud", id]] });
+    await this.list();
+  }
+
+  private async deleteHere(id: string): Promise<void> {
+    const name = this.lib.set(id)?.name;
+    this.known.delete(id);
+    await this.lib.store.write({ del: [["cloud", id]] });
+    if (!name) return;
+    await this.lib.trashSet(id);
+    await this.hooks.applied();
+    this.hooks.removed(name);
+  }
+
+  /** Gets what changed on the server. */
+  private async pull(k: Known): Promise<void> {
+    interface Page {
+      seq: number;
+      more: boolean;
+      set: { seq: number; doc: unknown } | null;
+      cards: { id: string; seq: number; doc: unknown }[];
+    }
+    const { lib } = this, cards = new Map<string, { seq: number; doc: unknown }>();
+    let after = k.seq, set: { seq: number; doc: CloudSet } | null = null;
+    for (;;) {
+      const page = await this.api.call<Page>("GET", `sets/${encodeURIComponent(k.id)}?after=${after}`);
+      const doc = page.set && cleanCloudSet(page.set.doc);
+      if (page.set && doc) set = { seq: page.set.seq, doc };
+      for (const c of page.cards) cards.set(c.id, c);
+      if (!page.more) {
+        after = page.seq;
+        break;
+      }
+      after = page.cards.at(-1)!.seq;
+    }
+    // the pictures first: no card is ever shown without its art
+    const wanted: string[] = [];
+    for (const p of picturesIn(JSON.stringify([set, ...cards.values()]))) if (!(await lib.art(p))) wanted.push(p);
+    await inTurn(wanted, 4, async (p) => {
+      const blob = await this.api.getPicture(p);
+      if (blob) await lib.addArt(blob);
+    });
+
+    await this.hooks.fresh();
+    const put: NonNullable<Write["put"]> = [], del: NonNullable<Write["del"]> = [], conflicts: string[] = [], now = Date.now();
+    const mine = lib.cardsOf(k.id), wasOrder = mine.map((c) => c.id), result = new Map(mine.map((c) => [c.id, c])), changed = new Set<string>();
+    const versions = await lib.store.all<VersionRecord>("versions");
+    const reordered = this.orderChanged(k, wasOrder);
+    for (const [id, { seq, doc }] of cards) {
+      const known = k.cards[id], there = lib.card(id), here = there?.setId === k.id ? there : undefined;
+      const edited = here && known?.[1] !== cardSum(here);
+      if (doc === null) {
+        if (here && edited) k.cards[id] = [seq, GONE]; // it goes there again
+        else {
+          delete k.cards[id];
+          if (!here) continue;
+          result.delete(id);
+          del.push(["cards", id], ...versions.filter((v) => v.cardId === id).map((v): ["versions", string] => ["versions", v.id]));
+        }
+        continue;
+      }
+      const card = cleanCloudCard(doc);
+      if (!card) continue;
+      if (there && !here) {
+        if (known) { // moved to another set here
+          k.cards[id] = [seq, "moved"];
+          continue;
+        }
+        if (!this.known.has(there.setId)) { // from a file with the same cards: that one is another card from now on
+          const other = { ...there, id: crypto.randomUUID() as string };
+          put.push(["cards", other], ...versions.filter((v) => v.cardId === id).map((v): ["versions", VersionRecord] => ["versions", { ...v, cardId: other.id }]));
+        }
+      }
+      if (here && edited && JSON.stringify(cleanCloudCard(cloudCard(here))!.doc) !== JSON.stringify(card.doc)) {
+        put.push(["versions", { id: crypto.randomUUID(), cardId: id, name: CONFLICT_NAME, time: now, doc: here.doc } as VersionRecord]);
+        conflicts.push(id);
+      }
+      if (here && sameCard(cloudCard(here), card)) {
+        k.cards[id] = [seq, cardSum(here)];
+        continue;
+      }
+      const next: CardRecord = { id, setId: k.id, pos: here?.pos ?? 0, ...card };
+      result.set(id, next);
+      changed.add(id);
+      k.cards[id] = [seq, cardSum(next)];
+    }
+
+    const local = lib.set(k.id);
+    const newOrder = !!set && set.doc.order.join() !== k.order.join();
+    if (set) {
+      const { order, ...theirs } = set.doc, sums = partSums(set.doc);
+      const next: SetRecord = { ...(local ?? { id: k.id, modified: now }), ...theirs };
+      const own = local && cloudSet(local, []), ownSums = own && partSums(own);
+      for (const p of PARTS) {
+        const value = !own || ownSums![p] === k.parts[p] ? theirs[p] : sums[p] === k.parts[p] ? own[p] : p === "name" ? theirs.name : bothOf<unknown>(theirs[p], own[p]);
+        if (value === undefined) delete (next as Partial<SetRecord>)[p];
+        else Object.assign(next, { [p]: value });
+      }
+      put.push(["sets", next]);
+      [k.setSeq, k.parts, k.order] = [set.seq, sums, order];
+    }
+    const ids = new Set(result.keys());
+    (reordered && !newOrder ? arrangeBy(wasOrder, k.order, ids) : arrangeBy(k.order, wasOrder, ids)).forEach((id, i) => {
+      const c = result.get(id)!;
+      if (c.pos === i + 1 && !changed.has(id)) return;
+      put.push(["cards", { ...c, pos: i + 1 } as CardRecord]);
+    });
+    k.seq = after;
+    await lib.store.write({ put: [...put, ["cloud", k]], del });
+    if (put.length || del.length) await this.hooks.applied();
+    if (conflicts.length) this.hooks.conflicts(conflicts);
+  }
+
+  /** Sends what changed here. True when the server has something newer to get. */
+  private async push(k: Known, create: boolean): Promise<boolean> {
+    const { lib } = this;
+    if (!lib.set(k.id)) return false;
+    let cards = lib.cardsOf(k.id);
+    await this.shrink(k, this.changedCards(k, cards));
+    cards = lib.cardsOf(k.id);
+    const set = cloudSet(lib.set(k.id)!, cards.map((c) => c.id)), sums = partSums(set);
+    // written down now: the user goes on while it is sent
+    const items = [
+      ...this.changedCards(k, cards).map((c) => ({ id: c.id, sum: cardSum(c), json: JSON.stringify(cloudCard(c)) })),
+      ...this.goneCards(k, cards).map((id) => ({ id, sum: GONE, json: "null" })),
+    ];
+    const sendSet = !k.setSeq || this.setChanged(k, set);
+    if (!items.length && !sendSet) return false;
+
+    const pictures = picturesIn(JSON.stringify([sendSet ? set : null, items.map((x) => x.json)])).filter((p) => !this.sent.has(p));
+    if (pictures.length) {
+      const { missing } = await this.api.call<{ missing: string[] }>("POST", "pictures", { pictures });
+      await inTurn(missing, 2, async (p) => {
+        const blob = await lib.art(p);
+        if (blob) await this.api.putPicture(p, blob);
+      });
+      for (const p of pictures) this.sent.add(p);
+    }
+
+    let news = false;
+    for (let first = true; first || items.length; first = false) {
+      const batch: typeof items = [];
+      for (let size = 0; items.length && batch.length < BATCH && (!batch.length || size + items[0]!.json.length < BATCH_SIZE); ) {
+        size += items[0]!.json.length;
+        batch.push(items.shift()!);
+      }
+      const r = await this.api.call<{ was: number; seq: number; saved: Record<string, number>; set: number | null; conflict: boolean }>("POST", `sets/${encodeURIComponent(k.id)}`, {
+        ...(create && first ? { create } : {}), ...(sendSet && first ? { set: { base: k.setSeq, doc: set } } : {}),
+        cards: batch.map((x) => ({ id: x.id, base: k.cards[x.id]?.[0] ?? 0, doc: JSON.parse(x.json) as unknown })),
+      });
+      for (const x of batch) {
+        const seq = r.saved[x.id];
+        if (seq === undefined) continue;
+        if (x.sum === GONE) delete k.cards[x.id];
+        else k.cards[x.id] = [seq, x.sum];
+      }
+      if (sendSet && first && r.set !== null) [k.setSeq, k.parts, k.order] = [r.set, sums, set.order];
+      if (r.was === k.seq || create) k.seq = r.seq;
+      else news = true; // somebody saved in between: that is still to come
+      await lib.store.write({ put: [["cloud", k]] });
+      if (r.conflict) return true;
+    }
+    return news;
+  }
+
+  /** Large pictures, and kinds the cloud doesn't take, are drawn anew, for all cards of the set that show them. */
+  private async shrink(k: Known, changed: CardRecord[]): Promise<void> {
+    const { lib } = this, set = lib.set(k.id)!, swap = new Map<string, string>();
+    for (const p of picturesIn(JSON.stringify([changed.map((c) => c.doc), cloudSet(set, [])]))) {
+      if (this.sent.has(p)) continue;
+      const blob = await lib.art(p), small = blob && (await this.hooks.shrink(blob));
+      if (small) swap.set(p, await lib.addArt(small));
+    }
+    if (!swap.size) return;
+    const swapped = <T>(v: T): T => {
+      let s = JSON.stringify(v);
+      for (const [a, b] of swap) s = s.replaceAll(a, b);
+      return JSON.parse(s) as T;
+    };
+    await this.hooks.fresh();
+    const uses = (v: unknown) => picturesIn(JSON.stringify(v)).some((p) => swap.has(p));
+    const cards = lib.cardsOf(k.id).filter((c) => uses(c.doc)), now = lib.set(k.id)!;
+    await lib.store.write({ put: [...cards.map((c): ["cards", CardRecord] => ["cards", swapped(c)]), ...(uses(now) ? [["sets", swapped(now)] as ["sets", SetRecord]] : [])] });
+    await this.hooks.applied("Smaller picture for the cloud");
+  }
+}

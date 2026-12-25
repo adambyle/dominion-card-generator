@@ -1,0 +1,112 @@
+# Accounts and the cloud
+
+An account is optional. It keeps sets on a server so that they can be worked on from several computers. **Built and tested
+locally; not open yet**: the live site has no database, so it shows no trace of accounts ([opening it](#opening-it)).
+What is planned on top (sharing, collaboration, costs) is in [accounts-and-sharing.md](accounts-and-sharing.md).
+
+## The idea
+
+1. The browser's library stays the working copy. Editing never waits for the server, and goes on when it is down or a daily limit is reached.
+2. A set is on this computer or in the cloud, and the user says which, set by set. Logging in uploads nothing.
+3. The card is the unit of saving, so two computers can change different cards of one set without meeting.
+
+## For the user
+
+- One button at the top right: *Log in*, or the username, which opens the **account window**: storage, password, Google, where they are
+  logged in, all cloud sets as files, delete account, log out.
+- The set's menu has **Keep in the cloud**, and for a cloud set **Keep on this computer only**. The menu of sets and *Your sets* mark cloud sets
+  and list the ones that aren't in this browser; one is downloaded when it is opened.
+- The save state says "Saved", "Saving to the cloud…", "Not saved to the cloud yet" (the reason is its tooltip) or "Log in to save to the cloud".
+- Logging out saves everything first, then takes the cloud sets out of the browser. Folders, versions and the trash are kept only on each computer.
+- A set deleted anywhere goes from the cloud and, on other computers, to *Recently deleted*. The cloud keeps it for 30 days, and it counts toward the storage until then.
+- A picture over 2 MB, or of a kind the cloud doesn't take, is drawn anew at up to 3000 px (`src/cloud/picture.ts`). Keeping a set in the cloud asks about that once.
+
+## Where it runs
+
+| Part | What for |
+|---|---|
+| Cloudflare Pages | The app, `/privacy` and `/admin` |
+| Pages Functions (`functions/api/[[path]].ts`, which calls `server/index.ts`) | The server, under `/api/*` of the same address. `_routes.json`, written by `vite.config.ts`, keeps all other files off the request limit |
+| D1 (SQLite), binding `DB` | Accounts, sets, cards. Sets and cards are JSON documents, one in each row |
+| R2, binding `PICTURES` | Pictures, under the user's id and the picture's SHA-256 |
+
+The server has no dependencies. It makes its tables on first use (`server/db.ts`); a changed table needs a migration by hand once there are users.
+Without `DB`, `PICTURES` and `SECRET`, `/api/me` answers `{"off":true}` and the app hides everything about accounts.
+
+**Free plan**: 100,000 requests and 100,000 written rows a day, 10 ms of processor time for each request, 500 MB for a database, 10 GB in R2. The daily ones are shared by
+everything in the Cloudflare account. R2 bills what is over instead of refusing it, so the server stops at 8 GB. Saves go in parts of up to 20 cards or 150 KB
+to stay within the 10 ms; that has not been measured on the real plan yet.
+
+## Code
+
+| File | |
+|---|---|
+| `server/index.ts` | All routes; what every request goes through |
+| `server/accounts.ts` | Signing up, logging in, sessions, limits on attempts, deleting an account |
+| `server/google.ts` | "Continue with Google" |
+| `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
+| `server/admin.ts`, `src/admin/main.ts` | The admin page |
+| `server/db.ts` | Tables, and all limits (`LIMITS`) |
+| `server/testing.ts` | Stand-ins for D1 and R2 for the tests |
+| `src/cloud/sync.ts` | Syncing, in the browser |
+| `src/cloud/records.ts` | What a set and a card are in the cloud: one definition for app and server, on top of `src/library/clean.ts` |
+| `src/cloud/password.ts`, `api.ts` | The browser's part of keeping a password; calls to the server |
+| `src/app/account.ts` | The windows |
+
+## Syncing
+
+A set's document holds the order of its cards, so moving a card changes only that. Every set has a number, `seq`, that goes up with each change, and every
+card has the number of its last one.
+
+- For each cloud set the browser keeps a record (store `cloud`) of the numbers and a sum of the content as they were when it last met the server. **What differs from it was
+  changed here.** Nothing else is noted down, so a closed window or a lost connection costs nothing.
+- **Saving** starts 10 s after the last change, at least every 60 s, and at once when the card or the page is left. Each card is sent with the number it was based on; one that is newer on the server is refused.
+  A save is one transaction that only goes ahead if the set is as it was when the server looked at it.
+- **Catching up** asks for everything after the known number: at the start, when a cloud set is opened, when the window gets focus or the connection returns, and when a save finds news. No polling.
+- **The same card changed twice**: the server's stays, and the other becomes a version of the card, "Your change from this computer", with a message. A card deleted on one side and changed on the other stays.
+  For the set itself this goes part by part (name, colors, symbols…); lists get the entries of both.
+- One tab at a time talks to the server (`navigator.locks`); the others follow through the library.
+- Anything that replaces the library must clear the `cloud` store too, or the missing sets are deleted from the cloud (`__dcg.seed()` does).
+
+## Safety
+
+- **Passwords**: the browser computes PBKDF2-SHA256 with 600,000 rounds, salted with the username and a fixed site name; the server stores the HMAC of that with a random salt and `SECRET`. The slow part is in the browser because of
+  the 10 ms. So the username can't be changed without the password, and `SITE` in `password.ts` and `SECRET` must never change, or nobody can log in.
+- **Recovery code**, shown once at sign-up and after each new password: the only way back without Google, as no email is sent.
+- **Google**: redirect with PKCE, `state` and `nonce`. The account is tied to Google's id, never to the address: an existing account gets Google only from its own window.
+- **Sessions**: a random token in a `__Host-` cookie, only its hash in the database, 60 days from the last use. A new password ends all others.
+- Every change needs the site's own `Origin` and JSON or a picture as its type.
+- **Limits**: 20 MB for each user, 100 MB with an address confirmed by Google; 50 sets, 2,000 cards in each, 5 MB for a picture; 3 new accounts a day from one address and 200 in all. Failed logins slow down the next
+  ones, by name and address together, and never lock the owner out; after five, Turnstile asks too. Addresses are kept only as a keyed hash.
+- **Pictures** are JPEG, PNG or WebP, checked by content, and only their owner gets them, with `nosniff` and a sandbox policy.
+
+## Admin page
+
+`/admin`: storage and database against their limits, accounts, sets, sign-ups by day, users (limit, log out, suspend, delete), switches for new accounts and uploads, and the log (90 days). It can't open sets. Requests and written rows of the day are
+in Cloudflare's dashboard. The role is given in the database:
+
+```
+npx wrangler@4 d1 execute <database> --remote --command "UPDATE users SET role = 'admin' WHERE name_key = '<username in lower case>'"
+```
+
+## Working on it
+
+`npm run server` ("server" in `.claude/launch.json`) runs the server on port 8788 with a local database and bucket in `.wrangler/`; the dev server sends `/api` there. It uses Turnstile's public test keys, and Google is off.
+The tests run the real server code against SQLite in memory: `server/server.test.ts` for the server, `src/cloud/sync.test.ts` for two computers and one account.
+
+## Opening it
+
+Each step needs the owner of the Cloudflare account.
+
+1. Make a D1 database and an R2 bucket, and bind them to the Pages project as `DB` and `PICTURES`, for **production only**. Preview addresses are public: give them a database and bucket of their own, or none.
+2. Set the secret `SECRET` to a long random text and keep a copy somewhere safe.
+3. Make a Turnstile widget for the site's address; set `TURNSTILE_KEY` (the site key) and the secret `TURNSTILE_SECRET`. Without them nobody can sign up.
+4. For Google (optional): an OAuth client with the redirect address `https://dominion-generator.pages.dev/api/google/back`; set `GOOGLE_ID` and the secret `GOOGLE_SECRET`. Whether Google accepts a `pages.dev` address is not known yet.
+5. Deploy, sign up, take the admin role, and check in Cloudflare's dashboard that a login and a save stay under 10 ms of processor time.
+6. Set a billing alert.
+
+`about.html` and `privacy.html` speak of accounts already, so merge into `master` when accounts open, or shortly before.
+
+Accounts can be closed again with the switch on the admin page; taking away the bindings hides them, and loses nothing.
+
+Not built: email (so no address except Google's), deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.

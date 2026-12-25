@@ -105,10 +105,15 @@ const NOT_FOUND = `<!doctype html>
 </html>
 `;
 
+/** Only these addresses run the server (functions/), and count toward its daily requests. */
+const ROUTES = JSON.stringify({ version: 1, include: ["/api/*"], exclude: [] });
+
 /** For search engines: everything may be read, and these are the pages. The host serves about.html as /about. */
 const SITE = "https://dominion-generator.pages.dev";
 const ROBOTS = `User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /admin
 
 Sitemap: ${SITE}/sitemap.xml
 `;
@@ -116,6 +121,7 @@ const SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${SITE}/</loc></url>
   <url><loc>${SITE}/about</loc></url>
+  <url><loc>${SITE}/privacy</loc></url>
 </urlset>
 `;
 
@@ -130,6 +136,7 @@ function copyRuntimeFiles(): Plugin {
       copyFileSync("node_modules/opentype.js/LICENSE", resolve(out, "opentype-license.txt")); // it is in the bundle
       writeFileSync(resolve(out, "_headers"), HEADERS);
       writeFileSync(resolve(out, "404.html"), NOT_FOUND);
+      writeFileSync(resolve(out, "_routes.json"), ROUTES);
       writeFileSync(resolve(out, "robots.txt"), ROBOTS);
       writeFileSync(resolve(out, "sitemap.xml"), SITEMAP);
       const missing = FONT_FILES.map(([, f]) => f).filter((f) => !existsSync(resolve("fonts", f)));
@@ -146,7 +153,7 @@ export default defineConfig({
   plugins: [devData(), copyRuntimeFiles()],
   build: {
     assetsDir: "code", // the bundle; assets/ holds the card images
-    rolldownOptions: { input: ["index.html", "about.html"] },
+    rolldownOptions: { input: ["index.html", "about.html", "privacy.html", "admin.html"] },
   },
-  server: { port: 5180 },
+  server: { port: 5180, proxy: { "/api": "http://127.0.0.1:8788" } }, // the second is `npm run server`; without it there are no accounts,
 });

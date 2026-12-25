@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "server": "npx wrangler@4 pages dev server --port 8788 --compatibility-date 2026-10-01 --d1 DB --r2 PICTURES -b SECRET=dev -b ORIGINS=http://localhost:5180 -b TURNSTILE_KEY=1x00000000000000000000AA -b TURNSTILE_SECRET=1x0000000000000000000000000000000AA",
     "build": "vite build",
     "preview": "vite preview --port 5181 --strictPort",
     "deploy": "npm run typecheck && npm test && npm run build && npx wrangler@4 pages deploy dist --project-name=dominion-generator --branch=master",

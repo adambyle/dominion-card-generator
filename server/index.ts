@@ -1,0 +1,92 @@
+// Everything under /api. Cloudflare Pages calls it through functions/api/[[path]].ts; the tests call it directly.
+
+import * as accounts from "./accounts";
+import * as admin from "./admin";
+import { prepareTables, type Env } from "./db";
+import * as google from "./google";
+import { Fail, json, type Context } from "./http";
+import * as pictures from "./pictures";
+import * as sets from "./sets";
+
+type Handler = (c: Context, id: string) => Promise<Response>;
+const ROUTES: [method: string, path: RegExp, Handler][] = [
+  ["GET", /^me$/, accounts.about],
+  ["GET", /^account$/, accounts.details],
+  ["POST", /^signup$/, accounts.signUp],
+  ["POST", /^login$/, accounts.logIn],
+  ["POST", /^logout$/, accounts.logOut],
+  ["POST", /^recover$/, accounts.recover],
+  ["POST", /^password$/, accounts.changePassword],
+  ["POST", /^account\/delete$/, accounts.deleteAccount],
+  ["DELETE", /^sessions\/([^/]+)$/, accounts.endSession],
+  ["GET", /^google\/start$/, google.startGoogle],
+  ["GET", /^google\/back$/, google.backFromGoogle],
+  ["POST", /^google\/signup$/, google.signUpWithGoogle],
+  ["POST", /^google\/remove$/, google.unlinkGoogle],
+  ["GET", /^sets$/, sets.listSets],
+  ["GET", /^sets\/([^/]+)$/, sets.readSet],
+  ["POST", /^sets\/([^/]+)$/, sets.saveSet],
+  ["DELETE", /^sets\/([^/]+)$/, sets.deleteSet],
+  ["POST", /^sets\/([^/]+)\/restore$/, sets.restoreSet],
+  ["POST", /^pictures$/, pictures.missingPictures],
+  ["PUT", /^pictures\/([^/]+)$/, pictures.putPicture],
+  ["GET", /^pictures\/([^/]+)$/, pictures.getPicture],
+  ["GET", /^admin$/, admin.overview],
+  ["GET", /^admin\/users$/, admin.findUsers],
+  ["POST", /^admin\/users\/([^/]+)$/, admin.changeUser],
+  ["POST", /^admin\/settings$/, admin.changeSettings],
+];
+
+export interface Options {
+  now?: number;
+  fetch?: typeof fetch;
+  later?(p: Promise<unknown>): void;
+}
+
+export async function handle(request: Request, env: Env, options: Options = {}): Promise<Response> {
+  const headers = new Headers();
+  let answer: Response;
+  try {
+    answer = await route(request, env, options, headers);
+  } catch (e) {
+    if (!(e instanceof Fail)) console.error(e);
+    answer = e instanceof Fail ? json({ code: e.code, message: e.message, ...e.more }, e.status) : json({ code: "error", message: "Something went wrong on the server. Try again later." }, 500);
+  }
+  for (const [k, v] of answer.headers) headers.set(k, v);
+  headers.set("x-content-type-options", "nosniff");
+  if (!headers.has("cache-control")) headers.set("cache-control", "no-store");
+  return new Response(answer.body, { status: answer.status, headers });
+}
+
+async function route(request: Request, env: Env, options: Options, headers: Headers): Promise<Response> {
+  const url = new URL(request.url), path = url.pathname.replace(/^\/api\/?/, "");
+  if (!env.DB || !env.PICTURES || !env.SECRET) {
+    if (path === "me") return json({ off: true });
+    throw new Fail(404, "off", "There are no accounts here.");
+  }
+  const found = ROUTES.find(([method, p]) => method === request.method && p.test(path));
+  if (!found) throw new Fail(404, "gone", "There is nothing here.");
+  if (request.method !== "GET") {
+    // another site can't act for a user: browsers say where a request comes from, and only let forms send other types
+    const from = request.headers.get("origin");
+    if (from !== url.origin && !(from && env.ORIGINS?.split(" ").includes(from))) throw new Fail(403, "origin", "That came from another site.");
+    const type = request.headers.get("content-type") ?? "";
+    if (request.method !== "DELETE" && !type.startsWith("application/json") && !type.startsWith("image/")) throw new Fail(415, "bad", "That request can't be read.");
+  }
+  await prepareTables(env.DB);
+  const c: Context = {
+    request, url, env, db: env.DB, pictures: env.PICTURES, secret: env.SECRET, now: options.now ?? Date.now(), headers, user: null, token: null,
+    fetch: options.fetch ?? ((...a) => fetch(...a)), later: (p) => {
+      const safe = p.catch((e: unknown) => console.error(e));
+      options.later?.(safe);
+    },
+  };
+  await accounts.readSession(c);
+  let id = "";
+  try {
+    id = decodeURIComponent(found[1].exec(path)![1] ?? "");
+  } catch {
+    throw new Fail(404, "gone", "There is nothing here.");
+  }
+  return found[2](c, id);
+}

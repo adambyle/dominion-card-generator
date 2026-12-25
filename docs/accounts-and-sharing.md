@@ -1,8 +1,7 @@
 # Proposal: accounts, cloud storage, sharing, collaboration, support
 
-**Only the [Rules view](editor.md#rules) is built. Building the rest is not decided.** Today the app has no server: sets live in the
-browser and are shared as files ([editor.md](editor.md)). If a part gets built, its description moves to the page
-of its area and leaves this one.
+**Built: the [Rules view](editor.md#rules), and [accounts, cloud storage and the admin page](server.md)**, which are not open yet. The rest,
+sharing, collaboration and Support, is a proposal. When a part gets built, its description moves to the page of its area and leaves this one.
 
 Prices and limits were read in Cloudflare's documentation on 2026-12-24 ([sources](#sources)). What is still
 unchecked is listed under [to check first](#to-check-first).
@@ -26,145 +25,22 @@ unchecked is listed under [to check first](#to-check-first).
 | 4 | Storage for each user | 100 MB, and 20 MB until the account has a verified address |
 | 5 | Two people in the same text box at once | One types, the other sees it ([collaboration](#collaboration-a-later-phase)) |
 
-## Where it runs
+## Email (not built)
 
-| Part | What for |
-|---|---|
-| Cloudflare Pages, as now | The app. The address must not change: users' cards are bound to it |
-| Pages Functions under `/api/*` | The server code, on the same address, so the login cookie needs no cross-site rules. `_routes.json` keeps every other file free of the request limit |
-| D1 (SQLite) | Accounts, sets, cards, shares. Cards and sets are JSON documents, one in each row: the "JSON database" |
-| R2 | Pictures |
-| A small separate Worker | Nightly clean-up (Pages has no timers), and later the live rooms for collaboration (Pages can't define Durable Objects) |
+Optional, and unused until verified. Two kinds of message: verification and collaboration invites (three if decision 3 is yes). Adding an
+address says so. Accounts without a login for 24 months are deleted, only after a warning by email; without an address they stay.
 
-Card text is tiny and pictures are everything else. Measured on 811 real cards: a card's JSON is 2.7 KB (median), 6.9 KB
-at most, without its picture. A card-size JPEG is around 0.5 MB, so 100 MB is about 200 pictures.
-
-### What free allows
-
-| Limit | Free | What it means here |
-|---|---|---|
-| Requests | 100,000 a day | Only `/api/*` counts |
-| Processor time | 10 ms for each request | Rules out hashing passwords properly on the server ([below](#accounts)) |
-| D1 writes | 100,000 rows a day | About 25,000 card saves at 4 rows each |
-| D1 size | 500 MB for a database | Over 100,000 cards |
-| R2 | 10 GB, 1 million writes and 10 million reads a month | About 80 users who fill their 100 MB; most won't |
-
-- The Workers and D1 limits are shared by **everything in the user's Cloudflare account**, the randomizer and the
-  other apps included. When one is used up, requests fail until midnight UTC. The app then says "Not saved to the
-  cloud yet" and goes on locally.
-- **R2 doesn't stop at its free limit, it bills** ($0.015 for each GB-month, $0.0185 from 2027). So the server has its
-  own ceiling: at 8 GB in total, new pictures are refused and the admin page shows it. A billing alert is the second net.
-
-## Accounts
-
-Logging in is optional. It adds: sets in the cloud, sharing, and later collaboration.
-
-**Username and password.** 3–24 letters, digits, `-` and `_`; upper and lower case are the same name; names like `admin`
-are reserved. Passwords have at least 10 characters and are checked against a list of common ones.
-
-**How the password is kept.** A safe hash is slow on purpose: 600,000 rounds of PBKDF2 took 124–174 ms on the
-development computer, and the free plan gives 10 ms. So the slow part runs in the user's browser:
-
-1. The browser computes PBKDF2-SHA256, 600,000 rounds, salted with the username and the site's name.
-2. The server mixes the result with a random salt and a secret kept outside the database (HMAC), and stores that.
-
-A stolen database alone is no use for guessing passwords. With the secret too, every guess still costs the full
-600,000 rounds. The price: only the browser can check how strong a password is, and the username can't be changed
-without the password. On the paid plan the server could do the slow part itself. The randomizer's 2,000 rounds should not be copied.
-
-**Google.** The standard redirect with PKCE, `state` and `nonce`, asking only for `openid email profile`. The account is tied to
-Google's id for the person, never to the address. A Google login whose address belongs to an existing account does **not**
-open that account: the user logs in and connects Google there. The first Google login asks for a username.
-
-**Forgotten password.** Sign-up shows a recovery code once, to be saved. A connected Google account also works.
-
-**Email.** Optional, and unused until verified. Two kinds of message: verification and collaboration invites
-(three if decision 3 is yes). Adding an address says so.
-
-**Sessions.** A random token in a `__Host-` cookie (HttpOnly, Secure, SameSite=Lax); the database has only its hash. It
-lasts 60 days from the last use. The account window lists sessions and ends them. A new password ends all others.
-Every change needs JSON or a picture as its content type and the site's own `Origin`.
-
-**Account window** (one button at the top right, "Log in" or the username): storage used, password, Google, email, sessions,
-download everything, delete account. Deleting removes the sets, pictures and shares, after typing the username.
-
-## Cloud storage
-
-### For the user
-
-- The set's menu gets **Keep in the cloud**, and for a cloud set **Keep on this computer only**. The list of sets marks cloud
-  sets with a small sign; the save state that is there already says "Saved", "Saving to the cloud" or "Not saved to the cloud yet".
-- On another computer, logging in lists the cloud sets; one is downloaded when it is opened.
-- Logging out removes cloud sets from that browser, after everything is uploaded. Sets on the computer stay.
-- Folders, card versions and the trash stay on each computer in the first release. A set deleted from the cloud can be
-  brought back for 30 days, as in the trash today, and counts toward storage until then.
-
-### Saving
-
-Locally as now, 0.4 s after a change. To the cloud: 10 s after the last change, at least every 60 s during steady
-work, and when the card or the page is left. That is the difference between one write and dozens for a line of text.
-
-Every set has a counter that goes up with each change, and every card has the number of its last one.
-
-- **Saving** a card sends the number it was based on. If the server has a newer one, it refuses.
-- **Catching up** asks for everything after the number this browser knows: when a set is opened, when the window gets
-  focus again, and when the connection returns. No polling on a timer. Deleted cards leave a marker so other computers notice.
-- **Conflict** (the same card changed on two computers): changes to different cards never conflict. For the same card, the
-  one already on the server stays, and the other becomes a version of that card, "Your change from this computer", with a
-  notice. Nothing is lost and nothing is asked.
-
-### Pictures
-
-Kept in R2 under the owner and the picture's SHA-256, which the library uses as its id already. A picture that is used twice by
-one user is stored once. Pictures are never shared between users' storage: that would need reference counts, and
-knowing a picture's hash could give access to it.
-
-A picture over 2 MB, or an SVG, is redrawn by the browser as JPEG or PNG at print size, when the set goes to the cloud and
-after asking once. (The app keeps the user's original file unchanged today, however large.) Placement on the card is relative to the picture (`placeArt`), so it stays the same.
-
-### Tables
-
-```
-users      id, name, email, email_verified, google_sub, pass_salt, pass_hash, recovery_hash, role, status, quota, created, seen
-sessions   token_hash, user, created, seen, device
-sets       id, owner, doc (JSON), seq, bytes, modified, deleted
-cards      id, set_id, doc (JSON), seq, bytes, deleted
-pictures   owner, hash, type, bytes, created
-set_pics   set_id, hash
-grants     id, set_id, kind (user | link), user or email, role (viewer | editor), can_export, can_duplicate, expires, state
-events     time, user, what, detail       (security and admin log, 90 days)
-limits     key, count, until              (failed logins, sign-ups, invites)
-```
-
-`doc` is the same `SetRecord` and `CardRecord` data the browser stores. The server checks it with the same functions
-that check imported files (`src/library/clean.ts`), so there is one definition of a valid card.
-
-## Limits and abuse
+## What sharing and collaboration add to the server
 
 | Risk | Measure |
 |---|---|
-| Mass sign-ups | Turnstile (Cloudflare's free check for bots) at sign-up; 3 accounts a day from one address; a ceiling for the site each day; 20 MB until verified |
-| Guessing passwords | Growing delays by account and by address, Turnstile after 5 failures. Never a hard lock, or anyone could lock others out |
-| Finding out who has an account | One message for a wrong name or password; emails are never confirmed as registered. Usernames can be found, since sharing by username needs that |
-| Filling the storage | 100 MB, 50 sets, 2,000 cards, 5 MB for a picture; the server counts, not the browser; the 8 GB ceiling |
-| Using it as a file host | Only JPEG, PNG and WebP, checked by content; pictures are served only inside a set, to someone who may see it |
-| Harmful files | No SVG or HTML is stored. Pictures are sent with `nosniff` and a sandbox policy. The app builds no HTML from user text; a Content-Security-Policy backs that up |
+| Finding out who has an account | Emails are never confirmed as registered. Usernames can be found, since sharing by username needs that |
+| Using it as a file host | Pictures are served only inside a set, to someone who may see it |
 | Spam through invites | Only from verified accounts, 10 a day; no free text in the email; the recipient can block a sender |
-| Offensive or infringing sets | "Report" on shared sets; the admin can end a share or suspend an account |
-| Unused accounts | Deleted after 24 months without a login, only after a warning by email; without an address they stay |
+| Offensive or infringing sets | "Report" on shared sets; the admin can end a share or suspend an account, and open a reported set |
 
-The site also needs a short privacy page before accounts open: what is stored, for what, and how to delete it.
-
-## Admin page
-
-At `/admin`, for accounts with the admin role. The role is set in the database by hand, never through the site, and the
-server checks it on every request.
-
-- **Overview**: storage against the ceiling, database size, today's writes and requests against the free limits, accounts, sign-ups by day.
-- **Users**: name, storage, sets, last seen; sorted by storage. Change the quota, suspend, end sessions, delete.
-- **Shares and reports**: end a share, open a reported set.
-- **Switches**: sign-ups on or off, uploads on or off. For the day something goes wrong.
-- Every admin action is written to the log. Sets that are neither shared nor reported can't be opened here.
+A new table: `grants` with id, set, kind (user or link), user or email, role (viewer or editor), can_export, can_duplicate, expires, state.
+Live rooms for collaboration need a small separate Worker: Pages can't define Durable Objects.
 
 ## Sharing
 
@@ -339,14 +215,13 @@ set up and pays out to the user's own Stripe or PayPal account.
 |---|---|---|
 | 0 | Decisions above, and [to check first](#to-check-first) | Google login works on a test page |
 | 1 | Rules view | Built; needs no server |
-| 2 | Accounts, cloud storage, admin page | One set, two computers, no lost change; limits tested |
+| 2 | [Accounts, cloud storage, admin page](server.md) | Built and tested locally; [opening it](server.md#opening-it) needs the user |
 | 3 | Sharing | A link opens on a phone and ends when told to |
 | 4 | Collaboration | Its own session and branch |
 | 5 | [Support](#support-phase-5) | A test payment shows up in the window, and a refund leaves it. Needs only the server part of phase 2, not the accounts |
 
-Phase 2 is the large step, and the one that can't be taken back easily: from then on there are other people's data and
-passwords to look after, reports to read, and a server that can fail. Phase 1 has none of that. Sharing by link is the
-most useful part for most users, but it needs phase 2 underneath.
+Opening phase 2 is the large step, and the one that can't be taken back easily: from then on there are other people's data and
+passwords to look after, and a server that can fail. Sharing by link is the most useful part for most users, and needs it.
 
 Test deployments must use a separate database and bucket, never the real ones: preview addresses are public.
 
@@ -354,9 +229,8 @@ Test deployments must use a separate database and bucket, never the real ones: p
 
 - Whether Google accepts a `pages.dev` address for its login. The address is on the public list of shared domains, which
   speaks for it, but only trying it settles it. If not: a domain of its own for the login, or no Google.
-- That the server's part of a login stays under 10 ms on the real free plan.
+- That a login and a save stay under 10 ms of processor time on the real free plan.
 - Which plan the Cloudflare account has, and how much of the daily limits the other apps use.
-- What the browser's storage does with sets that are only partly downloaded.
 
 ## Sources
 

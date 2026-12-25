@@ -15,7 +15,8 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [card-files.md](card-files.md) | Exported files: editable JSON (every field, the text syntax) and single files |
 | [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools |
 | [asset-pipeline.md](asset-pipeline.md) | Rebuilding the plates and icons from scans |
-| [accounts-and-sharing.md](accounts-and-sharing.md) | **Proposal, not decided**: accounts, cloud storage, sharing, collaboration, and a Support window for the server's costs |
+| [server.md](server.md) | Accounts and the cloud: syncing, the server, safety, the admin page, how to open it |
+| [accounts-and-sharing.md](accounts-and-sharing.md) | **Proposal**: sharing, collaboration, and a Support window for the server's costs |
 
 ## Status
 
@@ -23,12 +24,13 @@ history is in git, and decisions and preferences are in Claude's memory.
   783 second-edition cards were compared with their scans. What still differs is mostly the vertical
   position of the text; ours is centered, which the user prefers to the print.
 - **Built, still a prototype**: the editor, with everything that was planned ([what comes next](editor.md#what-comes-next)).
+- **Built, not open**: accounts and cloud storage. The live site has no database yet, so nothing of them shows ([opening it](server.md#opening-it)).
 - **Published** at https://dominion-generator.pages.dev. `npm run build` makes a complete app in `dist/`: plain files that run from any folder of a
   static host. The host is Cloudflare Pages; every push to `master` puts it live: `.github/workflows/deploy.yml`
   runs `npm run deploy`, which checks, builds and uploads it (it also works by hand). The workflow needs the repository secrets `CLOUDFLARE_API_TOKEN` (permission: Cloudflare Pages, Edit) and `CLOUDFLARE_ACCOUNT_ID`. The `google-site-verification` tag in `index.html` proves ownership to Google Search Console; keep it.
   `vite.config.ts` also writes `_headers` (what browsers may keep: only the fonts, without asking again) and `404.html`. Keep both that way: right after a deploy a
   new file can be missing for some seconds, and a browser must not keep the answer it got instead.
-  For search engines there are also `about.html` (what the app does, in plain text; served as `/about`) and `robots.txt` and `sitemap.xml`,
+  For search engines there are also `about.html` (what the app does, in plain text; served as `/about`), `privacy.html` and `robots.txt` and `sitemap.xml`,
   which `vite.config.ts` writes with the site's address. Cards are kept per web address, so moving the site later would leave users'
   cards behind. The fonts are not in the repo;
   the workflow takes them from the live site ([sources.md](sources.md#fonts)).
@@ -41,7 +43,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 - Four or more types wrap onto two lines our way, even where the print differs.
 - Canvas 2D for the card, HTML on top for editing; TypeScript and Vite, no UI framework.
 - The editor keeps every setting automatic until the user overrides it. A card belongs to one set. Desktop
-  only. Cards are shared as files; accounts and syncing are only a proposal.
+  only. Cards are shared as files. Accounts are optional, and the browser's library stays the working copy.
 - No test hand.
 - The interface gets simpler with each change, not fuller, and looks square and plain ([keeping it simple](editor.md#keeping-it-simple)).
 - Comparing with real cards is a developer tool, never part of the app itself.

@@ -332,7 +332,7 @@ A card that is the back of another is printed with that one. The [size of a card
 ## Saving
 
 - Everything is saved to the browser's IndexedDB (database `dcg`) 0.4 s after a change. A card belongs to
-  one set. Tabs that show the same library follow each other.
+  one set. Tabs that show the same library follow each other. A set can also be kept [in the cloud](server.md).
 - **Versions** are named copies of a card. Restoring one first keeps the current state as "Before …" if no
   version has it, because undo steps last only until the page is closed.
 - **Undo** covers every change to a card, art included; the history shows when each was made. Each card keeps its own steps. Outside the card there is [another way](#deleting-and-undoing). The empty card made when a set's last card goes is taken away again by
@@ -383,6 +383,7 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/app/views.ts` | The strip above the middle that switches between the views |
 | `src/app/rulespage.ts`, `src/editor/rules.ts` | The Rules view; what typing does to a card's rules |
 | `src/app/setlist.ts` | The windows *Your sets* and *Recently deleted* |
+| `src/app/account.ts`, `src/cloud/` | The account and [syncing](server.md) |
 | `src/app/setpage.ts` | The Style and Print views |
 | `src/app/setpane.ts` | The properties pane beside the views of the set, as data |
 | `src/app/menus.ts`, `help.ts` | The File, Edit, Insert, Help and right-click menus as data, the help page and the export guide |
@@ -408,7 +409,7 @@ A card that is the back of another is printed with that one. The [size of a card
 
 ## What comes next
 
-Every planned step is built. Sharing is by file. Accounts, cloud storage and sharing are a [proposal](accounts-and-sharing.md), not decided. Decided against: a test hand.
+Every planned step is built. Sharing is by file. [Accounts and the cloud](server.md) are built but not open; sharing and collaboration are a [proposal](accounts-and-sharing.md). Decided against: a test hand.
 
 ## Known gaps
 

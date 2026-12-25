@@ -3,6 +3,7 @@
 
 import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadShadowFrame, loadSymbols } from "./assets/browser";
 import { showDisclosure } from "./app/about";
+import { backFromGoogle, setAccountActions, showAccount, showLogin } from "./app/account";
 import { ControlPane } from "./app/controls";
 import { download, fileName, pickFiles, pickImage, remember, saveSetFile } from "./app/files";
 import { makeIcon } from "./app/icons";
@@ -32,6 +33,10 @@ import { loadPrefs, preferencesMenu } from "./app/preferences";
 import { START_ROOM, StartWindow, wasStarted } from "./app/start";
 import { Viewport } from "./app/viewport";
 import { uniqueNames, unzip, Zip } from "./app/zip";
+import { makeApi } from "./cloud/api";
+import { needsShrinking, shrinkPicture } from "./cloud/picture";
+import { picturesIn } from "./cloud/records";
+import { Cloud } from "./cloud/sync";
 import { Editor, recordIn, type History, type SymbolChoice } from "./editor/editor";
 import { cardTypes, colorsShown, colorTypes, isShadow, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shadowPlace, shadowText, shapeOf, shownTypes, toCardDoc, type EditorDoc, type SetStyle } from "./editor/model";
 import { wordingHints } from "./editor/wording";
@@ -43,7 +48,7 @@ import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
 import { CARD_MM, copiesInGame, copiesOf, DPMM, kingdomPiles, usualCopies } from "./library/sheet";
 import { arrange } from "./library/stats";
-import { applyDefaults, byFolder, cardName, Library, sameType, symbolKey, TRASH_DAYS, withoutNew, type Bundle, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
+import { applyDefaults, byFolder, byName, cardName, Library, sameType, symbolKey, TRASH_DAYS, withoutNew, type Bundle, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
 import { CARD_FILE_EXT, importSet, readCardsFile, readSetFile, writeCardsFile, SET_FILE_EXT, writeSetFile } from "./library/setfile";
 import { renderCard, type Resources } from "./render/card";
@@ -67,6 +72,7 @@ type Art = ImageBitmap | HTMLCanvasElement;
 let res: Resources;
 let landRes: LandscapeResources;
 let lib: Library;
+let cloud: Cloud;
 let editor: Editor;
 let viewport: Viewport;
 const startWindow = new StartWindow(() => makeStartRoom());
@@ -1005,6 +1011,7 @@ async function openCard(id: string): Promise<void> {
   const old = editor.open({ ...newDoc(), ...structuredClone(card.doc) }, histories.get(id));
   if (before && !real) histories.set(before, old);
   localStorage.setItem(PREF_OPEN, id);
+  cloud.hurry();
   await loadVersions();
 }
 
@@ -1016,6 +1023,7 @@ async function loadVersions(): Promise<void> {
 }
 
 async function openFirst(setId: string): Promise<void> {
+  if (cloud.has(setId)) catchUp();
   await openCard((lib.cardsOf(setId)[0] ?? (await lib.addCard(setId))).id);
 }
 
@@ -1217,6 +1225,8 @@ async function restore(t: TrashRecord, made: string | null = null): Promise<void
   const back = await lib.restore(t.id, setOf());
   if (!back) throw new Error("That is no longer there.");
   const { setId, cards } = back;
+  // it was deleted in the cloud too
+  if (t.bundle.sets.some((s) => s.id === setId) && cloud.user && !cloud.has(setId) && cloud.sets.some((s) => s.id === setId && s.deleted)) run(cloud.keep(setId));
   await stepBack(made, cards);
   if (overview.isOpen) {
     if (setId !== setOf()) await openFirst(setId);
@@ -1227,6 +1237,8 @@ async function restore(t: TrashRecord, made: string | null = null): Promise<void
 }
 
 const openTrash = () => showTrash({
+  inCloud: () => cloud.sets.filter((s) => s.deleted && !lib.set(s.id)),
+  restoreInCloud: async (id) => run(cloud.restore(id).then(() => openFirst(id)).then(() => toast(`Restored ${lib.set(id)!.name}`))),
   list: () => lib.trash(),
   restore: async (t) => run(restore(t).then(() => toast(`Restored ${trashName(t)[0]}`))),
   forget: async (ts) => {
@@ -1455,7 +1467,7 @@ function setMenu(at: HTMLElement): void {
   const cur = setOf(), seen = JSON.parse(localStorage.getItem(PREF_FOLDERS) ?? "[]") as string[];
   openMenu(at, [
     ...byFolder(lib.sets).flatMap(({ folder, sets }): MenuItem[] => {
-      const items = sets.map((s): MenuItem => ({ label: s.name, checked: s.id === cur, on: () => { if (s.id !== cur) run(openFirst(s.id)); } }));
+      const items = sets.map((s): MenuItem => ({ label: s.name, checked: s.id === cur, ...(cloud.has(s.id) ? { hint: "Cloud" } : {}), on: () => { if (s.id !== cur) run(openFirst(s.id)); } }));
       if (!folder) return items;
       return [{
         folder, items, open: seen.includes(folder) || sets.some((s) => s.id === cur), fold: (open) => {
@@ -1464,6 +1476,7 @@ function setMenu(at: HTMLElement): void {
         },
       }];
     }),
+    ...(cloud.elsewhere.length ? [{ heading: "In the cloud, not in this browser" }, ...[...cloud.elsewhere].sort(byName).map((s): MenuItem => ({ label: s.name, on: () => run(fetchSet(s.id)) }))] : []),
     "line",
     { label: "New set…", on: () => run(newSet()) },
     { label: "Manage sets and folders…", on: manageSets },
@@ -1480,6 +1493,7 @@ function setItems(id: string, done?: () => void): MenuItem[] {
     { label: "Rename set…", on: act(() => renameSet(id)) },
     { label: "Duplicate set", on: act(() => duplicateSet(id)) },
     { label: "Move set to folder…", on: act(() => fileSet(id)) },
+    ...(!cloudOn() ? [] : cloud.has(id) ? [{ label: "Keep on this computer only…", disabled: !cloud.user, on: act(() => releaseSet(id)) }] : [{ label: "Keep in the cloud", on: act(() => keepSet(id)) }]),
     "line",
     ...(cur ? [sortItem(), { label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
     // for the open set, that is in the File menu
@@ -1491,6 +1505,11 @@ function setItems(id: string, done?: () => void): MenuItem[] {
 }
 
 const manageSets = () => showSets({
+  inCloud: (id) => cloud.has(id), elsewhere: () => [...cloud.elsewhere].sort(byName), fetch: (id) => run(fetchSet(id)),
+  removeElsewhere: async (id) => {
+    const { name } = cloud.sets.find((s) => s.id === id)!;
+    if (await askChoice(`Delete ${name}?`, `It is only in the cloud. For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }])) await cloud.removeThere(id).catch((e: unknown) => toast(errorText(e)));
+  },
   sets: () => lib.sets, current: () => setOf(),
   about: (id) => {
     const cards = lib.cardsOf(id);
@@ -1550,13 +1569,126 @@ async function newSet(): Promise<void> {
 
 async function deleteSet(id: string): Promise<void> {
   const { name } = lib.set(id)!, n = lib.cardsOf(id).length;
-  if (!(await askChoice(`Delete ${name}?`, `${n === 1 ? "Its card goes" : `Its ${n} cards go`} with it. For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }]))) return;
+  if (!(await askChoice(`Delete ${name}?`, `${n === 1 ? "Its card goes" : `Its ${n} cards go`} with it${cloud.has(id) ? ", here and in the cloud" : ""}. For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }]))) return;
   await flush();
   if (!lib.set(id)) return; // deleted in another tab meanwhile
   if (id === setOf()) await openFirst((lib.sets.find((s) => s.id !== id) ?? (await lib.addSet("My cards"))).id);
   const gone = await lib.trashSet(id);
   refresh();
   if (!document.querySelector("dialog[open]")) toast(`Deleted ${name}`, { label: "Undo", on: () => run(restore(gone)) });
+}
+
+// --- the cloud ----------------------------------------------------------------------------------------
+
+/** Whether this copy of the app has accounts. */
+const cloudOn = () => !!cloud.about && !cloud.about.off;
+
+function makeCloud(): void {
+  cloud = new Cloud(lib, makeApi(), {
+    fresh: async () => {
+      await flush();
+      await syncTabs();
+    },
+    applied: async (label = "Change from another computer") => {
+      channel?.postMessage("changed");
+      await syncTabs(label);
+    },
+    changed: refresh,
+    conflicts: (ids) => {
+      void loadVersions();
+      const one = lib.card(ids[0]!);
+      toast(ids.length === 1 ? `${one ? cardName(one.doc) : "A card"} was also changed on another computer. Your change is among its versions.` : `${ids.length} cards were also changed on another computer. Your changes are among their versions.`);
+    },
+    removed: (name) => toast(`${name} was deleted from the cloud on another computer. It is in File → Recently deleted.`),
+    shrink: shrinkPicture,
+  });
+  setAccountActions({
+    api: cloud.api, about: () => {
+      if (!cloud.about || cloud.about.off) throw new Error("There is no connection to the server.");
+      return cloud.about;
+    },
+    entered: async () => {
+      channel?.postMessage("account");
+      await cloud.enter();
+      void cloud.sync(); // the window doesn't wait for it
+    },
+    updated: () => cloud.enter(),
+    leave: async () => {
+      endTuning();
+      await cloud.leave();
+      channel?.postMessage("account");
+    },
+    deleted: async () => {
+      await cloud.orphan();
+      channel?.postMessage("account");
+    },
+    downloadAll,
+  });
+}
+
+let caughtUp = 0;
+/** Gets what changed on other computers, but not more often than makes sense. */
+function catchUp(): void {
+  if (detached || Date.now() - caughtUp < 15_000) return;
+  caughtUp = Date.now();
+  void cloud.sync();
+}
+
+async function keepSet(id: string): Promise<void> {
+  if (!cloud.user) return showLogin("To keep a set in the cloud, log in or create an account.");
+  await flush();
+  const { name } = lib.set(id)!;
+  let large = 0;
+  for (const p of picturesIn(JSON.stringify([lib.set(id), lib.cardsOf(id).map((c) => c.doc)]))) {
+    const blob = await lib.art(p);
+    if (blob && needsShrinking(blob)) large++;
+  }
+  if (large && !(await askChoice(`Keep ${name} in the cloud?`, `${large === 1 ? "One picture is" : `${large} pictures are`} larger than the cloud takes and will be made smaller, also on your cards here. They still print as sharp as a card can be.`, [{ label: "Keep in the cloud", value: "yes", primary: true }]))) return;
+  toast(`Saving ${name} to the cloud…`);
+  await cloud.keep(id);
+  toast(`${name} is in the cloud`);
+}
+
+async function releaseSet(id: string): Promise<void> {
+  const { name } = lib.set(id)!;
+  if (!(await askChoice(`Keep ${name} on this computer only?`, "It is deleted from the cloud and from your other computers, and stays in this browser.", [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
+  await cloud.release(id);
+  toast(`${name} is on this computer only`);
+}
+
+async function fetchSet(id: string): Promise<void> {
+  toast(`Getting ${cloud.sets.find((s) => s.id === id)?.name ?? "the set"} from the cloud…`);
+  await cloud.download(id);
+  await openFirst(id);
+  document.querySelector(".toast")?.remove();
+}
+
+async function downloadAll(): Promise<void> {
+  await flush();
+  const there = cloud.sets.filter((s) => !s.deleted);
+  if (!there.length) throw new Error("There are no sets in the cloud.");
+  toast("Getting your sets…");
+  for (const s of cloud.elsewhere) await cloud.download(s.id);
+  const names = uniqueNames(there.map((s) => fileName(s.name, "Set")), SET_FILE_EXT);
+  const files: NamedFile[] = [];
+  for (const [i, s] of there.entries()) if (lib.set(s.id)) files.push({ name: names[i]!, blob: await writeSetFile(lib, s.id) });
+  await downloadFiles(files, "My sets");
+}
+
+const showAccountNow = () => {
+  const u = cloud.user;
+  if (u) run(showAccount(u));
+  else showLogin();
+};
+
+/** How the open set is saved, in words. */
+function saveText(setId: string): { text: string; warn?: boolean; title?: string } {
+  if (detached) return { text: "Not saved (comparison)" };
+  if (saveState !== "saved") return { text: { saving: "Saving…", failed: "Not saved", off: "Not saved in this browser" }[saveState], warn: saveState !== "saving" };
+  const state = cloud.stateOf(setId);
+  if (state === "login" && cloudOn()) return { text: "Log in to save to the cloud", warn: true };
+  if (state === "login" || (state === "waiting" && cloud.problem)) return { text: "Not saved to the cloud yet", warn: true, title: cloud.problem?.message ?? "There is no connection to the server." };
+  return { text: state === "waiting" || state === "saving" ? "Saving to the cloud…" : "Saved" };
 }
 
 async function saveSet(ask: boolean, id = setOf()): Promise<void> {
@@ -1878,7 +2010,7 @@ let refreshing = 0;
 function refresh(): void {
   refreshing ||= requestAnimationFrame(() => {
     refreshing = 0;
-    if (!openId || !editor) return;
+    if (!editor || !lib.card(openId)) return; // its set was just deleted: another card is about to open
     if (tuner && editor.active) endTuning(); // a part of the card was chosen: the pane and undo are the card's again
     const setId = setOf();
     const steps = editor.steps();
@@ -1908,8 +2040,14 @@ function refresh(): void {
     $("name").textContent = name;
     $("zoom").hidden = all;
     $<HTMLButtonElement>("copy").disabled = all && overview.ids.length !== 1;
-    $("saved").textContent = detached ? "Not saved (comparison)" : { saved: "Saved", saving: "Saving…", failed: "Not saved", off: "Not saved in this browser" }[saveState];
-    $("saved").classList.toggle("warn", saveState === "failed" || saveState === "off");
+    const { text, warn = false, title = "" } = saveText(setId);
+    $("saved").textContent = text;
+    $("saved").title = title;
+    $("saved").classList.toggle("warn", warn);
+    const on = cloudOn();
+    $("account").hidden = $("privacy").hidden = !on;
+    $("account").textContent = cloud.user?.name ?? "Log in";
+    $("account").title = cloud.user ? "Your account" : "Log in to keep sets in the cloud";
     $("zoom-label").textContent = `${Math.round(viewport.scale * 100)}%`;
     $<HTMLButtonElement>("undo").disabled = tuner ? !tuner.canUndo : all || !steps.at;
     $<HTMLButtonElement>("redo").disabled = tuner ? !tuner.canRedo : all || steps.at >= steps.changes.length;
@@ -2008,18 +2146,22 @@ function onKey(e: KeyboardEvent): void {
 // --- start ------------------------------------------------------------------------------------------------
 
 /** The library, with the card of the app's first version (one card in localStorage) moved into it. */
+const channel = "BroadcastChannel" in window ? new BroadcastChannel("dcg") : null;
 async function openLibrary(): Promise<void> {
-  const channel = "BroadcastChannel" in window ? new BroadcastChannel("dcg") : null;
   const store = await openStore(appReplaced).catch((e: unknown) => {
     console.error(e);
     keeps = false;
     saveState = "off";
     return memoryStore();
   });
-  lib = new Library(store, () => channel?.postMessage("changed"));
+  lib = new Library(store, () => {
+    channel?.postMessage("changed");
+    cloud.noticed();
+  });
+  makeCloud();
   await lib.load();
   // the same library in another tab: show what it saved
-  channel?.addEventListener("message", () => run(syncTabs()));
+  channel?.addEventListener("message", (e) => run(e.data === "account" ? cloud.enter().then(() => cloud.sync()) : syncTabs()));
   if (!lib.sets.length) {
     const set = await lib.addSet("My cards");
     let doc: EditorDoc | null = null;
@@ -2038,23 +2180,25 @@ async function openLibrary(): Promise<void> {
   void lib.collectTrash().then(() => lib.collectArt()).catch(console.error);
 }
 
-let syncing = false, syncAgain = false;
-async function syncTabs(): Promise<void> {
-  if (detached || !openId) return;
+let syncing: Promise<void> | null = null, syncAgain = false;
+/** Shows what somebody else wrote to the library: another tab, or the cloud. `label`: the undo step in the open card. */
+function syncTabs(label = "Change in another tab"): Promise<void> {
+  if (detached || !openId) return Promise.resolve();
   syncAgain = true;
-  if (syncing) return; // more has changed since it began: it goes round once more
-  syncing = true;
-  try {
-    while (syncAgain) {
-      syncAgain = false;
-      await syncOnce();
+  // more has changed since it began: it goes round once more
+  return (syncing ??= (async () => {
+    try {
+      while (syncAgain) {
+        syncAgain = false;
+        await syncOnce(label);
+      }
+    } finally {
+      syncing = null;
     }
-  } finally {
-    syncing = false;
-  }
+  })());
 }
 
-async function syncOnce(): Promise<void> {
+async function syncOnce(label: string): Promise<void> {
   const id = openId, card = lib.card(id), before = JSON.stringify(card?.doc);
   await lib.load();
   if (openId !== id) return refresh(); // another card was opened meanwhile
@@ -2064,7 +2208,7 @@ async function syncOnce(): Promise<void> {
     openId = "";
     await openFirst((lib.sets[0] ?? (await lib.addSet("My cards"))).id);
   } else if (!edited && JSON.stringify(now.doc) !== JSON.stringify(editor.doc)) {
-    editor.replace("Change in another tab", now.doc);
+    editor.replace(label, now.doc);
   }
   await loadVersions();
   void render(); // the set's colors may have changed
@@ -2167,6 +2311,7 @@ async function init(): Promise<void> {
   });
   $("zoom").append(icon("down"));
   $("zoom").addEventListener("click", () => zoomMenu($("zoom")));
+  $("account").addEventListener("click", showAccountNow);
   $("disclosure").addEventListener("click", showDisclosure);
   $("copy").addEventListener("click", () => run(copyImage()));
   $("export").addEventListener("click", () => run(exportShown()));
@@ -2198,7 +2343,12 @@ async function init(): Promise<void> {
     else toast("Drop an image, a set file or a card file");
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) void flush();
+    if (document.hidden) void flush().then(() => cloud.hurry());
+  });
+  window.addEventListener("focus", catchUp);
+  window.addEventListener("online", () => {
+    caughtUp = 0;
+    catchUp();
   });
   window.addEventListener("pagehide", () => void flush());
 
@@ -2210,6 +2360,11 @@ async function init(): Promise<void> {
   document.body.classList.remove("starting");
   viewport.layout();
   if (!wasStarted()) startWindow.open();
+  const google = new URLSearchParams(location.search).get("google");
+  if (google) history.replaceState(null, "", location.pathname);
+  run(cloud.start().then(() => {
+    if (google && cloudOn()) backFromGoogle(google);
+  }));
   if (missing.length) toast(`Missing fonts in fonts/: ${missing.join(", ")}`);
   if (innerWidth < 600) toast("This app is made for a computer: it needs a larger screen, a mouse and a keyboard.", { label: "OK", on: () => {} });
   if (!keeps) toast("This browser window can't keep your cards. Save your set to a file before closing it.");

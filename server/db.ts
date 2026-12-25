@@ -1,0 +1,95 @@
+// What the server keeps and where. D1 (SQLite) has everything but the pictures, which are in R2 under "<user>/<hash>".
+// Only the parts of Cloudflare's interfaces that are used are typed here, so that tests can stand in for them.
+
+export interface Result<T> {
+  results: T[];
+  meta: { changes: number; size_after?: number };
+}
+export interface Statement {
+  bind(...values: unknown[]): Statement;
+  first<T>(): Promise<T | null>;
+  all<T>(): Promise<Result<T>>;
+  run(): Promise<Result<unknown>>;
+}
+export interface Database {
+  prepare(sql: string): Statement;
+  /** All or nothing, in order. */
+  batch(list: Statement[]): Promise<Result<Record<string, unknown>>[]>;
+}
+export interface Bucket {
+  put(key: string, body: ArrayBuffer, options?: { sha256?: string; httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  get(key: string): Promise<{ body: ReadableStream | null } | null>;
+  delete(keys: string | string[]): Promise<void>;
+  list(options: { prefix: string; limit?: number }): Promise<{ objects: { key: string }[]; truncated: boolean }>;
+}
+
+/** Bindings and settings of the Pages project (docs/server.md). Without DB, PICTURES and SECRET there are no accounts. */
+export interface Env {
+  DB?: Database;
+  PICTURES?: Bucket;
+  /** Goes into every stored password and signature, and is never in the database. */
+  SECRET?: string;
+  TURNSTILE_KEY?: string;
+  TURNSTILE_SECRET?: string;
+  GOOGLE_ID?: string;
+  GOOGLE_SECRET?: string;
+  /** Other addresses the app may call from: the dev server. */
+  ORIGINS?: string;
+}
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, email TEXT, google TEXT UNIQUE, salt TEXT, pass TEXT,
+    recovery TEXT, role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active', quota INTEGER, created INTEGER NOT NULL, seen INTEGER NOT NULL, tidied INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, id TEXT NOT NULL, user TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL, device TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user)`,
+  // seq goes up with every change in the set; doc_seq is the one that changed the set's own doc. bytes and count include its cards.
+  // op marks the last save, so that the parts of a save can tell that it goes ahead (sets.ts)
+  `CREATE TABLE IF NOT EXISTS sets (owner TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL, seq INTEGER NOT NULL, doc_seq INTEGER NOT NULL, bytes INTEGER NOT NULL, count INTEGER NOT NULL,
+    pics TEXT NOT NULL, modified INTEGER NOT NULL, deleted INTEGER, op TEXT NOT NULL, PRIMARY KEY (owner, id))`,
+  // a deleted card stays as an empty row, so that other computers notice
+  `CREATE TABLE IF NOT EXISTS cards (owner TEXT NOT NULL, set_id TEXT NOT NULL, id TEXT NOT NULL, doc TEXT, seq INTEGER NOT NULL, bytes INTEGER NOT NULL, pics TEXT NOT NULL, PRIMARY KEY (owner, set_id, id))`,
+  `CREATE INDEX IF NOT EXISTS cards_seq ON cards (owner, set_id, seq)`,
+  `CREATE TABLE IF NOT EXISTS pictures (owner TEXT NOT NULL, hash TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (owner, hash))`,
+  `CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, user TEXT, what TEXT NOT NULL, detail TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
+  // the size of all pictures, without reading every row
+  `INSERT OR IGNORE INTO settings VALUES ('bytes', 0), ('signups', 1), ('uploads', 1)`,
+  `CREATE TRIGGER IF NOT EXISTS pictures_in AFTER INSERT ON pictures BEGIN UPDATE settings SET value = value + NEW.bytes WHERE key = 'bytes'; END`,
+  `CREATE TRIGGER IF NOT EXISTS pictures_out AFTER DELETE ON pictures BEGIN UPDATE settings SET value = value - OLD.bytes WHERE key = 'bytes'; END`,
+];
+
+const ready = new WeakMap<Database, Promise<unknown>>();
+/** Makes the tables on first use. */
+export function prepareTables(db: Database): Promise<unknown> {
+  let p = ready.get(db);
+  if (!p) {
+    p = db.prepare("SELECT value FROM settings WHERE key = 'uploads'").first().catch(() => null).then((there) => there ?? db.batch(SCHEMA.map((s) => db.prepare(s))));
+    p.catch(() => ready.delete(db));
+    ready.set(db, p);
+  }
+  return p;
+}
+
+export const DAY = 86_400_000;
+export const LIMITS = {
+  quota: 20e6,
+  /** With an address that is known to be theirs. */
+  verifiedQuota: 100e6,
+  /** All pictures together: R2 bills what is over its free 10 GB instead of refusing it. */
+  allPictures: 8e9,
+  /** D1's free plan ends at 500 MB. */
+  database: 450e6,
+  sets: 50,
+  cards: 2000,
+  picture: 5e6,
+  record: 128_000,
+  body: 1_000_000,
+  /** Cards in one request: the free plan allows 50 database queries for each. */
+  batch: 20,
+  signupsPerAddress: 3,
+  signupsPerDay: 200,
+  sessionDays: 60,
+  trashDays: 30,
+  eventDays: 90,
+};

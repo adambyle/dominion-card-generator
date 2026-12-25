@@ -19,6 +19,12 @@ export interface SetListActions {
   removeFolder(name: string): Promise<void>;
   add(): void;
   deleted(): void;
+  inCloud(id: string): boolean;
+  /** Sets of the user's account that aren't in this browser. */
+  elsewhere(): { id: string; name: string; count: number; modified: number }[];
+  /** Gets one of those and opens it. */
+  fetch(id: string): void;
+  removeElsewhere(id: string): Promise<void>;
 }
 
 export function showSets(act: SetListActions): void {
@@ -32,7 +38,7 @@ export function showSets(act: SetListActions): void {
       const rows = g.sets.map((s) => {
         const { cards, changed } = act.about(s.id);
         const name = h("button", { className: "name", title: `Open ${s.name}`, onclick: () => { close(); act.open(s.id); } }, h("strong", {}, s.name),
-          h("span", { className: "used" }, `${count(cards)}, changed ${day(changed)}`));
+          h("span", { className: "used" }, `${count(cards)}, changed ${day(changed)}${act.inCloud(s.id) ? ", in the cloud" : ""}`));
         if (s.id === act.current()) name.setAttribute("aria-current", "true");
         const row = h("li", { draggable: true }, name, iconButton("more", `More for ${s.name}`, (b) => openMenu(b, act.menu(s.id, draw))));
         row.addEventListener("contextmenu", (e) => {
@@ -71,6 +77,10 @@ export function showSets(act: SetListActions): void {
       });
       return box;
     }));
+    const more = act.elsewhere();
+    if (more.length) list.append(h("section", {}, h("header", {}, h("h3", {}, "In the cloud, not in this browser")), h("ul", {}, ...more.map((s) => h("li", {},
+      h("button", { className: "name", title: `Get ${s.name} and open it`, onclick: () => { close(); act.fetch(s.id); } }, h("strong", {}, s.name), h("span", { className: "used" }, `${count(s.count)}, changed ${day(s.modified)}`)),
+      iconButton("more", `More for ${s.name}`, (b) => openMenu(b, [{ label: "Delete set…", danger: true, on: () => void act.removeElsewhere(s.id).then(draw) }])))))));
   };
   draw();
   showPage("Your sets", [
@@ -87,6 +97,9 @@ export interface TrashActions {
   restore(t: TrashRecord): Promise<void>;
   /** Asks first. False when the user didn't want to. */
   forget(ts: TrashRecord[]): Promise<boolean>;
+  /** Deleted sets that only the cloud still has. */
+  inCloud(): { id: string; name: string; count: number; deleted: number | null }[];
+  restoreInCloud(id: string): Promise<void>;
 }
 
 /** "Moonlit Court", "Village", "3 cards"; and what more there is to say about it. */
@@ -100,7 +113,7 @@ export async function showTrash(act: TrashActions): Promise<void> {
   const list = h("ul", { className: "set-list trash" });
   const all = h("button", { className: "danger", onclick: () => void act.list().then(act.forget).then(draw) }, "Delete all for good…");
   const draw = async () => {
-    const items = await act.list();
+    const items = await act.list(), there = act.inCloud().filter((s) => !items.some((t) => t.bundle.sets.some((x) => x.id === s.id)));
     all.hidden = !items.length;
     list.replaceChildren(...items.map((t) => {
       const [name, detail] = trashName(t);
@@ -108,7 +121,9 @@ export async function showTrash(act: TrashActions): Promise<void> {
         h("button", { title: `Bring back ${name}`, onclick: () => { list.closest("dialog")!.close(); void act.restore(t); } }, "Restore"),
         iconButton("close", `Delete ${name} for good`, () => void act.forget([t]).then(draw)));
     }));
-    if (!items.length) list.replaceChildren(h("li", {}, h("p", { className: "note" }, "Nothing here.")));
+    list.append(...there.map((s) => h("li", {}, h("div", { className: "name" }, h("strong", {}, s.name), h("span", { className: "used" }, `Set in the cloud, ${count(s.count)}. Deleted ${day(s.deleted!)}`)),
+      h("button", { title: `Bring back ${s.name}`, onclick: () => { list.closest("dialog")!.close(); void act.restoreInCloud(s.id); } }, "Restore"))));
+    if (!items.length && !there.length) list.replaceChildren(h("li", {}, h("p", { className: "note" }, "Nothing here.")));
   };
   await draw();
   showPage("Recently deleted", [

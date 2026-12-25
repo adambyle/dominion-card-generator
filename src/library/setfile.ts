@@ -5,16 +5,13 @@ import { backPicture, nodesOf, ownIconId, ownIconKey, ownSymbolsOf, type EditorD
 import { isOwnSym } from "../text/markup";
 import { ownColorKey } from "../render/recolor";
 import { setRules } from "../editor/rules";
-import { cleanColors, cleanCounts, cleanDefaults, cleanDoc, cleanSymbols, cleanTypeColors } from "./clean";
+import { cleanDoc, cleanSetParts, SET_PARTS } from "./clean";
 import { picturesOf, setPictures, symbolKey, typeColorsOf, type Bundle, type CardRecord, type Library, type SetRecord, type VersionRecord } from "./library";
 
 export const SET_FILE_EXT = ".dcgset";
 export const CARD_FILE_EXT = ".dcgcard";
 const FORMAT = "dominion-card-set";
 const CARDS_FORMAT = "dominion-cards";
-
-/** What a set holds besides its cards. */
-const SET_PARTS = ["icons", "colors", "typeColors", "symbols", "counts", "backs", "defaults"] as const;
 
 interface SetFile {
   format: typeof FORMAT | typeof CARDS_FORMAT;
@@ -136,12 +133,8 @@ async function read(text: string, format: SetFile["format"], what: string, asCop
     }
   }
   const now = Date.now();
-  const icons = (Array.isArray(f.set.icons) ? f.set.icons : []).filter((i) => typeof i?.id === "string" && art.has(i.id)).map((i) => ({ id: i.id, name: str(i.name, "Your icon") }));
-  const colors = cleanColors(f.set.colors), typeColors = cleanTypeColors(f.set.typeColors), symbols = cleanSymbols(f.set.symbols).filter((s) => art.has(s.id));
-  const defaults = cleanDefaults(f.set.defaults), counts = cleanCounts(f.set.counts);
-  const back = (v: unknown) => (typeof v === "string" && art.has(v) ? v : undefined);
-  const backs = { portrait: back(f.set.backs?.portrait), landscape: back(f.set.backs?.landscape) };
-  return { bundle: { sets: [{ id: setId, name: str(f.set.name, "Untitled set"), created: asCopy ? now : time(f.set.created), modified: now, ...(icons.length ? { icons } : {}), ...(colors.length ? { colors } : {}), ...(typeColors.length ? { typeColors } : {}), ...(symbols.length ? { symbols } : {}), ...(counts ? { counts } : {}), ...(backs.portrait || backs.landscape ? { backs } : {}), ...(defaults ? { defaults } : {}) }], cards, versions }, art };
+  const parts = cleanSetParts({ ...f.set }, (id) => art.has(id));
+  return { bundle: { sets: [{ id: setId, name: str(f.set.name, "Untitled set"), created: asCopy ? now : time(f.set.created), modified: now, ...parts }], cards, versions }, art };
 }
 
 /** Gives a card's own symbols their ids in the library; those without one go. */

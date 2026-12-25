@@ -1,0 +1,186 @@
+// Sets and cards. Each has a number, the set's `seq` at its last change, and a save says which number it started from:
+// what somebody else has changed since isn't overwritten. A save is one transaction that only goes ahead if the set
+// hasn't changed since it was looked at, so two saves at once can't mix.
+
+import { cleanCloudCard, cleanCloudSet, isId, picturesIn } from "../src/cloud/records";
+import { quotaOf, usage } from "./accounts";
+import { DAY, LIMITS, type Statement } from "./db";
+import { body, Fail, isRaw, json, me, random, type Context } from "./http";
+
+interface SetRow {
+  id: string;
+  doc: string;
+  seq: number;
+  doc_seq: number;
+  bytes: number;
+  count: number;
+  deleted: number | null;
+}
+interface CardRow {
+  id: string;
+  doc: string | null;
+  seq: number;
+  bytes: number;
+}
+
+const gone = () => new Fail(410, "gone", "That set isn't in the cloud any more.");
+export const isOn = async (c: Context, key: string): Promise<boolean> => !!(await c.db.prepare("SELECT value FROM settings WHERE key = ?").bind(key).first<{ value: number }>())?.value;
+
+export async function listSets(c: Context): Promise<Response> {
+  const u = me(c);
+  const { results } = await c.db.prepare("SELECT id, json_extract(doc, '$.name') AS name, seq, bytes, count, modified, deleted FROM sets WHERE owner = ?").bind(u.id).all();
+  if (u.tidied < c.now - DAY) c.later(tidy(c, u.id));
+  return json({ sets: results });
+}
+
+const PAGE = 100;
+/** What changed in a set after a number, in parts. */
+export async function readSet(c: Context, id: string): Promise<Response> {
+  const u = me(c), after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0));
+  const [s, r] = await c.db.batch([
+    c.db.prepare("SELECT doc, seq, doc_seq, deleted FROM sets WHERE owner = ? AND id = ?").bind(u.id, id),
+    c.db.prepare("SELECT id, seq, doc FROM cards WHERE owner = ? AND set_id = ? AND seq > ? ORDER BY seq LIMIT ?").bind(u.id, id, after, PAGE),
+  ]);
+  const set = s!.results[0] as unknown as SetRow | undefined, cards = r!.results as unknown as CardRow[];
+  if (!set || set.deleted) throw gone();
+  // the documents are JSON already: they go out as they are
+  const parts = cards.map((x) => `{"id":${JSON.stringify(x.id)},"seq":${x.seq},"doc":${x.doc ?? "null"}}`);
+  return new Response(`{"seq":${set.seq},"more":${cards.length === PAGE},"set":${set.doc_seq > after ? `{"seq":${set.doc_seq},"doc":${set.doc}}` : "null"},"cards":[${parts.join(",")}]}`, { headers: { "content-type": "application/json" } });
+}
+
+interface Incoming {
+  id: string;
+  base: number;
+  doc: string | null;
+}
+
+const base = (v: unknown): number => (typeof v === "number" && v >= 0 ? v : 0);
+function store(doc: unknown): string {
+  const s = JSON.stringify(doc);
+  if (s.length > LIMITS.record) throw new Fail(413, "large", "A card or the set itself is too large for the cloud.");
+  return s;
+}
+
+/** Saves a set's document and up to `LIMITS.batch` of its cards (null = deleted). What was changed by somebody else
+ *  since its `base` is left alone and reported: the app then gets the changes and decides. */
+export async function saveSet(c: Context, id: string): Promise<Response> {
+  const u = me(c), b = await body(c, LIMITS.body);
+  if (!isId(id)) throw new Fail(400, "bad", "That request can't be read.");
+  const cards: Incoming[] = (Array.isArray(b.cards) ? b.cards : []).flatMap((x: unknown) => {
+    if (!isRaw(x) || !isId(x.id)) return [];
+    const doc = x.doc === null ? null : cleanCloudCard(x.doc);
+    if (x.doc !== null && !doc) throw new Fail(400, "bad", "A card can't be read.");
+    return [{ id: x.id, base: base(x.base), doc: doc && store(doc) }];
+  });
+  if (cards.length > LIMITS.batch || new Set(cards.map((x) => x.id)).size < cards.length) throw new Fail(400, "bad", "That request can't be read.");
+  const doc = isRaw(b.set) ? cleanCloudSet(b.set.doc) : null;
+  const sent = isRaw(b.set) && doc ? { base: base(b.set.base), doc: store(doc) } : null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const done = await trySave(c, u.id, quotaOf(u), id, sent, cards, b.create === true);
+    if (done) return json(done);
+  }
+  throw new Fail(503, "busy", "The set is being changed by many at once. Try again.");
+}
+
+async function trySave(c: Context, owner: string, quota: number, id: string, sent: { base: number; doc: string } | null, cards: Incoming[], create: boolean): Promise<object | null> {
+  const [s, r] = await c.db.batch([
+    c.db.prepare("SELECT doc, seq, doc_seq, bytes, count, deleted FROM sets WHERE owner = ? AND id = ?").bind(owner, id),
+    c.db.prepare("SELECT id, doc, seq, bytes FROM cards WHERE owner = ? AND set_id = ? AND id IN (SELECT value FROM json_each(?))").bind(owner, id, JSON.stringify(cards.map((x) => x.id))),
+  ]);
+  const set = s!.results[0] as unknown as SetRow | undefined, there = new Map((r!.results as unknown as CardRow[]).map((x) => [x.id, x]));
+  if (!create && (!set || set.deleted)) throw gone();
+  if (!set && !sent) throw new Fail(400, "bad", "That request can't be read.");
+  if (!set || set.deleted) {
+    if (!(await isOn(c, "uploads"))) throw new Fail(503, "closed", "The cloud takes no new sets right now.");
+    const n = await c.db.prepare("SELECT COUNT(*) AS n FROM sets WHERE owner = ? AND deleted IS NULL").bind(owner).first<{ n: number }>();
+    if (n!.n >= LIMITS.sets) throw new Fail(413, "full", `An account holds up to ${LIMITS.sets} sets.`);
+  }
+  if (set?.deleted) {
+    await empty(c, owner, id, set.seq);
+    return null; // it is there again, without cards: look at it anew
+  }
+
+  const was = set?.seq ?? 0;
+  let seq = was, conflict = false;
+  const saved: Record<string, number> = {}, write: { x: Incoming; seq: number }[] = [];
+  let bytes = 0, count = 0;
+  for (const x of cards) {
+    const old = there.get(x.id);
+    if ((old?.doc ?? null) === x.doc) saved[x.id] = old?.seq ?? 0;
+    // a card that was changed here comes back when it was deleted elsewhere: no work is lost
+    else if (old && old.doc !== null && old.seq > x.base) conflict = true;
+    else {
+      saved[x.id] = ++seq;
+      write.push({ x, seq });
+      bytes += (x.doc?.length ?? 0) - (old?.bytes ?? 0);
+      count += Number(x.doc !== null) - Number((old?.doc ?? null) !== null);
+    }
+  }
+  let setSeq: number | null = null, doc = set?.doc ?? "";
+  if (sent && set?.doc === sent.doc) setSeq = set.doc_seq;
+  else if (sent && set && set.doc_seq > sent.base) conflict = true;
+  else if (sent) {
+    setSeq = ++seq;
+    bytes += sent.doc.length - (set?.doc.length ?? 0);
+    doc = sent.doc;
+  }
+  const answer = { was, seq, saved, set: setSeq, conflict };
+  if (seq === was) return answer;
+
+  if (count > 0 && (set?.count ?? 0) + count > LIMITS.cards) throw new Fail(413, "full", `A set in the cloud holds up to ${LIMITS.cards} cards.`);
+  if (bytes > 0) {
+    if ((s!.meta.size_after ?? 0) > LIMITS.database) throw new Fail(507, "ceiling", "The cloud is full. What you make is still saved in this browser.");
+    if ((await usage(c, owner)).bytes + bytes > quota) throw full();
+  }
+
+  const op = random(8), docSeq = setSeq ?? set?.doc_seq ?? 0, pics = JSON.stringify(picturesIn(doc));
+  const list: Statement[] = [
+    set
+      ? c.db.prepare("UPDATE sets SET doc = ?, seq = ?, doc_seq = ?, bytes = bytes + ?, count = count + ?, pics = ?, modified = ?, op = ? WHERE owner = ? AND id = ? AND seq = ? AND deleted IS NULL").bind(doc, seq, docSeq, bytes, count, pics, c.now, op, owner, id, was)
+      : c.db.prepare("INSERT INTO sets (doc, seq, doc_seq, bytes, count, pics, modified, op, owner, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING").bind(doc, seq, docSeq, bytes, count, pics, c.now, op, owner, id),
+    ...write.map(({ x, seq: n }) => c.db.prepare(`INSERT INTO cards (owner, set_id, id, doc, seq, bytes, pics) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM sets WHERE owner = ?1 AND id = ?2 AND op = ?8)
+      ON CONFLICT (owner, set_id, id) DO UPDATE SET doc = excluded.doc, seq = excluded.seq, bytes = excluded.bytes, pics = excluded.pics`).bind(owner, id, x.id, x.doc, n, x.doc?.length ?? 0, JSON.stringify(picturesIn(x.doc ?? "")), op)),
+  ];
+  const [first] = await c.db.batch(list);
+  return first!.meta.changes ? answer : null;
+}
+
+export const full = () => new Fail(413, "full", "Your cloud storage is full. Everything is still saved in this browser.");
+
+/** Brings back a deleted set as an empty one: what is sent next fills it. The old cards count as deleted, with new
+ *  numbers, so that other computers notice. */
+async function empty(c: Context, owner: string, id: string, seq: number): Promise<void> {
+  await c.db.batch([
+    c.db.prepare("UPDATE cards SET doc = NULL, bytes = 0, pics = '[]', seq = seq + ?3 WHERE owner = ?1 AND set_id = ?2 AND EXISTS (SELECT 1 FROM sets WHERE owner = ?1 AND id = ?2 AND seq = ?3 AND deleted IS NOT NULL)").bind(owner, id, seq),
+    c.db.prepare("UPDATE sets SET deleted = NULL, seq = seq * 2 + 1, doc_seq = 0, count = 0, bytes = LENGTH(doc) WHERE owner = ? AND id = ? AND seq = ? AND deleted IS NOT NULL").bind(owner, id, seq),
+  ]);
+}
+
+export async function deleteSet(c: Context, id: string): Promise<Response> {
+  await c.db.prepare("UPDATE sets SET deleted = ? WHERE owner = ? AND id = ? AND deleted IS NULL").bind(c.now, me(c).id, id).run();
+  return json({});
+}
+
+export async function restoreSet(c: Context, id: string): Promise<Response> {
+  const r = await c.db.prepare("UPDATE sets SET deleted = NULL WHERE owner = ?1 AND id = ?2 AND (SELECT COUNT(*) FROM sets WHERE owner = ?1 AND deleted IS NULL) < ?3").bind(me(c).id, id, LIMITS.sets).run();
+  if (!r.meta.changes) throw gone();
+  return json({});
+}
+
+/** Lets go of what a user no longer needs, once a day: sets deleted long ago, and pictures nothing uses. Also of what the
+ *  site as a whole has no use for any more. */
+export async function tidy(c: Context, owner: string): Promise<void> {
+  const old = c.now - LIMITS.trashDays * DAY;
+  await c.db.batch([
+    c.db.prepare("UPDATE users SET tidied = ? WHERE id = ?").bind(c.now, owner),
+    c.db.prepare("DELETE FROM cards WHERE owner = ?1 AND set_id IN (SELECT id FROM sets WHERE owner = ?1 AND deleted < ?2)").bind(owner, old),
+    c.db.prepare("DELETE FROM sets WHERE owner = ? AND deleted < ?").bind(owner, old),
+    c.db.prepare("DELETE FROM sessions WHERE seen < ?").bind(c.now - LIMITS.sessionDays * DAY),
+    c.db.prepare("DELETE FROM limits WHERE until < ?").bind(c.now),
+    c.db.prepare("DELETE FROM events WHERE time < ?").bind(c.now - LIMITS.eventDays * DAY),
+  ]);
+  // a new picture may come before the card that shows it
+  const { results } = await c.db.prepare(`DELETE FROM pictures WHERE owner = ?1 AND created < ?2 AND hash NOT IN (
+    SELECT p.value FROM cards, json_each(cards.pics) p WHERE cards.owner = ?1 UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1) RETURNING hash`).bind(owner, c.now - DAY).all<{ hash: string }>();
+  for (let i = 0; i < results.length; i += 1000) await c.pictures.delete(results.slice(i, i + 1000).map((p) => `${owner}/${p.hash}`));
+}

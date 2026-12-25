@@ -1,0 +1,291 @@
+// The windows about the user's account: logging in, signing up, and the account itself.
+
+import { CloudError, type About, type Api, type CloudUser } from "../cloud/api";
+import { passwordKey, passwordProblem } from "../cloud/password";
+import { askChoice, h, toast, type Child } from "./ui";
+
+type On = Exclude<About, { off: true }>;
+export interface AccountActions {
+  api: Api;
+  about(): On;
+  /** After logging in or signing up. */
+  entered(): Promise<void>;
+  /** What is shown about the account may have changed. */
+  updated(): Promise<void>;
+  /** Saves everything and logs out. */
+  leave(): Promise<void>;
+  /** The account is gone. */
+  deleted(): Promise<void>;
+  downloadAll(): Promise<void>;
+}
+
+const mb = (bytes: number) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB` : `${Math.ceil(bytes / 1000)} KB`);
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+// --- the check for bots ----------------------------------------------------------------------------
+
+interface Turnstile {
+  render(at: HTMLElement, options: Record<string, unknown>): string;
+  reset(id: string): void;
+  remove(id: string): void;
+}
+let turnstile: Promise<Turnstile> | undefined;
+/** Loaded from Cloudflare only when it is needed. */
+function loadTurnstile(): Promise<Turnstile> {
+  turnstile ??= new Promise((ok, fail) => {
+    const s = h("script", { src: "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" });
+    s.onload = () => ok((window as unknown as { turnstile: Turnstile }).turnstile);
+    s.onerror = () => {
+      turnstile = undefined;
+      s.remove();
+      fail(new Error("The check for bots couldn't be loaded."));
+    };
+    document.head.append(s);
+  });
+  return turnstile;
+}
+
+// --- a window with a form ----------------------------------------------------------------------------
+
+interface Field {
+  name: string;
+  label: string;
+  type?: "text" | "password";
+  autocomplete?: string;
+  value?: string;
+}
+
+interface FormStep {
+  title: string;
+  before?: Child[];
+  fields: Field[];
+  human?: boolean;
+  after?: Child[];
+  button: string;
+  danger?: boolean;
+  /** Throws with what is wrong; else the window closes, or goes on to another step. */
+  send(values: Record<string, string>, human: () => Promise<string>): Promise<FormStep | void>;
+}
+
+/** A window that asks for something and stays open until it worked. */
+function showForm(first: FormStep): { go(step: FormStep): void; close(): void } {
+  const d = h("dialog", { className: "account-form", data: { keepFocus: "" } });
+  let widget: { t: Turnstile; id: string } | null = null;
+  const go = (step: FormStep) => {
+    if (widget) widget.t.remove(widget.id);
+    widget = null;
+    let human = "", busy = false;
+    const error = h("p", { className: "note warn" }), box = h("div", { className: "human" });
+    error.setAttribute("role", "alert");
+    const inputs = step.fields.map((f, i) => {
+      const input = h("input", { type: f.type ?? "text", name: f.name, value: f.value ?? "", required: true, maxLength: 200, autofocus: i === 0, spellcheck: false });
+      input.setAttribute("autocomplete", f.autocomplete ?? "off");
+      input.setAttribute("autocapitalize", "off");
+      return h("label", {}, h("span", {}, f.label), input);
+    });
+    const button = h("button", { type: "submit", className: step.danger ? "danger" : "primary" }, step.button);
+    const check = () => void loadTurnstile().then((t) => {
+      const sitekey = act!.about().turnstile;
+      if (!sitekey || !box.isConnected || widget) return;
+      widget = { t, id: t.render(box, { sitekey, callback: (x: string) => (human = x), "expired-callback": () => (human = "") }) };
+    }).catch((e: unknown) => (error.textContent = errorText(e)));
+    const form = h("form", {}, h("h2", { id: "form-title" }, step.title), ...(step.before ?? []), h("div", { className: "stack" }, ...inputs), box, error,
+      h("div", { className: "buttons" }, button, h("button", { onclick: () => d.close() }, "Cancel")), ...(step.after ?? []));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (busy) return;
+      busy = button.disabled = true;
+      error.textContent = "";
+      const values = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v)]));
+      const checked = async () => {
+        for (let i = 0; widget && !human && i < 200; i++) await new Promise((ok) => setTimeout(ok, 100)); // it is still looking
+        return human;
+      };
+      step.send(values, checked).then((next) => (next ? go(next) : d.close()), (e: unknown) => {
+        error.textContent = errorText(e);
+        if (!(e instanceof CloudError)) return; // it never got to the server
+        human = "";
+        if (widget) widget.t.reset(widget.id); // an answer counts once
+        else if (e.code === "human") check();
+      }).finally(() => (busy = button.disabled = false));
+    });
+    d.replaceChildren(form);
+    if (step.human) check();
+    if (d.open) form.querySelector("input")?.focus();
+  };
+  d.setAttribute("aria-labelledby", "form-title");
+  d.addEventListener("close", () => {
+    if (widget) widget.t.remove(widget.id);
+    d.remove();
+  });
+  go(first);
+  document.body.append(d);
+  d.showModal();
+  return { go, close: () => d.close() };
+}
+
+let act: AccountActions | null = null;
+export const setAccountActions = (a: AccountActions): void => void (act = a);
+
+const link = (text: string, on: () => void) => h("button", { className: "link", onclick: on }, text);
+const NAME: Field = { name: "name", label: "Username", autocomplete: "username" };
+const NEW: Field[] = [{ name: "password", label: "New password", type: "password", autocomplete: "new-password" }, { name: "again", label: "New password again", type: "password", autocomplete: "new-password" }];
+
+function checkNew(password: string, again: string, name: string): void {
+  const problem = passwordProblem(password, name) ?? (password !== again ? "The two passwords aren't the same." : null);
+  if (problem) throw new Error(problem);
+}
+
+/** The recovery code is shown this once. */
+function recoveryStep(code: string, done: string): FormStep {
+  return {
+    title: "Your recovery code",
+    before: [
+      h("p", {}, "Write this down or keep it with your passwords. It is the only way back into your account if you forget your password, and it isn’t shown again."),
+      h("output", { className: "code" }, code),
+      h("button", { onclick: () => void navigator.clipboard.writeText(code).then(() => toast("Copied the code"), () => toast("Select the code and copy it")) }, "Copy the code"),
+    ],
+    fields: [], button: "I’ve kept it", send: async () => toast(done),
+  };
+}
+
+/** `why`: what the user wanted to do that needs an account. */
+export function showLogin(why = ""): void {
+  const a = act!, { google } = a.about();
+  const google1 = google ? [h("button", { className: "wide", onclick: () => (location.href = "/api/google/start") }, "Continue with Google")] : [];
+  const said = why ? [h("p", {}, why)] : [];
+  const logIn = (): FormStep => ({
+    title: "Log in", before: [...said, ...google1], fields: [NAME, { name: "password", label: "Password", type: "password", autocomplete: "current-password" }], button: "Log in",
+    after: [h("p", { className: "links" }, link("Create an account", () => form.go(signUp())), link("Forgot your password?", () => form.go(recover())))],
+    send: async ({ name = "", password = "" }, human) => {
+      await a.api.call("POST", "login", { name: name.trim(), key: await passwordKey(name.trim(), password), human: await human() });
+      await a.entered();
+    },
+  });
+  const signUp = (): FormStep => ({
+    title: "Create an account",
+    before: [h("p", {}, "With an account you can keep sets in the cloud and work on them from any computer. Everything else works without one."), ...google1],
+    fields: [NAME, { ...NEW[0]!, label: "Password" }, { ...NEW[1]!, label: "Password again" }], human: true, button: "Create account",
+    after: [h("p", { className: "links" }, link("I have an account", () => form.go(logIn())), h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"))],
+    send: async ({ name = "", password = "", again = "" }, checked) => {
+      checkNew(password, again, name.trim());
+      const human = await checked();
+      if (!human) throw new Error("The check for bots didn’t finish. Is something in your browser blocking it?");
+      const r = await a.api.call<{ recovery: string }>("POST", "signup", { name: name.trim(), key: await passwordKey(name.trim(), password), human });
+      await a.entered();
+      return recoveryStep(r.recovery, `Welcome, ${name.trim()}`);
+    },
+  });
+  const recover = (): FormStep => ({
+    title: "Set a new password", before: [h("p", {}, "You need the recovery code you got when you made your account.")],
+    fields: [NAME, { name: "code", label: "Recovery code" }, ...NEW], button: "Set password",
+    after: [h("p", { className: "links" }, link("Back to logging in", () => form.go(logIn())))],
+    send: async ({ name = "", code, password = "", again = "" }) => {
+      checkNew(password, again, name.trim());
+      const r = await a.api.call<{ recovery: string }>("POST", "recover", { name: name.trim(), code, key: await passwordKey(name.trim(), password) });
+      await a.entered();
+      return recoveryStep(r.recovery, "Your password is changed");
+    },
+  });
+  const form = showForm(logIn());
+}
+
+/** Back from Google (server/google.ts); `said` is what it added to the address. */
+export function backFromGoogle(said: string): void {
+  if (said === "linked") return toast("You can log in with Google now");
+  if (said === "taken") return toast("That Google account belongs to another account here.");
+  if (said === "suspended") return toast("This account is suspended.");
+  if (said === "failed") return toast("Logging in with Google didn’t work. Try again.");
+  if (said !== "new") return;
+  const a = act!;
+  showForm({
+    title: "Choose a username", before: [h("p", {}, "This makes a new account that you log in to with Google. If you have an account here already, cancel, log in with your password and add Google in your account.")],
+    fields: [NAME], button: "Create account", after: [h("p", { className: "links" }, h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"))],
+    send: async ({ name = "" }) => {
+      const r = await a.api.call<{ recovery: string }>("POST", "google/signup", { name: name.trim() });
+      await a.entered();
+      return recoveryStep(r.recovery, `Welcome, ${name.trim()}`);
+    },
+  });
+}
+
+// --- the account ----------------------------------------------------------------------------------------
+
+interface Details {
+  usage: { bytes: number; deleted: number };
+  quota: number;
+  sessions: { id: string; seen: number; device: string; current: boolean }[];
+}
+
+export async function showAccount(user: CloudUser): Promise<void> {
+  const a = act!, d = h("dialog", { className: "page account", data: { keepFocus: "" } });
+  const guard = (f: () => Promise<unknown>) => () => void f().catch((e: unknown) => toast(errorText(e)));
+  const draw = async (u: CloudUser): Promise<void> => {
+    const { usage, quota, sessions } = await a.api.call<Details>("GET", "account");
+    const again = async () => {
+      await a.updated();
+      const now = a.about().user;
+      if (now) await draw(now);
+      else d.close();
+    };
+    const meter = h("meter", { value: usage.bytes, max: quota, high: quota * 0.9 });
+    meter.setAttribute("aria-label", "Storage used");
+    const row = (text: Child, ...more: Child[]) => h("div", { className: "line" }, h("span", {}, text), ...more);
+    const password: FormStep = {
+      title: u.password ? "Change password" : "Set a password",
+      fields: [...(u.password ? [{ name: "old", label: "Password now", type: "password", autocomplete: "current-password" } as const] : []), ...NEW], button: "Save",
+      before: [h("p", {}, "You stay logged in here and are logged out everywhere else. You also get a new recovery code.")],
+      send: async ({ old = "", password: next = "", again: twice = "" }) => {
+        checkNew(next, twice, u.name);
+        const r = await a.api.call<{ recovery: string }>("POST", "password", { ...(u.password ? { key: await passwordKey(u.name, old) } : {}), next: await passwordKey(u.name, next) });
+        void again();
+        return recoveryStep(r.recovery, "Your password is changed");
+      },
+    };
+    const remove: FormStep = {
+      title: "Delete your account?", danger: true, button: "Delete account",
+      before: [h("p", {}, "All your sets in the cloud are deleted for good. The ones in this browser stay in it. To go on, type your username", u.password ? " and password." : ".")],
+      fields: [{ name: "name", label: "Username" }, ...(u.password ? [{ name: "password", label: "Password", type: "password", autocomplete: "current-password" } as const] : [])],
+      send: async ({ name, password: p = "" }) => {
+        await a.api.call("POST", "account/delete", { name: name?.trim(), ...(u.password ? { key: await passwordKey(u.name, p) } : {}) });
+        d.close();
+        await a.deleted();
+        toast("Your account is deleted");
+      },
+    };
+    const parts: Child[] = [
+      h("h2", { id: "account-title" }, u.name),
+      h("h3", {}, "Storage"), meter,
+      h("p", { className: "note" }, `${mb(usage.bytes)} of ${mb(quota)} used${usage.deleted ? `, including ${usage.deleted === 1 ? "a set" : `${usage.deleted} sets`} you deleted in the last 30 days` : ""}`),
+      h("h3", {}, "Logging in"),
+      row("Password", h("button", { onclick: () => void showForm(password) }, u.password ? "Change…" : "Set…")),
+      a.about().google || u.google ? row(u.google ? `Google${u.email ? ` (${u.email})` : ""}` : "Google", u.google
+        ? h("button", { onclick: guard(async () => {
+          await a.api.call("POST", "google/remove");
+          await again();
+        }) }, "Remove")
+        : h("button", { onclick: () => (location.href = "/api/google/start?link") }, "Add…")) : null,
+      h("h3", {}, "Where you are logged in"),
+      ...sessions.map((s) => row(s.device + (s.current ? " (here)" : `, last used ${new Date(s.seen).toLocaleDateString([], { month: "short", day: "numeric" })}`), s.current ? null : h("button", { onclick: guard(async () => {
+        await a.api.call("DELETE", `sessions/${s.id}`);
+        await again();
+      }) }, "Log out"))),
+      h("h3", {}, "Your data"),
+      row("All sets in the cloud, as files", h("button", { onclick: guard(a.downloadAll) }, "Download")),
+      row("Delete account", h("button", { className: "danger", onclick: () => void showForm(remove) }, "Delete…")),
+      h("p", { className: "links" }, h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"), u.admin ? h("a", { href: "./admin.html", target: "_blank" }, "Admin page") : null),
+      h("div", { className: "buttons" }, h("button", { className: "primary", autofocus: true, onclick: () => d.close() }, "Close"), h("button", { onclick: guard(async () => {
+        if (!(await askChoice("Log out?", "Everything is saved to the cloud first. Then your cloud sets are taken out of this browser, with the saved versions of their cards, which are only kept here. Other sets stay.", [{ label: "Log out", value: "yes", primary: true }]))) return;
+        await a.leave();
+        d.close();
+        toast("Logged out");
+      }) }, "Log out")),
+    ];
+    d.replaceChildren(h("div", {}, ...parts.filter((p): p is Node | string => p !== null && p !== false)));
+  };
+  await draw(user);
+  d.setAttribute("aria-labelledby", "account-title");
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
