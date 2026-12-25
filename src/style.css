@@ -568,6 +568,19 @@ dialog.print-dialog .fields select { width: 62%; }
 .formats label:has(:focus-visible) { outline: 2px solid var(--select); outline-offset: 1px; }
 .formats strong { display: block; font-weight: 600; }
 .export-dialog .guide { margin-right: auto; border-color: transparent; background: none; color: var(--own); }
+.share-dialog .preview { display: grid; place-items: center; height: min(300px, 36vh); margin-top: 12px; background: var(--stage); }
+.share-dialog .preview > * { grid-area: 1 / 1; }
+.share-dialog .preview img { max-width: 100%; max-height: min(300px, 36vh); }
+.share-dialog .preview img:not([src]) { display: none; }
+.share-dialog .wait { color: var(--muted); }
+.share-dialog .tiling { display: flex; gap: 16px; padding: 0 10px 10px 34px; }
+.formats .tiling label { align-items: center; gap: 8px; padding: 0; border: 0; background: none; }
+.share-dialog .steps { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.share-dialog .back svg { rotate: 90deg; }
+.share-dialog .next svg { rotate: -90deg; }
+.share-dialog .status { min-height: 1.5em; margin-top: 8px; color: var(--muted); }
+.share-dialog .others { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.share-dialog .others button { min-height: 0; padding: 0; border: 0; background: none; color: var(--own); text-decoration: underline; }
 .help pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); background: var(--field); font: 12px/1.5 Consolas, monospace; }
 .help p + p, .help p + dl, .help dl + p, .help ul + p, .help p + ul { margin-top: 8px; }
 

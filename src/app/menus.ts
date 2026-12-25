@@ -32,6 +32,7 @@ export interface FileActions {
   open(): void;
   importOld(): void;
   save(ask: boolean): void;
+  share(): void;
   exportAs(): void;
   print(): void;
   deleted(): void;
@@ -40,7 +41,7 @@ export interface FileActions {
 /** "card", or "3 cards". */
 export const cardsText = (n: number): string => (n === 1 ? "card" : `${n} cards`);
 
-/** Everything that makes, opens, saves and exports. */
+/** Everything that makes, opens, saves, shares and exports. */
 export function fileMenu(act: FileActions): MenuItem[] {
   return [
     { label: "New card", on: act.newCard },
@@ -53,6 +54,7 @@ export function fileMenu(act: FileActions): MenuItem[] {
     { label: "Save set to file", hint: "Ctrl+S", on: () => act.save(false) },
     { label: "Save set as a new file…", hint: "Ctrl+Shift+S", on: () => act.save(true) },
     "line",
+    { label: "Share set…", on: act.share },
     { label: "Export…", hint: "Ctrl+Shift+E", on: act.exportAs },
     { label: "Print…", hint: "Ctrl+P", on: act.print },
     "line",

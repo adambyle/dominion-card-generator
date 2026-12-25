@@ -16,6 +16,7 @@ import { askPrint, dominionBack, makePrint, RANDOMIZER_BACK, type DrawFace, type
 import { PrintPage, StylePage, type PileRow } from "./app/setpage";
 import { inspectSet } from "./app/setpane";
 import { showSets, showTrash, trashName } from "./app/setlist";
+import { showShare } from "./app/share";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
 import { ASSET_BASE } from "./assets/paths";
@@ -322,15 +323,30 @@ function png(c: HTMLCanvasElement): Promise<Blob> {
 
 async function copyImage(ids = shownIds()): Promise<void> {
   if (ids.length !== 1) return toast("Select one card to copy its image");
-  const image = overview.isOpen || ids[0] !== openId ? flush().then(() => draw(lib.card(ids[0]!)!.doc)).then(png) : cardImage();
+  await copyPicture(overview.isOpen || ids[0] !== openId ? flush().then(() => draw(lib.card(ids[0]!)!.doc)).then(png) : cardImage());
+  toast("Card image copied");
+}
+
+async function copyPicture(image: Promise<Blob>): Promise<void> {
   try {
     // the promise goes in directly: the browser wants the copy to start with the click
     await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
   } catch (e) {
     console.error(e);
+    await image; // if that is what failed, its own message
     throw new Error("The browser didn't allow copying. Use Export instead.");
   }
-  toast("Card image copied");
+}
+
+/** The Share window, with a set as it is now. */
+async function shareSet(setId = setOf()): Promise<void> {
+  await flush();
+  const looks = styleOf(setId), docs = lib.cardsOf(setId).map((c) => structuredClone(c.doc));
+  if (!docs.length) return toast("There are no cards to share");
+  showShare({
+    name: lib.set(setId)!.name, lands: docs.map((d) => shapeOf(d) === "landscape"),
+    draw: (i) => draw(docs[i]!, looks), encode: png, copy: copyPicture, more: () => run(exportSet(setId)),
+  });
 }
 
 /** Saves cards as pictures: one as it is, more in a ZIP file, or as the pages of a PDF. */
@@ -1149,6 +1165,7 @@ function quickSearch(): void {
     cmd("Duplicate set", () => run(duplicateSet(cur)), undefined, "copy"),
     cmd("Move set to folder…", () => run(fileSet(cur)), undefined, "group organize"),
     cmd("Delete set…", () => run(deleteSet(cur)), undefined, "remove"),
+    cmd("Share set…", () => run(shareSet()), undefined, "gallery galleries images copy clipboard discord reddit social post"),
     cmd("Export set…", () => run(exportSet()), undefined, "all images png svg pdf vector zip download json text git editable single"),
     cmd("Check all cards", () => run(startCheck()), undefined, "problems wording missing"),
     cmd("Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
@@ -1498,6 +1515,7 @@ function setItems(id: string, done?: () => void): MenuItem[] {
     ...(cur ? [sortItem(), { label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
     // for the open set, that is in the File menu
     ...(cur ? [] : [{ label: "Save set to file", on: act(() => saveSet(false, id)) }]),
+    { label: "Share set…", on: act(() => shareSet(id)) },
     { label: "Export set…", on: act(() => exportSet(id)) },
     "line",
     { label: "Delete set…", danger: true, on: act(() => deleteSet(id)) },
@@ -2093,7 +2111,7 @@ function menuActions(): MenuActions {
 const fileMenuNow = (): MenuItem[] => fileMenu({
   newCard: () => run(newCard()), startFromReal: chooseReal, newSet: () => run(newSet()),
   open: () => run(openFiles()), importOld: () => run(importOld()), save: (ask) => run(saveSet(ask)),
-  exportAs: () => run(exportShown()),
+  share: () => run(shareSet()), exportAs: () => run(exportShown()),
   print: () => run(printShown()),
   deleted: () => run(openTrash()),
 });
@@ -2314,6 +2332,7 @@ async function init(): Promise<void> {
   $("account").addEventListener("click", showAccountNow);
   $("disclosure").addEventListener("click", showDisclosure);
   $("copy").addEventListener("click", () => run(copyImage()));
+  $("share").addEventListener("click", () => run(shareSet()));
   $("export").addEventListener("click", () => run(exportShown()));
   for (const b of document.querySelectorAll("#topbar button")) b.addEventListener("pointerdown", (e) => e.preventDefault());
 
