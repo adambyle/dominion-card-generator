@@ -18,7 +18,8 @@ import { showSets, showTrash, trashName } from "./app/setlist";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
 import { ASSET_BASE } from "./assets/paths";
-import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, pickSymbol, type MenuActions } from "./app/menus";
+import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, pickSymbol, rulesEditMenu, rulesInsertMenu, type MenuActions } from "./app/menus";
+import { RulesPage, type SymbolPicture } from "./app/rulespage";
 import { askExport, isImage, type ImageFormat } from "./app/export";
 import { loadOutlines, recordText, writeSvg, type Shape } from "./app/outlines";
 import { PdfPage, writePdf } from "./app/pdf";
@@ -40,7 +41,7 @@ import { memoryStore, openStore } from "./library/db";
 import { mention, partnerOf, scrollName, type Partner } from "./library/partners";
 import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
-import { CARD_MM, copiesOf, DPMM, kingdomPiles, usualCopies } from "./library/sheet";
+import { CARD_MM, copiesInGame, copiesOf, DPMM, kingdomPiles, usualCopies } from "./library/sheet";
 import { arrange } from "./library/stats";
 import { applyDefaults, byFolder, cardName, Library, sameType, symbolKey, TRASH_DAYS, withoutNew, type Bundle, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
@@ -50,7 +51,9 @@ import { CARD_H, CARD_W, PlateCompositor } from "./render/plates";
 import type { ColorKey, ColorName } from "./render/colors";
 import type { RenderInfo } from "./render/info";
 import { isOwnColor, ownColorKey, type OwnColor } from "./render/recolor";
-import { isOwnSym, numbered, type OwnSym } from "./text/markup";
+import { numeralSize, SYMBOL_ASPECT } from "./text/layout";
+import { isOwnSym, numbered, type OwnSym, type Sym } from "./text/markup";
+import { drawSymbol, ownSymbol } from "./text/paint";
 import { drawScaled } from "./render/scale";
 import { renderShadowBack } from "./render/shadow";
 import { LANDSCAPE_H, LANDSCAPE_LOOKS, LANDSCAPE_W, renderLandscape, type LandscapeResources, type LandscapeType } from "./render/landscape";
@@ -79,6 +82,9 @@ let sidebar: Sidebar;
 let pane: ControlPane;
 let overview: Overview;
 let views: Views;
+let rules: RulesPage;
+/** The rules about the open card are beside it. */
+let rulesOpen = false;
 /** Open while the user adjusts one of the set's colors. */
 let tuner: Tuner | null = null;
 
@@ -211,6 +217,7 @@ async function pasteFromMenu(): Promise<void> {
     console.error(e);
     return toast("The browser didn't allow pasting from a menu. Press Ctrl+V instead.");
   }
+  if (rules.active && text) return rules.pasteText(text);
   if (editor.st && text) return editor.pasteText(text);
   if (image) return overview.isOpen ? cardsFromImages([new File([image], "Pasted image", { type: image.type })]) : setArt(image);
   if (editor.artActive && /^(https?|data):\S+$/.test(text.trim())) return setArtFromUrl(text.trim());
@@ -681,15 +688,38 @@ async function needSymbols(keys: OwnSym[]): Promise<void> {
   }));
 }
 
+const symbolPictures = new Map<string, SymbolPicture | null>();
+/** A symbol with its number, for the rules about a card. */
+function symbolPicture(sym: Sym, value: string): SymbolPicture | null {
+  const key = `${sym}|${value}|${isOwnSym(sym) ? styleOf().symbols?.[sym] ?? 1 : ""}`, has = symbolPictures.get(key);
+  if (has !== undefined) return has;
+  if (isOwnSym(sym) && !res.symbols[sym]) {
+    symbolPictures.set(key, null);
+    void needSymbols([sym]).then(() => {
+      if (!res.symbols[sym]) return; // its picture is gone
+      symbolPictures.delete(key);
+      refresh();
+    });
+    return null;
+  }
+  const { aspect, size } = isOwnSym(sym) ? ownSymbol(res.symbols, styleOf().symbols, sym) : { aspect: SYMBOL_ASPECT[sym], size: 1 };
+  const H = 96, c = h("canvas", { width: Math.max(1, Math.round(H * aspect)), height: H });
+  drawSymbol(c.getContext("2d")!, res.symbols, sym, value, c.width / 2, H / 2, c.width, H, value ? numeralSize(sym, H) : 0);
+  const made = { src: c.toDataURL(), height: 1.45 * size };
+  symbolPictures.set(key, made);
+  return made;
+}
+
 /** Adds a symbol to the set. `use`: puts it where the caret is, or at the end of the card's text. */
 async function newSymbol(use = !overview.isOpen): Promise<void> {
+  const into = rules.active ? rules : editor;
   const setId = setOf(), card = openId, file = await pickImage();
   if (!file) return;
   const id = await lib.addArt(await makeIcon(file, true)), name = nameOfFile(file, "Symbol"), key = symbolKey(id);
   await lib.addSymbol(setId, { id, name });
   if (use && openId === card && !overview.isOpen) {
     await needSymbols([key]);
-    editor.addSymbol(key);
+    into.addSymbol(key);
     toast(`Added ${name} to the symbols of this set`, { label: "Adjust", on: () => run(showTab("style")) });
   }
   refresh();
@@ -1084,6 +1114,7 @@ function quickSearch(): void {
     cmd("Recently deleted…", () => run(openTrash()), undefined, "trash bin restore undo undelete bring back"),
     cmd("Start from a real card…", chooseReal, undefined, "template copy official new"),
     cmd(all ? "Show the open card" : "Show all cards", toggleOverview, "Ctrl+G", "view overview grid back"),
+    cmd("Show the rules of the card", () => showView("rules"), undefined, "faq hints notes text view"),
     cmd("Show the style of the set", () => run(showTab("style")), undefined, "view colors types symbols icons coins manage"),
     cmd("Show copies and backs", () => run(showTab("print")), undefined, "view print piles count number double-sided back"),
     cmd("New symbol…", () => run(newSymbol()), undefined, "custom coin inline icon"),
@@ -1331,6 +1362,7 @@ function selectCards(ids: string[]): void {
 }
 
 async function openOverview(tab: Tab = "cards"): Promise<void> {
+  showRules(false);
   endTuning();
   editor.clear();
   await flush();
@@ -1355,9 +1387,17 @@ function closeOverview(): void {
   refresh();
 }
 
+function showRules(on: boolean): void {
+  rulesOpen = on;
+  $("rules").hidden = !on;
+  document.body.classList.toggle("rules", on);
+}
+
 /** Another view in the strip above. Back at the card, the one selected among all cards opens. */
 function showView(v: View): void {
-  if (v !== "card") return run(showTab(v));
+  if (v !== "card" && v !== "rules") return run(showTab(v));
+  showRules(v === "rules");
+  refresh();
   if (overview.isOpen) run(overview.ids.length === 1 ? editCard(overview.ids[0]!) : Promise.resolve(closeOverview()));
 }
 const toggleOverview = () => showView(overview.isOpen ? "card" : "cards");
@@ -1809,7 +1849,9 @@ function showSetPage(set: SetRecord): void {
   }
   overview.show(set.id, cards);
   if (tuner) return;
-  pane.show(inspectSet(tab, set, cards, lib.iconsFor(set.id, set.defaults?.icon ?? ""), {
+  const { types: _, ...counts } = set.counts ?? {}, ownTypes = new Map<string, number>();
+  for (const d of tab === "print" ? docs : []) for (const t of cardTypes(d)) if (!KNOWN_TYPES.has(t) && ![...ownTypes.keys()].some((k) => sameType(k, t))) ownTypes.set(t, copiesInGame(d, 1, counts));
+  pane.show(inspectSet(tab, set, ownTypes, cards, lib.iconsFor(set.id, set.defaults?.icon ?? ""), {
     setDefaults: (defaults) => run(changeSet({ defaults })),
     setIcon: (icon) => run(setSetIcon(icon)),
     addIcon: () => {
@@ -1840,7 +1882,7 @@ function refresh(): void {
     sidebar.show({ setName: lib.set(setId)?.name ?? "", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null });
     const all = overview.isOpen;
     if (all) showSetPage(lib.set(setId)!);
-    else views.show("card");
+    else views.show(rulesOpen ? "rules" : "card");
     if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), shapeOf(editor.doc) === "landscape"));
     else if (!all) pane.show(inspect(editor, {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
@@ -1858,6 +1900,7 @@ function refresh(): void {
     placeGhost();
     sides?.();
     editor.ownSymbols = symbolsOf(setId);
+    if (rulesOpen) rules.show(openId, editor.doc);
     const name = all ? lib.set(setId)!.name : cardName(editor.doc);
     $("name").textContent = name;
     $("zoom").hidden = all;
@@ -1901,7 +1944,7 @@ function menuActions(): MenuActions {
   const steps = editor.steps();
   return {
     undo, redo, canUndo: tuner ? tuner.canUndo : steps.at > 0, canRedo: tuner ? tuner.canRedo : steps.at < steps.changes.length,
-    copy: (cut) => run(editor.copyText(cut)), paste: () => run(pasteFromMenu()), pickArt, newSymbol: () => run(newSymbol()),
+    copy: (cut) => run((rules.active ? rules : editor).copyText(cut)), paste: () => run(pasteFromMenu()), pickArt, newSymbol: () => run(newSymbol()),
     newCard: () => run(newCard()), startFromReal: chooseReal, card: cardItems([openId], true),
   };
 }
@@ -1916,6 +1959,7 @@ const fileMenuNow = (): MenuItem[] => fileMenu({
 
 /** The Edit menu of the overview acts on the selected cards. */
 function editMenuNow(): MenuItem[] {
+  if (rules.active) return rulesEditMenu(rules, menuActions());
   if (!overview.isOpen) return editMenu(editor, menuActions());
   const { ids } = overview, none = !ids.length;
   return [
@@ -1936,7 +1980,7 @@ function onKey(e: KeyboardEvent): void {
     return;
   }
   const el = e.target as HTMLElement;
-  const typing = el.matches?.('textarea, input:not([type="range"], [type="checkbox"])');
+  const typing = el.isContentEditable || el.matches?.('textarea, input:not([type="range"], [type="checkbox"])');
   const field = el.matches?.('input[type="text"]:not(.num)');
   const keys: Record<string, () => void> = {
     s: () => run(saveSet(false)), "shift+s": () => run(saveSet(true)), o: () => run(openFiles()),
@@ -2086,6 +2130,7 @@ async function init(): Promise<void> {
     },
   });
 
+  rules = new RulesPage($("rules"), editor, { picture: symbolPicture });
   views = new Views($("views"), showView);
   overview = new Overview($("overview"), $("views"), { style: stylePage.el, print: printPage.el }, {
     open: (id) => run(editCard(id)),
@@ -2109,7 +2154,7 @@ async function init(): Promise<void> {
     $(id).append(icon(name));
     $(id).addEventListener("click", on);
   }
-  menuBar([[$("menu-file"), fileMenuNow], [$("menu-edit"), editMenuNow], [$("menu-insert"), () => insertMenu(editor, menuActions(), !overview.isOpen)], [$("menu-card"), () => cardItems(shownIds(), true)], [$("menu-set"), () => setItems(setOf())], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
+  menuBar([[$("menu-file"), fileMenuNow], [$("menu-edit"), editMenuNow], [$("menu-insert"), () => (rules.active ? rulesInsertMenu(rules, menuActions()) : insertMenu(editor, menuActions(), !overview.isOpen))], [$("menu-card"), () => cardItems(shownIds(), true)], [$("menu-set"), () => setItems(setOf())], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
   // beside the card
   stage.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;

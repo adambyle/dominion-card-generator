@@ -37,6 +37,8 @@ export interface Counts {
   standard?: number;
   victory?: number;
   landscape?: number;
+  /** Piles of cards with a type of the user's own. */
+  types?: Record<string, number>;
 }
 
 /** What new cards of a set start with. */

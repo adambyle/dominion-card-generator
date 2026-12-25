@@ -4,6 +4,7 @@
 // older files must stay readable.
 
 import { backPicture, bigParts, isBackWord, isEmpty, ownIconId, ownIconKey, ownSymbolsOf, SET_ICONS, settleKind, type EditorDoc, type Node, type TextElement } from "../editor/model";
+import { joinLines, ruleLines, tidy, type RuleLine } from "../editor/rules";
 import { isOwnColor, ownColorKey, type ColorLook } from "../render/recolor";
 import { readText, writeText, type SymbolNames } from "./cardtext";
 import { cleanColors, cleanCounts, cleanDoc, cleanSymbols, cleanTypeColors } from "./clean";
@@ -24,6 +25,12 @@ export interface NamedFile {
 }
 
 // --- writing -------------------------------------------------------------------------------------
+
+/** A line of the rules about a card; "- " in front makes a list. */
+function writeRule({ bullet, nodes }: RuleLine, names: SymbolNames): string {
+  const text = writeText(nodes, true, names);
+  return bullet ? `- ${text}` : text.replace(/^- /, "\\- ");
+}
 
 function writeElement(el: TextElement, names: SymbolNames): string | Raw | null {
   if (isEmpty(el)) return null;
@@ -128,6 +135,7 @@ export async function writeCard(folder: Folder, lib: Library, card: CardRecord, 
     title: writeText(doc.title), types: writeText(doc.types),
     cost: text(doc.cost), levelSymbols: doc.level, corners: writeCorners(doc, names),
     text: doc.elements.map((e) => writeElement(e, names)).filter((e) => e !== null),
+    rules: doc.rules && ruleLines(doc.rules).map((l) => writeRule(l, names)),
     scroll: show ? { text: writeText(doc.heirloom), show } : text(doc.heirloom),
     travellerArrow: doc.arrow,
     symbols: own.length ? symbols : undefined,
@@ -226,6 +234,16 @@ function readElement(v: unknown): Raw | null {
   return { ...el, ...(list ? { align: "left" } : {}) };
 }
 
+const readRule = (v: unknown) => {
+  const raw = str(v), bullet = raw.startsWith("- ");
+  return { bullet, nodes: readText(bullet ? raw.slice(2) : raw, true) };
+};
+function readRules(v: unknown): Node[] {
+  const lines = typeof v === "string" ? v.split(/\r?\n/) : Array.isArray(v) ? v : [], nodes = joinLines(lines.map(readRule));
+  tidy({ nodes, caret: { i: 0 }, anchor: null, pending: null });
+  return nodes;
+}
+
 function parse(text: string, name: string): unknown {
   try {
     return JSON.parse(text.replace(/^\ufeff/, ""));
@@ -263,6 +281,7 @@ export function readCardFile(text: string, find: Find, name = "That file"): Read
     v: 1, title: readText(str(f.title)), types: readText(str(f.types)), cost: readValue(f.cost), level: f.levelSymbols,
     cornerLeft: readValue(corners.left), cornerRight: readValue(corners.right), cornersApart: isRaw(f.corners), noCorners: f.corners === false,
     elements: lines.map(readElement).filter((e) => e !== null),
+    rules: readRules(f.rules),
     heirloom: readText(str(scroll.text)), scroll: scroll.show === "heirloom" ? true : scroll.show === "none" ? false : scroll.show,
     arrow: f.travellerArrow, icon: builtIn(f.icon),
     creditLeft: readText(str(f.illustration)), creditRight: readText(str(f.copyright)),

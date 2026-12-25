@@ -51,6 +51,7 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `corners` | The Treasure values by hand: one text for both, or `{ left, right }`; `false` = none |
 | `levelSymbols` | Several symbols of a cost stand level |
 | `text` | A list of paragraphs, large values and dividing lines (`---`). One with settings is `{ text, above, below, size, small }`; `small` keeps lone symbols from being large |
+| `rules` | Rules about the card, not printed on it: a list of lines, or one text with line breaks. A line that starts with `- ` is a bullet (`\- ` isn't). Markup as in `text` |
 | `scroll` | Text of the Heirloom scroll or Study banner; `{ text, show }` when chosen by hand: `heirloom`, `study`, `none` |
 | `travellerArrow` | The arrow, by hand |
 | `icon` | A built-in icon's key (`SET_ICONS`), or `{ file, name }` |
@@ -101,7 +102,7 @@ together. `newCards` is what new cards start with: `icon`, `illustration`, `copy
 holds its own icon, colors and symbols, so it also works alone; a card's color is matched with the set's by name and values.
 
 Also there when the set has them: `typeColors` (type → color), `symbols` (a list of `{ file, name, holdsNumber, size }`), `counts` (`standard`, `victory`, `landscape`:
-the usual numbers of cards), `backs` (`portrait`, `landscape`, each `{ file }`) and `doubleSided` (pairs of files: a card, and the one on its back).
+the usual numbers of cards; `types`: the number for a type of the set's own, `{ "Dream": 6 }`), `backs` (`portrait`, `landscape`, each `{ file }`) and `doubleSided` (pairs of files: a card, and the one on its back).
 
 ## Cards from shardofhonor's generator
 

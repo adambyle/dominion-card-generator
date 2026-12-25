@@ -129,7 +129,8 @@ const copies = (v: unknown): number | undefined => {
 };
 export function cleanCounts(v: unknown): Counts | undefined {
   if (!isRaw(v)) return undefined;
-  const c: Counts = present({ standard: copies(v.standard), victory: copies(v.victory), landscape: copies(v.landscape) });
+  const types = Object.entries(isRaw(v.types) ? v.types : {}).flatMap(([t, n]) => (t.trim() && copies(n) !== undefined ? [[t.trim(), copies(n)!] as const] : []));
+  const c: Counts = present({ standard: copies(v.standard), victory: copies(v.victory), landscape: copies(v.landscape), types: types.length ? Object.fromEntries(types) : undefined });
   return Object.keys(c).length ? c : undefined;
 }
 
@@ -178,6 +179,8 @@ export function cleanDoc(v: unknown): EditorDoc | null {
   }
   const ignore = (Array.isArray(v.ignore) ? v.ignore : []).filter((k) => typeof k === "string");
   if (ignore.length) doc.ignore = ignore;
+  const rules = nodes(v.rules);
+  if (rules.length) doc.rules = rules;
   if (typeof v.night === "boolean") doc.night = v.night;
   for (const k of ["titleInk", "textInk"] as const) if (v[k] === "black" || v[k] === "white") doc[k] = v[k];
   doc.boxStyle = oneOf(v.boxStyle, ["auto", "half", "edges"] as const, "auto");

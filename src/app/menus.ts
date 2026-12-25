@@ -60,10 +60,13 @@ export function fileMenu(act: FileActions): MenuItem[] {
   ];
 }
 
-const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"], ["book", "Book"]];
+/** Where the menus put symbols: the card, or the rules about it. */
+export type SymbolTarget = Pick<Editor, "takes" | "addSymbol" | "ownSymbols" | "handySymbols" | "manySymbols">;
+
+export const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"], ["book", "Book"]];
 
 /** All of the set's own symbols, to choose from by picture or name. */
-export const pickSymbol = (editor: Editor): void =>
+export const pickSymbol = (editor: SymbolTarget): void =>
   openPalette("Which symbol?", editor.ownSymbols.filter(({ key }) => editor.takes(key)).map(({ key, name, src }) => ({ label: name, src, group: "Custom symbols", on: () => editor.addSymbol(key) })), undefined, true);
 
 const symbolRow = (editor: Editor): MenuItem[] => [{
@@ -73,7 +76,7 @@ const symbolRow = (editor: Editor): MenuItem[] => [{
   ],
 }, ...(editor.manySymbols ? [{ label: "Custom symbols…", on: () => pickSymbol(editor) }] : [])];
 
-const clipboard = (editor: Editor, act: MenuActions): MenuItem[] => [
+const clipboard = (editor: { hasSelection: boolean }, act: MenuActions): MenuItem[] => [
   { label: "Cut", hint: "Ctrl+X", disabled: !editor.hasSelection, on: () => act.copy(true) },
   { label: "Copy", hint: "Ctrl+C", disabled: !editor.hasSelection, on: () => act.copy(false) },
   { label: "Paste", hint: "Ctrl+V", on: act.paste },
@@ -133,6 +136,39 @@ export function editMenu(editor: Editor, act: MenuActions): MenuItem[] {
   ];
 }
 
+const symbolItems = (to: SymbolTarget, act: MenuActions): MenuItem[] => [
+  ...SYMBOLS.map(([s, label, keys]): MenuItem => ({ label, hint: keys && `type ${keys}`, disabled: !to.takes(s), on: () => to.addSymbol(s) })),
+  ...(to.manySymbols ? [{ label: "Custom symbols…", disabled: !to.takes("coin"), on: () => pickSymbol(to) }] : []),
+  ...(to.manySymbols ? [] : to.ownSymbols).map(({ key, name }): MenuItem => ({ label: name, disabled: !to.takes(key), on: () => to.addSymbol(key) })),
+  { label: "New symbol…", disabled: !to.takes("coin"), on: act.newSymbol },
+];
+
+/** What the menus can do with the rules about the card. */
+export interface RulesTarget extends SymbolTarget {
+  hasSelection: boolean;
+  styled(): { b: boolean; i: boolean; list: boolean };
+  style(key: "b" | "i"): void;
+  list(): void;
+  selectText(): void;
+}
+
+/** The Edit menu while the rules are being written. */
+export const rulesEditMenu = (rules: RulesTarget, act: MenuActions): MenuItem[] => {
+  const now = rules.styled();
+  return [
+    { label: "Undo", hint: "Ctrl+Z", disabled: !act.canUndo, on: act.undo },
+    { label: "Redo", hint: "Ctrl+Y", disabled: !act.canRedo, on: act.redo },
+    "line",
+    ...clipboard(rules, act),
+    { label: "Select all text", hint: "Ctrl+A", on: () => rules.selectText() },
+    "line",
+    { label: "Bold", hint: "Ctrl+B", checked: now.b, on: () => rules.style("b") },
+    { label: "Italic", hint: "Ctrl+I", checked: now.i, on: () => rules.style("i") },
+    { label: "Bulleted list", hint: "type - ", checked: now.list, on: () => rules.list() },
+  ];
+};
+export const rulesInsertMenu = (rules: RulesTarget, act: MenuActions): MenuItem[] => symbolItems(rules, act);
+
 const newCards = (act: MenuActions): MenuItem[] => [
   { label: "New card", on: act.newCard },
   { label: "Start from a real card…", on: act.startFromReal },
@@ -146,10 +182,7 @@ export function insertMenu(editor: Editor, act: MenuActions, card: boolean): Men
     { label: "Dividing line", hint: "type ---", on: () => editor.addRule() },
     { label: "Paragraph", hint: "Enter", on: () => editor.addParagraph() },
     "line",
-    ...SYMBOLS.map(([s, label, keys]): MenuItem => ({ label, hint: keys && `type ${keys}`, disabled: !editor.takes(s), on: () => editor.addSymbol(s) })),
-    ...(editor.manySymbols ? [{ label: "Custom symbols…", disabled: !editor.takes("coin"), on: () => pickSymbol(editor) }] : []),
-    ...(editor.manySymbols ? [] : editor.ownSymbols).map(({ key, name }): MenuItem => ({ label: name, disabled: !editor.takes(key), on: () => editor.addSymbol(key) })),
-    { label: "New symbol…", disabled: !editor.takes("coin"), on: act.newSymbol },
+    ...symbolItems(editor, act),
     "line",
     { label: editor.doc.art ? "Replace art…" : "Art…", on: act.pickArt },
     ...(shapeOf(editor.doc) === "portrait" ? [{ label: "Heirloom scroll", disabled: scroll === "heirloom", on: () => setScroll(editor, "heirloom") }, { label: "Study banner", disabled: scroll === "study", on: () => setScroll(editor, "study") }, { label: "Traveller arrow", disabled: hasArrow(editor.doc), on: () => showArrow(editor, true) }] : []),

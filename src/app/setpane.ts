@@ -3,7 +3,7 @@
 
 import { chars, plain, SET_ICONS } from "../editor/model";
 import { MAX_COPIES } from "../library/clean";
-import type { CardRecord, Counts, SetRecord } from "../library/library";
+import { sameType, type CardRecord, type Counts, type SetRecord } from "../library/library";
 import { COUNTS } from "../library/sheet";
 import { statsOf } from "../library/stats";
 import { choice, type Control, type Section } from "./controls";
@@ -29,9 +29,10 @@ export interface SetPaneActions {
   check(): void;
 }
 
-export function inspectSet(tab: Tab, set: SetRecord, cards: readonly CardRecord[], icons: [string, string][], act: SetPaneActions): Section[] {
+/** `ownTypes`: types on the cards that real games don't have, and the usual number of such a card. */
+export function inspectSet(tab: Tab, set: SetRecord, ownTypes: ReadonlyMap<string, number>, cards: readonly CardRecord[], icons: [string, string][], act: SetPaneActions): Section[] {
   if (tab === "style") return styleSections(set, cards, icons, act);
-  if (tab === "print") return printSections(set, act);
+  if (tab === "print") return printSections(set, ownTypes, act);
   const out: Section[] = [];
   if (!cards.length) out.push({ title: "Set", controls: [{ id: "set.empty", type: "note", text: "This set has no cards yet." }] });
   if (cards.length) {
@@ -86,9 +87,21 @@ function styleSections(set: SetRecord, cards: readonly CardRecord[], icons: [str
   return [{ title: "Set icon", controls: icon }, { title: "New cards start with", controls: defaults }];
 }
 
-function printSections(set: SetRecord, act: SetPaneActions): Section[] {
+function printSections(set: SetRecord, ownTypes: ReadonlyMap<string, number>, act: SetPaneActions): Section[] {
   const now = set.counts ?? {};
-  const count = (key: keyof Counts, label: string, title: string): Control => {
+  // also those whose cards are gone, so that they can be reset
+  const sizes = Object.entries(now.types ?? {}), types = [...sizes.map(([t]) => t), ...[...ownTypes.keys()].filter((t) => !sizes.some(([k]) => sameType(k, t)))].sort((a, b) => a.localeCompare(b));
+  const ofType = (type: string): Control => {
+    const own = now.types?.[type], put = (n?: number) => {
+      const next = [...sizes.filter(([t]) => t !== type), ...(n === undefined ? [] : [[type, n] as const])], { types: _, ...rest } = now;
+      act.setCounts(next.length ? { ...rest, types: Object.fromEntries(next) } : rest);
+    };
+    return {
+      id: `count.type.${type}`, type: "number", label: type, title: `Cards of the type ${type}, whatever else they are. Drag to change`, min: 0, max: MAX_COPIES, step: 1, value: own ?? ownTypes.get(type) ?? COUNTS.standard, own: own !== undefined,
+      set: put, reset: () => put(),
+    };
+  };
+  const count = (key: keyof typeof COUNTS, label: string, title: string): Control => {
     const put = (v: number | undefined) => act.setCounts(Object.fromEntries(Object.entries({ ...now, [key]: v }).filter(([, n]) => n !== undefined)));
     return {
       id: `count.${key}`, type: "number", label, title: `${title}. Drag to change`, min: 0, max: MAX_COPIES, step: 1, value: now[key] ?? COUNTS[key], own: now[key] !== undefined,
@@ -110,6 +123,7 @@ function printSections(set: SetRecord, act: SetPaneActions): Section[] {
       count("standard", "Kingdom cards", "And all others that aren't named here"), count("victory", "Victory cards", "Cards of the type Victory"), count("landscape", "Landscapes", "Events, Landmarks and other landscape cards"),
       { id: "count.note", type: "note", text: "Split piles share one pile, and Travellers after the first come in half as many. Knights, Heirlooms and Rewards have the numbers of real games." },
     ] },
+    ...(types.length ? [{ title: "Your own types", controls: types.map(ofType) }] : []),
     back("portrait", "Back of portrait cards"), back("landscape", "Back of landscapes"),
   ];
 }

@@ -15,6 +15,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [card-files.md](card-files.md) | Exported files: editable JSON (every field, the text syntax) and single files |
 | [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools |
 | [asset-pipeline.md](asset-pipeline.md) | Rebuilding the plates and icons from scans |
+| [accounts-and-sharing.md](accounts-and-sharing.md) | **Proposal, not decided**: accounts, cloud storage, sharing, collaboration, and a Support window for the server's costs |
 
 ## Status
 
@@ -40,7 +41,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 - Four or more types wrap onto two lines our way, even where the print differs.
 - Canvas 2D for the card, HTML on top for editing; TypeScript and Vite, no UI framework.
 - The editor keeps every setting automatic until the user overrides it. A card belongs to one set. Desktop
-  only. Cards are shared as files; no accounts, syncing or social features.
+  only. Cards are shared as files; accounts and syncing are only a proposal.
 - No test hand.
 - The interface gets simpler with each change, not fuller, and looks square and plain ([keeping it simple](editor.md#keeping-it-simple)).
 - Comparing with real cards is a developer tool, never part of the app itself.

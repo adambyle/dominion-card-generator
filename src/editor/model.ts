@@ -102,6 +102,8 @@ export interface EditorDoc {
   noCorners?: boolean;
   /** The two corners are changed one by one; otherwise equal ones stay equal. */
   cornersApart?: boolean;
+  /** Rules and hints about the card, which aren't on it: see rules.ts. */
+  rules?: Node[];
   /** Wording suggestions the user doesn't want for this card. */
   ignore?: string[];
   /** Text sizes (px) and body line pitch (em); whatever is absent is automatic. A body size also
@@ -577,9 +579,9 @@ export function valuePieces(nodes: readonly Node[]): ValuePiece[] {
   return out;
 }
 
-/** Every node of a card, wherever it is. */
+/** Every node of a card, wherever it is, also in the rules about it. */
 export const nodesOf = (doc: EditorDoc): Node[] =>
-  [doc.title, doc.types, doc.cost, doc.cornerLeft, doc.cornerRight, doc.creditLeft, doc.creditRight, doc.heirloom, ...doc.elements.map((e) => e.nodes)].flat();
+  [doc.title, doc.types, doc.cost, doc.cornerLeft, doc.cornerRight, doc.creditLeft, doc.creditRight, doc.heirloom, ...doc.elements.map((e) => e.nodes), doc.rules ?? []].flat();
 
 /** The user's own symbols on a card. */
 export const ownSymbolsOf = (doc: EditorDoc): OwnSym[] => [...new Set(nodesOf(doc).flatMap((n) => (n.t === "s" && isOwnSym(n.s) ? [n.s] : [])))];

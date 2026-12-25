@@ -25,7 +25,7 @@ export class Viewport {
       e.preventDefault();
       this.set(this.scale * Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.0025), e.clientX, e.clientY);
     }, { passive: false });
-    const free = (e: KeyboardEvent) => !this.typing() && !(e.target as HTMLElement).closest?.("input, select, button, dialog, #overview");
+    const free = (e: KeyboardEvent) => !this.typing() && !(e.target as HTMLElement).isContentEditable && !(e.target as HTMLElement).closest?.("input, select, button, dialog, #overview");
     document.addEventListener("keydown", (e) => {
       if (e.code !== "Space" || !free(e)) return;
       e.preventDefault();

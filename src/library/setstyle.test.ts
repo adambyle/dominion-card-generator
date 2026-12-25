@@ -24,15 +24,17 @@ const empty = async () => {
 /** A set that uses everything. */
 async function full() {
   const lib = await empty(), { id } = await lib.addSet("Set");
-  const [leaf, back, own] = [await lib.addArt(picture(1)), await lib.addArt(picture(2)), await lib.addArt(picture(3))];
+  const [leaf, back, own, feather] = [await lib.addArt(picture(1)), await lib.addArt(picture(2)), await lib.addArt(picture(3)), await lib.addArt(picture(4))];
   await lib.putColor(id, { id: "mist", name: "Mist", look: { texture: "action", banner: "#88aacc" } });
   await lib.updateSet(id, {
     typeColors: [{ type: "Spirit", color: ownColorKey("mist") }, { type: "Relic", color: "treasure" }],
-    symbols: [{ id: leaf, name: "Gold leaf", number: true, size: 1.2 }], counts: { standard: 8 }, backs: { portrait: back },
+    symbols: [{ id: leaf, name: "Gold leaf", number: true, size: 1.2 }, { id: feather, name: "Feather" }], counts: { standard: 8, types: { Spirit: 6 } }, backs: { portrait: back },
   });
+  // a symbol only the rules have, lines that look like lists, an empty one, styles
+  const rules: Node[] = [...chars("*It’s\" - so\n•Pay "), { t: "s", s: symbolKey(feather), v: "" }, { t: "c", c: "!", b: true, i: true }, ...chars("\n- no list\n\n•+1 Card"), { t: "c", c: "s", b: false }];
   const sym = (v: string): Node => ({ t: "s", s: symbolKey(leaf), v });
   const a = await lib.addCard(id, card("A", "Action - Spirit", { cost: [sym("3")], elements: [newElement("para", [...chars("+1 "), sym("")]), newElement("para", [...chars("Pay "), sym("2"), ...chars(" now.")])], copies: 4, back: own }));
-  const b = await lib.addCard(id, card("B", "State")), c = await lib.addCard(id, card("C", "State"));
+  const b = await lib.addCard(id, card("B", "State", { rules })), c = await lib.addCard(id, card("C", "State"));
   await lib.setReverse(b.id, c.id);
   return { lib, id, leaf, back, own, a, b, c };
 }
@@ -139,7 +141,7 @@ describe("files", () => {
     const color = (k: string) => (k.startsWith("own:") ? s.colors!.find((c) => ownColorKey(c.id) === k)!.name : k);
     return {
       typeColors: s.typeColors?.map((t) => [t.type, color(t.color)]), symbols: s.symbols, counts: s.counts, backs: s.backs,
-      cards: cards.map((c) => ({ name: c.doc.title, cost: c.doc.cost, symbols: ownSymbolsOf(c.doc), copies: c.doc.copies, back: c.doc.back, reverse: at(lib.reverseOf(c.id)?.id) })),
+      cards: cards.map((c) => ({ name: c.doc.title, cost: c.doc.cost, symbols: ownSymbolsOf(c.doc), copies: c.doc.copies, rules: c.doc.rules, back: c.doc.back, reverse: at(lib.reverseOf(c.id)?.id) })),
     };
   };
   it("keep all of it in a set file, also as a copy", async () => {
@@ -198,6 +200,7 @@ describe("files", () => {
   it("drop what is damaged", () => {
     expect(cleanTypeColors([{ type: " Fish ", color: "victory" }, { type: "fish", color: "action" }, { type: "X", color: "pink" }, 3])).toEqual([{ type: "Fish", color: "victory" }]);
     expect(cleanSymbols([{ id: "a", size: 99, number: 1 }, { id: "a" }, { id: "../b" }])).toEqual([{ id: "a", name: "Symbol", size: 2.5 }]);
+    expect(cleanCounts({ types: { " Fish ": 6, Bird: "x", "": 2, Ox: 500 } })).toEqual({ types: { Fish: 6, Ox: 99 } });
     expect([cleanCounts({ standard: 7.4, victory: "x" }), cleanCounts({}), cleanCounts(null)]).toEqual([{ standard: 7 }, undefined, undefined]);
     expect(cleanDoc({ v: 1, copies: -3, back: "a b", cost: [{ t: "s", s: "own:a b" }] })).toMatchObject({ copies: 0, cost: [] });
   });

@@ -1,12 +1,13 @@
-// The strip above the work area: what is shown there, always in the same place. The open card, or all cards of
+// The strip above the work area: what is shown there, always in the same place. The open card, the rules about it, or all cards of
 // the set, how they look, or how many there are and their backs.
 
 import type { Tab } from "./overview";
 import { h } from "./ui";
 
-export type View = "card" | Tab;
+export type View = "card" | "rules" | Tab;
 const VIEWS: [View, string, string][] = [
   ["card", "Card", "Edit the open card (Ctrl+G switches to all cards and back)"],
+  ["rules", "Rules", "Rules and hints about the open card, which aren't printed on it"],
   ["cards", "All cards", "See, select and reorder the cards of the set (Ctrl+G)"],
   ["style", "Style", "The set's colors, symbols and icons"],
   ["print", "Print", "How many of each card there are, and what is on the backs"],

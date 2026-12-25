@@ -4,6 +4,7 @@
 import { backPicture, nodesOf, ownIconId, ownIconKey, ownSymbolsOf, type EditorDoc, type Node } from "../editor/model";
 import { isOwnSym } from "../text/markup";
 import { ownColorKey } from "../render/recolor";
+import { setRules } from "../editor/rules";
 import { cleanColors, cleanCounts, cleanDefaults, cleanDoc, cleanSymbols, cleanTypeColors } from "./clean";
 import { picturesOf, setPictures, symbolKey, typeColorsOf, type Bundle, type CardRecord, type Library, type SetRecord, type VersionRecord } from "./library";
 
@@ -153,6 +154,7 @@ export function takeSymbols(doc: EditorDoc, idOf: (id: string) => string | undef
   });
   for (const k of ["cost", "cornerLeft", "cornerRight"] as const) doc[k] = swap(doc[k]);
   for (const e of doc.elements) e.nodes = swap(e.nodes);
+  if (doc.rules) setRules(doc, swap(doc.rules));
 }
 
 /** Adds a read set to the library. Art ids are recomputed, so a file can't replace other art; and a card

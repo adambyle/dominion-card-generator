@@ -128,7 +128,7 @@ function symbolHeight(px: number, size: number): number {
 }
 
 /** Minion size of the number in a symbol of height 1: its ink is 0.67 of a coin, 0.64 of a hexagon. */
-function numeralSize(sym: Sym, h: number): number {
+export function numeralSize(sym: Sym, h: number): number {
   return (isOwnSym(sym) ? OWN_NUMBER * 1.05 : sym === "debt" ? 0.975 : 1.05) * h;
 }
 

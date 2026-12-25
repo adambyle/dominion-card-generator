@@ -12,9 +12,9 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Left**: the current set (its button opens [another set](#sets-and-folders)), its cards (drag to reorder;
   the small picture shows its colors and lies flat for landscapes), and below them the open card's
   **Versions** and undo **History**.
-- **Above the middle**, a strip that is always there (`src/app/views.ts`) chooses what the middle shows: **Card**, or the set as [**All cards**](#all-cards), [**Style**](#style) or [**Print**](#print).
+- **Above the middle**, a strip that is always there (`src/app/views.ts`) chooses what the middle shows: **Card**, the card with its [**Rules**](#rules), or the set as [**All cards**](#all-cards), [**Style**](#style) or [**Print**](#print).
   At its right are the controls of that view: zoom, or how the cards are shown. The properties pane goes with the view too.
-- **Middle**: the card. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
+- **Middle**: the card, and in Rules its text on the right half. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
   button (or Space while not typing) drags the view.
 - **Right**: properties of the selected part, then of the whole card.
 - In a window under 900 px wide the panes start hidden.
@@ -131,6 +131,7 @@ What the cards of a set share (`src/app/setpage.ts`). Everything here changes al
 How many of each card there are, and what is on the back.
 
 - **Copies** are as in a real game (`usualCopies` in `sheet.ts`) until one is set by hand (`EditorDoc.copies`): Kingdom cards 10, Victory 12, landscapes 1, which the set can change in the properties pane (`SetRecord.counts`);
+  there it can also give each of its own types a number (`counts.types`), which goes before the others: the first of a card's types that has one counts;
   Heirloom 6; later Travellers half a pile; split piles share one.
 - **Back**, with the same menu here and under *Back and copies* in the pane of a card (`BACK_NAMES` in `main.ts`):
   - *Shadow*: only for portrait cards with that type, which have it by themselves, also in a set with a back of its own: a card played from the deck must be recognized there. The app draws it from the card's art
@@ -293,6 +294,22 @@ The *Check* section of the properties pane:
 - *Check all cards* (Set menu, or the pane beside All cards) lists what it finds in the whole set, and titles used twice. The list
   follows changes until another set is checked.
 
+## Rules
+
+A text about the open card: hints and clarifications that aren't printed on it (what players call its FAQ). One text for each card
+(`EditorDoc.rules`), usually a bulleted list. It takes bold, italic, bullets, and the built-in and own symbols. Undo, versions, copies and
+files have it like everything else of the card; it never changes the picture.
+
+- The text is a flat list of the same nodes as the card's text. `\n` ends a line, and a line that starts with `•` is a bullet (`src/editor/rules.ts`).
+  Typing uses the functions of the card's text, so `$4`, `2 VP`, curly quotes and the bold of "+1 Card" work the same, with the same preferences.
+- `- ` or `* ` at the start of a line makes a bullet; Enter goes on with the list, and ends it on an empty bullet; Backspace at the start removes the bullet.
+- A click on a symbol with a number changes the number.
+- The page (`src/app/rulespage.ts`) is a `contenteditable` element, for the browser's caret, selection and spelling check, but every change is prevented there and
+  made in the nodes, which are then drawn again. Only what an input method composes is the browser's until it is finished. Firefox reports a moved caret late,
+  so the caret is read from the page before anything is done with it.
+- The text has a pale background in the dark theme too, because the symbols are made for it. The properties pane is hidden to make room.
+- While the text has the keyboard, the Edit and Insert menus act on it.
+
 ## Printing
 
 *Print…* (Ctrl+P, the File and Card menus, and the Print view) prints the open card, the selected cards or the set, with the copies and backs of the [Print view](#print) or one of each.
@@ -364,6 +381,7 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/app/controls.ts` | Draws those controls and updates them in place |
 | `src/app/overview.ts` | The views of the set: which is on show, and the pictures, selection and dragging of the cards |
 | `src/app/views.ts` | The strip above the middle that switches between the views |
+| `src/app/rulespage.ts`, `src/editor/rules.ts` | The Rules view; what typing does to a card's rules |
 | `src/app/setlist.ts` | The windows *Your sets* and *Recently deleted* |
 | `src/app/setpage.ts` | The Style and Print views |
 | `src/app/setpane.ts` | The properties pane beside the views of the set, as data |
@@ -390,7 +408,7 @@ A card that is the back of another is printed with that one. The [size of a card
 
 ## What comes next
 
-Every planned step is built. Decided against: a test hand, and accounts, syncing or social features. Sharing is by file.
+Every planned step is built. Sharing is by file. Accounts, cloud storage and sharing are a [proposal](accounts-and-sharing.md), not decided. Decided against: a test hand.
 
 ## Known gaps
 

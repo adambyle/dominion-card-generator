@@ -7,6 +7,7 @@ import { h, showPage, type MenuItem } from "./ui";
 const FORMAT_DOC = "https://github.com/adambyle/dominion-card-generator/blob/master/docs/card-files.md";
 const TYPING: [string, string][] = [
   ["---", "a dividing line, on a line of its own"],
+  ["- text", "a bulleted list, in Rules"],
   ["$4", "a coin"],
   ["@4", "debt"],
   ["2 VP", "victory points"],
@@ -43,8 +44,8 @@ export function showHelp(): void {
       h("li", {}, "The pane on the right has the settings of the selected part and of the card: shape, colors, set icon, text size."),
       h("li", {}, "Cards are saved in this browser. To keep a backup or use them elsewhere, save the set to a file (Ctrl+S)."),
       h("li", {}, "Deleted cards and sets can be brought back for 30 days: File → Recently deleted."),
-      h("li", {}, "Above the card you switch between Card, All cards, Style and Print. Style has what the cards of a set share: your own colors, colors for types, your own symbols, and the set icon."),
-      h("li", {}, "Print has how many of each card there are, and what is on the back: the Dominion back, a picture of yours, or a card. The eye shows both sides, and Print… makes the file to print. The back of one card is also in the pane on the right."),
+      h("li", {}, "Above the card you switch between Card, Rules, All cards, Style and Print. Rules is a text about the card, such as hints on how it is played, that isn’t printed on it. Style has what the cards of a set share: your own colors, colors for types, your own symbols, and the set icon."),
+      h("li", {}, "Print has how many of each card there are, and what is on the back. The usual numbers, also for types of your own, are in the pane on the right. A back is the Dominion back, a picture of yours, or a card. The eye shows both sides, and Print… makes the file to print. The back of one card is also in the pane on the right."),
       h("li", {}, "With many sets, put them in folders: click the name of the set, then Manage sets and folders."),
       h("li", {}, "Cards and sets can be exported as images (PNG, SVG or PDF), as files to edit, or in a single file. See Help → Export guide.")),
     h("h3", {}, "While typing"), table(TYPING),

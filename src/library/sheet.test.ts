@@ -32,6 +32,13 @@ describe("print sheets", () => {
     expect(cards.map((c) => usualCopies({ ...c }, cards))).toEqual(copiesOf(cards, cards, null)); // also of a copy of the card
   });
 
+  it("take the pile size of the user's own types, also shared or halved", () => {
+    const counts = { victory: 8, types: { fairy: 6, Quest: 3 } };
+    const cards = [rec("Action - Fairy"), rec("Victory - Fairy"), rec("Quest - Fairy"), rec("Victory"), rec("Action - Fairy - Traveller", "t"), rec("Night - Fairy - Traveller", "t"), rec("Treasure - Fairy", "p"), rec("Night - Fairy", "p")];
+    expect(copiesOf(cards, cards, null, counts)).toEqual([6, 6, 3, 8, 6, 3, 3, 3]);
+    expect(copiesOf([{ ...cards[0]!, doc: { ...cards[0]!.doc, copies: 1 } }], cards, null, counts)).toEqual([1]); // by hand
+  });
+
   it("have a randomizer for each Kingdom pile", () => {
     const mild = { ...rec("Action", "d"), id: "mild", reverse: "worse" }, worse = { ...rec("Action", "d"), id: "worse" };
     const cards = [rec("Action"), rec("Event"), rec("Action - Traveller", "t"), rec("Action - Traveller - Attack", "t"), rec("Treasure - Heirloom", "h"), rec("Action - Fate", "h"), rec("Action - Townsfolk", "p"), rec("Treasure - Townsfolk", "p"), mild, worse];

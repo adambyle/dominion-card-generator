@@ -1,0 +1,383 @@
+// The Rules view: the text about the open card, beside it. rules.ts decides what typing does to the text; here it is
+// shown in an editable element, whose own changes are all prevented and made in the text instead. Only what an input
+// method composes is left to the browser until it is finished.
+
+import { ASSET_BASE } from "../assets/paths";
+import { insertSymbol, selectAll, selection, styleState, textOf, toggleStyle, valued, type EditState } from "../editor/edit";
+import type { Editor } from "../editor/editor";
+import { autoBold, type EditorDoc, type Node as TextNode } from "../editor/model";
+import { erase, isList, newLine, paste, ruleLines, setRules, step, takeAll, tidy, toggleList, type, type RuleLine } from "../editor/rules";
+import type { Sym } from "../text/markup";
+import { pickSymbol, SYMBOLS, type RulesTarget } from "./menus";
+import { h, icon } from "./ui";
+
+export interface SymbolPicture {
+  src: string;
+  /** Compared to the text. */
+  height: number;
+}
+
+export interface RulesActions {
+  /** A symbol with its number; null until it is loaded. */
+  picture(sym: Sym, value: string): SymbolPicture | null;
+}
+
+const length = (n: globalThis.Node): number => (n.nodeName === "IMG" ? 1 : n.nodeType === Node.TEXT_NODE ? [...n.textContent!].length : [...n.childNodes].reduce((sum, x) => sum + length(x), 0));
+
+export class RulesPage implements RulesTarget {
+  private st: EditState = { nodes: [], caret: { i: 0 }, anchor: null, pending: null };
+  private card = "";
+  /** The card's text as it was last taken over or written. */
+  private taken = "";
+  private keys: string[] = [];
+  private composing = false;
+  private clip: { text: string; nodes: TextNode[] } | null = null;
+  private readonly text = h("div", { className: "text", contentEditable: "true", spellcheck: true });
+  private readonly tools = h("div", { className: "rules-tools" });
+  private readonly own = h("span");
+  private readonly buttons: Record<"b" | "i" | "list", HTMLButtonElement>;
+  private ownKey = "";
+
+  constructor(root: HTMLElement, private readonly editor: Editor, private readonly act: RulesActions) {
+    const { text } = this;
+    text.setAttribute("role", "textbox");
+    text.setAttribute("aria-multiline", "true");
+    text.setAttribute("aria-label", "Rules about the card");
+    text.dataset.hint = "Rules and hints about this card. They aren’t printed on it. Start a line with - for a bulleted list.";
+    this.buttons = {
+      b: this.button("Bold (Ctrl+B)", h("b", {}, "B"), () => this.style("b")),
+      i: this.button("Italic (Ctrl+I)", h("i", {}, "I"), () => this.style("i")),
+      list: this.button("Bulleted list (type - )", icon("list"), () => this.list()),
+    };
+    this.tools.setAttribute("role", "toolbar");
+    this.tools.setAttribute("aria-label", "Formatting");
+    this.tools.append(...Object.values(this.buttons), ...SYMBOLS.map(([s, name, keys]) => this.symbolButton(s, keys ? `${name} (type ${keys})` : name, `${ASSET_BASE}/symbols/${s}.png`)), this.own);
+    this.tools.addEventListener("pointerdown", (e) => e.preventDefault()); // the text keeps the keyboard
+    root.append(this.tools, text);
+
+    text.addEventListener("beforeinput", (e) => this.onInput(e));
+    text.addEventListener("keydown", (e) => this.onKey(e));
+    text.addEventListener("compositionstart", () => (this.composing = true));
+    text.addEventListener("compositionend", (e) => {
+      this.composing = false;
+      this.keys = []; // what the browser did goes
+      if (e.data) this.edit("type", () => type(this.st, e.data));
+      else this.draw();
+    });
+    text.addEventListener("copy", (e) => this.onCopy(e, false));
+    text.addEventListener("cut", (e) => this.onCopy(e, true));
+    text.addEventListener("paste", (e) => {
+      const s = e.clipboardData?.getData("text/plain") ?? "";
+      e.preventDefault();
+      this.pasteText(s);
+    });
+    for (const k of ["dragstart", "drop"] as const) text.addEventListener(k, (e) => {
+      if (k === "dragstart" || !e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    });
+    // the menus and the keyboard give the focus back without a place in the text
+    text.addEventListener("focus", () => this.placeCaret());
+    text.addEventListener("click", (e) => {
+      const at = e.target as HTMLElement;
+      if (at.nodeName !== "IMG") return;
+      const i = this.indexAt(at.parentNode!, [...at.parentNode!.childNodes].indexOf(at)), n = this.st.nodes[i];
+      this.st.anchor = null;
+      this.st.caret = valued(n) ? { i, inner: n.v.length } : { i: i + 1 };
+      this.draw();
+    });
+    document.addEventListener("selectionchange", () => this.onSelect());
+  }
+
+  private button(title: string, face: globalThis.Node, on: () => void): HTMLButtonElement {
+    const b = h("button", { title, onclick: on }, face);
+    b.setAttribute("aria-label", title);
+    return b;
+  }
+
+  private symbolButton(sym: Sym, title: string, src: string): HTMLButtonElement {
+    return this.button(title, h("img", { src, alt: "", draggable: false }), () => this.addSymbol(sym));
+  }
+
+  /** The text has the keyboard. */
+  get active(): boolean {
+    return document.activeElement === this.text;
+  }
+
+  /** Shows a card's text; `id` tells one card from another. */
+  show(id: string, doc: EditorDoc): void {
+    const other = id !== this.card;
+    if (other) {
+      const now = doc.rules ?? [];
+      this.card = id;
+      this.taken = JSON.stringify(now);
+      this.keys = [];
+      this.text.scrollTop = 0;
+      this.st = { nodes: structuredClone(now), caret: { i: now.length }, anchor: null, pending: null };
+    }
+    const { handySymbols, manySymbols } = this.editor, key = JSON.stringify([handySymbols, manySymbols]);
+    if (key !== this.ownKey) {
+      this.ownKey = key;
+      this.own.replaceChildren(...handySymbols.map((s) => this.symbolButton(s.key, s.name, s.src)),
+        ...(manySymbols ? [this.button("Custom symbols…", icon("more"), () => pickSymbol(this))] : []));
+    }
+    if (this.composing) return;
+    this.sync();
+    if (!other) this.onSelect(); // Firefox tells of a moved caret later
+    this.draw();
+  }
+
+  /** Takes over what was undone or changed elsewhere, before anything is done with the text: `show` comes a frame later. */
+  private sync(): void {
+    const now = this.editor.doc.rules ?? [], key = JSON.stringify(now);
+    if (this.composing || key === this.taken) return;
+    this.taken = key;
+    this.st = { nodes: structuredClone(now), caret: { i: Math.min(now.length, this.st.caret.i) }, anchor: null, pending: null };
+    tidy(this.st);
+    this.draw();
+  }
+
+  // --- changes ---------------------------------------------------------------------------------
+
+  private edit(what: "type" | "delete" | "", change: () => void): void {
+    this.sync();
+    change();
+    const { nodes } = this.st, key = JSON.stringify(nodes);
+    if (key !== this.taken) {
+      this.taken = key;
+      this.editor.change("Edit rules", (d) => setRules(d, nodes), what && `rules:${what}`);
+    }
+    this.draw();
+  }
+
+  takes = (): boolean => true;
+  get ownSymbols() {
+    return this.editor.ownSymbols;
+  }
+  get handySymbols() {
+    return this.editor.handySymbols;
+  }
+  get manySymbols() {
+    return this.editor.manySymbols;
+  }
+  get hasSelection(): boolean {
+    return !!selection(this.st);
+  }
+
+  addSymbol(sym: Sym): void {
+    this.edit("", () => insertSymbol(this.st, sym, "para"));
+    this.text.focus();
+  }
+
+  styled(): { b: boolean; i: boolean; list: boolean } {
+    return { b: styleState(this.st, "b"), i: styleState(this.st, "i"), list: isList(this.st) };
+  }
+
+  style(key: "b" | "i"): void {
+    this.edit("", () => {
+      toggleStyle(this.st, key);
+      tidy(this.st);
+    });
+    this.text.focus();
+  }
+
+  list(): void {
+    this.edit("", () => toggleList(this.st));
+    this.text.focus();
+  }
+
+  selectText(): void {
+    this.sync();
+    selectAll(this.st);
+    this.text.focus();
+    this.draw();
+  }
+
+  pasteText(text: string): void {
+    if (!text) return;
+    this.onSelect();
+    const { clip } = this;
+    this.edit("", () => (clip?.text === text.replace(/\r\n?/g, "\n") ? paste(this.st, clip.nodes) : type(this.st, text)));
+  }
+
+  /** The selected text; the symbols and styles are kept here. */
+  private take(cut: boolean): string | null {
+    this.onSelect();
+    takeAll(this.st);
+    const sel = selection(this.st);
+    if (!sel) return null;
+    const nodes = structuredClone(this.st.nodes.slice(...sel));
+    // bullets as other programs read them
+    const text = textOf(nodes).replace(/^•/gm, "• ");
+    this.clip = { text, nodes };
+    if (cut) this.edit("", () => erase(this.st));
+    return text;
+  }
+
+  private onCopy(e: ClipboardEvent, cut: boolean): void {
+    const text = this.take(cut);
+    e.preventDefault();
+    if (text !== null) e.clipboardData?.setData("text/plain", text);
+  }
+
+  async copyText(cut: boolean): Promise<void> {
+    const text = this.take(cut);
+    if (text !== null) await navigator.clipboard.writeText(text);
+  }
+
+  private onInput(e: InputEvent): void {
+    if (this.composing || e.inputType === "insertCompositionText") return;
+    e.preventDefault();
+    this.onSelect();
+    const { st } = this, kind = e.inputType, range = e.getTargetRanges()[0];
+    const pick = () => {
+      if (!range) return;
+      st.anchor = this.indexAt(range.startContainer, range.startOffset);
+      st.caret = { i: this.indexAt(range.endContainer, range.endOffset) };
+    };
+    if (kind === "insertParagraph" || kind === "insertLineBreak") this.edit("", () => newLine(st));
+    else if (kind === "insertText" || kind === "insertReplacementText") {
+      const s = e.data ?? e.dataTransfer?.getData("text/plain") ?? "";
+      if (kind === "insertReplacementText") pick(); // the spelling checker's word
+      this.edit("type", () => type(st, s));
+    } else if (kind.startsWith("delete")) {
+      this.edit("delete", () => {
+        if (!selection(st) && kind !== "deleteContentBackward") {
+          pick(); // a word, a line, or what comes next
+          if (!selection(st)) return void (st.anchor = null);
+        }
+        erase(st);
+      });
+    }
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (e.isComposing) return;
+    this.onSelect();
+    const k = e.key.toLowerCase(), ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
+    if (ctrl && !e.shiftKey && (k === "b" || k === "i")) this.style(k);
+    else if (ctrl && k === "a") this.selectText();
+    else if ((k === "arrowleft" || k === "arrowright") && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      step(this.st, k === "arrowleft" ? -1 : 1);
+      this.draw();
+    } else return;
+    e.preventDefault();
+  }
+
+  // --- what is shown -----------------------------------------------------------------------------
+
+  private draw(): void {
+    const { nodes, caret } = this.st, bold = autoBold(nodes), at = caret.inner === undefined ? -1 : caret.i;
+    const lines = ruleLines(nodes).map((l) => {
+      const parts = l.nodes.map((n, k) => ({ n, b: n.b ?? bold[l.start + k]!, on: l.start + k === at, pic: n.t === "s" ? this.act.picture(n.s, n.v) : null }));
+      return { l, parts, key: JSON.stringify([l.bullet, parts.map(({ n, b, on, pic }) => [n, b, on, !!pic])]) };
+    });
+    lines.forEach(({ l, parts, key }, i) => {
+      if (this.keys[i] === key && this.text.children[i]) return;
+      const el = this.line(l, parts), was = this.text.childNodes[i];
+      if (was) was.replaceWith(el);
+      else this.text.append(el);
+    });
+    while (this.text.childNodes.length > lines.length) this.text.lastChild!.remove();
+    this.keys = lines.map((x) => x.key);
+    this.text.classList.toggle("empty", !nodes.length);
+    if (this.active) this.placeCaret();
+    this.showStyles();
+  }
+
+  private line(l: RuleLine, parts: { n: TextNode; b: boolean; on: boolean; pic: SymbolPicture | null }[]): HTMLElement {
+    const el = h("div", { className: l.bullet ? "bullet" : "" });
+    let run = "", now = { b: false, i: false };
+    const flush = () => {
+      if (!run) return;
+      let part: globalThis.Node = document.createTextNode(run);
+      if (now.i) part = h("i", {}, part);
+      if (now.b) part = h("b", {}, part);
+      el.append(part);
+      run = "";
+    };
+    for (const { n, b, on, pic } of parts) {
+      const next = { b, i: !!n.i };
+      if (n.t === "s" || next.b !== now.b || next.i !== now.i) flush();
+      now = next;
+      if (n.t === "c") {
+        run += n.c;
+        continue;
+      }
+      const img = h("img", { src: pic?.src ?? "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E", alt: textOf([n]) || "symbol", draggable: false, className: on ? "on" : "" });
+      img.style.height = `${pic?.height ?? 1}em`;
+      el.append(img);
+    }
+    flush();
+    if (!parts.length) el.append(h("br"));
+    return el;
+  }
+
+  private showStyles(): void {
+    const now = this.styled();
+    for (const k of ["b", "i", "list"] as const) this.buttons[k].setAttribute("aria-pressed", String(now[k]));
+  }
+
+  // --- places in the text and in the page ----------------------------------------------------------
+
+  private indexAt(at: globalThis.Node, offset: number): number {
+    const lines = ruleLines(this.st.nodes), { text } = this;
+    if (at === text) return offset < lines.length ? lines[offset]!.start : this.st.nodes.length;
+    let el = at;
+    while (el.parentNode && el.parentNode !== text) el = el.parentNode;
+    const line = lines[[...text.childNodes].indexOf(el as ChildNode)];
+    if (!line) return this.st.nodes.length;
+    let n = at.nodeType === Node.TEXT_NODE ? [...at.textContent!.slice(0, offset)].length : [...at.childNodes].slice(0, offset).reduce((sum, x) => sum + length(x), 0);
+    for (let x = at; x !== el; x = x.parentNode!) for (let p = x.previousSibling; p; p = p.previousSibling) n += length(p);
+    return line.start + Math.min(n, line.nodes.length);
+  }
+
+  private pointAt(i: number): [globalThis.Node, number] {
+    const lines = ruleLines(this.st.nodes), k = Math.max(0, lines.filter((l) => l.start <= i).length - 1), el = this.text.childNodes[k];
+    if (!el) return [this.text, 0];
+    let left = Math.max(0, i - lines[k]!.start);
+    const find = (parent: globalThis.Node): [globalThis.Node, number] | null => {
+      for (const [j, x] of [...parent.childNodes].entries()) {
+        const n = length(x);
+        if (x.nodeName === "IMG") {
+          if (left === 0) return [parent, j];
+        } else if (x.nodeType === Node.TEXT_NODE) {
+          if (left <= n) return [x, [...x.textContent!].slice(0, left).join("").length];
+        } else {
+          const inside = left <= n && n ? find(x) : null;
+          if (inside) return inside;
+        }
+        if (!(x.nodeType !== Node.TEXT_NODE && x.nodeName !== "IMG" && left <= n && n)) left -= n;
+      }
+      return null;
+    };
+    return find(el) ?? [el, el.firstChild?.nodeName === "BR" ? 0 : el.childNodes.length];
+  }
+
+  /** Where the browser's selection has to be: after a symbol whose number is being typed. */
+  private get ends(): [number, number] {
+    const { caret, anchor } = this.st, i = caret.inner === undefined ? caret.i : caret.i + 1;
+    return [anchor ?? i, i];
+  }
+
+  private placeCaret(): void {
+    const s = document.getSelection(), [a, f] = this.ends;
+    if (!s) return;
+    const from = this.pointAt(a), to = this.pointAt(f);
+    if (s.anchorNode === from[0] && s.anchorOffset === from[1] && s.focusNode === to[0] && s.focusOffset === to[1]) return;
+    s.setBaseAndExtent(...from, ...to);
+    const el = to[0] instanceof Element ? to[0] : to[0].parentElement;
+    if (this.active) (el === this.text ? null : el)?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** The user put the caret somewhere, or selected text. */
+  private onSelect(): void {
+    const s = document.getSelection();
+    if (this.composing || !this.active || !s?.anchorNode || !s.focusNode || !this.text.contains(s.anchorNode) || !this.text.contains(s.focusNode)) return;
+    this.sync();
+    const a = this.indexAt(s.anchorNode, s.anchorOffset), f = this.indexAt(s.focusNode, s.focusOffset), now = this.ends;
+    if (a === now[0] && f === now[1]) return;
+    const inside = this.st.caret.inner !== undefined;
+    Object.assign(this.st, { caret: { i: f }, anchor: a === f ? null : a, pending: null });
+    if (inside) this.draw();
+    else this.showStyles();
+  }
+}

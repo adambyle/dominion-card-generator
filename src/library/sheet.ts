@@ -1,7 +1,7 @@
 // Lays cards out on sheets of paper, at the size of real ones. All in millimeters, from the top left.
 
 import { cardTypes, shapeOf, type EditorDoc } from "../editor/model";
-import type { CardRecord, Counts } from "./library";
+import { sameType, type CardRecord, type Counts } from "./library";
 
 /** A real card. */
 export const CARD_MM = { w: 59, h: 91 };
@@ -51,19 +51,26 @@ export function gridFor({ paper, bleed }: SheetOptions): Grid {
 export const perPage = (g: Grid): number => g.xs.length * g.ys.length;
 
 /** As in real games: Kingdom cards, Victory cards, and Events and other landscapes. */
-export const COUNTS: Required<Counts> = { standard: 10, victory: 12, landscape: 1 };
+export const COUNTS: Required<Omit<Counts, "types">> = { standard: 10, victory: 12, landscape: 1 };
+
+/** The size of the pile that the set gives to a type of the card; the first such type counts. */
+function ownPile(doc: EditorDoc, { types = {} }: Counts): number | undefined {
+  const sizes = Object.entries(types);
+  return cardTypes(doc).map((t) => sizes.find(([k]) => sameType(k, t))?.[1]).find((n) => n !== undefined);
+}
 
 /** How many of a card the game would come with. `partners`: how many cards share its pile, itself included. */
 export function copiesInGame(doc: EditorDoc, partners = 1, counts: Counts = {}): number {
   const { standard, victory, landscape } = { ...COUNTS, ...counts };
-  const t = cardTypes(doc);
+  const t = cardTypes(doc), own = ownPile(doc, counts), share = (pile: number) => (partners === 2 ? Math.ceil(pile / 2) : partners === 4 ? Math.ceil(pile * 0.4) : pile);
+  if (own !== undefined) return share(own);
   if (shapeOf(doc) === "landscape") return landscape;
   if (t.includes("Knight") || t.includes("Castle")) return 1;
   if (t.includes("Heirloom") || t.includes("Shelter")) return 6;
   if (t.includes("Reward") || t.includes("Loot")) return 2;
   if (t.includes("Traveller")) return standard;
   if (t.includes("Victory")) return victory;
-  return partners === 2 ? Math.ceil(standard / 2) : partners === 4 ? Math.ceil(standard * 0.4) : standard;
+  return share(standard);
 }
 
 /** The copies of a card by its type and the cards it is linked with: the later cards of a Traveller line come in
@@ -76,7 +83,7 @@ export function usualCopies(c: CardRecord, all: readonly CardRecord[], counts?: 
   const line = group.filter((x) => has(x, "Traveller") && !backs.has(x.id));
   // by id: `c` may be a newer state of the one in the list
   const isIt = (x: CardRecord) => x.id === c.id;
-  if (line.length > 1 && line.some(isIt)) return copiesInGame(c.doc, 1, isIt(line[0]!) ? counts : { ...counts, standard: Math.ceil((counts?.standard ?? COUNTS.standard) / 2) });
+  if (line.length > 1 && line.some(isIt)) return Math.ceil(copiesInGame(c.doc, 1, counts) / (isIt(line[0]!) ? 1 : 2));
   const pile = group.filter((x) => !has(x, "Heirloom") && !has(x, "Traveller") && !backs.has(x.id) && shapeOf(x.doc) === "portrait");
   return copiesInGame(c.doc, line.length || !pile.some(isIt) ? 1 : pile.length, counts);
 }

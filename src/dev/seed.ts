@@ -145,11 +145,14 @@ export async function seed(lib: Library): Promise<void> {
   await lib.updateSet(moon, {
     typeColors: [{ type: "Dream", color: ownColorKey(mist.id) }, { type: "Relic", color: "treasure" }],
     symbols: [{ id: pearl, name: "Pearl", number: true }, { id: feather, name: "Feather", size: 0.9 }],
-    counts: { victory: 8 }, backs: { portrait: await lib.addArt(await backPicture(1181, 1819)), landscape: await lib.addArt(await backPicture(1819, 1181)) },
+    counts: { victory: 8, types: { Dream: 6 } }, backs: { portrait: await lib.addArt(await backPicture(1181, 1819)), landscape: await lib.addArt(await backPicture(1819, 1181)) },
   });
   const pearls = (v: string): Node => ({ t: "s", s: symbolKey(pearl), v }), quill: Node = { t: "s", s: symbolKey(feather), v: "" };
   const para = (...parts: (string | Node)[]) => newElement("para", parts.flatMap((p) => (typeof p === "string" ? chars(p) : [p])));
-  await add(moon, { title: "Will-o’-the-Wisp", types: "Action - Dream", coin: 2, art: ["#5a5fa0", "#2a2c4d"], text: "", more: { elements: [para("+1 Card"), para("+1 Action"), para("+1 ", quill), newElement("rule"), para("You may pay ", pearls("2"), " to gain a ", quill, " from the supply.")] } });
+  // rules about a card: a list, symbols, bold and italic
+  const it = (s: string): Node[] => chars(s).map((n) => ({ ...n, i: true })), strong = (s: string): Node[] => chars(s).map((n) => ({ ...n, b: true }));
+  const wisp = [...it("Clarifications for Will-o’-the-Wisp"), ...chars("\n•You may pay "), pearls("2"), ...chars(" only once each time you play this.\n•If you have only "), pearls("1"), ...chars(", you "), ...strong("can’t"), ...chars(" pay.\n•The "), quill, ...chars(" comes from the supply; if there is none, you get nothing.\n•A Reaction that costs "), { t: "s", s: "coin", v: "4" } as Node, ...chars(" isn’t affected.")];
+  await add(moon, { title: "Will-o’-the-Wisp", types: "Action - Dream", coin: 2, art: ["#5a5fa0", "#2a2c4d"], text: "", more: { rules: wisp, elements: [para("+1 Card"), para("+1 Action"), para("+1 ", quill), newElement("rule"), para("You may pay ", pearls("2"), " to gain a ", quill, " from the supply.")] } });
   await add(moon, { title: "Drowned Bell", types: "Treasure - Dream", art: ["#3f6f86", "#22343f"], text: "", more: { cost: [{ t: "s", s: "coin", v: "3" }, pearls("2")], elements: [newElement("value", [pearls("3")]), newElement("rule"), para("When you gain this, each other player gets ", pearls("1"), ".")] } });
   await add(moon, { title: "Moon Dial", types: "Relic", coin: 5, art: ["#c7b27a", "#5b4a2a"], text: "{coin:2}\n---\n+1 Buy", more: { copies: 1, back: await lib.addArt(await backPicture(1181, 1819, "#5a2440")) } });
   // the same on both sides; the Dominion back in a set with its own; another card on the back
