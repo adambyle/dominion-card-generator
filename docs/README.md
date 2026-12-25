@@ -16,6 +16,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools |
 | [asset-pipeline.md](asset-pipeline.md) | Rebuilding the plates and icons from scans |
 | [server.md](server.md) | Accounts and the cloud: syncing, the server, safety, the admin page, how to open it |
+| [telemetry.md](telemetry.md) | **Spec, not built**: usage statistics, their dashboard, and how a Claude agent reads them |
 | [accounts-and-sharing.md](accounts-and-sharing.md) | **Proposal**: sharing, collaboration, and a Support window for the server's costs |
 
 ## Status

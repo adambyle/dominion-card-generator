@@ -44,7 +44,7 @@ Live rooms for collaboration need a small separate Worker: Pages can't define Du
 
 ## Sharing
 
-A set must be in the cloud to be shared. **Share…** in the set's menu opens one window:
+A set must be in the cloud to be shared with people or by link. This goes into the Share window, which `master` has already: the blue **Share…** button, today for copying pictures of any set (`src/app/share.ts`). It gets:
 
 - **People**: add by username or email. **Link**: make one, with an optional end date; copy it again; make a new one, which ends the old.
 - For each: **Can export and print** and **Can duplicate**, both on. **Remove** ends it at once.
@@ -218,6 +218,7 @@ set up and pays out to the user's own Stripe or PayPal account.
 | 2 | [Accounts, cloud storage, admin page](server.md) | Built and tested locally; [opening it](server.md#opening-it) needs the user |
 | 3 | Sharing | A link opens on a phone and ends when told to |
 | 4 | Collaboration | Its own session and branch |
+| any | [Usage statistics](telemetry.md) | Its own steps; can come before accounts open |
 | 5 | [Support](#support-phase-5) | A test payment shows up in the window, and a refund leaves it. Needs only the server part of phase 2, not the accounts |
 
 Opening phase 2 is the large step, and the one that can't be taken back easily: from then on there are other people's data and
