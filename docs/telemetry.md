@@ -20,10 +20,9 @@ Added here, because these need them:
 8. The site says plainly what is counted. Today it says the opposite ([texts](#texts-that-must-change)).
 9. It can never slow the editor down, break it, or use up what saving to the cloud needs.
 
-## Decision for the user
+## Decided
 
-**Where is the cookie set?** Recommended, and assumed below: everywhere but in the EU, Iceland, Liechtenstein, Norway and the UK. There a cookie for statistics needs consent, or at least a way to object, also when it is harmless ([law](#no-opt-out-and-the-law)).
-Visits from there are counted like all others, only without "new or returning". The other choices are to set it everywhere and accept the risk, or to ask with a banner, which this app shouldn't have.
+The cookie is set for everyone, in every country, without a banner (the user's call, 2026-12-25, knowing [the risk](#no-opt-out-and-the-law)). It is disclosed on the privacy page. If a user asks for more privacy, this is changed: see [when someone objects](#when-someone-objects).
 
 ## What is counted
 
@@ -42,7 +41,7 @@ Sent once for each visit:
 | `country` | Two letters, added by the server from `request.cf.country` |
 | `version` | The build: the first 7 characters of the commit |
 | `account` | Logged in: yes or no |
-| `last` | Since the last visit: `first`, `day`, `week`, `month`, `longer`; `unknown` without the cookie |
+| `last` | Since the last visit: `first`, `day`, `week`, `month`, `longer`; `unknown` if the server didn't answer |
 | `since` | Since the first visit: `first`, `week`, `month`, `quarter`, `longer`, `unknown` |
 
 Counted during the visit, each with how often:
@@ -75,7 +74,7 @@ Counted during the visit, each with how often:
 `__Host-seen`, holding the day of the first and of the last visit, such as `2026-12-25.2027-01-03`, and nothing else. Everyone who came on the same days has the same cookie, so it recognizes nobody.
 
 - **The server sets it**, with `Secure; HttpOnly; SameSite=Strict; Path=/` and 13 months from the first visit, which later visits don't extend. Safari deletes cookies set by scripts after 7 days, which would make returning visitors look new.
-- Once in each visit, `POST /api/usage/visit` reads it, answers `{ last, since }` and sets the new one. The app puts the two words into its messages. The server knows the country there, so this is also where it is decided not to set one; then both are `unknown`, and a cookie that is there is deleted.
+- Once in each visit, `POST /api/usage/visit` reads it, answers `{ last, since }` and sets the new one. The app puts the two words into its messages. If the browser refuses cookies, every visit looks like the first.
 - This one request brings the login cookie along, as browsers send all or none. The route doesn't read it, and stores nothing.
 - "First" means first in this browser since its cookies were cleared. There is no exact number of people in this, and the report doesn't claim one.
 
@@ -215,10 +214,17 @@ Not legal advice; the user has to be comfortable with this before it goes live.
 - **A cookie that only counts returning visitors does need more than disclosure in some places.** The EU's rule on devices (ePrivacy, Article 5(3)) is about storing or reading *anything* on someone's device that the service itself doesn't need, personal or not, first-party or not. Statistics
   aren't counted as needed. Some countries make exceptions: France for narrow, first-party audience measurement, the UK since its Data (Use and Access) Act 2025 for statistics that improve the service. As reported, the UK's exception still requires telling people and an easy way to object, which
   this has not. Elsewhere, the United States included, a cookie like this one generally needs no consent, only an honest privacy page.
-- So the cookie is left out where that rule applies. Whether the window's width or the browser's kind, sent by a script, already count as "reading" is disputed; that smaller risk stays.
+- The cookie is set there all the same; the user carries that risk. Whether the window's width or the browser's kind, sent by a script, already count as "reading" is disputed; that smaller risk stays.
 - **EU data protection law (GDPR)** gives people a right to object to the use of *personal* data. The design keeps none: no address, no lasting id, dates shared by many, small groups joined. Then there is nobody whose data could be left out.
 - Browser signals such as *Do Not Track* and *Global Privacy Control* are not looked at. The privacy page says so.
-- If this ever has to change, `count.ts` is the only place that sends.
+
+### When someone objects
+
+`count.ts` is the only place that sends, and `/api/usage/visit` the only one that sets the cookie, so each of these is a small change:
+
+1. No cookie in some countries: the server knows the country there. It answers `unknown`, sets none, and deletes the one that is there.
+2. No cookie at all: the same for everyone. Everything else goes on.
+3. A setting to turn counting off, under *Preferences*. The privacy page then says so.
 
 ## Texts that must change
 
@@ -238,15 +244,16 @@ A draft for `privacy.html`, for everyone, before "With an account":
 > and the kind of site you came from. It never sends your texts, names, pictures or anything you type. Your internet address is not stored, and nothing is connected to an account. So the counts
 > can't be traced to you, and there is no setting to turn them off; Do Not Track signals are not looked at. Single counts are deleted after three months; daily totals are kept.
 >
-> **A cookie for returning visits.** It holds the day of your first and of your last visit, and no number or name, so that the site can count how many people come back. It lasts 13 months at most, and you can delete it in your browser at any time. It is not set for visitors from the
-> European Economic Area and the United Kingdom.
+> **A cookie for returning visits.** It holds the day of your first and of your last visit, and no number or name, so that the site can count how many people come back. It lasts 13 months at most, and you can delete it in your browser at any time.
+>
+> If you would like the site to count less, write to me (see Questions below).
 
 ## Tests
 
 - Messages with an unknown name, a title as value, too many counters, another `Origin`: nothing is written, the answer is 204.
 - `src/usage/` imports nothing from the library or the editor. Every menu item has a name in the catalog.
 - Through the browser: make a card with a rare word in its title, text, set name and art link, use every menu, and look for the word in all requests to `/api/usage`. It must not be there. The login cookie must be in none but `/api/usage/visit`.
-- The cookie: first visit, the same day, after 8 days, after 13 months; a broken one; a country without it. Two browsers with the same days have the same cookie.
+- The cookie: first visit, the same day, after 8 days, after 13 months; a broken one. Two browsers with the same days have the same cookie.
 - The server unreachable, or answering 500: the editor behaves as always, no error is shown.
 - The report from known data points, sampled ones included; missing days are filled once and only once.
 - The key: none, a wrong one, the right one. The connector is tried from Claude itself.
@@ -255,7 +262,7 @@ A draft for `privacy.html`, for everyone, before "With an account":
 
 | | Step | Done when |
 |---|---|---|
-| 0 | The decision above; parts A and B of [setup.md](setup.md) | The settings are there |
+| 0 | Parts A and B of [setup.md](setup.md) | The settings are there |
 | 1 | Catalog, `count.ts`, the cookie, the server's routes, the new texts; then the branch goes into `master` with accounts closed | Real visits arrive, and the test with the rare word passes |
 | 2 | Report, query, key, connector | Claude answers "how many visits last week?" |
 | 3 | The weekly task | Its first summary has arrived and its numbers match Cloudflare's |
