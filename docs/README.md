@@ -45,7 +45,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 - Four or more types wrap onto two lines our way, even where the print differs.
 - Canvas 2D for the card, HTML on top for editing; TypeScript and Vite, no UI framework.
 - The editor keeps every setting automatic until the user overrides it. A card belongs to one set. Desktop
-  only. Cards are shared as files. Accounts are optional, and the browser's library stays the working copy.
+  only, except the planned view of shared sets, which has to work well on phones. Cards are shared as files. Accounts are optional, and the browser's library stays the working copy.
 - No test hand.
 - The interface gets simpler with each change, not fuller, and looks square and plain ([keeping it simple](editor.md#keeping-it-simple)).
 - Comparing with real cards is a developer tool, never part of the app itself.

@@ -59,8 +59,14 @@ A set must be in the cloud to be shared with people or by link. This goes into t
 | Ended or expired | The next request is refused; an open page shows that the set is no longer shared |
 
 **The view.** All cards in a grid; a card opens large with its rules beside it. The people in the set see changes when they
-open it or come back to it. No editor, no menus for editing. This view has to **work on phones**, unlike the
-editor: links get opened there.
+open it or come back to it. No editor, no menus for editing. This view has to **work well on phones**: links get opened there.
+It is the only part of the app that does; the editor and everything else stay for desktops.
+
+- On a phone held upright: two cards to a row, landscapes one to a row. A card opens over the whole width, with its rules below it instead of beside it. The next and previous card come with a swipe, and with buttons.
+- Card text can be read without zooming once a card is open, and pinching zooms further. Nothing scrolls sideways, and nothing needs a pointer or a right-click. Buttons are at least 44 px high.
+- The phone's back button closes the open card, not the page.
+- It is a page of its own that doesn't load the editor. Small pictures of the cards come first and large ones when a card is opened, so that it is quick on a mobile connection.
+- *Duplicate* leads to the editor, so on a phone it is replaced by a line that says to open the link on a computer. Exporting a card's picture works there, if it is allowed.
 
 **Duplicate** makes a separate set in the viewer's own browser, with new ids, as "Duplicate set" does. It needs no
 account; with one, the copy can then go to their cloud and counts toward their storage.
@@ -68,7 +74,7 @@ account; with one, the copy can then go to their cloud and counts toward their s
 **What this can't do**, and what the window should say: whoever can see a card can take a picture of it. Turning off export removes the
 buttons and the original data files, not that. Ending a share doesn't take back copies already made.
 
-**The link** is `https://dominion-generator.pages.dev/#share=<id>.<signature>`. The part after `#` isn't sent when the page is requested, so
+**The link** is `https://dominion-generator.pages.dev/share#<id>.<signature>`. The part after `#` isn't sent when the page is requested, so
 it stays out of logs. The signature is computed from the id with the server's secret: links can't be guessed, can be copied
 again at any time, and aren't in the database.
 
@@ -216,7 +222,7 @@ set up and pays out to the user's own Stripe or PayPal account.
 | 0 | Decisions above, and [to check first](#to-check-first) | Google login works on a test page |
 | 1 | Rules view | Built; needs no server |
 | 2 | [Accounts, cloud storage, admin page](server.md) | Built and tested locally; [setting it up](setup.md) needs the user |
-| 3 | Sharing | A link opens on a phone and ends when told to |
+| 3 | Sharing | A link opens and is pleasant to use on an iPhone and an Android phone, and ends when told to |
 | 4 | Collaboration | Its own session and branch |
 | any | [Usage statistics](telemetry.md) | Its own steps; starts once the database is there, before accounts open |
 | 5 | [Support](#support-phase-5) | A test payment shows up in the window, and a refund leaves it. Needs only the server part of phase 2, not the accounts |
