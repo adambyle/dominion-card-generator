@@ -332,14 +332,14 @@ async function copyPicture(image: Promise<Blob>): Promise<void> {
   }
 }
 
-/** The Share window, with the open set as it is now. */
-async function shareSet(): Promise<void> {
+/** The Share window, with a set as it is now. */
+async function shareSet(setId = setOf()): Promise<void> {
   await flush();
-  const setId = setOf(), looks = styleOf(setId), docs = lib.cardsOf(setId).map((c) => structuredClone(c.doc));
+  const looks = styleOf(setId), docs = lib.cardsOf(setId).map((c) => structuredClone(c.doc));
   if (!docs.length) return toast("There are no cards to share");
   showShare({
     name: lib.set(setId)!.name, lands: docs.map((d) => shapeOf(d) === "landscape"),
-    draw: (i) => draw(docs[i]!, looks), encode: png, copy: copyPicture, more: () => run(exportSet()),
+    draw: (i) => draw(docs[i]!, looks), encode: png, copy: copyPicture, more: () => run(exportSet(setId)),
   });
 }
 
@@ -1501,6 +1501,7 @@ function setItems(id: string, done?: () => void): MenuItem[] {
     ...(cur ? [sortItem(), { label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
     // for the open set, that is in the File menu
     ...(cur ? [] : [{ label: "Save set to file", on: act(() => saveSet(false, id)) }]),
+    { label: "Share set…", on: act(() => shareSet(id)) },
     { label: "Export set…", on: act(() => exportSet(id)) },
     "line",
     { label: "Delete set…", danger: true, on: act(() => deleteSet(id)) },
@@ -1972,7 +1973,7 @@ function menuActions(): MenuActions {
 const fileMenuNow = (): MenuItem[] => fileMenu({
   newCard: () => run(newCard()), startFromReal: chooseReal, newSet: () => run(newSet()),
   open: () => run(openFiles()), importOld: () => run(importOld()), save: (ask) => run(saveSet(ask)),
-  exportAs: () => run(exportShown()),
+  share: () => run(shareSet()), exportAs: () => run(exportShown()),
   print: () => run(printShown()),
   deleted: () => run(openTrash()),
 });

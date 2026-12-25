@@ -1,5 +1,6 @@
-// The Share window: pictures of the open set to paste into a chat or a post. Clipboards hold one picture (Chrome refuses
-// more), so several are copied one after the other, each with its own press.
+// The Share window: pictures of the open set to paste into a chat or a post. A page can put one picture on the
+// clipboard: Chrome refuses several ("Support for multiple ClipboardItems is not implemented"), and drops files added in
+// a copy event. So several are copied one after the other, each with its own press.
 
 import { drawScaled } from "../render/scale";
 import { galleries, MOST, readTiling, writeTiling, type Gallery } from "./gallery";

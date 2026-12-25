@@ -37,8 +37,8 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 
 ## Menus
 
-- **File** (`fileMenu`) has everything that makes, opens, saves and exports: new card or set, start from a real card, open files,
-  [import from shardofhonor's generator](card-files.md#cards-from-shardofhonors-generator), save the set, export, and [Recently deleted](#deleting-and-undoing). Exporting acts on the open card, or in
+- **File** (`fileMenu`) has everything that makes, opens, saves, shares and exports: new card or set, start from a real card, open files,
+  [import from shardofhonor's generator](card-files.md#cards-from-shardofhonors-generator), save the set, [share](#sharing-pictures) it, export, and [Recently deleted](#deleting-and-undoing). Exporting acts on the open card, or in
   All cards on the selected ones.
 - **Card** (`cardItems` in `main.ts`) has everything that can be done with whole cards: the open one, or the ones selected in All cards. The same items are in the
   right-click menus of cards everywhere, and beside the card. **Set** (`setItems`) does the same for the set, as do a right-click on its name and ⋯ in *Your sets*. A new operation
@@ -346,12 +346,12 @@ A card that is the back of another is printed with that one. The [size of a card
 
 ### Sharing pictures
 
-**Share…** in the top bar opens a window (`share.ts`) that copies pictures of the open set, always all of its cards, to paste into a chat or a post:
+**Share…**, the blue button of the top bar, also in the File and Set menus and in *Your sets*, opens a window (`share.ts`) that copies pictures of the set, always all of its cards, to paste into a chat or a post:
 
 - **Gallery images** (recommended): the cards side by side on black, 2 rows by 4 columns unless changed (up to 6 by 6; `localStorage` `dcg.gallery`). As many images as the set needs.
   Landscapes come last, in images of their own with rows and columns exchanged, so all cards have one size. The layout is in `gallery.ts`; a full image has about 4 million pixels, to stay under Discord's 10 MB.
 - **Card images**: each card by itself, as *Copy image* makes it.
-- A web page can put only one picture on the clipboard. So the button copies one, moves on to the next, and says to paste in between; the arrows go back.
+- A web page can put only one picture on the clipboard: Chrome and Edge refuse several, and pages can't put files there, as Explorer does (`share.ts`). So the button copies one, moves on to the next, and says to paste in between; the arrows go back.
 - Links to sets in the cloud are to go into this window ([proposal](accounts-and-sharing.md#sharing)). *Export…* below leads to the Export window, with the whole set.
 
 ### Files
