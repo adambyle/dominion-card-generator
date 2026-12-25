@@ -47,6 +47,7 @@ export function showHelp(): void {
       h("li", {}, "Above the card you switch between Card, Rules, All cards, Style and Print. Rules is a text about the card, such as hints on how it is played, that isn’t printed on it. Style has what the cards of a set share: your own colors, colors for types, your own symbols, and the set icon."),
       h("li", {}, "Print has how many of each card there are, and what is on the back. The usual numbers, also for types of your own, are in the pane on the right. A back is the Dominion back, a picture of yours, or a card. The eye shows both sides, and Print… makes the file to print. The back of one card is also in the pane on the right."),
       h("li", {}, "With many sets, put them in folders: click the name of the set, then Manage sets and folders."),
+      h("li", {}, "To post the set, press Share: it copies gallery images, with several cards in each, or the cards one by one."),
       h("li", {}, "Cards and sets can be exported as images (PNG, SVG or PDF), as files to edit, or in a single file. See Help → Export guide.")),
     h("h3", {}, "While typing"), table(TYPING),
     h("h3", {}, "Keyboard"), table(KEYS),
