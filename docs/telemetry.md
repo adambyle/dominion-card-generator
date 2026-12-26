@@ -178,7 +178,7 @@ One function makes the report, from `usage_days`; the dashboard and the agent ge
 
 ### The dashboard
 
-**Not built.** A **Usage** part of `/admin`, above the users, for admins only. In the look of that page: plain tables, no chart library.
+**Not built**; it comes with the accounts step ([backlog.md](backlog.md)). A **Usage** part of `/admin`, above the users, for admins only, with a link in the account window of an admin. In the look of that page: plain tables, no chart library.
 
 1. The period: 7, 30 or 90 days, always against the one before.
 2. Visits, edited, finished, as numbers with the change, and a line for each by day. New versions are marked on the days.
@@ -248,7 +248,7 @@ By hand after larger changes, with `VITE_COUNT=1`: make a card with a rare word 
 | | Step | Done when |
 |---|---|---|
 | 1 | The weekly task, which the user sets up in Claude Duet | Its first summary has arrived and its numbers match Cloudflare's |
-| 2 | The dashboard on `/admin` | Once accounts are open; reads the same report |
+| 2 | The dashboard on `/admin`, with the accounts step | The owner sees the same numbers there as in the agent's report |
 
 What the owner has to set is in [setup.md](setup.md#b-usage-statistics).
 
