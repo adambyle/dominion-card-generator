@@ -16,14 +16,22 @@ export interface LinkSharing {
   where(): "out" | "here" | "cloud";
   /** The set is in the cloud without its pictures. */
   noPictures(): boolean;
-  /** Puts the set in the cloud, after logging in if need be. False when the user decided otherwise. */
+  /** Asks for the login, and opens this window again after it. */
+  logIn(): void;
+  /** Puts the set in the cloud. False when the user decided otherwise. */
   keep(): Promise<boolean>;
   /** Puts its pictures there too. */
   addPictures(): Promise<void>;
-  /** The address of its link, if it has one. */
-  read(): Promise<string | null>;
-  make(): Promise<string>;
+  read(): Promise<LinkState>;
+  /** `copy`: whether viewers are offered a copy; without it, that stays as it is. */
+  make(copy?: boolean): Promise<LinkState>;
   end(): Promise<void>;
+}
+
+export interface LinkState {
+  /** Null when the set has no link. */
+  address: string | null;
+  copy: boolean;
 }
 
 export interface Shared {
@@ -187,7 +195,7 @@ export function showShare(set: Shared): void {
       restart();
     } }),
     h("span", {}, h("strong", {}, name), text));
-  const linkPart = link && makeLinkPart(link, copy, () => what === "link");
+  const linkPart = link && makeLinkPart(link, copy, () => what === "link", () => d.close());
   const view = h("div", { className: "preview" }, picture, wait);
   const options = h("fieldset", {},
     link ? kind("link", "Link", "Anyone who has it can look at all the cards and their rules, on a phone too, without an account.") : null,
@@ -216,9 +224,9 @@ export function showShare(set: Shared): void {
 }
 
 /** The part about the link. The window's blue button does the next step: put the set in the cloud, make the link, copy it. */
-function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () => boolean): { box: HTMLElement; show(): void; go(): Promise<void> } {
+function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () => boolean, close: () => void): { box: HTMLElement; show(): void; go(): Promise<void> } {
   /** Undefined until the server has said. */
-  let address: string | null | undefined, busy = false, note = "";
+  let now: LinkState | undefined, busy = false, note = "";
   const field = h("input", { type: "text", readOnly: true, onfocus: () => field.select() });
   field.setAttribute("aria-label", "Link");
   const say = h("p", { className: "status" }), pictures = h("p", { className: "status" }, "This set is in the cloud without its pictures, so the cards are shown without art. ",
@@ -226,21 +234,26 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
   say.setAttribute("role", "status");
   const end = h("button", { onclick: () => void doing(async () => {
     await link.end();
-    address = null;
+    tell("share", "end-link");
+    now = { address: null, copy: true };
     note = "The link doesn’t work any more.";
   }) }, "End link");
-  const row = h("div", { className: "address" }, field, end), box = h("div", { className: "link" }, row, say, pictures);
+  const row = h("div", { className: "address" }, field, end);
+  const copies = h("input", { type: "checkbox", onchange: () => void doing(async () => (now = await link.make(copies.checked))) });
+  const allow = h("label", { className: "allow" }, copies, "Viewers can copy the set and change their copy"), box = h("div", { className: "link" }, row, allow, say, pictures);
 
   const draw = () => {
     if (!shown()) return;
-    const where = link.where();
+    const where = link.where(), address = now?.address;
     row.hidden = !address;
     field.value = address ?? "";
-    end.disabled = busy;
+    allow.hidden = !address;
+    if (!busy) copies.checked = !!now?.copy; // else it is what the user just chose
+    end.disabled = copies.disabled = busy;
     pictures.hidden = where !== "cloud" || !link.noPictures();
-    button.disabled = busy || (where === "cloud" && address === undefined);
-    button.textContent = where === "out" ? "Log in and keep the set in the cloud" : where === "here" ? "Keep the set in the cloud" : address ? "Copy link" : "Make a link";
-    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to have a link." : address ? "It shows the set as it is now, also after you change it. It works until you end it." : "");
+    button.disabled = busy || (where === "cloud" && !now);
+    button.textContent = where === "out" ? "Log in…" : where === "here" ? "Keep the set in the cloud" : address ? "Copy link" : "Make a link";
+    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to have a link." : address ? "It always shows the set as it is now, with your username, and works until you end it." : "");
   };
   const doing = async (f: () => Promise<unknown>): Promise<void> => {
     if (busy) return;
@@ -257,12 +270,13 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     draw();
   };
   const read = async () => {
-    if (link.where() === "cloud") address = await link.read();
+    if (link.where() === "cloud") now = await link.read();
   };
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(address!);
+      await navigator.clipboard.writeText(now!.address!);
       note = "Copied.";
+      tell("share", "copy-link");
       finish();
     } catch {
       field.focus();
@@ -274,16 +288,23 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     show: () => {
       note = "";
       draw();
-      if (address === undefined) void doing(read);
+      if (!now) void doing(read);
     },
-    go: () => doing(async () => {
-      if (link.where() !== "cloud") {
-        if (await link.keep()) await read();
-      } else if (address) await copy();
-      else {
-        address = await link.make();
-        await copy();
+    go: async () => {
+      if (link.where() === "out") {
+        close();
+        return link.logIn();
       }
-    }),
+      await doing(async () => {
+        if (link.where() !== "cloud") {
+          if (await link.keep()) await read();
+        } else if (now?.address) await copy();
+        else {
+          now = await link.make();
+          await copy();
+          tell("share", "make-link");
+        }
+      });
+    },
   };
 }

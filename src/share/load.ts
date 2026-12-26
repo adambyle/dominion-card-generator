@@ -3,12 +3,16 @@
 import { CloudError, type Fetch } from "../cloud/api";
 import { cleanCloudCard, cleanCloudSet, type CloudCard, type CloudSet } from "../cloud/records";
 import { backPicture } from "../editor/model";
-import { picturesOf } from "../library/library";
+import { picturesOf, setPictures } from "../library/library";
 
 /** As many as the server puts in one answer. */
 const GROUP = 6;
 
 export interface SharedSet {
+  /** The owner's username. */
+  by: string;
+  /** The owner lets viewers copy it. */
+  copy: boolean;
   set: CloudSet;
   cards: (CloudCard & { id: string })[];
   /** Null when it isn't in the cloud. */
@@ -70,11 +74,12 @@ export async function readShared(link: string, send: Fetch = (path, init) => fet
     throw new CloudError(e?.code ?? "error", e?.message ?? "The server doesn’t answer as it should. Try again later.");
   };
 
-  let set: CloudSet | null = null;
+  let set: CloudSet | null = null, by = "", copy = false;
   const all = new Map<string, CloudCard & { id: string }>();
   for (let after = 0, more = true; more; ) {
-    const r = (await (await get(`shared${after ? `?after=${after}` : ""}`)).json()) as { more: boolean; set: unknown; cards: { id: string; seq: number; doc: unknown }[] };
+    const r = (await (await get(`shared${after ? `?after=${after}` : ""}`)).json()) as { more: boolean; by: string; copy: boolean; set: unknown; cards: { id: string; seq: number; doc: unknown }[] };
     set ??= cleanCloudSet(r.set);
+    ({ by, copy } = r);
     for (const x of r.cards) {
       const card = cleanCloudCard(x.doc);
       if (card) all.set(x.id, { ...card, id: x.id });
@@ -85,14 +90,16 @@ export async function readShared(link: string, send: Fetch = (path, init) => fet
   if (!set) throw new CloudError("error", "This set can’t be read.");
   const cards = [...set.order.flatMap((id) => all.get(id) ?? []), ...[...all.values()].filter((c) => !set.order.includes(c.id))];
 
-  // always the same groups, so that the browser finds them again on the next visit
+  // always the same groups, so that the browser finds them again on the next visit; last, what only a copy of the set needs
   const from = new Map<string, string>();
   for (const { id, doc } of cards) for (const p of picturesOf(doc)) if (p !== backPicture(doc) && !from.has(p)) from.set(p, id);
+  for (const { id, doc } of cards) for (const p of picturesOf(doc)) if (!from.has(p)) from.set(p, id);
+  for (const p of setPictures(set)) if (!from.has(p)) from.set(p, "");
   const wanted = [...from], groupOf = new Map(wanted.map(([p], i) => [p, Math.floor(i / GROUP)]));
   const groups = new Map<number, Map<string, Promise<Blob | null>>>();
   const load = (n: number): Map<string, Promise<Blob | null>> => {
     const group = wanted.slice(n * GROUP, (n + 1) * GROUP), waiting = new Map(group.map(([p]) => [p, waiter()]));
-    const q = new URLSearchParams([...group.map(([p]) => ["picture", p]), ...[...new Set(group.map(([, c]) => c))].map((c) => ["card", c])]);
+    const q = new URLSearchParams([...group.map(([p]) => ["picture", p]), ...[...new Set(group.map(([, c]) => c).filter(Boolean))].map((c) => ["card", c])]);
     void get(`shared/pictures?${q}`).then((r) => readPictures(r.body!, (id, b) => waiting.get(id)?.resolve(b))).then(() => {
       for (const w of waiting.values()) w.resolve(null); // those that didn't come
     }, (e: unknown) => {
@@ -105,7 +112,7 @@ export async function readShared(link: string, send: Fetch = (path, init) => fet
     return made;
   };
   return {
-    set, cards,
+    by, copy, set, cards,
     picture: async (id) => {
       const n = groupOf.get(id);
       return n === undefined ? null : (groups.get(n) ?? load(n)).get(id)!;

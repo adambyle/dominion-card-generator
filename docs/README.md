@@ -17,10 +17,10 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools |
 | [asset-pipeline.md](asset-pipeline.md) | Rebuilding the plates and icons from scans |
 | [server.md](server.md) | Accounts and the cloud: syncing, the server, safety, the admin page, how to open it |
-| [sharing.md](sharing.md) | Sharing a set by link: the server, the page for viewers, limits (built, not connected yet) |
+| [sharing.md](sharing.md) | Sharing a set by link: the server, the page for viewers, copying, limits |
 | [setup.md](setup.md) | **For the owner**: setting up the database, statistics and accounts, step by step |
 | [telemetry.md](telemetry.md) | Usage statistics: what is counted, the cookie, the report, and how Claude reads them |
-| [accounts-and-sharing.md](accounts-and-sharing.md) | **Proposal**: sharing, collaboration, and a Support window for the server's costs |
+| [accounts-and-sharing.md](accounts-and-sharing.md) | **Proposal**: sharing with people, collaboration, and a Support window for the server's costs |
 
 ## Status
 
@@ -47,7 +47,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 - Four or more types wrap onto two lines our way, even where the print differs.
 - Canvas 2D for the card, HTML on top for editing; TypeScript and Vite, no UI framework.
 - The editor keeps every setting automatic until the user overrides it. A card belongs to one set. Desktop
-  only, except the planned view of shared sets, which has to work well on phones. Cards are shared as files. Accounts are optional, and the browser's library stays the working copy.
+  only, except the page of a [shared set](sharing.md), which has to work well on phones. Cards are shared as files, and sets by link too. Accounts are optional, and the browser's library stays the working copy.
 - No test hand.
 - The interface gets simpler with each change, not fuller, and looks square and plain ([keeping it simple](editor.md#keeping-it-simple)).
 - Comparing with real cards is a developer tool, never part of the app itself.

@@ -10,7 +10,7 @@ const day = (t: number) => new Date(t).toLocaleDateString([], { year: "numeric",
 const DAY = 86_400_000;
 
 interface Overview {
-  settings: { bytes: number; signups: number; uploads: number; usage: number };
+  settings: { bytes: number; signups: number; uploads: number; shares: number; usage: number };
   users: { n: number; suspended: number | null; active: number | null };
   days: { day: number; n: number }[];
   sets: { n: number; cards: number };
@@ -50,7 +50,7 @@ async function draw(): Promise<void> {
     return h("div", {}, h("span", { className: "muted" }, name), h("strong", {}, mb(now)), m, h("span", { className: "muted" }, `of ${mb(max)}`));
   };
   const fact = (name: string, value: string, more: string) => h("div", {}, h("span", { className: "muted" }, name), h("strong", {}, value), h("span", { className: "muted" }, more));
-  const setting = (key: "signups" | "uploads" | "usage", label: string) => {
+  const setting = (key: "signups" | "uploads" | "shares" | "usage", label: string) => {
     const box = h("input", { type: "checkbox", checked: !!o.settings[key] });
     box.addEventListener("change", () => void api.call("POST", "admin/settings", { [key]: box.checked }).catch(fail).then(draw));
     return h("label", {}, box, label);
@@ -65,7 +65,7 @@ async function draw(): Promise<void> {
     h("div", { className: "facts" }, full("Pictures", o.settings.bytes, o.limits.pictures), full("Database", o.database, o.limits.database),
       fact("Accounts", String(o.users.n), `${o.users.active ?? 0} used in 30 days, ${o.users.suspended ?? 0} suspended`), fact("Sets", String(o.sets.n), `${o.sets.cards} cards`)),
     h("p", { className: "muted" }, "At these limits the server refuses new pictures and cards. Requests and database rows of today are in Cloudflare’s dashboard."),
-    h("h2", {}, "Switches"), setting("signups", "New accounts can be made"), setting("uploads", "New sets and pictures can be uploaded"), setting("usage", "Usage is counted"),
+    h("h2", {}, "Switches"), setting("signups", "New accounts can be made"), setting("uploads", "New sets and pictures can be uploaded"), setting("shares", "Links to sets can be made and opened"), setting("usage", "Usage is counted"),
     h("h2", {}, "New accounts in the last 30 days"),
     h("div", { className: "days" }, ...days.map(({ d, n }) => {
       const bar = h("i", { title: `${day(d * DAY + DAY / 2)}: ${n}` });

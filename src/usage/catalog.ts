@@ -56,14 +56,14 @@ const TILINGS = ["1x1", "1x2", "1x3", "1x4", "1x5", "1x6", "2x1", "2x2", "2x3", 
 
 /** Each event with its values, and for some what more there is to a value. */
 export const CATALOG = {
-  visit: { value: ["app", "about", "privacy"] },
+  visit: { value: ["app", "about", "privacy", "share"] },
   view: { value: ["card", "rules", "cards", "style", "print", "cloud"] },
   edit: { value: ["title", "types", "cost", "text", "corner", "credits", "scroll", "icon", "art", "rules"] },
   /** `more`: the menu it was in, or how else it was started. */
   command: { value: COMMANDS, more: [...MENUS, "pane", "key", "button", "search"] },
   by: { value: ["menu", "right-click", "key", "button", "search"] },
   menu: { value: MENUS },
-  share: { value: ["open", "copy-gallery", "copy-card", "to-export"], more: TILINGS },
+  share: { value: ["open", "copy-gallery", "copy-card", "make-link", "copy-link", "end-link", "copy-set", "to-export"], more: TILINGS },
   export: { value: ["png", "svg", "pdf", "single", "editable"], more: ["card", "cards", "set"] },
   print: { value: ["sheets", "service", "paper", "copies", "backs", "randomizers"], more: ["letter", "a4", "game", "one", "both", "after", "none", "yes", "no"] },
   setting: { value: SETTINGS, more: CHOICES },
@@ -103,7 +103,7 @@ export function known(event: unknown, value: unknown, more: unknown): boolean {
 
 /** What is known about a visit. The country is added by the server. */
 export const ABOUT = {
-  page: ["app", "about", "privacy"],
+  page: ["app", "about", "privacy", "share"],
   from: ["none", "google", "bing", "duckduckgo", "reddit", "discord", "bgg", "github", "youtube", "other"],
   browser: ["chrome", "edge", "firefox", "safari", "other"],
   system: ["windows", "mac", "linux", "android", "ios", "other"],

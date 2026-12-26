@@ -6,9 +6,12 @@ import { h, icon } from "../app/ui";
 import { CloudError } from "../cloud/api";
 import { autoBold, shapeOf } from "../editor/model";
 import { ruleLines } from "../editor/rules";
-import { cardName } from "../library/library";
+import { openStore } from "../library/db";
+import { cardName, Library } from "../library/library";
 import { drawScaled } from "../render/scale";
+import { copyShared } from "./copy";
 import { makeArtist, type Artist } from "./draw";
+import { count, startCounting } from "../usage/count";
 import { readShared, type SharedSet } from "./load";
 
 const main = document.getElementById("main")!;
@@ -166,10 +169,34 @@ function show(shared: SharedSet, artist: Artist): void {
     const list = tiles.filter((_, i) => isWide(i) === wide);
     return list.length ? h("div", { className: wide ? "cards wide" : "cards" }, ...list) : null;
   };
-  main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, n === 1 ? "1 card" : `${n} cards`)), ...[group(false), group(true)].filter((x) => x !== null), dialog);
+  main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, `${n === 1 ? "1 card" : `${n} cards`} by ${shared.by}`), shared.copy && n ? copyPart(shared) : null), ...[group(false), group(true)].filter((x) => x !== null), dialog);
   document.title = `${shared.set.name} - Dominion Card Generator`;
   for (const t of tiles) look.observe(t);
   follow(); // after a reload with a card open
+}
+
+/** Copying makes sense where the editor works: not on a phone. */
+function copyPart(shared: SharedSet): HTMLElement {
+  const said = h("p", { className: "muted" }), button = h("button", { onclick: () => void copy() }, "Copy to my sets");
+  said.setAttribute("role", "status");
+  const copy = async () => {
+    button.disabled = true;
+    said.textContent = "Copying…";
+    try {
+      const lib = new Library(await openStore());
+      const id = await copyShared(shared, lib);
+      localStorage.setItem("dcg.open", lib.cardsOf(id)[0]!.id);
+      if ("BroadcastChannel" in window) new BroadcastChannel("dcg").postMessage("changed"); // the editor in another tab
+      count("share", "copy-set");
+      button.hidden = true;
+      said.replaceChildren("The set is in this browser now, as your own. ", h("a", { href: "./" }, "Open it in the editor"));
+    } catch (e) {
+      console.error(e);
+      button.disabled = false;
+      said.textContent = e instanceof CloudError ? e.message : "The set couldn’t be saved in this browser.";
+    }
+  };
+  return h("div", { className: "copy" }, h("div", { className: "computer" }, button, said), h("p", { className: "phone muted" }, "Open this link on a computer to copy the set and change it."));
 }
 
 async function start(): Promise<void> {
@@ -184,4 +211,5 @@ async function start(): Promise<void> {
   }
 }
 window.addEventListener("hashchange", () => location.reload()); // another link in the same tab
+startCounting("share");
 void start();

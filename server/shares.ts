@@ -2,17 +2,8 @@
 // that moment. Whoever has it can read that set and nothing else, without an account: every query starts from the link.
 
 import { DAY } from "./db";
-import { Fail, json, me, random, type Context } from "./http";
+import { body, Fail, json, me, random, type Context } from "./http";
 import { isOn } from "./sets";
-
-/** For db.ts. A set that is deleted or taken out of the cloud loses its link, so that it can't be open again by surprise
- *  when the set comes back. The same goes for everything of an account that is deleted. */
-export const SHARES_SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner TEXT NOT NULL, set_id TEXT NOT NULL, created INTEGER NOT NULL, day INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, UNIQUE (owner, set_id))`,
-  `INSERT OR IGNORE INTO settings VALUES ('shares', 1)`,
-  `CREATE TRIGGER IF NOT EXISTS shares_trash AFTER UPDATE OF deleted ON sets WHEN NEW.deleted IS NOT NULL BEGIN DELETE FROM shares WHERE owner = NEW.owner AND set_id = NEW.id; END`,
-  `CREATE TRIGGER IF NOT EXISTS shares_gone AFTER DELETE ON sets BEGIN DELETE FROM shares WHERE owner = OLD.owner AND set_id = OLD.id; END`,
-];
 
 export const SHARING = {
   /** Requests a day that one link may cost, about: a fifth of what the free plan has for the whole site. */
@@ -29,19 +20,24 @@ const closed = () => new Fail(503, "closed", "Shared sets can’t be opened righ
 
 // --- for the owner -------------------------------------------------------------------------------------
 
-export async function readShare(c: Context, id: string): Promise<Response> {
-  const s = await c.db.prepare("SELECT id FROM shares WHERE owner = ? AND set_id = ?").bind(me(c).id, id).first<{ id: string }>();
-  return json({ link: s?.id ?? null });
+interface ShareRow {
+  id: string;
+  copy: number;
 }
+const rowOf = (c: Context, owner: string, set: string) => c.db.prepare("SELECT id, copy FROM shares WHERE owner = ? AND set_id = ?").bind(owner, set).first<ShareRow>();
+const told = (s: ShareRow | null) => json({ link: s?.id ?? null, copy: !!(s?.copy ?? 1) });
 
-/** Makes the set's link; one that is there stays. */
+export const readShare = async (c: Context, id: string): Promise<Response> => told(await rowOf(c, me(c).id, id));
+
+/** Makes the set's link; one that is there stays. `copy`: viewers are offered a copy of the set. */
 export async function makeShare(c: Context, id: string): Promise<Response> {
-  const u = me(c);
+  const u = me(c), b = await body(c, 1000), copy = typeof b.copy === "boolean" ? Number(b.copy) : null;
   if (!(await isOn(c, "shares"))) throw new Fail(503, "closed", "Links can’t be made right now.");
-  await c.db.prepare("INSERT INTO shares (id, owner, set_id, created) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM sets WHERE owner = ?2 AND id = ?3 AND deleted IS NULL) ON CONFLICT DO NOTHING").bind(random(16), u.id, id, c.now).run();
-  const s = await c.db.prepare("SELECT id FROM shares WHERE owner = ? AND set_id = ?").bind(u.id, id).first<{ id: string }>();
+  await c.db.prepare(`INSERT INTO shares (id, owner, set_id, created, copy) SELECT ?1, ?2, ?3, ?4, COALESCE(?5, 1) WHERE EXISTS (SELECT 1 FROM sets WHERE owner = ?2 AND id = ?3 AND deleted IS NULL)
+    ON CONFLICT (owner, set_id) DO UPDATE SET copy = COALESCE(?5, copy)`).bind(random(16), u.id, id, c.now, copy).run();
+  const s = await rowOf(c, u.id, id);
   if (!s) throw new Fail(410, "gone", "That set isn't in the cloud any more.");
-  return json({ link: s.id });
+  return told(s);
 }
 
 export async function endShare(c: Context, id: string): Promise<Response> {
@@ -66,18 +62,18 @@ export async function readShared(c: Context): Promise<Response> {
   const link = await linkOf(c), after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0)), today = Math.floor(c.now / DAY);
   if (!(await isOn(c, "shares"))) throw closed();
   const list = [
-    c.db.prepare(`SELECT s.doc, h.day, h.used FROM ${SEEN} WHERE h.id = ?1`).bind(link),
+    c.db.prepare(`SELECT s.doc, u.name, h.copy, h.day, h.used FROM ${SEEN} WHERE h.id = ?1`).bind(link),
     c.db.prepare(`SELECT k.id, k.seq, k.doc FROM ${SEEN} JOIN cards k ON k.owner = h.owner AND k.set_id = h.set_id WHERE h.id = ?1 AND k.seq > ?2 AND k.doc IS NOT NULL ORDER BY k.seq LIMIT ?3`).bind(link, after, SHARING.page),
   ];
   // each opening counts as the requests that it leads to: a page for 100 cards, and pictures by six
   if (!after) list.push(c.db.prepare(`UPDATE shares SET day = ?2, used = CASE WHEN day = ?2 THEN used ELSE 0 END + 1 + (SELECT count FROM sets WHERE owner = shares.owner AND id = set_id) / 5 WHERE id = ?1 AND NOT (day = ?2 AND used >= ?3)`).bind(link, today, SHARING.daily));
   const [s, r] = await c.db.batch(list);
-  const set = s!.results[0] as { doc: string; day: number; used: number } | undefined, cards = r!.results as { id: string; seq: number; doc: string }[];
+  const set = s!.results[0] as { doc: string; name: string; copy: number; day: number; used: number } | undefined, cards = r!.results as { id: string; seq: number; doc: string }[];
   if (!set) throw ended();
   if (!after && set.day === today && set.used >= SHARING.daily) throw new Fail(429, "busy", "This link was opened too often today. Try again tomorrow.");
   // the documents are JSON already: they go out as they are
   const parts = cards.map((x) => `{"id":${JSON.stringify(x.id)},"seq":${x.seq},"doc":${x.doc}}`);
-  return new Response(`{"more":${cards.length === SHARING.page},"set":${after ? "null" : set.doc},"cards":[${parts.join(",")}]}`, { headers: { "content-type": "application/json" } });
+  return new Response(`{"more":${cards.length === SHARING.page},"by":${JSON.stringify(set.name)},"copy":${!!set.copy},"set":${after ? "null" : set.doc},"cards":[${parts.join(",")}]}`, { headers: { "content-type": "application/json" } });
 }
 
 /** Several pictures of the set in one answer, as requests are what runs out first: a line of JSON that says what follows, then the
@@ -102,16 +98,7 @@ export async function sharedPictures(c: Context): Promise<Response> {
     for (const f of files) await f.body!.pipeTo(writable, { preventClose: true });
     await writable.close();
   };
-  c.later(send().catch(() => {})); // the reader left
+  void send().catch(() => {}); // the reader left. The answer goes on until it is all sent
   // a picture never changes under its id; one that is still on its way to the cloud is asked for again
   return new Response(readable, { headers: { "content-type": "application/octet-stream", ...(files.length === asked.length ? { "cache-control": "private, max-age=604800" } : {}) } });
 }
-
-/** For index.ts. */
-export const SHARE_ROUTES: [method: string, path: RegExp, handler: (c: Context, id: string) => Promise<Response>][] = [
-  ["GET", /^sets\/([^/]+)\/link$/, readShare],
-  ["POST", /^sets\/([^/]+)\/link$/, makeShare],
-  ["DELETE", /^sets\/([^/]+)\/link$/, endShare],
-  ["GET", /^shared$/, readShared],
-  ["GET", /^shared\/pictures$/, sharedPictures],
-];

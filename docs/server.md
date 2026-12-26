@@ -2,7 +2,7 @@
 
 An account is optional. It keeps sets on a server so that they can be worked on from several computers. **Open
 since 2026-12-26 (UTC)**, on the free plan and without Google login ([opening and closing](#opening-and-closing)). There are other people's data and passwords on it now.
-What is planned on top (sharing, collaboration, costs) is in [accounts-and-sharing.md](accounts-and-sharing.md).
+Sets can be [shared by link](sharing.md). What is planned on top (sharing with people, collaboration, costs) is in [accounts-and-sharing.md](accounts-and-sharing.md).
 
 ## The idea
 
@@ -48,12 +48,13 @@ and pictures take, the account's use against its limit, and every picture by siz
 
 | Part | What for |
 |---|---|
-| Cloudflare Pages | The app, `/privacy` and `/admin` |
+| Cloudflare Pages | The app, `/privacy`, `/share` and `/admin` |
 | Pages Functions (`functions/api/[[path]].ts`, which calls `server/index.ts`) | The server, under `/api/*` of the same address. `_routes.json`, written by `vite.config.ts`, keeps all other files off the request limit |
 | D1 (SQLite), binding `DB` | Accounts, sets, cards. Sets and cards are JSON documents, one in each row |
 | R2, binding `PICTURES` | Pictures, under the user's id and the picture's SHA-256 |
 
-The server has no dependencies. It makes its tables on first use (`server/db.ts`); a changed table needs a migration by hand once there are users.
+The server has no dependencies. It makes its tables on first use (`server/db.ts`); a changed table needs a migration by hand once there are users. A **new** table is made in the
+existing database too, at the first request after a deploy: `prepareTables` runs all of `SCHEMA` when the newest setting is missing, so a new table comes with a new setting, and that check has to ask for it.
 Without `DB`, `PICTURES` and `SECRET`, `/api/me` answers `{"off":true}` and the app hides everything about accounts.
 
 **It starts on the free plan**: 100,000 requests and 100,000 written rows a day, 10 ms of processor time for each request, 500 MB for a database, 10 GB in R2. The daily ones are shared by
@@ -84,6 +85,7 @@ Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each, o
 | `server/accounts.ts` | Signing up, logging in, sessions, limits on attempts, deleting an account |
 | `server/google.ts` | "Continue with Google" |
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
+| `server/shares.ts` | [Links to sets](sharing.md) |
 | `server/admin.ts`, `src/admin/main.ts`, `usage.ts` | The admin page; its [usage dashboard](telemetry.md#the-dashboard) |
 | `server/usage.ts` | [Usage statistics](telemetry.md): counting, the report, the connector. Works without accounts |
 | `server/db.ts` | Tables, and all limits (`LIMITS`; `CEILINGS` for all users together, by plan) |
@@ -122,11 +124,11 @@ card has the number of its last one.
 - Every change needs the site's own `Origin` and JSON or a picture as its type.
 - **Limits**: 100 MB for each user (`LIMITS` in `server/db.ts`; the admin page can change it for one user); 50 sets, 2,000 cards in each, 5 MB for a picture; 3 new accounts a day from one address and 200 in all. Failed logins slow down the next
   ones, by name and address together, and never lock the owner out; after five, Turnstile asks too. Addresses are kept only as a keyed hash.
-- **Pictures** are JPEG, PNG or WebP, checked by content, and only their owner gets them, with `nosniff` and a sandbox policy.
+- **Pictures** are JPEG, PNG or WebP, checked by content, and only their owner gets them, or whoever has the [link](sharing.md) to a set that shows them, with `nosniff` and a sandbox policy.
 
 ## Admin page
 
-`/admin`: the [usage dashboard](telemetry.md#the-dashboard), storage and database against their limits, accounts, sets, sign-ups by day, users (limit, log out, suspend, delete), switches for new accounts, uploads and counting usage, and the log (90 days). It can't open sets. Requests and written rows of the day are
+`/admin`: the [usage dashboard](telemetry.md#the-dashboard), storage and database against their limits, accounts, sets, sign-ups by day, users (limit, log out, suspend, delete), switches for new accounts, uploads, links to sets and counting usage, and the log (90 days). It can't open sets. Requests and written rows of the day are
 in Cloudflare's dashboard. The role is given in the database:
 
 ```

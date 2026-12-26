@@ -62,17 +62,22 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
   // the size of all pictures, without reading every row
-  `INSERT OR IGNORE INTO settings VALUES ('bytes', 0), ('signups', 1), ('uploads', 1), ('usage', 1)`,
+  `INSERT OR IGNORE INTO settings VALUES ('bytes', 0), ('signups', 1), ('uploads', 1), ('usage', 1), ('shares', 1)`,
   `CREATE TRIGGER IF NOT EXISTS pictures_in AFTER INSERT ON pictures BEGIN UPDATE settings SET value = value + NEW.bytes WHERE key = 'bytes'; END`,
   `CREATE TRIGGER IF NOT EXISTS pictures_out AFTER DELETE ON pictures BEGIN UPDATE settings SET value = value - OLD.bytes WHERE key = 'bytes'; END`,
+  // links to sets (shares.ts). A set that is deleted or taken out of the cloud loses its link, so that it can't be open again by surprise when it comes back
+  `CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner TEXT NOT NULL, set_id TEXT NOT NULL, created INTEGER NOT NULL, copy INTEGER NOT NULL DEFAULT 1, day INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, UNIQUE (owner, set_id))`,
+  `CREATE TRIGGER IF NOT EXISTS shares_trash AFTER UPDATE OF deleted ON sets WHEN NEW.deleted IS NOT NULL BEGIN DELETE FROM shares WHERE owner = NEW.owner AND set_id = NEW.id; END`,
+  `CREATE TRIGGER IF NOT EXISTS shares_gone AFTER DELETE ON sets BEGIN DELETE FROM shares WHERE owner = OLD.owner AND set_id = OLD.id; END`,
 ];
 
 const ready = new WeakMap<Database, Promise<unknown>>();
-/** Makes the tables on first use. */
+/** Makes the tables on first use, and what was added since. It looks for the newest setting only: a new table needs a new setting, or another
+ *  question here. Nothing in SCHEMA changes what is there already. */
 export function prepareTables(db: Database): Promise<unknown> {
   let p = ready.get(db);
   if (!p) {
-    p = db.prepare("SELECT value FROM settings WHERE key = 'uploads'").first().catch(() => null).then((there) => there ?? db.batch(SCHEMA.map((s) => db.prepare(s))));
+    p = db.prepare("SELECT value FROM settings WHERE key = 'shares'").first().catch(() => null).then((there) => there ?? db.batch(SCHEMA.map((s) => db.prepare(s))));
     p.catch(() => ready.delete(db));
     ready.set(db, p);
   }

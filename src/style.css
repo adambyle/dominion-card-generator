@@ -610,6 +610,7 @@ dialog.print-dialog .fields select { width: 62%; }
 .share-dialog .next svg { rotate: -90deg; }
 .share-dialog .status { min-height: 1.5em; margin-top: 8px; color: var(--muted); }
 .share-dialog .link { margin-top: 12px; }
+.share-dialog .allow { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .share-dialog .address { display: flex; gap: 8px; }
 .share-dialog .address input { flex: 1; }
 .share-dialog .link .status button { min-height: 0; padding: 0; background: none; color: var(--own); text-decoration: underline; }

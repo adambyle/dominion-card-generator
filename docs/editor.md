@@ -361,7 +361,7 @@ A card that is the back of another is printed with that one. The [size of a card
   Landscapes come last, in images of their own with rows and columns exchanged, so all cards have one size. The layout is in `gallery.ts`; a full image has about 4 million pixels, to stay under Discord's 10 MB.
 - **Card images**: each card by itself, as *Copy image* makes it.
 - A web page can put only one picture on the clipboard: Chrome and Edge refuse several, and pages can't put files there, as Explorer does (`share.ts`). So the button copies one, moves on to the next, and says to paste in between; the arrows go back.
-- Links to sets in the cloud are to go into this window ([proposal](accounts-and-sharing.md#sharing)). *Export…* below leads to the Export window, with the whole set.
+- Where there are accounts, **Link** comes first, for sets in the cloud ([sharing.md](sharing.md)), and gallery images aren't called recommended. *Export…* below leads to the Export window, with the whole set.
 
 ### Files
 
@@ -430,7 +430,7 @@ A card that is the back of another is printed with that one. The [size of a card
 
 ## What comes next
 
-Every planned step is built; new wishes are in the [backlog](backlog.md). Sharing is by file. [Accounts and the cloud](server.md) are open; sharing and collaboration are a [proposal](accounts-and-sharing.md). Decided against: a test hand.
+Every planned step is built; new wishes are in the [backlog](backlog.md). Sharing is by file or [by link](sharing.md). [Accounts and the cloud](server.md) are open; collaboration is a [proposal](accounts-and-sharing.md). Decided against: a test hand.
 
 ## Known gaps
 

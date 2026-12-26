@@ -7,6 +7,7 @@ import * as google from "./google";
 import { Fail, json, type Context } from "./http";
 import * as pictures from "./pictures";
 import * as sets from "./sets";
+import * as shares from "./shares";
 import { usage } from "./usage";
 
 type Handler = (c: Context, id: string) => Promise<Response>;
@@ -30,6 +31,11 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["DELETE", /^sets\/([^/]+)$/, sets.deleteSet],
   ["POST", /^sets\/([^/]+)\/restore$/, sets.restoreSet],
   ["GET", /^sets\/([^/]+)\/storage$/, sets.storageOf],
+  ["GET", /^sets\/([^/]+)\/link$/, shares.readShare],
+  ["POST", /^sets\/([^/]+)\/link$/, shares.makeShare],
+  ["DELETE", /^sets\/([^/]+)\/link$/, shares.endShare],
+  ["GET", /^shared$/, shares.readShared],
+  ["GET", /^shared\/pictures$/, shares.sharedPictures],
   ["POST", /^pictures$/, pictures.missingPictures],
   ["PUT", /^pictures\/([^/]+)$/, pictures.putPicture],
   ["GET", /^pictures\/([^/]+)$/, pictures.getPicture],

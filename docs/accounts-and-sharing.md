@@ -1,7 +1,7 @@
 # Proposal: accounts, cloud storage, sharing, collaboration, support
 
-**Built: the [Rules view](editor.md#rules), and [accounts, cloud storage and the admin page](server.md)**, which are open. The rest,
-sharing, collaboration and Support, is a proposal. When a part gets built, its description moves to the page of its area and leaves this one.
+**Built: the [Rules view](editor.md#rules), [accounts, cloud storage and the admin page](server.md)**, which are open, and **[sharing by link](sharing.md)**.
+The rest, sharing with people, collaboration and Support, is a proposal. When a part gets built, its description moves to the page of its area and leaves this one.
 
 Prices and limits were read in Cloudflare's documentation on 2026-12-24 ([sources](#sources)). What is still
 unchecked is listed under [to check first](#to-check-first).
@@ -37,20 +37,19 @@ address says so. Accounts without a login for 24 months are deleted, only after 
 | Finding out who has an account | Emails are never confirmed as registered. Usernames can be found, since sharing by username needs that |
 | Using it as a file host | Pictures are served only inside a set, to someone who may see it |
 | Spam through invites | Only from verified accounts, 10 a day; no free text in the email; the recipient can block a sender |
-| Offensive or infringing sets | "Report" on shared sets; the admin can end a share or suspend an account, and open a reported set |
+| Offensive or infringing sets | Built: the admin can suspend an account, or turn all links off. Not built, and not wanted for now (decided): "Report" on shared sets |
 
 Sharing with people needs a table of its own: `grants` with id, set, user or email, role (viewer or editor), state. Links have theirs (`shares`).
 Live rooms for collaboration need a small separate Worker: Pages can't define Durable Objects.
 
 ## Sharing
 
-**By link**: the server part and the page are built, but not connected yet: `server/index.ts`, `server/db.ts` and `src/main.ts` don't use them, so nobody can make a link. Described in [sharing.md](sharing.md).
+**By link** is built: [sharing.md](sharing.md).
 
 Not built, in the order they would come:
 
 | | |
 |---|---|
-| **Duplicate** | A separate set in the viewer's own browser, with new ids, as "Duplicate set" does. It needs no account. On a phone, a line says to open the link on a computer |
 | **An end date** for a link | Until then it works until it is ended |
 | **People**, by username | The set appears under "Shared with me" in their list of sets. They can remove it and block the sender |
 | **People**, by email address | The same, for the account that has **verified** that address, now or later. The sharer isn't told whether there is one, and no email is sent |
@@ -201,7 +200,7 @@ set up and pays out to the user's own Stripe or PayPal account.
 | 0 | Decisions above, and [to check first](#to-check-first) | Google login works on a test page |
 | 1 | Rules view | Built; needs no server |
 | 2 | [Accounts, cloud storage, admin page](server.md) | Open since 2026-12-26 (UTC); Google login is left ([setup.md](setup.md#c-accounts)) |
-| 3 | Sharing | A link opens and is pleasant to use on an iPhone and an Android phone, and ends when told to |
+| 3 | [Sharing by link](sharing.md) | Built. Not tried on an iPhone and an Android phone yet |
 | 4 | Collaboration | Its own session and branch |
 | any | [Usage statistics](telemetry.md) | Its own steps; starts once the database is there, before accounts open |
 | 5 | [Support](#support-phase-5) | A test payment shows up in the window, and a refund leaves it. Needs only the server part of phase 2, not the accounts |

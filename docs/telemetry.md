@@ -33,7 +33,7 @@ Known about each visit, and sent with every message, as the server remembers not
 
 | Field | Values |
 |---|---|
-| `page` | `app`, `about`, `privacy` |
+| `page` | `app`, `about`, `privacy`, `share` (the page of a [shared set](sharing.md)) |
 | `from` | The kind of site that linked here, from a fixed list: `none`, `google`, `bing`, `duckduckgo`, `reddit`, `discord`, `bgg`, `github`, `youtube`, `other`. The browser turns the address into one of these; the address itself is never sent |
 | `browser`, `system` | `chrome`, `edge`, `firefox`, `safari`, `other`; `windows`, `mac`, `linux`, `android`, `ios`, `other` |
 | `width` | Of the window: under 600, 600–899, 900–1399, 1400 or more |
@@ -53,7 +53,7 @@ Counted during the visit, each with how often:
 | `command` | Every item of every menu, by a fixed name: `new-card`, `start-from-real`, `duplicate-card`, `move-card`, `delete-card`, `sort-set`, `check-set`…, with the menu it was in: `file`, `edit`, `insert`, `card`, `set`, `help`, the right-click menus of a part, a card and a set, the strip beside the card; or `pane`, `key`, `button`, `search` |
 | `by` | How a command was started: `menu`, `right-click`, `key`, `button`, `search` |
 | `menu` | Each menu that was opened, also when nothing was chosen in it |
-| `share` | `open`; `copy-gallery` with the tiling (`2x4`); `copy-card`; `to-export` |
+| `share` | `open`; `copy-gallery` with the tiling (`2x4`); `copy-card`; `make-link`, `copy-link`, `end-link`; `copy-set`, by a viewer; `to-export` |
 | `export` | `png`, `svg`, `pdf`, `single`, `editable`, each for `card`, `cards` or `set` |
 | `print` | `sheets` or `service`; paper; one copy or as in a game; backs |
 | `setting` | Which setting of the panes was changed, and to what if the app offers a list: `shape` `landscape`, `color` `night`, `scroll` `study`. Something of the user's own is `own`, a number only `changed`, automatic again `auto` |

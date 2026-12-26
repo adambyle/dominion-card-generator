@@ -70,7 +70,7 @@ export async function changeUser(c: Context, id: string): Promise<Response> {
 export async function changeSettings(c: Context): Promise<Response> {
   admin(c);
   const b = await body(c, 1000);
-  for (const key of ["signups", "uploads", "usage"]) {
+  for (const key of ["signups", "uploads", "shares", "usage"]) {
     if (typeof b[key] !== "boolean") continue;
     await c.db.prepare("UPDATE settings SET value = ? WHERE key = ?").bind(Number(b[key]), key).run();
     await log(c, `admin: ${key} ${b[key] ? "on" : "off"}`);

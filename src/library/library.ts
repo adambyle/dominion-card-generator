@@ -146,7 +146,7 @@ export const TRASH_DAYS = 30;
 export const picturesOf = (doc: EditorDoc): string[] => [doc.art?.id, ownIconId(doc.icon), backPicture(doc), ...ownSymbolsOf(doc).map(symbolId)].filter((id) => id !== undefined);
 
 /** The pictures a set needs besides those of its cards. */
-export const setPictures = (s: SetRecord): string[] => [...(s.icons ?? []).map((i) => i.id), ownIconId(s.defaults?.icon ?? ""), ...(s.symbols ?? []).map((x) => x.id), s.backs?.portrait, s.backs?.landscape].filter((id) => id !== undefined);
+export const setPictures = (s: Pick<SetRecord, "icons" | "defaults" | "symbols" | "backs">): string[] => [...(s.icons ?? []).map((i) => i.id), ownIconId(s.defaults?.icon ?? ""), ...(s.symbols ?? []).map((x) => x.id), s.backs?.portrait, s.backs?.landscape].filter((id) => id !== undefined);
 
 /** Gives a card what new cards of its set start with; what has no default stays as it is. */
 export const applyDefaults = (doc: EditorDoc, d: CardDefaults | undefined): void => void Object.assign(doc, copy(d ?? {}));
@@ -163,7 +163,7 @@ const uid = () => crypto.randomUUID();
 const DAY = 86_400_000;
 
 /** The same things under new ids, to stand beside the originals. */
-function renew(b: Bundle): Bundle {
+export function renew(b: Bundle): Bundle {
   const ids = new Map<string, string>();
   const id = (old: string) => ids.get(old) ?? (ids.set(old, uid()), ids.get(old)!);
   const { sets, cards, versions } = copy(b);

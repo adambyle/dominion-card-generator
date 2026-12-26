@@ -2,42 +2,12 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { newDoc, ownIconKey } from "../src/editor/model";
 import { readShared } from "../src/share/load";
-import { DAY } from "./db";
-import { readSession } from "./accounts";
-import { Fail, json, type Context } from "./http";
-import { SHARE_ROUTES, SHARES_SCHEMA, SHARING } from "./shares";
-import { keyOf, SITE, testServer as plainServer, testUser, type TestServer } from "./testing";
-
-/** Until index.ts has the routes and db.ts the tables: a server with both. */
-function testServer(): TestServer {
-  const s = plainServer(), plain = s.browser.bind(s);
-  let ready = false;
-  s.browser = (ip) => {
-    const b = plain(ip);
-    const fetch: typeof b.fetch = async (path, init = {}) => {
-      if (!ready) {
-        ready = true;
-        await b.fetch("/api/me"); // makes the other tables
-        await s.db.batch(SHARES_SCHEMA.map((q) => s.db.prepare(q)));
-      }
-      const url = new URL(SITE + path), at = url.pathname.slice(5), method = init.method ?? "GET", route = SHARE_ROUTES.find(([m, p]) => m === method && p.test(at));
-      if (!route) return b.fetch(path, init);
-      const headers = new Headers(init.headers);
-      headers.set("cookie", [...b.cookies].map(([k, v]) => `${k}=${v}`).join("; "));
-      const c: Context = { request: { headers } as Request, url, env: s.env, db: s.db, pictures: s.env.PICTURES!, secret: "test", now: s.now, headers: new Headers(), user: null, token: null, fetch: globalThis.fetch, later: () => {} };
-      await readSession(c);
-      return route[2](c, route[1].exec(at)![1] ?? "").catch((e: unknown) => {
-        if (e instanceof Fail) return json({ code: e.code, message: e.message }, e.status);
-        throw e;
-      });
-    };
-    return { ...b, fetch, call: async <T>(method: string, path: string, body?: unknown) => {
-      const r = await fetch(`/api/${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-      return { ...((await r.json()) as T), status: r.status };
-    } };
-  };
-  return s;
-}
+import { copyShared } from "../src/share/copy";
+import { memoryStore } from "../src/library/db";
+import { Library } from "../src/library/library";
+import { DAY, prepareTables } from "./db";
+import { SHARING } from "./shares";
+import { keyOf, testServer, testUser, type TestServer } from "./testing";
 
 const picture = (n: number, size = 100) => {
   const data = new Uint8Array(size).fill(n);
@@ -55,7 +25,7 @@ const save = async (u: User, set: string, cards: Record<string, unknown>, doc = 
   }
 };
 const send = (u: User, p: { data: Uint8Array<ArrayBuffer>; hash: string }) => u.fetch(`/api/pictures/${p.hash}`, { method: "PUT", headers: { "content-type": "image/png" }, body: p.data });
-const link = async (u: User, set: string) => (await u.call<{ link: string }>("POST", `sets/${set}/link`)).link;
+const link = async (u: User, set: string) => (await u.call<{ link: string }>("POST", `sets/${set}/link`, {})).link;
 
 /** What the page of a shared set gets, in a browser without an account. */
 const visit = (s: TestServer, id: string) => {
@@ -65,14 +35,16 @@ const visit = (s: TestServer, id: string) => {
 const codeOf = (p: Promise<unknown>) => p.then(() => "fine", (e: { code: string }) => e.code);
 
 describe("sharing by link", () => {
-  it("shows the set as it is now, without an account and without saying whose it is", async () => {
+  it("shows the set as it is now, without an account", async () => {
     const s = testServer(), ada = await testUser(s, "Ada");
     await save(ada, "one", { b: card("B"), a: card("A") });
     await save(ada, "two", { x: card("Secret") });
     const id = await link(ada, "one"), there = await visit(s, id);
     expect(there.set.name).toBe("The one");
     expect(there.cards.map((c) => c.id)).toEqual(["b", "a"]);
-    expect(JSON.stringify(there)).not.toMatch(/Ada|Secret/);
+    expect(there.by).toBe("Ada");
+    expect(JSON.stringify(there)).not.toMatch(/Secret/);
+    expect(JSON.stringify(there)).not.toContain((s.db.sql.prepare("SELECT id FROM users").get() as { id: string }).id);
     await save(ada, "one", { b: card("New"), a: null });
     expect((await visit(s, id)).cards.map((c) => c.id)).toEqual(["b"]);
   });
@@ -86,15 +58,48 @@ describe("sharing by link", () => {
     expect(await link(ada, "one")).toBe(id);
     expect((await ada.call("GET", "sets/one/link")).link).toBe(id);
     expect((await eve.call("GET", "sets/one/link")).link).toBe(null);
-    expect((await eve.call("POST", "sets/one/link")).code).toBe("gone");
+    expect((await eve.call("POST", "sets/one/link", {})).code).toBe("gone");
     await eve.call("DELETE", "sets/one/link");
     expect((await visit(s, id)).cards).toHaveLength(1);
-    expect((await s.browser().call("POST", "sets/one/link")).code).toBe("login");
+    expect((await s.browser().call("POST", "sets/one/link", {})).code).toBe("login");
     await ada.call("DELETE", "sets/one/link");
     expect(await codeOf(visit(s, id))).toBe("ended");
     expect(await link(ada, "one")).not.toBe(id);
     expect(await codeOf(visit(s, "0".repeat(32)))).toBe("ended");
     expect(await codeOf(visit(s, "x"))).toBe("ended");
+  });
+
+  it("lets the owner say whether viewers are offered a copy", async () => {
+    const s = testServer(), ada = await testUser(s, "Ada");
+    await save(ada, "one", { a: card("A") });
+    const id = await link(ada, "one");
+    expect((await visit(s, id)).copy).toBe(true);
+    expect(await ada.call("POST", "sets/one/link", { copy: false })).toMatchObject({ link: id, copy: false });
+    expect(await ada.call("POST", "sets/one/link", {})).toMatchObject({ link: id, copy: false });
+    expect((await visit(s, id)).copy).toBe(false);
+  });
+
+  it("gets its table where the others are already", async () => {
+    const s = testServer();
+    await testUser(s, "Ada");
+    s.db.sql.exec("DROP TRIGGER shares_trash; DROP TRIGGER shares_gone; DROP TABLE shares; DELETE FROM settings WHERE key = 'shares'; UPDATE settings SET value = 0 WHERE key = 'signups'");
+    const db = { prepare: s.db.prepare, batch: s.db.batch }; // as after a deploy
+    await prepareTables(db);
+    expect(s.db.sql.prepare("SELECT * FROM shares").all()).toEqual([]);
+    expect(s.db.sql.prepare("SELECT value FROM settings WHERE key = 'signups'").get()).toEqual({ value: 0 });
+    expect(s.db.sql.prepare("SELECT name FROM users").all()).toEqual([{ name: "Ada" }]);
+  });
+
+  it("can be copied into a library, all of it under new ids", async () => {
+    const s = testServer(), ada = await testUser(s, "Ada"), art = picture(1), back = picture(2);
+    for (const p of [art, back]) await send(ada, p);
+    await save(ada, "one", { a: { ...card("A", art.hash), link: "l", reverse: "b" }, b: { ...card("B"), link: "l" } }, { backs: { portrait: back.hash }, order: ["b", "a"] });
+    const lib = new Library(memoryStore()), id = await copyShared(await visit(s, await link(ada, "one")), lib), cards = lib.cardsOf(id);
+    expect(lib.set(id)).toMatchObject({ name: "The one", backs: { portrait: back.hash } });
+    expect(cards.map((c) => c.doc.title.map((n) => (n.t === "c" ? n.c : "")).join(""))).toEqual(["B", "A"]);
+    expect([cards[1]!.reverse, cards[1]!.link]).toEqual([cards[0]!.id, cards[0]!.link]);
+    expect(cards.map((c) => c.id)).not.toContain("a");
+    expect(await lib.lacking(id)).toEqual([]);
   });
 
   it("ends with the set, and doesn't come back with it", async () => {
@@ -103,7 +108,7 @@ describe("sharing by link", () => {
     const id = await link(ada, "one");
     await ada.call("DELETE", "sets/one");
     expect(await codeOf(visit(s, id))).toBe("ended");
-    expect((await ada.call("POST", "sets/one/link")).code).toBe("gone");
+    expect((await ada.call("POST", "sets/one/link", {})).code).toBe("gone");
     await ada.call("POST", "sets/one/restore");
     expect(await codeOf(visit(s, id))).toBe("ended");
   });
@@ -117,7 +122,7 @@ describe("sharing by link", () => {
     sql("UPDATE users SET status = 'active'");
     sql("UPDATE settings SET value = 0 WHERE key = 'shares'");
     expect(await codeOf(visit(s, id))).toBe("closed");
-    expect((await ada.call("POST", "sets/one/link")).code).toBe("closed");
+    expect((await ada.call("POST", "sets/one/link", {})).code).toBe("closed");
     sql("UPDATE settings SET value = 1 WHERE key = 'shares'");
     expect((await visit(s, id)).cards).toHaveLength(1);
     expect((await ada.call("POST", "account/delete", { name: "Ada", key: keyOf("Ada") })).status).toBe(200);
