@@ -27,12 +27,12 @@ from stack import REFERENCE, apply_tone, fit_tone, grain, placement, shifted
 
 # opacity per color: (file, rows down). The banner silhouette is one painting; measured offsets.
 ALPHA = {"action": ("a", 0), "treasure": ("a", 0), "victory": ("a", 1), "reserve": ("a", 0),
-         "night": ("a", 0), "ruins": ("a", 0), "shelter": ("a", 0), "curse": ("a", 0),
+         "night": ("b", 0), "ruins": ("a", 0), "shelter": ("a", 0), "curse": ("a", 0),
          "duration": ("b", 0), "reaction": ("b", 2)}
 BOX = (75, 1085, 1185, 1765)
 SCALE = 8
 SIDE = {"y0": 1340, "y1": 1490}   # where edge-tinted boxes pass from color 1 to color 2
-NIGHT_EDGE = 0.314               # strength of the other color at the edges of a Night box
+NIGHT_EDGE = 0.42                # strength of the other color at the edges of a Night box (six Night - Duration scans)
 # Two-color boxes, measured on the scans: which pairs are filled right to the center (the rest are
 # tinted at the edges only), each color's flat tint over Action's parchment, and how much of color 2
 # shows by row. Action-Victory follows the newest printings (Mill and Nobles 2021, Demesne 2024: edges),
@@ -59,6 +59,46 @@ def alpha_for(color):
     return out
 
 
+def without_notch(a):
+    """A sliver between the left rod and the second twirl's tip was taken for art; no card shows any there."""
+    out = a.copy()
+    y0, y1, x0, x1 = 355, 392, 28, 64
+    out[y0:y1, x0:x1] = cv2.morphologyEx(a, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))[y0:y1, x0:x1]
+    return out
+
+
+def without_smudges(a):
+    """Below the ribbons there is only art between the rods, the same on both banner layouts; Duration's has
+    leftovers of its cards' art there, Action's doesn't."""
+    out = a.copy()
+    out[875:1030, 50:1210] = alpha_for("action")[875:1030, 50:1210]
+    return out
+
+
+def clean_edges(p):
+    """Victory's twirls without the yellow and purple pixels at their edges, left from the art behind them."""
+    q = p.astype(np.int16)
+    bad = (q.max(-1) - q.min(-1) > 14) & ((q[..., 1] - q[..., 0] < 10) | (q[..., 0] - q[..., 2] > 30)) & (q.max(-1) > 90)
+    zone = np.zeros((H, W), bool)
+    zone[340:600, 8:32] = zone[340:600, 60:112] = zone[360:600, 1138:1196] = zone[360:530, 1212:1252] = True
+    zone[780:890, 1216:1252] = True
+    return cv2.inpaint(p, (bad & zone).astype(np.uint8), 3, cv2.INPAINT_TELEA)
+
+
+def clean_night(p):
+    """Night's ribbons without the blue and purple left at their inner edges from the art behind them."""
+    q = p.astype(np.int16)
+    bad = cv2.dilate((q[..., 2] - q[..., 0] > 6).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    zone = np.zeros((H, W), bool)
+    zone[232:900, 45:125] = zone[232:900, 1135:1200] = True
+    out = cv2.inpaint(p, (zone & (bad | (alpha_for("night") <= 8))).astype(np.uint8), 3, cv2.INPAINT_TELEA)
+    # the paint is neutral, only the rods are brown; the fill mixes the two where they meet
+    grey = np.repeat(out.max(-1, keepdims=True), 3, -1)
+    rod = np.zeros((H, W), bool)
+    rod[:, 28:68] = rod[:, 1190:1226] = True
+    return np.where((zone & ~rod)[..., None], grey, out).astype(np.uint8)
+
+
 def split_mask():
     """Color 2 lies below one hand-drawn line on each banner; trace it from the two-color cards."""
     v = np.load(os.path.join(WORK, "split_med.npy"))
@@ -83,6 +123,9 @@ def split_mask():
         m = np.clip((yy - yb[None]) / 3.0 + 0.5, 0, 1)
         r0, r1 = (0, 232) if y0 < 1000 else (1768, H)
         out[r0:r1] = m[r0:r1]
+        if y0 < 1000:   # beside the art, ribbons and rods of color 1 follow at row 220; over it the wavy edge ends the banner
+            beside = alpha_for("action")[231] >= 128
+            out[r0:r1, beside] *= np.clip((221.5 - yy[r0:r1]) / 3, 0, 1)
     # ribbons: whole pieces in one color
     r = np.nan_to_num(np.clip(v[232:950], 0, 1), nan=0.0)
     r = cv2.GaussianBlur(cv2.medianBlur((r * 255).astype(np.uint8), 9), (0, 0), 1.2).astype(np.float32) / 255
@@ -243,8 +286,9 @@ if __name__ == "__main__":
     save((box_mask() * 255 + 0.5).astype(np.uint8), os.path.join(ASSETS, "box.png"))
     P["shelter"], sh = shelter(P["action"], split)
     P["curse"] = curse(P["action"])
-    save(alpha_for("action"), os.path.join(ASSETS, "alpha_a.png"))
-    save(alpha_for("duration"), os.path.join(ASSETS, "alpha_b.png"))
+    P["victory"], P["night"] = clean_edges(P["victory"]), clean_night(P["night"])
+    save(without_notch(alpha_for("action")), os.path.join(ASSETS, "alpha_a.png"))
+    save(without_smudges(alpha_for("duration")), os.path.join(ASSETS, "alpha_b.png"))
     with ThreadPoolExecutor(4) as ex:
         list(ex.map(lambda n: write_jpg(under_art(P[n], alpha_for(n)), os.path.join(ASSETS, "plates", f"{n}.jpg")), P))
     boxes = {n: box_field(n, P[n], P["action"]) for n in ("treasure", "duration", "reaction", "victory", "reserve", "ruins", "shelter")}

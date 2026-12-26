@@ -29,8 +29,9 @@ Run in this order from the repo root. Intermediates go to `research/out/extract/
 | 9 | `landscape_fill.py` | Writes `assets/landscape` (needs 2 and 4) |
 | 10 | `icons.py` | Set icons and where each set prints them → `assets/icons` (needs only 1) |
 | 11 | `arcana.py` | The Study plate, the Study banner, the Book and Arcana's set icon, from the previewed cards. Again after 6, 9 or 10 |
+| 12 | `twirls.py` | `twirls.png`: the ribbons that have the second color where `split.png` can't say, and `split.png`'s own twirls carried on to the ribbons' edges (needs 1 and 6; again after 6, which rewrites `split.png`) |
 
-Steps 3 and 6 to 11 take under two minutes together. Run from the same intermediates they reproduce
+Steps 3 and 6 to 12 take under two minutes together. Run from the same intermediates they reproduce
 the committed files exactly, so `git diff` shows precisely what a change did.
 
 - `common.py` holds the paths, color rules and scan selection (`trusted()` follows
@@ -40,7 +41,7 @@ the committed files exactly, so `git diff` shows precisely what a change did.
 - `seed/` holds two results of the very first extraction that later steps still start from:
   `frame_action.png` (fills holes in Action) and `regions.png` (a map of banner, ribbon and box areas).
   Their scripts are gone; don't delete the images.
-- The two-color text box constants (`FILL`, `FILL_PAIRS`) are measured values at the top of
+- The two-color text box constants (`FILL`, `FILL_PAIRS`, `NIGHT_EDGE`) are measured values at the top of
   `publish.py`.
 
 ## Files the app loads
@@ -50,7 +51,8 @@ the committed files exactly, so `git diff` shows precisely what a change did.
 | `portrait/plates/<color>.jpg` | Blank card per color |
 | `portrait/alpha_a.png`, `alpha_b.png` | Art-window opacity for the two banner shapes |
 | `portrait/split.png`, `box.png`, `fields/*_box.png` | Color line, parchment area, box tints |
-| `portrait/masks.png`, `landscape/masks*.png` | Which pixels are painted or metal, for own colors |
+| `portrait/masks.png`, `landscape/masks*.png` | Which pixels are painted or metal, for own colors and for the edge between text box and lower banner |
+| `portrait/twirls.png` | Ribbons painted in the second color: grey ones on Night cards (red, green: one per banner shape), and any color on plates of the second banner shape (blue) |
 | `favicon.svg` | The browser tab's icon, drawn by hand |
 | `cards.json` | The real cards to start from: names, types, costs and text, from the randomizer's data and `research/previews.json` (`tools/carddata.py`) |
 | `portrait/plates.json` | Which opacity each plate uses, box constants, overlay positions |

@@ -22,7 +22,8 @@ All other portrait types are text only (Attack, Command, Looter, Knight, Castle,
 3. The rest sort as Action > Treasure > Duration > Reserve > Victory > Reaction > Curse > Ruins >
    Shelter, and the first two are used.
 4. **Night** never colors the banners unless it is alone (dark grey banners, white lettering). It
-   turns the text box black with white text; another color tints the edges of that box.
+   turns the text box black with white text; another color tints the edges of that box. With one other
+   color, the ribbons that would have color 2 (the second twirl and the last curl) are grey.
 5. Action-Duration-Reaction cards (Caravan Guard, Pirate, Stowaway) have orange / blue banners but a
    box that goes from Action to Reaction.
 
@@ -53,6 +54,10 @@ A color chosen on the card still wins. `colorsShown` in `model.ts` tells which c
 - **Banners and ribbons**: color 1 above, color 2 below one hand-drawn line that is the same on every
   card (`split.png`). Ribbons change color piece by piece. The tips of the bottom banner that curl
   into the text box keep color 1. Metal, wood and margins come from plate 1.
+- **Ribbon shapes**: Duration, Reaction and Night have their ribbons some 24 px higher than the others. Where the
+  two plates differ, and on Duration-Reaction and Night cards, the ribbons keep plate 1's shape and light and dark,
+  painted in color 2 (`twirls.png`; `ribbons` in [src/render/plates.ts](../src/render/plates.ts)). Only Stronghold
+  (Duration-Victory) and Hovel (Reaction-Shelter) are printed with color 2's ribbons at the lower height.
 - **Text box**, in one of two styles, chosen per pair (`fillPairs` in `plates.json`):
   - *fill*: a flat tint per color across the whole box, blended from top to bottom along a measured
     curve. All Reaction and Shelter pairs, all Victory pairs but Action-Victory, and
@@ -85,7 +90,7 @@ color's plate, recolored:
 - **Lettering** is white on banners darker than 88 and on a text box whose middle is darker than 100.
 - `assets/portrait/masks.png` says which pixel is what: red banners, green metal, the rest text box.
 - As one of **two colors** it works like the built-in ones, in the *edge* style unless *Half and half* is chosen;
-  the middle of the box is then neutral. Metal comes from color 1. Over **Night** it only tints the edges of the black box.
+  the middle of the box is then neutral. Metal comes from color 1. Over **Night** it only tints the edges of the black box, and the grey ribbons stay grey.
 
 **Landscapes** (`recolorLandscape`): Event's plate, the most neutral, recolored; Traits use their own, which has
 side panels. Title plate and ribbon get the banner color, the text box the same or its own (`wide`), metal as it is

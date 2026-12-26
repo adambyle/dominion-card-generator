@@ -3,15 +3,17 @@
 //
 //   one color:   the plate itself
 //   two colors:  banners and ribbons switch from plate 1 to plate 2 at the printed line (split.png);
-//                metal, rods and margins come from plate 1
+//                metal, rods and margins come from plate 1; so do the ribbons, painted in color 2, where the
+//                two plates have theirs at different heights
 //   own colors   a plate recolored first (recolor.ts), then used like the others
 //   text box     (box.png): Action's parchment + each color's tint field, "edge" or "fill" style;
-//                Night cards take the Night box, tinted at the edges by their other color
+//                Night cards take the Night box, tinted at the edges by their other color, and with one
+//                other color the ribbons of color 2 are grey (twirls.png)
 //
 // Pure: works on pixel arrays, so it runs the same in the browser and in Node.
 
 import type { CardColors, ColorKey, ColorName } from "./colors";
-import { bannerColor, boxColors, frameKey, hexOf, isOwnColor, PARCHMENT, recolorPlate, type ColorLook, type Looks, type RGB } from "./recolor";
+import { bannerColor, boxColors, frameKey, hexOf, isOwnColor, lightness, PARCHMENT, recolorPlate, rgbOf, type ColorLook, type Looks, type RGB } from "./recolor";
 import { UpsampledField } from "./resample";
 
 export const CARD_W = 1260;
@@ -56,6 +58,9 @@ export interface PlateSource {
   alpha(file: string): Promise<Uint8Array>;
   /** RGBA: which pixels are banner (red) and metal (green). */
   masks(): Promise<ArrayLike<number>>;
+  /** RGBA, the ribbons of color 2: grey ones on Night cards, for plates with alpha_a (red) and alpha_b (green),
+   *  and any color on plates with alpha_b (blue). */
+  twirls(): Promise<ArrayLike<number>>;
 }
 
 /** Below this row nothing shows through the frame, and the banner layouts no longer differ. */
@@ -66,6 +71,8 @@ function smoothstep(v: number, a: number, b: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/** Rows of the ribbons that wind around the rods. */
+const RIBBON_ROWS: [number, number] = [232, 950];
 /** Rows the text box lies in, with room to spare. */
 const BOX_ROWS: [number, number] = [1051, 1830];
 /** Real colors whose text box has the usual tinted edges. */
@@ -188,6 +195,27 @@ export class PlateCompositor {
     return (x, y) => a[(y < ALPHA_MOVE_END ? Math.max(0, y - dy) : y) * CARD_W + x]!;
   }
 
+  /**
+   * How the ribbons of the second color are painted on plate 1 itself: on Night cards with one other color
+   * (grey), and where the plates' ribbons lie at different heights. Null where plate 2 can simply show.
+   */
+  private async ribbons(k1: ColorKey, second: ColorKey, looks: Looks) {
+    const texture = (c: ColorKey) => (isOwnColor(c) ? looks[c]!.texture : c);
+    const paint = async (c: ColorKey) => (isOwnColor(c) ? rgbOf(looks[c]!.banner) : this.mean(c));
+    const { alpha, dy } = this.src.spec.plates[texture(k1)]!;
+    const low = alpha === "alpha_a.png", grey = second === "night";
+    if (!grey && low && this.src.spec.plates[texture(second)]!.alpha === alpha) return null;
+    const [masks, from, to] = await Promise.all([!grey && low ? null : this.src.twirls(), paint(k1), paint(second)]);
+    const channel = !grey ? 2 : low ? 0 : 1, light = Math.max(1, lightness(from));
+    return {
+      to: to.map((v) => v / light) as RGB,
+      share: (x: number, y: number) => {
+        const i = Math.max(0, y - dy) * CARD_W + x;
+        return (masks ? masks[i * 4 + channel]! : this.src.split[i]!) / 255;
+      },
+    };
+  }
+
   async compose(colors: CardColors, opts: FrameOptions = {}): Promise<Uint8ClampedArray> {
     const { spec, split, box } = this.src;
     const b = spec.box;
@@ -206,9 +234,13 @@ export class PlateCompositor {
       return out;
     }
 
-    // the split takes in the rods' feet, and the box mask the metal corners and a bit
-    // of the lower banner; all of that only shows beside an own color
-    const masks = isOwnColor(k1) || (k2 && isOwnColor(k2)) ? await this.src.masks() : null;
+    // the box mask takes in a bit of the lower banner, which is kept out here; the split the rods' feet, and the
+    // box mask the metal corners, which only shows beside an own color
+    const masks = await this.src.masks();
+    const own = isOwnColor(k1) || (!!k2 && isOwnColor(k2));
+
+    const second = k2 ?? (colors.night && k1 !== "night" ? "night" : null);
+    const ribbons = second ? await this.ribbons(k1, second, looks) : null;
 
     // the parchment: a plate's own box where one color fills it, else Action (Night) plus tints
     let base: ArrayLike<number>;
@@ -240,6 +272,7 @@ export class PlateCompositor {
     const add: RGB = [0, 0, 0];
     for (let y = 0; y < CARD_H; y++) {
       const inBox = y > 1050 && y < 1830;
+      const painted = y >= RIBBON_ROWS[0] && y < RIBBON_ROWS[1] ? ribbons : null;
       if (inBox) {
         t1?.f.row(y, t1.row);
         t2?.f.row(y, t2.row);
@@ -248,8 +281,9 @@ export class PlateCompositor {
       const rFill = curveAt(ramp, y);
       for (let x = 0; x < W; x++) {
         const i = y * W + x, p = i * 4, x3 = x * 3;
-        const s = p2 ? (split[i]! / 255) * (masks ? 1 - masks[p + 1]! / 255 : 1) : 0;
-        const m = inBox ? (box[i]! / 255) * (masks ? Math.max(0, 1 - (masks[p]! + masks[p + 1]!) / 255) : 1) : 0;
+        const metal = own ? masks[p + 1]! : 0;
+        const s = p2 && !painted ? (split[i]! / 255) * (1 - metal / 255) : 0;
+        const m = inBox ? (box[i]! / 255) * Math.max(0, 1 - (masks[p]! + metal) / 255) : 0;
         if (m > 0) {
           for (let c = 0; c < 3; c++) {
             const v1 = t1 ? t1.row[x3 + c]! : 0, v2 = t2 ? t2.row[x3 + c]! : 0;
@@ -259,8 +293,11 @@ export class PlateCompositor {
             else add[c] = 0;
           }
         }
+        const g = painted ? painted.share(x, y) : 0;
+        const l = g > 0 ? 0.299 * p1[p]! + 0.587 * p1[p + 1]! + 0.114 * p1[p + 2]! : 0;
         for (let c = 0; c < 3; c++) {
           let v = p1[p + c]!;
+          if (g > 0) v += (l * painted!.to[c]! - v) * g;
           if (s > 0) v += (p2![p + c]! - v) * s;
           if (m > 0) v += (base[p + c]! + add[c]! - v) * m;
           out[p + c] = v;
