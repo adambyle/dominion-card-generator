@@ -1,6 +1,6 @@
 # Proposal: accounts, cloud storage, sharing, collaboration, support
 
-**Built: the [Rules view](editor.md#rules), and [accounts, cloud storage and the admin page](server.md)**, which are not open yet. The rest,
+**Built: the [Rules view](editor.md#rules), and [accounts, cloud storage and the admin page](server.md)**, which are open. The rest,
 sharing, collaboration and Support, is a proposal. When a part gets built, its description moves to the page of its area and leaves this one.
 
 Prices and limits were read in Cloudflare's documentation on 2026-12-24 ([sources](#sources)). What is still
@@ -221,7 +221,7 @@ set up and pays out to the user's own Stripe or PayPal account.
 |---|---|---|
 | 0 | Decisions above, and [to check first](#to-check-first) | Google login works on a test page |
 | 1 | Rules view | Built; needs no server |
-| 2 | [Accounts, cloud storage, admin page](server.md) | Built and tested locally; [setting it up](setup.md) needs the user |
+| 2 | [Accounts, cloud storage, admin page](server.md) | Open since 2026-12-26 (UTC); Google login is left ([setup.md](setup.md#c-accounts)) |
 | 3 | Sharing | A link opens and is pleasant to use on an iPhone and an Android phone, and ends when told to |
 | 4 | Collaboration | Its own session and branch |
 | any | [Usage statistics](telemetry.md) | Its own steps; starts once the database is there, before accounts open |

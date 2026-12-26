@@ -430,7 +430,7 @@ A card that is the back of another is printed with that one. The [size of a card
 
 ## What comes next
 
-Every planned step is built; new wishes are in the [backlog](backlog.md). Sharing is by file. [Accounts and the cloud](server.md) are built but not open; sharing and collaboration are a [proposal](accounts-and-sharing.md). Decided against: a test hand.
+Every planned step is built; new wishes are in the [backlog](backlog.md). Sharing is by file. [Accounts and the cloud](server.md) are open; sharing and collaboration are a [proposal](accounts-and-sharing.md). Decided against: a test hand.
 
 ## Known gaps
 

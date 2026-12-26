@@ -1,7 +1,7 @@
 # Accounts and the cloud
 
-An account is optional. It keeps sets on a server so that they can be worked on from several computers. **Built and tested
-locally; not open yet**: the live site has no `SECRET`, so it shows no trace of accounts ([opening it](#opening-it)).
+An account is optional. It keeps sets on a server so that they can be worked on from several computers. **Open
+since 2026-12-26 (UTC)**, on the free plan and without Google login ([opening and closing](#opening-and-closing)). There are other people's data and passwords on it now.
 What is planned on top (sharing, collaboration, costs) is in [accounts-and-sharing.md](accounts-and-sharing.md).
 
 ## The idea
@@ -35,7 +35,7 @@ Without `DB`, `PICTURES` and `SECRET`, `/api/me` answers `{"off":true}` and the 
 
 **It starts on the free plan**: 100,000 requests and 100,000 written rows a day, 10 ms of processor time for each request, 500 MB for a database, 10 GB in R2. The daily ones are shared by
 everything in the Cloudflare account. R2 bills what is over instead of refusing it, so the server stops at 8 GB. With the variable `PLAN` = `paid` its ceilings are those for Workers Paid ([moving up](setup.md#d-moving-to-the-paid-plan)). Saves go in parts of up to 20 cards or 150 KB
-to stay within the 10 ms; that has not been measured on the real plan yet.
+to stay within the 10 ms. Measured on the first evening, over 136 requests: half took under 2.1 ms, the slowest hundredth 12.3 ms, and none failed. Not measured yet: a set with many cards.
 
 ### How many users that is
 
@@ -111,10 +111,8 @@ npx wrangler@4 d1 execute <database> --remote --command "UPDATE users SET role =
 `npm run server` ("server" in `.claude/launch.json`) runs the server on port 8788 with a local database and bucket in `.wrangler/`; the dev server sends `/api` there. It uses Turnstile's public test keys, and Google is off.
 The tests run the real server code against SQLite in memory: `server/server.test.ts` for the server, `src/cloud/sync.test.ts` for two computers and one account.
 
-## Opening it
+## Opening and closing
 
-The owner's steps are in [setup.md](setup.md), in parts: the database first, then the usage statistics, accounts last. Accounts open when `SECRET` is set. Until then `/api/me` says `{"off":true}`, even with a database.
-
-The branch may go into `master` before accounts open, as the [statistics](telemetry.md) need it to. `privacy.html` describes accounts as open, so what is on this branch is for the release that opens them.
+The owner's steps are in [setup.md](setup.md), in parts: the database first, then the usage statistics, accounts last. Accounts open when `SECRET` is set. Without it `/api/me` says `{"off":true}`, even with a database, and the app shows no trace of accounts: removing it and deploying closes them and deletes nothing. The same value must come back later. To stop only new accounts, use the switch on `/admin`.
 
 Not built: email (so no address except Google's), deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.

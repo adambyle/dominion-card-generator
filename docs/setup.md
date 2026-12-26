@@ -3,13 +3,13 @@
 In order, and in parts: each part can be done on its own day, and nothing shows on the site before the part says so. The code reads these settings; none of them is in the repository.
 How the server works is in [server.md](server.md), the statistics are in [telemetry.md](telemetry.md).
 
-**State, read from Cloudflare on 2026-12-25**: part A is done. The database `dominion-generator` and the bucket `dominion-generator-pictures` exist, both empty, in eastern North America, and are bound to Production as `DB` and `PICTURES`. Of part B, steps 1 to 4 are done (the binding `USAGE`, the variable `ACCOUNT_ID`, the secrets `USAGE_TOKEN` and `USAGE_KEY`) and so are steps 5 to 7: the statistics are live, and Claude reads them. The weekly task (step 8) is left. C and D are not done.
+**State, read from Cloudflare on 2026-12-25**: part A is done. The database `dominion-generator` and the bucket `dominion-generator-pictures` exist, in eastern North America, and are bound to Production as `DB` and `PICTURES`. Of part B, steps 1 to 4 are done (the binding `USAGE`, the variable `ACCOUNT_ID`, the secrets `USAGE_TOKEN` and `USAGE_KEY`) and so are steps 5 to 7: the statistics are live, and Claude reads them. The weekly task (step 8) is left. Part C is done but for Google login (2026-12-26, UTC): accounts are open, and `adambyle` is the admin. D is not done.
 
 | Part | What it gives | Can be done |
 |---|---|---|
 | [A](#a-database-and-pictures) | Database and place for pictures | **Done** |
 | [B](#b-usage-statistics) | Usage statistics | Counting is on; the weekly task is left |
-| [C](#c-accounts) | Accounts, closed until the last step | When accounts are to open |
+| [C](#c-accounts) | Accounts | **Done**; Google login can be added |
 | [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
 
 **It starts on the free plan** (decided). Moving up is part D: a purchase and one variable, no code and no moving of data.
@@ -70,19 +70,19 @@ Always **Production**, never Preview: preview addresses are public, and would wr
 
 Needs part A.
 
-1. Turnstile, the check against bots: dashboard → **Turnstile** → **Add widget**, for the hostname `dominion-generator.pages.dev`, mode *Managed*. Save the site key as the variable `TURNSTILE_KEY` and the secret key as the secret `TURNSTILE_SECRET`. Without them nobody can sign up.
+1. (Done) Turnstile, the check against bots: dashboard → **Turnstile** → **Add widget**, for the hostname `dominion-generator.pages.dev`, mode *Managed*. Save the site key as the variable `TURNSTILE_KEY` and the secret key as the secret `TURNSTILE_SECRET`. Without them nobody can sign up.
 2. Google (optional, can come later): Google Cloud console → an OAuth client of the kind *Web application*, with the redirect address `https://dominion-generator.pages.dev/api/google/back`. Save its id as the variable `GOOGLE_ID` and its secret as
    the secret `GOOGLE_SECRET`. Whether Google accepts a `pages.dev` address isn't known yet.
-3. **This opens accounts.** Make a long random text with the command of B4, **keep a copy in the password manager**, and save it as the secret `SECRET`. It must never change: without it nobody can log in with a password again.
-4. Deploy. "Log in" appears at the top right. Sign up at once as `adambyle`, before anyone else can take the name.
-5. Make yourself the admin, once you are logged in as `adambyle` (the command goes by the name, whoever has it):
+3. (Done) **This opens accounts.** Make a long random text with the command of B4, **keep a copy in the password manager**, and save it as the secret `SECRET`. It must never change: without it nobody can log in with a password again.
+4. (Done) Deploy. "Log in" appears at the top right. Sign up at once as `adambyle`, before anyone else can take the name.
+5. (Done) Make yourself the admin, once you are logged in as `adambyle` (the command goes by the name, whoever has it):
 
    ```
    npx wrangler@4 d1 execute dominion-generator --remote --command "UPDATE users SET role = 'admin' WHERE name_key = 'adambyle'"
    ```
 
-6. `/admin` now works for you, with the [usage dashboard](telemetry.md#the-dashboard). To look around alone first, turn **new accounts** off there.
-7. *Check*: keep a set in the cloud, open it in another browser, change a card, and see it arrive in the first. In Cloudflare's dashboard the processor time of the functions stays under 10 ms.
+6. (Done) `/admin` now works for you, with the [usage dashboard](telemetry.md#the-dashboard). To look around alone first, turn **new accounts** off there.
+7. (Done) *Check*: keep a set in the cloud, open it in another browser, change a card, and see it arrive in the first. In Cloudflare's dashboard the processor time of the functions stays under 10 ms.
 
 ## D. Moving to the paid plan
 
