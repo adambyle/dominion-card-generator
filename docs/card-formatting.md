@@ -82,7 +82,7 @@ alone. `*` and `+` are small marks at the number's upper right. Details are at t
 | Art window | x 80–1935, y 140–896 |
 | Text box | x 80–1929, y 895–1189; text up to 1760 px wide, centered on y 1043 |
 | Set icon | bottom right of the text box; **top right** on Ways and on everything from Menagerie |
-| Credits | bold Times 44 px on the bottom bar, baseline 1218, x 112 and 1906; white on Prophecies and Studies |
+| Credits | bold Times 44 px on the bottom bar, baseline 1223, x 112 and 1906; white on Prophecies and Studies. Printed at 1218; ours is 5 px lower by the user's choice (2026-12-25) |
 
 - **Title sizes by type**: Way 63, Prophecy 91.5, State 83.9, Boon 84.8. Some sets differ too
   (`landscapeTitle`), and 72 cards with hand-squeezed titles are stored in

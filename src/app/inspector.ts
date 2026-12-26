@@ -9,7 +9,7 @@ import { isOwnColor, ownColorKey, type Ink, type OwnColor } from "../render/reco
 import { isOwnSym } from "../text/markup";
 import type { Rect } from "../render/info";
 import type { ScrollKind } from "../render/card";
-import { LANDSCAPE_TYPES, landscapeType, type LandscapeType } from "../render/landscape";
+import { LANDSCAPE_TYPES, LANDSCAPE_W, landscapeType, type LandscapeType } from "../render/landscape";
 import { wordingHints } from "../editor/wording";
 import { checkCard, type Issue } from "../library/check";
 import { MAX_COPIES } from "../library/clean";
@@ -477,7 +477,7 @@ function nightControl(editor: Editor, types: string[], act: PaneActions): Contro
 /** Black or white lettering on this card. */
 function inkControls(editor: Editor): Control[] {
   const { doc, info } = editor;
-  return ([["titleInk", "Title lettering", "The title and the types", info?.title.light], ["textInk", "Text lettering", "The rules text", info?.text.light]] as const).map(([key, label, title, light]) => {
+  return ([["titleInk", "Title lettering", "The title and the types", info?.title.light], ["textInk", "Text lettering", info?.width === LANDSCAPE_W ? "The rules text, the credits and the set icon" : "The rules text", info?.text.light]] as const).map(([key, label, title, light]) => {
     const put = (v: string) => editor.change(v === "auto" ? "Automatic lettering" : label, (d) => {
       if (v === "auto") delete d[key];
       else d[key] = v as Ink;

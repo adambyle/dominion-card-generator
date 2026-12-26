@@ -241,7 +241,7 @@ the same pair (`choice` in `controls.ts`). The color is that of the whole card (
 
 - *Second color*, with a *Custom color* of its own, for a card of two colors. A chosen one stays when the first is changed. With a color chosen for the card, automatic means no second one.
 - *Two colors*: how they share the text box. Only there when they do share it: not with one color or a black box.
-- *Text box* (normal, or Night's black one, with any colors), *Title lettering* and *Text lettering* (black or white). Landscapes have only the lettering.
+- *Text box* (normal, or Night's black one, with any colors), *Title lettering* and *Text lettering* (black or white). Landscapes have only the lettering; there *Text lettering* also covers the credits and a built-in set icon.
 
 A fold (`Section.more` in `controls.ts`) opens by itself while something in it is set by hand, and its name then has the color of
 changed settings. Opened or closed by the user, it stays so for all cards (`localStorage` `dcg.more`).

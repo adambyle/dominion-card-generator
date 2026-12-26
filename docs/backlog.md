@@ -9,17 +9,6 @@ What the user wants done and hasn't been started, in no order. An item goes when
 
 *Today*: the symbol strip, the Insert menu and the right-click menu have *New symbol…* and, in sets with many symbols, *Custom symbols…* ([editor.md](editor.md)). First find out what is hard to find there.
 
-## Landscape credits and copyright
-
-From a user on Discord:
-
-> it lets you use white text for landscapes, but the illustration credit and set symbol stay black
->
-> the illustration credit is just a little too high by default on landscapes. i think moved down 5 should be the default
-
-- **White lettering** reaches the credits and the set icon too. *Today*: both ignore the card's lettering settings (`titleInk`, `textInk`). The credits are white only on Prophecies, Studies and own colors with dark metal (`creditFill` in `src/render/landscape.ts`), the built-in icon only on Studies.
-- **Position**: 5 px lower by default, so baseline 1223 instead of 1218 (`LANDSCAPE_LAYOUT.credits`). *To decide*: 1218 was measured on real cards ([card-formatting.md](card-formatting.md)), and whether the copyright line moves along.
-
 ## Shading of Night cards with two types
 
 From a user on Reddit:

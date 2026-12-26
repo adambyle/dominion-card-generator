@@ -9,7 +9,7 @@
 //   Trait panels: the name at ≈ 97 px, centered on y ≈ 645
 //   text box x 80–1929, y 895–1189 (Traits: x 155–1873, y 909–1189, side panels at x 33–135 and
 //   1892–1993, y 214–1075); cost coin like the portrait one, centered (136, 140)
-//   credits: bold Times on the bar below the box, baseline ≈ 1218, x 112 … 1906
+//   credits: bold Times on the bar below the box, baseline 1223 (≈ 1218 in print; lower by choice), x 112 … 1906
 
 import { drawScaled } from "./scale";
 import { DEFAULT_TEXT_STYLE, layoutText, type TextBoxStyle } from "../text/layout";
@@ -105,7 +105,7 @@ export const LANDSCAPE_LAYOUT: LandscapeLayout = {
   ribbon: { cx: 1830, cy: 168, angle: Math.PI / 4, maxWidth: 300, ...RIBBON_WORD.event },
   traitPanel: { size: 97, stretch: 1.03, left: 85, right: 1943, cy: 648.5, maxWidth: 800 },
   cost: { cx: 136, cy: 140, d: 141, numberSize: 148.5 },
-  credits: { size: 44, left: 112, right: 1906, baseline: 1218, maxWidth: 820 },
+  credits: { size: 44, left: 112, right: 1906, baseline: 1223, maxWidth: 820 },
   art: { x0: 80, y0: 140, x1: 1935, y1: 896 },
 };
 
@@ -180,8 +180,8 @@ const REGIONS = {
   traitPanel: { x0: 33, y0: 214, x1: 135, y1: 1075 },
   ribbon: { x0: 1680, y0: 46, x1: 1962, y1: 330 },
   cost: { x0: 66, y0: 70, x1: 206, y1: 210 },
-  creditLeft: { x0: 100, y0: 1186, x1: 1000, y1: 1244 },
-  creditRight: { x0: 1010, y0: 1186, x1: 1916, y1: 1244 },
+  creditLeft: { x0: 100, y0: 1191, x1: 1000, y1: 1249 },
+  creditRight: { x0: 1010, y0: 1191, x1: 1916, y1: 1249 },
 };
 
 /** Types with a title size of their own, whatever the set (medians over all their scans). */
@@ -303,7 +303,9 @@ export async function renderLandscape(
   }
 
   ctx.imageSmoothingQuality = "high"; // for the symbols too, with or without an icon
-  const icon = doc.icon ? await drawIcon(ctx, res.icons, doc.icon, t === "way" ? "way" : "landscape", T.icon, (swap ?? t) === "study" && !look && !isOwnIcon(doc.icon)) : undefined;
+  // the icon and the credits go with the lettering of the text box when that is set by hand; an own icon keeps its colors
+  const whiteIcon = doc.textInk ? doc.textInk === "white" : (swap ?? t) === "study" && !look;
+  const icon = doc.icon ? await drawIcon(ctx, res.icons, doc.icon, t === "way" ? "way" : "landscape", T.icon, whiteIcon && !isOwnIcon(doc.icon)) : undefined;
 
   const costAt = ownAnchor(L.cost, T.cost);
   const costBoxes = drawValueRow(ctx, doc.costRow ?? costPieces(doc.cost), costAt, res.symbols, "left", doc.level, doc.symbolSizes);
@@ -314,9 +316,9 @@ export async function renderLandscape(
   const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx, res.symbols, doc.symbolSizes), textStyle) : null;
   if (layout) paintText(ctx, layout, res.symbols, boxFill);
 
-  // credits: bold Times on the bar under the box (white on Prophecies, whose bar is dark, and on Studies)
+  // credits: bold Times on the bar under the box (by themselves white on Prophecies, whose bar is dark, and on Studies)
   const c = L.credits;
-  const creditFill = (look ? !!look.metal && lightness(rgbOf(look.metal)) < 90 : ["prophecy", "study"].includes(swap ?? t)) ? "#fff" : "#000";
+  const creditFill = inkOf(doc.textInk ?? ((look ? !!look.metal && lightness(rgbOf(look.metal)) < 90 : ["prophecy", "study"].includes(swap ?? t)) ? "white" : "black"));
   ctx.fillStyle = creditFill;
   const times = (s: number) => `700 ${s}px "${FONTS.times}"`;
   const leftText = doc.creditLeft ?? (doc.illustrator ? `Illustration: ${doc.illustrator}` : "");

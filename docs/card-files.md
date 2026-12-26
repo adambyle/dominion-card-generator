@@ -59,7 +59,7 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `shape`, `plate` | `portrait` or `landscape`; the frame of a landscape without a type of its own |
 | `color1`, `color2`, `boxStyle` | Colors by hand; an own color is written out with its name and values (`ColorLook`) |
 | `blackBox` | `true` or `false`: Night's black text box, by hand |
-| `titleInk`, `textInk` | `black` or `white` lettering, by hand: title and types, rules text |
+| `titleInk`, `textInk` | `black` or `white` lettering, by hand: title and types, rules text (on landscapes also the credits and a built-in set icon) |
 | `textSize`, `layout` | Sizes and places by hand, as in `EditorDoc` |
 | `symbols` | The user's own symbols, by the name the texts have for them: `{ "pearl": { file, name, holdsNumber, size } }` |
 | `typeColors` | Colors the set gives the card's types: a built-in color's name, or an own one written out. Not in a set's cards, as `set.json` has them |
