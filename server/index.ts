@@ -29,6 +29,7 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["POST", /^sets\/([^/]+)$/, sets.saveSet],
   ["DELETE", /^sets\/([^/]+)$/, sets.deleteSet],
   ["POST", /^sets\/([^/]+)\/restore$/, sets.restoreSet],
+  ["GET", /^sets\/([^/]+)\/storage$/, sets.storageOf],
   ["POST", /^pictures$/, pictures.missingPictures],
   ["PUT", /^pictures\/([^/]+)$/, pictures.putPicture],
   ["GET", /^pictures\/([^/]+)$/, pictures.getPicture],

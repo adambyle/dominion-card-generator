@@ -46,7 +46,7 @@ type Cell = Node | string | null;
 
 /** A table whose rows are all one height. It is built again when what it shows has changed; the keyboard stays where
  *  it was (by `data-key`). */
-class Table {
+export class Table {
   private readonly body = h("tbody");
   readonly el: HTMLElement;
   private drawn = "";
@@ -127,7 +127,9 @@ function menuField(key: string, label: string, value: string, options: [value: s
   return sel;
 }
 
-const thumb = (src: string) => h("img", { className: "thumb", src: src || "data:,", alt: "", draggable: false });
+/** An empty picture: without one, browsers draw the frame of a broken one. */
+const NOTHING = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E";
+export const thumb = (src: string) => h("img", { className: "thumb", src: src || NOTHING, alt: "", draggable: false });
 
 export class StylePage {
   readonly el = h("div", { className: "set-page style" });

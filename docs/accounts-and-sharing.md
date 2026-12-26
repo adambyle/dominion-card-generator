@@ -22,7 +22,7 @@ unchecked is listed under [to check first](#to-check-first).
 | 1 | Free plan, or Workers Paid ($5 a month for the whole Cloudflare account)? | **Decided: free to start.** Moving up when a limit gets close is a purchase and one variable ([setup.md](setup.md#d-moving-to-the-paid-plan)) |
 | 2 | Email needs a domain to send from; `pages.dev` can't be one. Buy a neutral domain, use `adambyle.net`, or start without email? | Start without. Google accounts bring a verified address; add email with collaboration, which is what needs it |
 | 3 | May email also reset a forgotten password? The request allows email for verification and collaboration invites only | Yes, once there is email. Until then: a recovery code, or Google |
-| 4 | Storage for each user | 100 MB, and 20 MB until the account has a verified address |
+| 4 | Storage for each user | **Decided: 100 MB for everyone** |
 | 5 | Two people in the same text box at once | One types, the other sees it ([collaboration](#collaboration-a-later-phase)) |
 
 ## Email (not built)

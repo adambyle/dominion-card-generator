@@ -12,7 +12,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Left**: the current set (its button opens [another set](#sets-and-folders)), its cards (drag to reorder;
   the small picture shows its colors and lies flat for landscapes), and below them the open card's
   **Versions** and undo **History**.
-- **Above the middle**, a strip that is always there (`src/app/views.ts`) chooses what the middle shows: **Card**, the card with its [**Rules**](#rules), or the set as [**All cards**](#all-cards), [**Style**](#style) or [**Print**](#print).
+- **Above the middle**, a strip that is always there (`src/app/views.ts`) chooses what the middle shows: **Card**, the card with its [**Rules**](#rules), or the set as [**All cards**](#all-cards), [**Style**](#style), [**Print**](#print) or [**Cloud**](server.md#the-cloud-view-and-pictures).
   At its right are the controls of that view: zoom, or how the cards are shown. The properties pane goes with the view too.
 - **Middle**: the card, and in Rules its text on the right half. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
   button (or Space while not typing) drags the view.

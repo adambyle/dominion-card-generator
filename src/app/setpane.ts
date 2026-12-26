@@ -1,5 +1,5 @@
 // The properties pane beside the views of the set: in All cards what the check finds and the set in numbers, in Style the set icon
-// and what new cards start with, in Print the usual numbers and backs.
+// and what new cards start with, in Print the usual numbers and backs, in Cloud what to know about it.
 
 import { chars, plain, SET_ICONS } from "../editor/model";
 import { MAX_COPIES } from "../library/clean";
@@ -33,6 +33,7 @@ export interface SetPaneActions {
 export function inspectSet(tab: Tab, set: SetRecord, ownTypes: ReadonlyMap<string, number>, cards: readonly CardRecord[], icons: [string, string][], act: SetPaneActions): Section[] {
   if (tab === "style") return styleSections(set, cards, icons, act);
   if (tab === "print") return printSections(set, ownTypes, act);
+  if (tab === "cloud") return CLOUD;
   const out: Section[] = [];
   if (!cards.length) out.push({ title: "Set", controls: [{ id: "set.empty", type: "note", text: "This set has no cards yet." }] });
   if (cards.length) {
@@ -52,6 +53,18 @@ export function inspectSet(tab: Tab, set: SetRecord, ownTypes: ReadonlyMap<strin
   }
   return out;
 }
+
+const note = (id: string, text: string): Control => ({ id: `cloud.${id}`, type: "note", text });
+const CLOUD: Section[] = [
+  { title: "Good to know", controls: [
+    note("works", "Cards are always saved in this browser first. Without a connection you can go on, and the cloud catches up later."),
+    note("versions", "Saved versions of a card, folders and what you deleted are kept only on each computer."),
+  ] },
+  { title: "Set files", controls: [
+    note("backup", "A set file (File → Save set to file) holds the whole set with the pictures that are in this browser. It is the best backup of a set whose pictures aren’t in the cloud."),
+    note("replace", "Opening a file in place of a set changes it on all your computers. Whether its pictures are in the cloud stays as it is."),
+  ] },
+];
 
 function styleSections(set: SetRecord, cards: readonly CardRecord[], icons: [string, string][], act: SetPaneActions): Section[] {
   const d = set.defaults ?? {}, has = Object.keys(d).some((k) => k !== "icon");

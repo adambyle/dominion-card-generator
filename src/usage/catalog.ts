@@ -21,7 +21,7 @@ const COMMANDS = [
   "back-shadow", "back-dominion", "back-set", "back-own", "back-self", "back-card", "show-sides", "choose-set-back", "remove-set-back",
   "adjust-color", "keep-color", "cancel-color", "delete-color", "use-defaults",
   // the window
-  "zoom-fit", "zoom-to", "zoom-in", "zoom-out", "panes", "switch-view", "view-rules", "view-style", "view-print", "search", "all-preferences-on",
+  "zoom-fit", "zoom-to", "zoom-in", "zoom-out", "panes", "switch-view", "view-rules", "view-style", "view-print", "view-cloud", "search", "all-preferences-on",
   "getting-started", "how-to", "export-guide", "print-guide", "report-problem", "disclosure",
 ] as const;
 
@@ -57,7 +57,7 @@ const TILINGS = ["1x1", "1x2", "1x3", "1x4", "1x5", "1x6", "2x1", "2x2", "2x3", 
 /** Each event with its values, and for some what more there is to a value. */
 export const CATALOG = {
   visit: { value: ["app", "about", "privacy"] },
-  view: { value: ["card", "rules", "cards", "style", "print"] },
+  view: { value: ["card", "rules", "cards", "style", "print", "cloud"] },
   edit: { value: ["title", "types", "cost", "text", "corner", "credits", "scroll", "icon", "art", "rules"] },
   /** `more`: the menu it was in, or how else it was started. */
   command: { value: COMMANDS, more: [...MENUS, "pane", "key", "button", "search"] },
@@ -79,7 +79,7 @@ export const CATALOG = {
   /** The open set at the first edit. */
   set: { value: ["cards", "landscapes", "with-art", "own-colors", "type-colors", "own-symbols", "own-icons", "own-backs", "linked", "with-rules", "moved-by-hand", "own-sizes"], more: RANGES },
   library: { value: ["sets", "folders", "cards"], more: RANGES },
-  cloud: { value: ["signup", "login", "keep-set", "release-set", "conflict", "quota-full"] },
+  cloud: { value: ["signup", "login", "keep-set", "release-set", "conflict", "quota-full", "pictures-on", "pictures-off"] },
   error: { value: ["draw", "export", "copy", "save", "open-file", "cloud", "other"] },
   /** Once in a visit: how long until then. `finish`: an export, a copied image, a print or a saved file. */
   first: { value: ["edit", "finish"], more: ["under-1m", "1-5m", "5-20m", "longer"] },

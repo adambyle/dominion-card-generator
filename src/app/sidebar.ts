@@ -12,8 +12,8 @@ import { h, icon, iconButton } from "./ui";
 
 export interface SidebarState {
   setName: string;
-  /** Whether the set is in the cloud; null where there are no accounts. */
-  inCloud: boolean | null;
+  /** What of the set is in the cloud; null where there are no accounts. */
+  inCloud: "nothing" | "all" | "cards" | null;
   cards: CardRecord[];
   openId: string;
   /** The open card as it is now (it may not be saved yet). */
@@ -32,6 +32,7 @@ export interface SidebarActions {
   newCard(): void;
   /** Keeps the set in the cloud. */
   keep(): void;
+  showCloud(): void;
   /** For the list as a whole. */
   listMenu(at: { x: number; y: number }): void;
   openCard(id: string): void;
@@ -145,7 +146,7 @@ export class Sidebar {
     if (this.keys.place !== String(state.inCloud)) {
       this.keys.place = String(state.inCloud);
       this.place.hidden = state.inCloud === null;
-      this.place.replaceChildren(state.inCloud ? h("span", { title: "Open it on any computer where you log in" }, icon("cloud"), "In the cloud")
+      this.place.replaceChildren(state.inCloud !== "nothing" ? h("button", { className: "there", title: "What of the set is in the cloud, and what it takes up", onclick: () => this.act.showCloud() }, icon("cloud"), state.inCloud === "all" ? "In the cloud" : "In the cloud, without pictures")
         : h("button", { title: "This set is only in this browser. In the cloud you can work on it from any computer.", onclick: () => this.act.keep() }, icon("cloud"), "Keep in the cloud"));
     }
     const ck = JSON.stringify([state.setName, state.openId, rows]);

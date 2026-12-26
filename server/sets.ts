@@ -77,12 +77,15 @@ export async function saveSet(c: Context, id: string): Promise<Response> {
   const sent = isRaw(b.set) && doc ? { base: base(b.set.base), doc: store(doc) } : null;
   for (let attempt = 0; attempt < 4; attempt++) {
     const done = await trySave(c, u.id, quotaOf(u), id, sent, cards, b.create === true);
-    if (done) return json(done);
+    if (done) {
+      if (doc?.noPictures && done.set !== null) await dropPictures(c, u.id, id);
+      return json(done);
+    }
   }
   throw new Fail(503, "busy", "The set is being changed by many at once. Try again.");
 }
 
-async function trySave(c: Context, owner: string, quota: number, id: string, sent: { base: number; doc: string } | null, cards: Incoming[], create: boolean): Promise<object | null> {
+async function trySave(c: Context, owner: string, quota: number, id: string, sent: { base: number; doc: string } | null, cards: Incoming[], create: boolean): Promise<{ set: number | null } | null> {
   const [s, r] = await c.db.batch([
     c.db.prepare("SELECT doc, seq, doc_seq, bytes, count, deleted FROM sets WHERE owner = ? AND id = ?").bind(owner, id),
     c.db.prepare("SELECT id, doc, seq, bytes FROM cards WHERE owner = ? AND set_id = ? AND id IN (SELECT value FROM json_each(?))").bind(owner, id, JSON.stringify(cards.map((x) => x.id))),
@@ -167,6 +170,34 @@ export async function restoreSet(c: Context, id: string): Promise<Response> {
   return json({});
 }
 
+/** The pictures of a set (?1 the owner, ?2 the set), and those that keep a picture in the cloud: all sets but the ones whose
+ *  pictures stay in the browser. Deleted sets count, as they can come back. */
+const OF_SET = `SELECT p.value FROM cards, json_each(cards.pics) p WHERE cards.owner = ?1 AND cards.set_id = ?2 UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1 AND sets.id = ?2`;
+const IN_USE = `SELECT p.value FROM cards, json_each(cards.pics) p WHERE cards.owner = ?1 AND cards.set_id NOT IN (SELECT id FROM sets WHERE owner = ?1 AND json_extract(doc, '$.noPictures'))
+  UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1 AND json_extract(sets.doc, '$.noPictures') IS NULL`;
+
+const removeFiles = async (c: Context, owner: string, hashes: string[]): Promise<void> => {
+  for (let i = 0; i < hashes.length; i += 1000) await c.pictures.delete(hashes.slice(i, i + 1000).map((h) => `${owner}/${h}`));
+};
+
+/** Deletes the pictures of a set that is to be here without them, but not those that other sets show too. */
+async function dropPictures(c: Context, owner: string, id: string): Promise<void> {
+  const { results } = await c.db.prepare(`DELETE FROM pictures WHERE owner = ?1 AND hash IN (${OF_SET}) AND hash NOT IN (${IN_USE}) RETURNING hash`).bind(owner, id).all<{ hash: string }>();
+  await removeFiles(c, owner, results.map((p) => p.hash));
+}
+
+/** What a set takes up: its cards, and each picture that is here. */
+export async function storageOf(c: Context, id: string): Promise<Response> {
+  const u = me(c);
+  const [s, p] = await c.db.batch([
+    c.db.prepare("SELECT bytes FROM sets WHERE owner = ? AND id = ? AND deleted IS NULL").bind(u.id, id),
+    c.db.prepare(`SELECT hash AS id, bytes FROM pictures WHERE owner = ?1 AND hash IN (${OF_SET})`).bind(u.id, id),
+  ]);
+  const set = s!.results[0] as unknown as { bytes: number } | undefined;
+  if (!set) throw gone();
+  return json({ cards: set.bytes, pictures: p!.results, usage: await usage(c, u.id), quota: quotaOf(u) });
+}
+
 /** Lets go of what a user no longer needs, once a day: sets deleted long ago, and pictures nothing uses. Also of what the
  *  site as a whole has no use for any more. */
 export async function tidy(c: Context, owner: string): Promise<void> {
@@ -180,7 +211,6 @@ export async function tidy(c: Context, owner: string): Promise<void> {
     c.db.prepare("DELETE FROM events WHERE time < ?").bind(c.now - LIMITS.eventDays * DAY),
   ]);
   // a new picture may come before the card that shows it
-  const { results } = await c.db.prepare(`DELETE FROM pictures WHERE owner = ?1 AND created < ?2 AND hash NOT IN (
-    SELECT p.value FROM cards, json_each(cards.pics) p WHERE cards.owner = ?1 UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1) RETURNING hash`).bind(owner, c.now - DAY).all<{ hash: string }>();
-  for (let i = 0; i < results.length; i += 1000) await c.pictures.delete(results.slice(i, i + 1000).map((p) => `${owner}/${p.hash}`));
+  const { results } = await c.db.prepare(`DELETE FROM pictures WHERE owner = ?1 AND created < ?2 AND hash NOT IN (${IN_USE}) RETURNING hash`).bind(owner, c.now - DAY).all<{ hash: string }>();
+  await removeFiles(c, owner, results.map((p) => p.hash));
 }

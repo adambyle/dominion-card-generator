@@ -155,7 +155,7 @@ describe("Google", () => {
     const { s, answer } = server(), b = s.browser(), who = { sub: "42", email: "a@example.com", email_verified: true };
     expect(await comeBack(b, who, answer)).toBe("/?google=new");
     expect((await b.call("POST", "google/signup", { name: "Ada" })).status).toBe(200);
-    expect(await b.call("GET", "me")).toMatchObject({ user: { name: "Ada", google: true, password: false, quota: LIMITS.verifiedQuota } });
+    expect(await b.call("GET", "me")).toMatchObject({ user: { name: "Ada", google: true, password: false, quota: LIMITS.quota } });
     expect((await b.call("POST", "google/remove", {})).code).toBe("password");
     const again = s.browser();
     expect(await comeBack(again, who, answer)).toBe("/?google=in");

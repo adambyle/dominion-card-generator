@@ -81,6 +81,10 @@ async function write(lib: Library, { sets: [set], cards, versions }: Bundle, for
   return new Blob([JSON.stringify(file)], { type: "application/json" });
 }
 
+/** The id of a library picture, which is the sum of its bytes: the same everywhere. So a reference to one that didn't come
+ *  along is kept. It may be here already, or in the browser the set is from (Library.lacking). */
+const isPicture = (id: string): boolean => /^[0-9a-f]{64}$/.test(id);
+
 const str = (v: unknown, or: string) => (typeof v === "string" && v ? v : or);
 const time = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Date.now());
 
@@ -133,7 +137,7 @@ async function read(text: string, format: SetFile["format"], what: string, asCop
     }
   }
   const now = Date.now();
-  const parts = cleanSetParts({ ...f.set }, (id) => art.has(id));
+  const parts = cleanSetParts({ ...f.set }, (id) => art.has(id) || isPicture(id));
   return { bundle: { sets: [{ id: setId, name: str(f.set.name, "Untitled set"), created: asCopy ? now : time(f.set.created), modified: now, ...parts }], cards, versions }, art };
 }
 
@@ -150,33 +154,40 @@ export function takeSymbols(doc: EditorDoc, idOf: (id: string) => string | undef
   if (doc.rules) setRules(doc, swap(doc.rules));
 }
 
-/** Adds a read set to the library. Art ids are recomputed, so a file can't replace other art; and a card
+/** Adds a read set to the library. Art ids are recomputed, so a file can't replace other art; one without its
+ *  picture in the file stays as it is. And a card
  *  that is in another set by now stays there, so the file's gets a new id. `ready` runs once the art is
  *  stored, before the cards are added: art is what may not fit in the browser's storage. */
 export async function importSet(lib: Library, { bundle, art }: ReadSet, ready?: () => Promise<unknown>): Promise<void> {
   const ids = new Map<string, string>();
   for (const [id, blob] of art) ids.set(id, await lib.addArt(blob));
+  const idOf = (id: string): string | undefined => ids.get(id) ?? (isPicture(id) ? id : undefined);
   const iconIn = (key: string) => {
-    const id = ownIconId(key);
-    return id === undefined ? key : ids.has(id) ? ownIconKey(ids.get(id)!) : "";
+    const own = ownIconId(key), id = own && idOf(own);
+    return own === undefined ? key : id ? ownIconKey(id) : "";
   };
   for (const { doc } of [...bundle.cards, ...bundle.versions]) {
     doc.icon = iconIn(doc.icon);
-    takeSymbols(doc, (id) => ids.get(id));
+    takeSymbols(doc, idOf);
     const back = backPicture(doc);
     if (back) {
-      const id = ids.get(back);
+      const id = idOf(back);
       if (id) doc.back = id;
       else delete doc.back;
     }
     if (!doc.art) continue;
-    const id = ids.get(doc.art.id);
+    const id = idOf(doc.art.id);
     if (id) doc.art.id = id;
     else delete doc.art;
   }
   for (const s of bundle.sets) {
-    for (const i of [...(s.icons ?? []), ...(s.symbols ?? [])]) i.id = ids.get(i.id)!;
-    for (const k of ["portrait", "landscape"] as const) if (s.backs?.[k]) s.backs[k] = ids.get(s.backs[k]);
+    for (const k of ["icons", "symbols"] as const) {
+      const list = s[k]?.filter((i) => idOf(i.id));
+      for (const i of list ?? []) i.id = idOf(i.id)!;
+      if (list?.length) Object.assign(s, { [k]: list });
+      else delete s[k];
+    }
+    for (const k of ["portrait", "landscape"] as const) if (s.backs?.[k]) s.backs[k] = idOf(s.backs[k]);
     if (s.defaults?.icon) s.defaults.icon = iconIn(s.defaults.icon);
   }
   await ready?.();

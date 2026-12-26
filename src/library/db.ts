@@ -12,6 +12,7 @@ export interface Write {
 export interface Store {
   all<T>(store: StoreName): Promise<T[]>;
   get<T>(store: StoreName, id: string): Promise<T | undefined>;
+  has(store: StoreName, id: string): Promise<boolean>;
   write(w: Write): Promise<void>;
 }
 
@@ -36,6 +37,7 @@ export async function openStore(replaced: () => void = () => {}, name = "dcg"): 
   return {
     all: <T>(s: StoreName) => done(read(s).getAll()) as Promise<T[]>,
     get: <T>(s: StoreName, id: string) => done(read(s).get(id)) as Promise<T | undefined>,
+    has: async (s, id) => (await done(read(s).count(id))) > 0,
     write: ({ put = [], del = [] }) => new Promise<void>((ok, fail) => {
       const names = [...new Set([...put, ...del].map(([s]) => s))];
       if (!names.length) return ok();
@@ -53,6 +55,7 @@ export function memoryStore(): Store {
   return {
     all: async <T>(s: StoreName) => [...data.get(s)!.values()] as T[],
     get: async <T>(s: StoreName, id: string) => data.get(s)!.get(id) as T | undefined,
+    has: async (s, id) => data.get(s)!.has(id),
     write: async ({ put = [], del = [] }) => {
       for (const [s, r] of put) data.get(s)!.set(r.id, r);
       for (const [s, id] of del) data.get(s)!.delete(id);

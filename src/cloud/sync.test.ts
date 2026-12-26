@@ -3,6 +3,7 @@ import { testServer, testUser, type TestServer } from "../../server/testing";
 import { chars, newDoc, ownIconKey, type EditorDoc } from "../editor/model";
 import { memoryStore } from "../library/db";
 import { cardName, Library } from "../library/library";
+import { importSet, readSetFile, writeSetFile } from "../library/setfile";
 import { makeApi, type Api } from "./api";
 import { passwordKey, passwordProblem } from "./password";
 import { arrangeBy, Cloud, CONFLICT_NAME, sumOf } from "./sync";
@@ -16,16 +17,16 @@ type Browser = Awaited<ReturnType<typeof testUser>>;
 /** A computer: a library of its own, and the app's part in syncing. */
 async function computer(b: Pick<Browser, "fetch">, shrink: (b: Blob) => Promise<Blob | null> = async () => null) {
   // structured clones, as IndexedDB gives
-  const inner = memoryStore(), store: typeof inner = { all: async (n) => structuredClone(await inner.all(n)) as never, get: inner.get, write: async (w) => inner.write({ ...w, put: w.put?.map(([n, r]) => [n, n === "blobs" ? r : structuredClone(r)]) }) };
+  const inner = memoryStore(), store: typeof inner = { all: async (n) => structuredClone(await inner.all(n)) as never, get: inner.get, has: inner.has, write: async (w) => inner.write({ ...w, put: w.put?.map(([n, r]) => [n, n === "blobs" ? r : structuredClone(r)]) }) };
   const lib = new Library(store);
   await lib.load();
-  const told = { conflicts: [] as string[], removed: [] as string[], calls: 0 };
+  const told = { conflicts: [] as string[], removed: [] as string[], calls: 0, pictures: 0 };
   const real = makeApi((p, i) => {
     told.calls++;
     return down ? Promise.reject(new TypeError("no network")) : b.fetch(p, i);
   });
   const api: Api = { ...real };
-  const cloud = new Cloud(lib, api, { fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: (c) => told.conflicts.push(...c), removed: (n) => told.removed.push(n), shrink });
+  const cloud = new Cloud(lib, api, { fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: (c) => told.conflicts.push(...c), removed: (n) => told.removed.push(n), pictures: () => told.pictures++, shrink });
   await cloud.start();
   const names = (id: string) => lib.cardsOf(id).map((c) => cardName(c.doc)).join(" ");
   const find = (id: string, title: string) => lib.cardsOf(id).find((c) => cardName(c.doc) === title)!.id;
@@ -260,6 +261,162 @@ describe("sets in the cloud", () => {
     expect(one.lib.card(card.id)!.doc.art).toEqual({ id: small, zoom: 2 });
     expect(one.lib.set(id)!.backs).toEqual({ portrait: small });
     expect([...s.files.keys()].map((k) => k.split("/")[1])).toEqual([small]);
+  });
+
+  describe("without their pictures", () => {
+    const files = () => [...s.files.keys()].map((k) => k.split("/")[1]);
+    /** A set with art on one computer, in the cloud with or without pictures, and on another. */
+    async function withArt(on: boolean) {
+      const b = await testUser(s, "Ada"), one = await computer(b), other = await computer(b), { id } = await one.lib.addSet("Court");
+      const art = await one.lib.addArt(png(1)), icon = await one.lib.addArt(png(2));
+      await one.lib.addIcon(id, { id: icon, name: "Crown" });
+      const card = (await one.lib.addCard(id, doc("A", { art: { id: art, zoom: 2 }, icon: ownIconKey(icon) }))).id;
+      if (!on) await one.lib.updateSet(id, { noPictures: true });
+      await one.cloud.keep(id);
+      await other.cloud.sync();
+      await other.cloud.download(id);
+      return { b, one, other, id, card, art, icon };
+    }
+
+    it("the cards come, the pictures stay, and edits elsewhere keep them", async () => {
+      const { one, other, id, card, art, icon } = await withArt(false);
+      expect(files()).toEqual([]);
+      expect(other.lib.set(id)!.noPictures).toBe(true);
+      expect((await other.lib.lacking(id)).sort()).toEqual([art, icon].sort());
+      await other.lib.saveDoc(card, { ...other.lib.card(card)!.doc, title: chars("B") });
+      await other.cloud.sync(false);
+      await one.cloud.sync();
+      expect(one.lib.card(card)!.doc).toMatchObject({ title: chars("B"), art: { id: art, zoom: 2 }, icon: ownIconKey(icon) });
+      expect(await one.lib.lacking(id)).toEqual([]);
+      expect(files()).toEqual([]);
+      one.told.calls = other.told.calls = 0;
+      await Promise.all([one.cloud.sync(), other.cloud.sync()]);
+      expect([one.told.calls, other.told.calls]).toEqual([1, 1]);
+    });
+
+    it("turned off: they leave the cloud at once, but not what another set shows", async () => {
+      const { one, other, id, card, art, icon } = await withArt(true), { id: second } = await one.lib.addSet("Second");
+      await one.lib.addCard(second, doc("X", { art: { id: icon } }));
+      await one.cloud.keep(second);
+      expect(files().sort()).toEqual([art, icon].sort());
+      await other.cloud.setPictures(id, false);
+      expect(files()).toEqual([icon]);
+      expect(await other.cloud.storage(id)).toMatchObject({ pictures: [{ id: icon, bytes: 9 }], quota: 100e6 });
+      await one.cloud.sync();
+      expect(one.lib.set(id)!.noPictures).toBe(true);
+      for (const c of [one, other]) expect(await c.lib.lacking(id)).toEqual([]);
+      // a new picture stays where it was made
+      const more = await one.lib.addArt(png(3));
+      await one.lib.saveDoc(card, doc("A", { art: { id: more } }));
+      await one.cloud.sync(false);
+      await other.cloud.sync();
+      expect(files()).toEqual([icon]);
+      expect(await other.lib.lacking(id)).toEqual([more]);
+    });
+
+    it("turning off first gets what this computer lacks", async () => {
+      const { other, id, art } = await withArt(true);
+      await other.lib.store.write({ del: [["blobs", art]] });
+      expect(await other.lib.lacking(id)).toEqual([art]);
+      await other.cloud.setPictures(id, false);
+      expect(await other.lib.lacking(id)).toEqual([]);
+      expect(files()).toEqual([]);
+    });
+
+    it("turned on, by a computer without them: the one that has them sends them, and the other gets them", async () => {
+      const { one, other, id, art, icon } = await withArt(false);
+      await other.cloud.setPictures(id, true);
+      expect(files()).toEqual([]);
+      await one.cloud.sync();
+      expect(files().sort()).toEqual([art, icon].sort());
+      expect(one.cloud.stateOf(id)).toBe("saved");
+      await other.cloud.sync();
+      expect(await other.lib.lacking(id)).toEqual([]);
+      expect(other.told.pictures).toBe(1);
+      // off and on again where they are
+      await one.cloud.setPictures(id, false);
+      expect(files()).toEqual([]);
+      await one.cloud.setPictures(id, true);
+      expect(files().sort()).toEqual([art, icon].sort());
+    });
+
+    it("a picture that was deleted here comes again with its set", async () => {
+      const { b, other, id, art, icon } = await withArt(true);
+      expect(await other.lib.hasArt(art)).toBe(true);
+      await other.cloud.leave();
+      await other.lib.collectArt(Date.now() + 1);
+      expect(await other.lib.hasArt(art)).toBe(false);
+      for (const [k, v] of (await login()).cookies) b.cookies.set(k, v);
+      await other.cloud.enter();
+      await other.cloud.download(id);
+      expect(await other.lib.lacking(id)).toEqual([]);
+      expect(await other.lib.hasArt(icon)).toBe(true);
+    });
+
+    it("no room when turned on: it goes on when there is", async () => {
+      const { one, id } = await withArt(false);
+      s.db.sql.exec("UPDATE users SET quota = 0");
+      await expect(one.cloud.setPictures(id, true)).rejects.toThrow("full");
+      expect(one.cloud.stateOf(id)).toBe("waiting");
+      s.db.sql.exec("UPDATE users SET quota = NULL");
+      await one.cloud.sync(false);
+      expect(files()).toHaveLength(2);
+      expect(one.cloud.stateOf(id)).toBe("saved");
+    });
+
+    it("a card moved into a set with pictures, where its picture isn't, gets it from the computer that has it", async () => {
+      const { one, other, card, art, icon } = await withArt(false), { id: to } = await one.lib.addSet("Full");
+      await one.cloud.keep(to);
+      await other.cloud.sync();
+      await other.cloud.download(to);
+      await other.lib.moveCards([card], to);
+      await other.cloud.sync(false);
+      expect(files()).toEqual([]);
+      await one.cloud.sync();
+      expect(files().sort()).toEqual([art, icon].sort());
+      await other.cloud.sync();
+      expect(await other.lib.lacking(to)).toEqual([]);
+    });
+
+    it("a file made where the pictures aren't, opened in place of the set: nobody loses them", async () => {
+      const { one, other, id, card, art, icon } = await withArt(false);
+      const text = await (await writeSetFile(other.lib, id)).text();
+      for (const c of [other, one]) {
+        const read = await readSetFile(text);
+        await c.cloud.still(async () => {
+          read.bundle.sets[0]!.noPictures = c.lib.set(id)!.noPictures;
+          await importSet(c.lib, read, () => c.lib.trashSet(id));
+        });
+        await c.cloud.sync();
+      }
+      await other.cloud.sync();
+      for (const c of [one, other]) {
+        expect(c.lib.card(card)!.doc).toMatchObject({ art: { id: art }, icon: ownIconKey(icon) });
+        expect(c.lib.set(id)).toMatchObject({ noPictures: true, icons: [{ id: icon, name: "Crown" }] });
+      }
+      expect(await one.lib.lacking(id)).toEqual([]);
+      expect(await other.lib.lacking(id)).toHaveLength(2);
+      // a file from where they are brings them
+      const whole = await readSetFile(await (await writeSetFile(one.lib, id)).text());
+      await importSet(other.lib, whole, () => other.lib.trashSet(id));
+      expect(await other.lib.lacking(id)).toEqual([]);
+      expect(files()).toEqual([]);
+    });
+  });
+
+  it("a set is never deleted while a file takes its place", async () => {
+    const { id, one, other } = await two(), read = await readSetFile(await (await writeSetFile(one.lib, id)).text());
+    let syncing: Promise<unknown> = Promise.resolve();
+    await one.cloud.still(async () => {
+      await one.lib.trashSet(id);
+      syncing = one.cloud.sync(false); // it has to wait
+      await new Promise((ok) => setTimeout(ok, 20));
+      await importSet(one.lib, read);
+    });
+    await syncing;
+    await other.cloud.sync();
+    expect(other.told.removed).toEqual([]);
+    expect(other.names(id)).toBe("A B C");
   });
 
   it("logging out leaves only the sets of this computer", async () => {

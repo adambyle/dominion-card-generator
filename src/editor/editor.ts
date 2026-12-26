@@ -113,6 +113,8 @@ export interface EditorHost {
   pickArt(): void;
   pasteArt(data: DataTransfer): boolean;
   hasArt(): boolean;
+  /** The card has art, but the picture isn't in this browser. */
+  artAway(): boolean;
   /** A right-click on the card, or the menu key; what it is about is selected by then. */
   menu(at: { x: number; y: number }): void;
 }
@@ -1816,14 +1818,15 @@ export class Editor {
       ctx.restore();
     }
     // no art: the words "No art", title-sized
-    if (!this.host.hasArt()) {
+    const away = this.host.artAway();
+    if (away || !this.host.hasArt()) {
       const r = info.art;
       ctx.save();
-      ctx.font = `700 99px "${FONTS.trajan}"`;
-      ctx.fillStyle = "rgba(255,255,255,0.16)";
+      ctx.font = `700 ${away ? 48 : 99}px "${FONTS.trajan}"`;
+      ctx.fillStyle = `rgba(255,255,255,${away ? 0.4 : 0.16})`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("No art", (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
+      ctx.fillText(away ? "Art is in another browser" : "No art", (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
       ctx.restore();
     }
     // empty cost: a faint grey coin
