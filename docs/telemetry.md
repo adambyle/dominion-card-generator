@@ -1,6 +1,6 @@
 # Usage statistics
 
-**Live since 2026-12-26 (UTC).** The dashboard and the weekly task are still to come ([order of work](#order-of-work)). What the app counts about its own use, where that goes, the dashboard, and how a Claude agent reads it for a regular summary.
+**Live since 2026-12-26 (UTC).** The weekly task is still to come ([order of work](#order-of-work)). What the app counts about its own use, where that goes, the dashboard, and how a Claude agent reads it for a regular summary.
 Cloudflare's and Claude's documentation were read on 2026-12-25; what they leave open is under [to check first](#to-check-first).
 
 ## Requirements
@@ -178,16 +178,15 @@ One function makes the report, from `usage_days`; the dashboard and the agent ge
 
 ### The dashboard
 
-**Not built**; it comes with the accounts step ([backlog.md](backlog.md)). A **Usage** part of `/admin`, above the users, for admins only, with a link in the account window of an admin. In the look of that page: plain tables, no chart library.
+The **Usage** part of [`/admin`](server.md#admin-page), above the rest (`src/admin/usage.ts`), for admins only; the account window of an admin has a link to the page. `GET /api/admin/usage?days=7` checks the login and the role,
+then gives the same report as above, so it needs no key and always has the same numbers as Claude. It works only while accounts are open, as nobody can log in before.
 
-1. The period: 7, 30 or 90 days, always against the one before.
-2. Visits, edited, finished, as numbers with the change, and a line for each by day. New versions are marked on the days.
-3. From visit to result: visit → edited → finished, with the share that goes on.
-4. Features, one row each: visits, share of visits, uses, change. Sorted by visits, can be searched; a click shows the days and what goes with it. Then the unused ones.
-5. New and returning visits; how large sets are, and how many use each kind of own thing.
-6. Where visits come from, countries, browsers, widths. Errors by place and version.
-
-Until accounts open nobody can log in there, so the agent's report is the only view. That is enough for a start.
+1. The period: 7, 30 or 90 days, always beside the one before. *Include today* adds the current day (UTC).
+2. Visits, with an edit, with a finished card: number, share of visits, change. Under 30, no shares and no percentages are given.
+3. The three by day in one chart, drawn without a library, with new versions marked; the same as a table.
+4. Errors, if there were any.
+5. Features: visits, share, uses, visits before. They can be searched; a click shows the days (`GET /api/admin/usage/days`, finished days only). Then what was not used at all.
+6. When visitors were last here, where they come from, countries, languages, browsers, systems, widths; how large sets are and what they use; versions.
 
 ### For the Claude agent
 
@@ -200,7 +199,7 @@ The same two questions are offered in two ways, both read-only, both with one ke
 
 - The connector is Streamable HTTP without sessions: `initialize`, `tools/list` and `tools/call` as JSON. That is small enough to write without a dependency, as the rest of the server is.
 - **The key** is the secret `USAGE_KEY`, 32 random bytes, compared in constant time. It opens nothing but these totals: no accounts, no sets, no writing. A new value ends the old one.
-  Without the secret, the addresses answer 404; with a wrong key 401. An admin's login is to work for the plain requests too, once there is the dashboard. Never put the key into the task's text.
+  Without the secret, the addresses answer 404; with a wrong key 401. Never put the key into the task's text.
 - **The answers contain only words from the catalog**, numbers, dates and two-letter codes. Anyone can send messages to `/api/usage`, and this way nobody can use them to write instructions that the agent then reads. This is why
   `from` is a fixed list and not the linking site's name. It must stay so.
 - Answers stay under 20,000 characters: at most 60 features, and a note when some were left out.
@@ -233,13 +232,13 @@ Not legal advice.
 
 ## What the site says
 
-`privacy.html` says what is counted and what the cookie holds, for everyone, before the part on accounts; `about.html` says it in one sentence. Both say that accounts aren't open yet. The Privacy link in the app always shows.
-**When something else is counted, or accounts open, these texts change in the same release.**
+`privacy.html` says what is counted and what the cookie holds, for everyone, before the part on accounts; `about.html` says it in one sentence. The Privacy link in the app always shows.
+**When something else is counted, these texts change in the same release.**
 
 ## Tests
 
 `src/usage/usage.test.ts`: the catalog, the names, a visit and its limits, what the server's failures do (nothing), the ranges of a set. `server/usage.test.ts`: bad messages, another `Origin`, counting turned off, the cookie, the report from known and sampled points,
-days filled once, the key, the connector. The stand-in for Analytics Engine there adds up the written points itself; the SQL was tried against the real one.
+days filled once, the key, the connector, the dashboard's routes. The stand-in for Analytics Engine there adds up the written points itself; the SQL was tried against the real one.
 
 By hand after larger changes, with `VITE_COUNT=1`: make a card with a rare word in its title, text, set name and art link, use the menus, and look for the word in all requests to `/api/usage`. It must not be there, and the login cookie must be in none but `/api/usage/visit`.
 
@@ -248,7 +247,6 @@ By hand after larger changes, with `VITE_COUNT=1`: make a card with a rare word 
 | | Step | Done when |
 |---|---|---|
 | 1 | The weekly task, which the user sets up in Claude Duet | Its first summary has arrived and its numbers match Cloudflare's |
-| 2 | The dashboard on `/admin`, with the accounts step | The owner sees the same numbers there as in the agent's report |
 
 What the owner has to set is in [setup.md](setup.md#b-usage-statistics).
 

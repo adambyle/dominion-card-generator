@@ -317,7 +317,7 @@ describe("pictures", () => {
 describe("the admin page", () => {
   it("is for admins", async () => {
     const s = testServer(), a = await testUser(s, "Ada");
-    for (const path of ["admin", "admin/users"]) expect((await a.call("GET", path)).code).toBe("admin");
+    for (const path of ["admin", "admin/users", "admin/usage", "admin/usage/days"]) expect((await a.call("GET", path)).code).toBe("admin");
     expect((await a.call("POST", "admin/settings", { signups: false })).code).toBe("admin");
     expect((await a.call("POST", "admin/users/x", { do: "delete" })).code).toBe("admin");
   });

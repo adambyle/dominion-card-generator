@@ -61,7 +61,7 @@ Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each.
 | `server/accounts.ts` | Signing up, logging in, sessions, limits on attempts, deleting an account |
 | `server/google.ts` | "Continue with Google" |
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
-| `server/admin.ts`, `src/admin/main.ts` | The admin page |
+| `server/admin.ts`, `src/admin/main.ts`, `usage.ts` | The admin page; its [usage dashboard](telemetry.md#the-dashboard) |
 | `server/usage.ts` | [Usage statistics](telemetry.md): counting, the report, the connector. Works without accounts |
 | `server/db.ts` | Tables, and all limits (`LIMITS`; `CEILINGS` for all users together, by plan) |
 | `server/testing.ts` | Stand-ins for D1 and R2 for the tests |
@@ -99,7 +99,7 @@ card has the number of its last one.
 
 ## Admin page
 
-`/admin`: storage and database against their limits, accounts, sets, sign-ups by day, users (limit, log out, suspend, delete), switches for new accounts and uploads, and the log (90 days). It can't open sets. Requests and written rows of the day are
+`/admin`: the [usage dashboard](telemetry.md#the-dashboard), storage and database against their limits, accounts, sets, sign-ups by day, users (limit, log out, suspend, delete), switches for new accounts, uploads and counting usage, and the log (90 days). It can't open sets. Requests and written rows of the day are
 in Cloudflare's dashboard. The role is given in the database:
 
 ```
@@ -115,6 +115,6 @@ The tests run the real server code against SQLite in memory: `server/server.test
 
 The owner's steps are in [setup.md](setup.md), in parts: the database first, then the usage statistics, accounts last. Accounts open when `SECRET` is set. Until then `/api/me` says `{"off":true}`, even with a database.
 
-The branch may go into `master` before accounts open, as the [statistics](telemetry.md) need it to. `about.html` and `privacy.html` say that accounts aren't open yet: change that when they are.
+The branch may go into `master` before accounts open, as the [statistics](telemetry.md) need it to. `privacy.html` describes accounts as open, so what is on this branch is for the release that opens them.
 
 Not built: email (so no address except Google's), deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.

@@ -33,6 +33,8 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["PUT", /^pictures\/([^/]+)$/, pictures.putPicture],
   ["GET", /^pictures\/([^/]+)$/, pictures.getPicture],
   ["GET", /^admin$/, admin.overview],
+  ["GET", /^admin\/usage$/, admin.usageReport],
+  ["GET", /^admin\/usage\/days$/, admin.usageDays],
   ["GET", /^admin\/users$/, admin.findUsers],
   ["POST", /^admin\/users\/([^/]+)$/, admin.changeUser],
   ["POST", /^admin\/settings$/, admin.changeSettings],

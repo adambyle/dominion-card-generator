@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Counted } from "../src/usage/catalog";
 import { DAY } from "./db";
-import { SITE, testServer } from "./testing";
+import { change, scaleTop, share } from "../src/admin/usage";
+import { SITE, testServer, testUser } from "./testing";
 
 type Point = { indexes: string[]; blobs: string[]; doubles: number[] };
 const about = { page: "app", from: "reddit", browser: "firefox", system: "linux", width: "900-1399", language: "de", version: "0123abc", account: "no", last: "week", since: "month" };
@@ -12,7 +13,8 @@ const KEY = "k".repeat(43);
 function counting() {
   const points: (Point & { day: string; weight: number })[] = [], asked: string[] = [];
   const state = { broken: 0, weight: 1 };
-  const s = testServer(async (_url, init) => {
+  const s = testServer(async (url, init) => {
+    if (String(url).includes("turnstile")) return Response.json({ success: true });
     const sql = String(init?.body);
     asked.push(sql);
     if (state.broken) return new Response("no", { status: state.broken });
@@ -179,6 +181,32 @@ describe("the report", () => {
     state.broken = 403;
     s.now += DAY;
     expect(await read("report")).toMatchObject({ status: 502, message: expect.stringContaining("USAGE_TOKEN") });
+  });
+});
+
+describe("the dashboard", () => {
+  it("shows an admin the same report, without the key, and nobody else", async () => {
+    const { s, visit, read } = counting(), closed = testServer().env;
+    await visit([["export", "png", "set", 3, 0, 3]]);
+    s.now += DAY;
+    expect((await s.browser().call("GET", "admin/usage")).code).toBe("off"); // accounts are closed
+    s.env = { ...closed, ...s.env, SECRET: "test" };
+    const ada = await testUser(s, "Ada");
+    for (const path of ["admin/usage", "admin/usage/days?event=export&value=png&more=set&days=7"]) {
+      expect((await s.browser().call("GET", path)).code).toBe("login");
+      expect((await ada.call("GET", path)).code).toBe("admin");
+    }
+    s.db.sql.exec("UPDATE users SET role = 'admin' WHERE name = 'Ada'");
+    expect(await ada.call("GET", "admin/usage?days=7")).toEqual(await read("report?days=7"));
+    expect((await ada.call<any>("GET", "admin/usage?days=7")).visits.now).toBe(1);
+    expect((await ada.call<any>("GET", "admin/usage/days?event=export&value=png&more=set&days=7")).days).toEqual([{ day: "2026-12-25", visits: 1, uses: 3 }]);
+    expect((await ada.call("GET", "admin/usage?days=1000")).status).toBe(400);
+  });
+
+  it("gives no shares of small numbers, and a round scale", () => {
+    expect([share(5, 29), share(15, 30)]).toEqual(["", "50 %"]);
+    expect([change({ now: 9, before: 3 }), change({ now: 45, before: 60 }), change({ now: 60, before: 30 })]).toEqual(["3 before", "60 before, −25 %", "30 before, +100 %"]);
+    expect([0, 5, 11, 60, 99, 101, 730].map(scaleTop)).toEqual([4, 6, 20, 60, 100, 200, 800]);
   });
 });
 

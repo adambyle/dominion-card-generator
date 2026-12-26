@@ -7,8 +7,8 @@
     <title>Admin - Dominion Card Generator</title>
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
     <style>
-      :root { color-scheme: light dark; --back: #f4f4f5; --text: #1c1d20; --muted: #62656c; --line: #d3d4d8; --bad: #b3261e; font: 14px/1.5 system-ui, sans-serif; }
-      @media (prefers-color-scheme: dark) { :root { --back: #26272a; --text: #e8e8ea; --muted: #a0a3aa; --line: #45474d; --bad: #ff8f86; } }
+      :root { color-scheme: light dark; --back: #f4f4f5; --text: #1c1d20; --muted: #62656c; --line: #d3d4d8; --bad: #b3261e; --visits: #1769c7; --edited: #c2560c; --finished: #1f8a5b; font: 14px/1.5 system-ui, sans-serif; }
+      @media (prefers-color-scheme: dark) { :root { --back: #26272a; --text: #e8e8ea; --muted: #a0a3aa; --line: #45474d; --bad: #ff8f86; --visits: #338ced; --edited: #e76624; --finished: #00a888; } }
       body { max-width: 1040px; margin: 0 auto; padding: 28px 20px; background: var(--back); color: var(--text); }
       h1 { margin: 0 0 16px; font-size: 22px; }
       h2 { margin: 32px 0 8px; font-size: 16px; }
@@ -27,6 +27,28 @@
       label { display: flex; align-items: center; gap: 8px; min-height: 28px; }
       label input { height: auto; }
       .days { display: flex; align-items: flex-end; gap: 2px; height: 60px; border-bottom: 1px solid var(--line); }
+      h3 { margin: 24px 0 4px; font-size: 14px; }
+      details { margin: 12px 0; }
+      summary { cursor: pointer; }
+      button[aria-pressed="true"] { background: var(--text); color: var(--back); }
+      button.link { height: auto; padding: 0; border: 0; text-align: left; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+      .usage td[colspan] { color: var(--muted); white-space: normal; }
+      .usage .waiting { opacity: 0.5; }
+      .period, .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 12px; }
+      .period button + button { margin-left: -17px; }
+      .lists { align-items: start; }
+      .chart { position: relative; height: 200px; }
+      .chart text { fill: var(--muted); font-size: 12px; }
+      .chart .grid { stroke: var(--line); }
+      .chart .cross { stroke: var(--muted); }
+      .chart .version { fill: var(--muted); }
+      .chart .line { fill: none; stroke: var(--at); stroke-width: 2; stroke-linejoin: round; }
+      .chart .dot { fill: var(--at); stroke: var(--back); stroke-width: 2; }
+      .visits { --at: var(--visits); }
+      .edited { --at: var(--edited); }
+      .finished { --at: var(--finished); }
+      .key { display: inline-block; width: 14px; height: 2px; margin-right: 6px; background: var(--at); vertical-align: middle; }
+      .tip { position: absolute; top: 8px; padding: 6px 10px; border: 1px solid var(--line); background: var(--back); pointer-events: none; white-space: nowrap; }
       .days i { flex: 1; min-height: 1px; background: #1769c7; }
     </style>
   </head>

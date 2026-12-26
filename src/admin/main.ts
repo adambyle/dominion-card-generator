@@ -1,7 +1,8 @@
-// The admin page (admin.html): how full the site is, its users, and switches. The server checks every request.
+// The admin page (admin.html): how the app is used (usage.ts), how full the site is, its users, and switches. The server checks every request.
 
 import { h } from "../app/ui";
 import { makeApi } from "../cloud/api";
+import { usagePart } from "./usage";
 
 const api = makeApi(), main = document.getElementById("main")!;
 const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(1)} MB`);
@@ -9,7 +10,7 @@ const day = (t: number) => new Date(t).toLocaleDateString([], { year: "numeric",
 const DAY = 86_400_000;
 
 interface Overview {
-  settings: { bytes: number; signups: number; uploads: number };
+  settings: { bytes: number; signups: number; uploads: number; usage: number };
   users: { n: number; suspended: number | null; active: number | null };
   days: { day: number; n: number }[];
   sets: { n: number; cards: number };
@@ -40,6 +41,7 @@ function fail(e: unknown): void {
   alert(e instanceof Error ? e.message : String(e));
 }
 
+let used: HTMLElement | undefined;
 async function draw(): Promise<void> {
   const o = await api.call<Overview>("GET", "admin");
   const full = (name: string, now: number, max: number) => {
@@ -48,7 +50,7 @@ async function draw(): Promise<void> {
     return h("div", {}, h("span", { className: "muted" }, name), h("strong", {}, mb(now)), m, h("span", { className: "muted" }, `of ${mb(max)}`));
   };
   const fact = (name: string, value: string, more: string) => h("div", {}, h("span", { className: "muted" }, name), h("strong", {}, value), h("span", { className: "muted" }, more));
-  const setting = (key: "signups" | "uploads", label: string) => {
+  const setting = (key: "signups" | "uploads" | "usage", label: string) => {
     const box = h("input", { type: "checkbox", checked: !!o.settings[key] });
     box.addEventListener("change", () => void api.call("POST", "admin/settings", { [key]: box.checked }).catch(fail).then(draw));
     return h("label", {}, box, label);
@@ -57,11 +59,13 @@ async function draw(): Promise<void> {
   const search = h("input", { type: "search", placeholder: "Username or email" }), users = h("div", {});
   search.setAttribute("aria-label", "Find a user");
   search.addEventListener("change", () => void drawUsers(users, search.value).catch(fail));
+  used ??= usagePart(api); // kept when a switch draws the rest again
   main.replaceChildren(
+    used, h("h2", {}, "Storage and accounts"),
     h("div", { className: "facts" }, full("Pictures", o.settings.bytes, o.limits.pictures), full("Database", o.database, o.limits.database),
       fact("Accounts", String(o.users.n), `${o.users.active ?? 0} used in 30 days, ${o.users.suspended ?? 0} suspended`), fact("Sets", String(o.sets.n), `${o.sets.cards} cards`)),
     h("p", { className: "muted" }, "At these limits the server refuses new pictures and cards. Requests and database rows of today are in Cloudflare’s dashboard."),
-    h("h2", {}, "Switches"), setting("signups", "New accounts can be made"), setting("uploads", "New sets and pictures can be uploaded"),
+    h("h2", {}, "Switches"), setting("signups", "New accounts can be made"), setting("uploads", "New sets and pictures can be uploaded"), setting("usage", "Usage is counted"),
     h("h2", {}, "New accounts in the last 30 days"),
     h("div", { className: "days" }, ...days.map(({ d, n }) => {
       const bar = h("i", { title: `${day(d * DAY + DAY / 2)}: ${n}` });

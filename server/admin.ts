@@ -3,6 +3,7 @@
 import { quotaOf, removeUser } from "./accounts";
 import { ceilings, DAY } from "./db";
 import { body, Fail, json, log, me, type Context, type User } from "./http";
+import { daysWith, report } from "./usage";
 
 function admin(c: Context): User {
   const u = me(c);
@@ -23,6 +24,16 @@ export async function overview(c: Context): Promise<Response> {
     settings: Object.fromEntries(settings!.results.map((r) => [r.key, r.value])), users: users!.results[0], days: days!.results, sets: sets!.results[0], events: events!.results,
     database: settings!.meta.size_after ?? 0, limits: ceilings(c.env),
   });
+}
+
+/** The same report that Claude gets with the key. */
+export async function usageReport(c: Context): Promise<Response> {
+  admin(c);
+  return json(await report(c, c.url.searchParams.get("days"), c.url.searchParams.get("today") === "1"));
+}
+export async function usageDays(c: Context): Promise<Response> {
+  admin(c);
+  return json(await daysWith(c, c.url.searchParams));
 }
 
 export async function findUsers(c: Context): Promise<Response> {

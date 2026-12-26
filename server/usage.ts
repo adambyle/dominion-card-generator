@@ -195,7 +195,7 @@ function daysAsked(v: unknown): number {
   return n;
 }
 
-async function report(a: Asked, asked: unknown, today = false): Promise<Raw> {
+export async function report(a: Asked, asked: unknown, today = false): Promise<Raw> {
   const days = daysAsked(asked), db = a.env.DB!;
   await fill(a, db);
   const to = dayOf(a.now - (today ? 0 : DAY)), from = dayOf(timeOf(to) - (days - 1) * DAY), before = dayOf(timeOf(from) - days * DAY);
@@ -248,6 +248,14 @@ async function report(a: Asked, asked: unknown, today = false): Promise<Raw> {
     errors: rows.filter((r) => r.event === "error" && r.visits + r.before > 0).map((r) => ({ where: r.value, visits: r.visits, before: r.before })),
     notes,
   };
+}
+
+/** One counter by day, for the admin page. */
+export async function daysWith(a: Asked, q: URLSearchParams): Promise<Raw> {
+  const days = daysAsked(q.get("days"));
+  const { results } = await a.env.DB!.prepare("SELECT day, visits, uses FROM usage_days WHERE event = ? AND value = ? AND more = ? AND day >= ? ORDER BY day")
+    .bind(q.get("event") ?? "", q.get("value") ?? "", q.get("more") ?? "", dayOf(a.now - days * DAY)).all();
+  return { days: results };
 }
 
 const FIELDS = ["day", "event", "value", "more", ...DETAILS] as const;
