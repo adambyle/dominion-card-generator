@@ -207,7 +207,7 @@ The same two questions are offered in two ways, both read-only, both with one ke
 
 **The task**, weekly, on Monday after 00:00 UTC so that the week is complete. A text to start with:
 
-> Get the usage report of the Dominion card generator for the last 7 days with the connector "Card generator usage", and for the last 30 days for context. Write me at most 10 lines:
+> Get the usage report of the Dominion card generator for the last 7 days with the connector "Dominion-generator MCP", and for the last 30 days for context. Write me at most 10 lines:
 > what changed and by how much, what people use most, what nobody uses, and errors that went up. If a new version came out in the week, say what changed after it, and that this alone doesn't prove it was the cause.
 > Then up to 3 things I could do about it, each with the number behind it. Don't make much of small numbers: under 30 visits, give counts and no percentages. If nothing notable happened, say so in one line.
 > If the report can't be read or `complete` is false, say that first. Only read; change nothing.
@@ -247,10 +247,8 @@ By hand after larger changes, with `VITE_COUNT=1`: make a card with a rare word 
 
 | | Step | Done when |
 |---|---|---|
-| 1 | The report is read with the key ([setup.md](setup.md#b-usage-statistics), step 6). Visits arrive already | It shows visits; this also proves the token |
-| 2 | The connector is added in Claude | Claude answers "how many visits last week?" |
-| 3 | The weekly task | Its first summary has arrived and its numbers match Cloudflare's |
-| 4 | The dashboard on `/admin` | Once accounts are open; reads the same report |
+| 1 | The weekly task, which the user sets up in Claude Duet | Its first summary has arrived and its numbers match Cloudflare's |
+| 2 | The dashboard on `/admin` | Once accounts are open; reads the same report |
 
 What the owner has to set is in [setup.md](setup.md#b-usage-statistics).
 
