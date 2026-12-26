@@ -37,6 +37,15 @@ describe("print sheets", () => {
     expect(copiesOf(cards, cards, null)).toEqual([1, 2, 2, 1, 30, 6, 1, 10, 5, 5, 5, 5]);
   });
 
+  it("give each Liaison of an Ally a pile of its own, but not the cards of its split pile", () => {
+    const two = [rec("Action - Liaison", "a"), rec("Action - Attack - Liaison", "a"), rec("Ally", "a")];
+    expect(copiesOf(two, two, null)).toEqual([10, 10, 1]);
+    expect(kingdomPiles(two, two)).toHaveLength(2);
+    const split = [rec("Action - Liaison", "a"), rec("Action", "a"), rec("Ally", "a")];
+    expect(copiesOf(split, split, null)).toEqual([5, 5, 1]);
+    expect(kingdomPiles(split, split)).toHaveLength(1);
+  });
+
   it("take the pile size of the user's own types, also shared or halved", () => {
     const counts = { victory: 8, types: { fairy: 6, Quest: 3 } };
     const cards = [rec("Action - Fairy"), rec("Victory - Fairy"), rec("Quest - Fairy"), rec("Victory"), rec("Action - Fairy - Traveller", "t"), rec("Night - Fairy - Traveller", "t"), rec("Treasure - Fairy", "p"), rec("Night - Fairy", "p")];

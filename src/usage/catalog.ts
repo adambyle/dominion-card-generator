@@ -5,7 +5,7 @@
 const COMMANDS = [
   // cards
   "new-card", "start-from-real", "open-card", "duplicate-card", "move-card", "delete-card", "copy-image", "save-version", "linked-cards",
-  "make-heirloom", "make-study", "make-traveller", "make-split-pile", "make-other-side", "link-card", "unlink-card",
+  "make-heirloom", "make-study", "make-ally", "make-artifact", "make-prophecy", "make-state", "make-traveller", "make-split-pile", "make-other-side", "link-card", "unlink-card",
   "restore-version", "version-to-card", "rename-version", "delete-version",
   // sets and files
   "new-set", "open-set", "fetch-set", "manage-sets", "rename-set", "duplicate-set", "file-set", "keep-set", "release-set", "sort-set", "check-set", "delete-set",

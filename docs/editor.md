@@ -272,16 +272,19 @@ colors, or an own one. It changes only the color: type, lettering and layout sta
 
 ## Linked cards
 
-Cards that belong together (`CardRecord.link`): an Heirloom, a Study, a Traveller line, a split pile. *Linked cards* in the
+Cards that belong together (`CardRecord.link`): an Heirloom, a Traveller line, a split pile, a landscape that a card brings. *Linked cards* in the
 properties pane opens the others and has the menu to link and unlink.
 
 - **Making one**: *Heirloom* puts its name on the banner (or uses the one there) and makes the Treasure - Heirloom card;
   *Study* does the same with the purple banner, adds the type Learning, and makes the Study;
   *Next Traveller* adds the exchange text and the type, and makes a Traveller that costs $1 more, with the `*` and the last line
-  "(This is not in the Supply.)"; none of these three on landscapes. *Other card of a
+  "(This is not in the Supply.)"; none of these three on landscapes, nor the next two.
+  *Ally* adds the type Liaison and +1 Favor, *Prophecy* the type Omen and its first line, +1 Sun; *Artifact* and *State* add "Take the …" or "Take …".
+  What the card has already stays as it is. *Other card of a
   split pile* makes one with the same types; *Other side of this card* makes the one on its [back](#print).
 - They stand together in the set, with a bar beside them, and move together, to other sets too. Dragging one next to
   its partners changes the order within the group; nothing lands in between. Deleting one leaves the others.
+- Several Liaisons can be linked with one Ally, and several Omens with one Prophecy: they don't count as a split pile (`apart` in `sheet.ts`).
 
 ## Checks
 

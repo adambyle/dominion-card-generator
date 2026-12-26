@@ -137,6 +137,14 @@ export async function seed(lib: Library): Promise<void> {
   mention(named, "heirloom", "Rusty Key");
   await lib.saveDoc(heir.id, named);
   await lib.link((await lib.addCard(moon, key, heir.id)).id, heir.id);
+  // a Liaison with its Ally
+  const envoy = await add(moon, { title: "Dusk Envoy", types: "Action", coin: 3, art: ["#7f86b8", "#3a3550"], text: "+2 Cards" });
+  const guild = partnerOf(envoy.doc, "ally", "Guild of Lamplighters", lib.blankCard(moon));
+  guild.elements = written("At the start of your turn, you may spend a Favor, for +1 Buy.");
+  const allied = structuredClone(envoy.doc);
+  mention(allied, "ally", "Guild of Lamplighters");
+  await lib.saveDoc(envoy.id, allied);
+  await lib.link((await lib.addCard(moon, guild, envoy.id)).id, envoy.id);
   await add(moon, { title: "Midnight Feast", types: "Event", coin: 3, art: ["#33406b", "#4d3a2a"], text: "Gain a card costing up to {cost:4}." });
   await add(moon, { title: "Observatory", types: "Landmark", art: ["#2a2f55", "#30344a"], text: "When scoring, 1 {vp} per differently named Night card you have." });
 

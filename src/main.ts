@@ -1089,15 +1089,19 @@ async function newFrom(real: RealCard): Promise<void> {
 // --- linked cards --------------------------------------------------------------------------------------
 
 /** Makes a card that belongs with the open one: the open one names it, and they are linked. */
+const PARTNER_NAMES: Record<Partner, string> = {
+  heirloom: "Heirloom", study: "Study", traveller: "next Traveller", pile: "other card of the pile", reverse: "other side", ally: "Ally", artifact: "Artifact", prophecy: "Prophecy", state: "State",
+};
+
 async function makePartner(kind: Partner): Promise<void> {
   const from = openId;
   const given = kind === "heirloom" || kind === "study" ? scrollName(editor.doc, kind) : "";
-  const name = given || (await askText(kind === "heirloom" ? "Name the Heirloom" : kind === "study" ? "Name the Study" : kind === "traveller" ? "Name the next Traveller" : kind === "reverse" ? "Name the other side" : "Name the other card of the pile", "", "Make card"));
+  const name = given || (await askText(`Name the ${PARTNER_NAMES[kind]}`, "", "Make card"));
   if (!name || openId !== from) return;
   const doc = partnerOf(editor.doc, kind, name, lib.blankCard(setOf()));
   const next = structuredClone(editor.doc);
   mention(next, kind, name);
-  if (JSON.stringify(next) !== JSON.stringify(editor.doc)) editor.change(kind === "heirloom" ? "Add Heirloom" : kind === "study" ? "Add Study" : "Lead to the next Traveller", (d) => mention(d, kind, name));
+  if (JSON.stringify(next) !== JSON.stringify(editor.doc)) editor.change(kind === "traveller" ? "Lead to the next Traveller" : `Add ${PARTNER_NAMES[kind]}`, (d) => mention(d, kind, name));
   await flush();
   const made = await lib.addCard(setOf(), doc, from);
   if (kind === "reverse") await lib.setReverse(from, made.id);
@@ -1129,10 +1133,15 @@ function linkMenu(at: HTMLElement | { x: number; y: number }): void {
   openMenu(at, "links", [
     { heading: "Make a card that belongs to this one" },
     { id: "make-heirloom", label: given ? `Heirloom: ${given}` : "Heirloom", disabled: wide, on: () => run(makePartner("heirloom")) },
-    { id: "make-study", label: study ? `Study: ${study}` : "Study", disabled: wide, on: () => run(makePartner("study")) },
     { id: "make-traveller", label: "Next Traveller", disabled: wide, on: () => run(makePartner("traveller")) },
     { id: "make-split-pile", label: "Other card of a split pile", on: () => run(makePartner("pile")) },
     { id: "make-other-side", label: "Other side of this card", disabled: !!(lib.reverseOf(openId) ?? lib.frontOf(openId)), on: () => run(makePartner("reverse")) },
+    "line",
+    { id: "make-ally", label: "Ally", disabled: wide, on: () => run(makePartner("ally")) },
+    { id: "make-artifact", label: "Artifact", on: () => run(makePartner("artifact")) },
+    { id: "make-prophecy", label: "Prophecy", disabled: wide, on: () => run(makePartner("prophecy")) },
+    { id: "make-state", label: "State", on: () => run(makePartner("state")) }, // Hexes bring them too
+    { id: "make-study", label: study ? `Study: ${study}` : "Study", disabled: wide, on: () => run(makePartner("study")) },
     ...(others.length ? ["line", {
       id: "link-card", label: "Link a card of this set…", on: () => openPalette("Link which card?", others.map((c) => ({ ...cardEntry(c.id), id: undefined, on: () => run(linkTo(c.id)) }))),
     }] as MenuItem[] : []),
@@ -1179,11 +1188,15 @@ function quickSearch(): void {
       ...(shapeOf(editor.doc) === "portrait" ? [
         cmd("make-heirloom", "Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
         cmd("make-study", "Make a Study", () => run(makePartner("study")), undefined, "link learning"),
+        cmd("make-ally", "Make an Ally", () => run(makePartner("ally")), undefined, "link liaison favor"),
+        cmd("make-prophecy", "Make a Prophecy", () => run(makePartner("prophecy")), undefined, "link omen sun"),
         cmd("make-traveller", "Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
         cmd("heirloom-scroll", "Add an Heirloom banner", () => setScroll(editor, "heirloom"), undefined, "scroll yellow band insert"),
         cmd("study-banner", "Add a Study banner", () => setScroll(editor, "study"), undefined, "scroll purple band insert learning"),
         cmd("traveller-arrow", "Add the Traveller arrow", () => showArrow(editor, true), undefined, "insert upgrade"),
       ] : []),
+      cmd("make-artifact", "Make an Artifact", () => run(makePartner("artifact")), undefined, "link"),
+      cmd("make-state", "Make a State", () => run(makePartner("state")), undefined, "link"),
       cmd("make-split-pile", "Make another card of a split pile", () => run(makePartner("pile")), undefined, "link"),
       cmd("make-other-side", "Make the other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
     ]),

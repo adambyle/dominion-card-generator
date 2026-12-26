@@ -194,7 +194,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   out.push({
     title: "Linked cards", controls: [
       ...(act.linked.length ? [{ id: "links", type: "hints" as const, items: act.linked.map(({ id, name }) => ({ text: name, button: "Open", title: `Edit ${name}`, on: () => act.openCard(id) })) }] : []),
-      { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together: an Heirloom, a Study, the next Traveller, a split pile", menu: true, on: act.linkMenu }] },
+      { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together, such as an Heirloom, a split pile, or an Ally and its Liaison", menu: true, on: act.linkMenu }] },
     ],
   });
 

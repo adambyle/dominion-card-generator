@@ -81,6 +81,10 @@ export function copiesInGame(doc: EditorDoc, partners = 1, counts: Counts = {}):
   return share(standard);
 }
 
+/** Whether these linked cards are Liaisons with the same Ally, or Omens with the same Prophecy: each has a pile of its own. */
+const apart = (group: readonly CardRecord[]): boolean => [["Ally", "Liaison"], ["Prophecy", "Omen"]].some(([land, kind]) =>
+  group.some((x) => cardTypes(x.doc).includes(land!)) && group.filter((x) => cardTypes(x.doc).includes(kind!) && !group.some((y) => y.reverse === x.id)).length > 1);
+
 /** The copies of a card by its type and the cards it is linked with: the later cards of a Traveller line come in
  *  fives and a split pile shares its ten. The back of a double-sided card isn't a card of its own: 0. */
 export function usualCopies(c: CardRecord, all: readonly CardRecord[], counts?: Counts): number {
@@ -94,7 +98,7 @@ export function usualCopies(c: CardRecord, all: readonly CardRecord[], counts?: 
   const pile = group.filter((x) => !has(x, "Heirloom") && !has(x, "Traveller") && !backs.has(x.id) && shapeOf(x.doc) === "portrait");
   // the last of a line is no Traveller itself (Champion, Teacher)
   if (line.length > 1 && [...line, ...pile].some(isIt)) return Math.ceil(copiesInGame(c.doc, 1, counts) / (isIt(line[0]!) ? 1 : 2));
-  return copiesInGame(c.doc, line.length || !pile.some(isIt) ? 1 : pile.length, counts);
+  return copiesInGame(c.doc, line.length || !pile.some(isIt) || apart(group) ? 1 : pile.length, counts);
 }
 
 /** Types of cards that are not in a Kingdom pile. */
@@ -106,7 +110,7 @@ export function kingdomPiles(cards: readonly CardRecord[], all: readonly CardRec
   const backs = new Set(all.map((x) => x.reverse));
   const inPile = (x: CardRecord) => !backs.has(x.id) && shapeOf(x.doc) === "portrait" && !cardTypes(x.doc).some((t) => NOT_KINGDOM.includes(t))
     && (!notInSupply(x.doc) || cardTypes(x.doc).includes("Traveller")); // those lead to the first of their line
-  return [...new Set(cards.filter(inPile).map((c) => (c.link && all.find((x) => x.link === c.link && inPile(x))) || c))];
+  return [...new Set(cards.filter(inPile).map((c) => (c.link && !apart(all.filter((x) => x.link === c.link)) && all.find((x) => x.link === c.link && inPile(x))) || c))];
 }
 
 /** The copies of each card: its own number, or the usual one; or (`copies`) the same number of all. */

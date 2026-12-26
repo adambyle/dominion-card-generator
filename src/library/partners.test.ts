@@ -25,6 +25,30 @@ describe("linked cards", () => {
     expect(scrollName(from, "heirloom")).toBe("Goat");
   });
 
+  it("makes the landscapes that a card brings", () => {
+    const lines = (d: EditorDoc) => d.elements.map((e) => (e.kind === "rule" ? "---" : plain(e.nodes)));
+    const liaison = card("Action", { elements: elementsFromMarkup("+1 Card\n\n+2 Actions\n\nDiscard a card.") });
+    const ally = partnerOf(liaison, "ally", "League of Millers", newDoc());
+    expect([plain(ally.title), cardTypes(ally), ally.cost]).toEqual(["League of Millers", ["Ally"], []]);
+    mention(liaison, "ally", "League of Millers");
+    expect([cardTypes(liaison), lines(liaison).filter((l) => /Favor/.test(l)), lines(liaison).at(-1)]).toEqual([["Action", "Liaison"], ["+1 Favor"], "Discard a card."]);
+    const omen = card("Action", { elements: elementsFromMarkup("+1 Card") });
+    mention(omen, "prophecy", "Rain");
+    expect(cardTypes(omen)).toEqual(["Action", "Omen"]);
+    expect(omen.elements[0]!.nodes.some((n) => n.t === "s" && n.s === "sun")).toBe(true);
+    const bearer = card("Action", { elements: elementsFromMarkup("+1 Card\n---\nWhen you gain this, +1 Buy.") });
+    mention(bearer, "artifact", "Crown Jewel");
+    expect(lines(bearer)).toEqual(["+1 Card", "Take the Crown Jewel.", "---", "When you gain this, +1 Buy."]);
+    const empty = card("Hex", { elements: elementsFromMarkup("") });
+    mention(empty, "state", "Weary");
+    expect([lines(empty), cardTypes(empty)]).toEqual([["Take Weary."], ["Hex"]]);
+    for (const [d, kind, name] of [[liaison, "ally", "League of Millers"], [omen, "prophecy", "Rain"], [bearer, "artifact", "Crown Jewel"], [empty, "state", "Weary"]] as const) {
+      const again = structuredClone(d);
+      mention(again, kind, name);
+      expect(again).toEqual(d);
+    }
+  });
+
   it("makes a line of Travellers, of which only the first is in the Supply", () => {
     const from = card("Action", { cost: [{ t: "s", s: "coin", v: "2" }], elements: elementsFromMarkup("+1 Card") });
     const second = partnerOf(from, "traveller", "Squire", newDoc());
