@@ -28,13 +28,14 @@ const GROUPS: [string, (s: Scope) => [ExportFormat, string, string][]][] = [
   ]],
 ];
 
-/** Asks what to export (one of `scopes`, `at` first) and how; null when cancelled. The last format is offered first. */
-export function askExport(scopes: readonly Scope[], at: number): Promise<{ scope: number; format: ExportFormat } | null> {
-  const last = localStorage.getItem(PREF);
-  let scope = at, format: ExportFormat = (["png", "svg", "pdf", "single", "editable"] as const).find((f) => f === last) ?? "png";
+/** Asks what to export (one of `scopes`, `at` first) and how; null when cancelled. The last format is offered first. `images`: only
+ *  pictures, no files that open in the editor. */
+export function askExport(scopes: readonly Scope[], at: number, images = false): Promise<{ scope: number; format: ExportFormat } | null> {
+  const last = localStorage.getItem(PREF), groups = images ? GROUPS.slice(0, 1) : GROUPS;
+  let scope = at, format: ExportFormat = groups.flatMap(([, formats]) => formats(scopes[at]!).map(([f]) => f)).find((f) => f === last) ?? "png";
   return new Promise((ok) => {
     const list = h("div", { className: "formats" });
-    const show = () => list.replaceChildren(...GROUPS.map(([title, formats]) => h("fieldset", {}, h("legend", {}, title), ...formats(scopes[scope]!).map(([value, name, text]) => h("label", {},
+    const show = () => list.replaceChildren(...groups.map(([title, formats]) => h("fieldset", {}, h("legend", {}, title), ...formats(scopes[scope]!).map(([value, name, text]) => h("label", {},
       h("input", { type: "radio", name: "format", value, checked: value === format, onchange: () => (format = value) }),
       h("span", {}, h("strong", {}, name), text))))));
     const what = h("select", { onchange: () => {
@@ -48,7 +49,7 @@ export function askExport(scopes: readonly Scope[], at: number): Promise<{ scope
       h("div", { className: "buttons" },
         h("button", { type: "submit", value: "ok", className: "primary", autofocus: true }, "Export"),
         h("button", { onclick: () => d.close("") }, "Cancel"),
-        h("button", { className: "guide", onclick: showExportGuide }, "Export guide")));
+        images ? null : h("button", { className: "guide", onclick: showExportGuide }, "Export guide")));
     const d = h("dialog", { className: "export-dialog", data: { keepFocus: "" } }, form);
     d.setAttribute("aria-labelledby", "export-title");
     d.addEventListener("close", () => {

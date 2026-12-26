@@ -23,20 +23,26 @@ const closed = () => new Fail(503, "closed", "Shared sets can’t be opened righ
 interface ShareRow {
   id: string;
   copy: number;
+  export: number;
 }
-const rowOf = (c: Context, owner: string, set: string) => c.db.prepare("SELECT id, copy FROM shares WHERE owner = ? AND set_id = ?").bind(owner, set).first<ShareRow>();
-const told = (s: ShareRow | null) => json({ link: s?.id ?? null, copy: !!(s?.copy ?? 1) });
+const rowOf = (c: Context, owner: string, set: string) => c.db.prepare("SELECT id, copy, export FROM shares WHERE owner = ? AND set_id = ?").bind(owner, set).first<ShareRow>();
+const told = (s: ShareRow | null) => json({ link: s?.id ?? null, copy: !!(s?.copy ?? 1), export: !!s?.export });
 
 export const readShare = async (c: Context, id: string): Promise<Response> => told(await rowOf(c, me(c).id, id));
 
-/** Makes the set's link; one that is there stays. `copy`: viewers are offered a copy of the set. */
+/** Makes the set's link; one that is there stays. `copy`: viewers are offered a copy of the set; `export`: they are offered to
+ *  export and print it. What isn't said stays as it is. A set without its pictures gets no link: there would be little to see. */
 export async function makeShare(c: Context, id: string): Promise<Response> {
-  const u = me(c), b = await body(c, 1000), copy = typeof b.copy === "boolean" ? Number(b.copy) : null;
+  const u = me(c), b = await body(c, 1000), said = (v: unknown) => (typeof v === "boolean" ? Number(v) : null);
   if (!(await isOn(c, "shares"))) throw new Fail(503, "closed", "Links can’t be made right now.");
-  await c.db.prepare(`INSERT INTO shares (id, owner, set_id, created, copy) SELECT ?1, ?2, ?3, ?4, COALESCE(?5, 1) WHERE EXISTS (SELECT 1 FROM sets WHERE owner = ?2 AND id = ?3 AND deleted IS NULL)
-    ON CONFLICT (owner, set_id) DO UPDATE SET copy = COALESCE(?5, copy)`).bind(random(16), u.id, id, c.now, copy).run();
+  await c.db.prepare(`INSERT INTO shares (id, owner, set_id, created, copy, export) SELECT ?1, ?2, ?3, ?4, COALESCE(?5, 1), COALESCE(?6, 0)
+    WHERE EXISTS (SELECT 1 FROM sets WHERE owner = ?2 AND id = ?3 AND deleted IS NULL AND json_extract(doc, '$.noPictures') IS NULL)
+    ON CONFLICT (owner, set_id) DO UPDATE SET copy = COALESCE(?5, copy), export = COALESCE(?6, export)`).bind(random(16), u.id, id, c.now, said(b.copy), said(b.export)).run();
   const s = await rowOf(c, u.id, id);
-  if (!s) throw new Fail(410, "gone", "That set isn't in the cloud any more.");
+  if (!s) {
+    const there = await c.db.prepare("SELECT 1 FROM sets WHERE owner = ? AND id = ? AND deleted IS NULL").bind(u.id, id).first();
+    throw there ? new Fail(409, "pictures", "Keep the pictures of the set in the cloud first.") : new Fail(410, "gone", "That set isn't in the cloud any more.");
+  }
   return told(s);
 }
 
@@ -62,18 +68,18 @@ export async function readShared(c: Context): Promise<Response> {
   const link = await linkOf(c), after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0)), today = Math.floor(c.now / DAY);
   if (!(await isOn(c, "shares"))) throw closed();
   const list = [
-    c.db.prepare(`SELECT s.doc, u.name, h.copy, h.day, h.used FROM ${SEEN} WHERE h.id = ?1`).bind(link),
+    c.db.prepare(`SELECT s.doc, u.name, h.copy, h.export, h.day, h.used FROM ${SEEN} WHERE h.id = ?1`).bind(link),
     c.db.prepare(`SELECT k.id, k.seq, k.doc FROM ${SEEN} JOIN cards k ON k.owner = h.owner AND k.set_id = h.set_id WHERE h.id = ?1 AND k.seq > ?2 AND k.doc IS NOT NULL ORDER BY k.seq LIMIT ?3`).bind(link, after, SHARING.page),
   ];
   // each opening counts as the requests that it leads to: a page for 100 cards, and pictures by six
   if (!after) list.push(c.db.prepare(`UPDATE shares SET day = ?2, used = CASE WHEN day = ?2 THEN used ELSE 0 END + 1 + (SELECT count FROM sets WHERE owner = shares.owner AND id = set_id) / 5 WHERE id = ?1 AND NOT (day = ?2 AND used >= ?3)`).bind(link, today, SHARING.daily));
   const [s, r] = await c.db.batch(list);
-  const set = s!.results[0] as { doc: string; name: string; copy: number; day: number; used: number } | undefined, cards = r!.results as { id: string; seq: number; doc: string }[];
+  const set = s!.results[0] as { doc: string; name: string; copy: number; export: number; day: number; used: number } | undefined, cards = r!.results as { id: string; seq: number; doc: string }[];
   if (!set) throw ended();
   if (!after && set.day === today && set.used >= SHARING.daily) throw new Fail(429, "busy", "This link was opened too often today. Try again tomorrow.");
   // the documents are JSON already: they go out as they are
   const parts = cards.map((x) => `{"id":${JSON.stringify(x.id)},"seq":${x.seq},"doc":${x.doc}}`);
-  return new Response(`{"more":${cards.length === SHARING.page},"by":${JSON.stringify(set.name)},"copy":${!!set.copy},"set":${after ? "null" : set.doc},"cards":[${parts.join(",")}]}`, { headers: { "content-type": "application/json" } });
+  return new Response(`{"more":${cards.length === SHARING.page},"by":${JSON.stringify(set.name)},"copy":${!!set.copy},"export":${!!set.export},"set":${after ? "null" : set.doc},"cards":[${parts.join(",")}]}`, { headers: { "content-type": "application/json" } });
 }
 
 /** Several pictures of the set in one answer, as requests are what runs out first: a line of JSON that says what follows, then the

@@ -276,6 +276,17 @@ export async function showAccount(user: CloudUser): Promise<void> {
         toast("Your account is deleted");
       },
     };
+    const out: HTMLButtonElement = h("button", { onclick: guard(async () => {
+      if (!(await askChoice("Log out?", `Everything is saved to the cloud first. Then your cloud sets are taken out of this browser, with the saved versions of their cards, which are only kept here. Other sets stay.${await a.leaving()}`, [{ label: "Log out", value: "yes", primary: true }]))) return;
+      [out.disabled, out.textContent] = [true, "Saving and logging out…"]; // on a slow connection it takes a while
+      try {
+        await a.leave();
+      } finally {
+        [out.disabled, out.textContent] = [false, "Log out"];
+      }
+      d.close();
+      toast("Logged out");
+    }) }, "Log out");
     const parts: Child[] = [
       h("h2", { id: "account-title" }, u.name),
       h("h3", {}, "Storage"), meter,
@@ -297,12 +308,7 @@ export async function showAccount(user: CloudUser): Promise<void> {
       row("All sets in the cloud, as files", h("button", { onclick: guard(a.downloadAll) }, "Download")),
       row("Delete account", h("button", { className: "danger", onclick: () => void showForm(remove) }, "Delete…")),
       h("p", { className: "links" }, h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"), u.admin ? h("a", { href: "./admin.html", target: "_blank" }, "Admin page") : null),
-      h("div", { className: "buttons" }, h("button", { className: "primary", autofocus: true, onclick: () => d.close() }, "Close"), h("button", { onclick: guard(async () => {
-        if (!(await askChoice("Log out?", `Everything is saved to the cloud first. Then your cloud sets are taken out of this browser, with the saved versions of their cards, which are only kept here. Other sets stay.${await a.leaving()}`, [{ label: "Log out", value: "yes", primary: true }]))) return;
-        await a.leave();
-        d.close();
-        toast("Logged out");
-      }) }, "Log out")),
+      h("div", { className: "buttons" }, h("button", { className: "primary", autofocus: true, onclick: () => d.close() }, "Close"), out),
     ];
     d.replaceChildren(h("div", {}, ...parts.filter((p): p is Node | string => p !== null && p !== false)));
   };

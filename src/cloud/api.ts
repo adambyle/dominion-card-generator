@@ -16,9 +16,12 @@ export interface Api {
   putPicture(id: string, blob: Blob): Promise<void>;
 }
 
+/** A connection that hangs would keep all tabs from saving. What was sent may have arrived all the same (`sending` in sync.ts). */
+const PATIENCE = { call: 60_000, picture: 300_000 };
+
 export function makeApi(send: Fetch = (path, init) => fetch(path, init)): Api {
   const go = async (path: string, init: RequestInit): Promise<Response> => {
-    const r = await send(`/api/${path}`, init).catch(() => null);
+    const r = await send(`/api/${path}`, { ...init, signal: AbortSignal.timeout(path.startsWith("pictures/") ? PATIENCE.picture : PATIENCE.call) }).catch(() => null);
     if (!r) throw new CloudError("offline", "There is no connection to the server.");
     if (r.ok) return r;
     const e = (await r.json().catch(() => null)) as { code?: string; message?: string } | null;

@@ -13,6 +13,8 @@ export interface SharedSet {
   by: string;
   /** The owner lets viewers copy it. */
   copy: boolean;
+  /** The owner lets viewers export and print it. */
+  export: boolean;
   set: CloudSet;
   cards: (CloudCard & { id: string })[];
   /** Null when it isn't in the cloud. */
@@ -74,12 +76,12 @@ export async function readShared(link: string, send: Fetch = (path, init) => fet
     throw new CloudError(e?.code ?? "error", e?.message ?? "The server doesn’t answer as it should. Try again later.");
   };
 
-  let set: CloudSet | null = null, by = "", copy = false;
+  let set: CloudSet | null = null, by = "", copy = false, saving = false;
   const all = new Map<string, CloudCard & { id: string }>();
   for (let after = 0, more = true; more; ) {
-    const r = (await (await get(`shared${after ? `?after=${after}` : ""}`)).json()) as { more: boolean; by: string; copy: boolean; set: unknown; cards: { id: string; seq: number; doc: unknown }[] };
+    const r = (await (await get(`shared${after ? `?after=${after}` : ""}`)).json()) as { more: boolean; by: string; copy: boolean; export: boolean; set: unknown; cards: { id: string; seq: number; doc: unknown }[] };
     set ??= cleanCloudSet(r.set);
-    ({ by, copy } = r);
+    ({ by, copy, export: saving } = r);
     for (const x of r.cards) {
       const card = cleanCloudCard(x.doc);
       if (card) all.set(x.id, { ...card, id: x.id });
@@ -112,7 +114,7 @@ export async function readShared(link: string, send: Fetch = (path, init) => fet
     return made;
   };
   return {
-    by, copy, set, cards,
+    by, copy, export: saving, set, cards,
     picture: async (id) => {
       const n = groupOf.get(id);
       return n === undefined ? null : (groups.get(n) ?? load(n)).get(id)!;

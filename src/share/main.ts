@@ -100,7 +100,7 @@ function show(shared: SharedSet, artist: Artist): void {
     openCard(open + by);
   };
   const back = button("back", "Previous card", "down", () => step(-1)), next = button("next", "Next card", "down", () => step(1));
-  const dialog = h("dialog", {}, h("div", { className: "bar" }, button("close", "Close", "close", () => history.back()), back, place, next), side);
+  const dialog = h("dialog", { className: "large" }, h("div", { className: "bar" }, button("close", "Close", "close", () => history.back()), back, place, next), side);
   dialog.addEventListener("cancel", (e) => {
     e.preventDefault();
     history.back();
@@ -169,16 +169,34 @@ function show(shared: SharedSet, artist: Artist): void {
     const list = tiles.filter((_, i) => isWide(i) === wide);
     return list.length ? h("div", { className: wide ? "cards wide" : "cards" }, ...list) : null;
   };
-  main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, `${n === 1 ? "1 card" : `${n} cards`} by ${shared.by}`), shared.copy && n ? copyPart(shared) : null), ...[group(false), group(true)].filter((x) => x !== null), dialog);
+  main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, `${n === 1 ? "1 card" : `${n} cards`} by ${shared.by}`), n ? offers(shared, artist) : null), ...[group(false), group(true)].filter((x) => x !== null), dialog);
   document.title = `${shared.set.name} - Dominion Card Generator`;
   for (const t of tiles) look.observe(t);
   follow(); // after a reload with a card open
 }
 
-/** Copying makes sense where the editor works: not on a phone. */
-function copyPart(shared: SharedSet): HTMLElement {
+/** What the owner allows. It makes sense where the editor and a printer are: not on a phone. */
+function offers(shared: SharedSet, artist: Artist): HTMLElement | null {
+  if (!shared.copy && !shared.export) return null;
   const said = h("p", { className: "muted" }), button = h("button", { onclick: () => void copy() }, "Copy to my sets");
   said.setAttribute("role", "status");
+  const saves: HTMLButtonElement[] = [];
+  const save = (how: "export" | "print", label: string) => {
+    const b = h("button", { onclick: async () => {
+      for (const x of saves) x.disabled = true; // one at a time: each draws all the cards
+      said.textContent = "";
+      try {
+        const { saveShared } = await import("./save");
+        await saveShared(shared, artist, how);
+      } catch (e) {
+        console.error(e);
+        said.textContent = e instanceof Error && !(e instanceof TypeError) ? e.message : "That didn’t work. Check your connection and try again.";
+      }
+      for (const x of saves) x.disabled = false;
+    } }, label);
+    saves.push(b);
+    return b;
+  };
   const copy = async () => {
     button.disabled = true;
     said.textContent = "Copying…";
@@ -196,7 +214,10 @@ function copyPart(shared: SharedSet): HTMLElement {
       said.textContent = e instanceof CloudError ? e.message : "The set couldn’t be saved in this browser.";
     }
   };
-  return h("div", { className: "copy" }, h("div", { className: "computer" }, button, said), h("p", { className: "phone muted" }, "Open this link on a computer to copy the set and change it."));
+  const what = [shared.copy ? "copy the set and change it" : "", shared.export ? "export or print the cards" : ""].filter(Boolean).join(", or to ");
+  return h("div", { className: "offers" },
+    h("div", { className: "computer" }, shared.copy ? button : null, ...(shared.export ? [save("export", "Export…"), save("print", "Print…")] : []), said),
+    h("p", { className: "phone muted" }, `Open this link on a computer to ${what}.`));
 }
 
 async function start(): Promise<void> {

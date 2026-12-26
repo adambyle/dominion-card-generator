@@ -362,3 +362,46 @@ describe("the admin page", () => {
     expect((await a.call("POST", `admin/users/${me}`, { do: "delete" })).code).toBe("self");
   });
 });
+
+describe("requests that cross", () => {
+  it("never make more sets than allowed, and a restored one says why it can't", async () => {
+    const s = testServer(), b = await testUser(s, "Ada");
+    for (let i = 0; i < LIMITS.sets - 1; i++) await b.call("POST", `sets/set-${i}`, { create: true, set: { base: 0, doc: set() } });
+    const both = await Promise.all(["x", "y", "z"].map((id) => b.call("POST", `sets/new-${id}`, { create: true, set: { base: 0, doc: set() } })));
+    expect(both.filter((r) => r.status === 200)).toHaveLength(1);
+    expect((await b.call<{ sets: { deleted?: number | null }[] }>("GET", "sets")).sets.filter((x) => !x.deleted)).toHaveLength(LIMITS.sets);
+    await b.call("DELETE", "sets/set-0");
+    await b.call("POST", "sets/more", { create: true, set: { base: 0, doc: set() } });
+    expect(await b.call("POST", "sets/set-0/restore", {})).toMatchObject({ status: 413, code: "full" });
+    expect(await b.call("POST", "sets/never/restore", {})).toMatchObject({ code: "gone" });
+  });
+
+  it("leave nothing of an account that was deleted meanwhile", async () => {
+    const s = testServer(), b = await testUser(s, "Ada"), p = png(1), put = s.env.PICTURES!.put;
+    s.env.PICTURES!.put = async (...a) => {
+      s.db.sql.exec("DELETE FROM users");
+      return put(...a);
+    };
+    expect((await send(b, p)).ok).toBe(false);
+    expect(s.db.sql.prepare("SELECT * FROM pictures").all()).toEqual([]);
+    expect(s.files.size).toBe(0);
+  });
+
+  it("a picture whose file is missing can be sent again", async () => {
+    const s = testServer(), b = await testUser(s, "Ada"), p = png(1);
+    await send(b, p);
+    s.files.clear();
+    expect((await b.fetch(`/api/pictures/${p.hash}`)).status).toBe(404);
+    expect((await send(b, p)).status).toBe(200);
+    expect((await b.fetch(`/api/pictures/${p.hash}`)).status).toBe(200);
+  });
+
+  it("replaced pictures make room after an hour", async () => {
+    const s = testServer(), b = await testUser(s, "Ada");
+    s.db.sql.exec("UPDATE users SET quota = 2500");
+    await send(b, png(1, 2000));
+    expect((await send(b, png(2, 2000))).status).toBe(413);
+    s.now += DAY / 24 + 1;
+    expect((await send(b, png(2, 2000))).status).toBe(200);
+  });
+});

@@ -1,0 +1,15 @@
+/* The Export and Print windows on the page of a shared set, as they look in the editor (style.css). Loaded with them. */
+:root { --panel: #f4f4f5; --line: #d5d6d9; --edge: #b4b7bd; --field: #fff; --hover: rgba(0, 0, 0, 0.06); --on: rgba(31, 127, 232, 0.16); --float: 0 2px 12px rgba(0, 0, 0, 0.28); }
+@media (prefers-color-scheme: dark) { :root { --panel: #26272a; --line: #3a3c41; --edge: #50535b; --field: #1b1c1f; --hover: rgba(255, 255, 255, 0.07); --on: rgba(64, 150, 245, 0.24); } }
+dialog.export-dialog, dialog.page { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 20px; border: 1px solid var(--line); background: var(--panel); box-shadow: var(--float); overflow-y: auto; font-size: 14px; line-height: 1.4; }
+dialog.page { width: min(640px, calc(100vw - 32px)); line-height: 1.5; }
+dialog:is(.export-dialog, .page) { & button { min-height: 32px; } & h2 { margin: 0 0 12px; font-size: 16px; } & h3 { margin: 18px 0 6px; font-size: 14px; } & p { margin: 0 0 8px; } }
+dialog .buttons { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 8px; margin-top: 18px; }
+button.primary { background: #1a6fd0; color: #fff; }
+dialog select { height: 30px; min-width: 0; padding: 0 8px; border: 1px solid var(--edge); border-radius: 2px; background: var(--field); color: inherit; font: inherit; }
+.export-dialog { & .what { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } & .what select { flex: 1; } & button.guide { margin-right: auto; padding: 0; background: none; color: var(--link); } & .summary { font-weight: 600; } }
+.export-dialog .fields { display: grid; gap: 8px; margin-bottom: 12px; & label { display: flex; align-items: center; justify-content: space-between; gap: 8px; } & label.check { justify-content: flex-start; } & select { width: 62%; } }
+.formats { display: grid; gap: 12px; & fieldset { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; } & legend { padding: 0 0 6px; color: var(--muted); } & input { flex: none; margin: 3px 0 0; } & strong { display: block; font-weight: 600; } }
+.formats label { display: flex; gap: 10px; padding: 8px 10px; border-top: 1px solid var(--line); cursor: pointer; &:hover { background: var(--hover); } &:has(:checked) { background: var(--on); } }
+.print-dialog .formats { margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.toast { position: fixed; z-index: 30; bottom: 20px; left: 50%; display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(480px, calc(100vw - 24px)); padding: 8px 12px 8px 16px; translate: -50% 0; background: #2b2d31; color: #f2f2f3; box-shadow: var(--float); font-size: 14px; & button { min-height: 32px; background: rgba(255, 255, 255, 0.14); white-space: nowrap; } & .icon-button { padding: 0 6px; background: none; } }

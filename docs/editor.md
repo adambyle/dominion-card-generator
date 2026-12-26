@@ -411,6 +411,7 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/app/tuner.ts` | The color tuner: the color being changed, its undo steps, its controls as data |
 | `src/app/palette.ts` | Quick search: ranking and the dialog |
 | `src/app/export.ts` | The Export window |
+| `src/app/images.ts`, `sides.ts` | Saving cards as PNG, SVG or PDF; what is printed on which side, and saving the sheets. Used by the editor and the [page of a shared set](sharing.md) |
 | `src/app/share.ts`, `gallery.ts` | The Share window; how cards are laid out in a gallery, tested |
 | `src/app/outlines.ts` | Text as outlines, and the SVG writer |
 | `src/app/oldcards.ts` | Importing from shardofhonor's generator: its dialog, loading linked pictures, the list of what is missing |

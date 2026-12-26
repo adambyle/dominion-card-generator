@@ -19,7 +19,7 @@ Sets can be [shared by link](sharing.md). What is planned on top (sharing with p
 - The login and sign-up windows say that an account is optional and what it is for.
 - The set's menu has **Keep in the cloud** too, and for a cloud set **Keep on this computer only**. The menu of sets and *Your sets* mark cloud sets
   and list the ones that aren't in this browser; one is downloaded when it is opened.
-- The save state says "Saved", "Saving to the cloud…", "Not saved to the cloud yet" (the reason is its tooltip) or "Log in to save to the cloud".
+- The save state says "Saved", "Saving to the cloud…", "Not saved to the cloud yet" (the reason is its tooltip), "No room in the cloud", "Pictures not in the cloud yet" (all else is saved) or "Log in to save to the cloud".
 - Logging out saves everything first, then takes the cloud sets out of the browser. Folders, versions and the trash are kept only on each computer.
 - A set deleted anywhere goes from the cloud and, on other computers, to *Recently deleted*. The cloud keeps it for 30 days, and it counts toward the storage until then.
 - A picture over 2 MB, or of a kind the cloud doesn't take, is drawn anew at up to 3000 px (`src/cloud/picture.ts`). Keeping a set in the cloud asks about that once.
@@ -53,8 +53,8 @@ and pictures take, the account's use against its limit, and every picture by siz
 | D1 (SQLite), binding `DB` | Accounts, sets, cards. Sets and cards are JSON documents, one in each row |
 | R2, binding `PICTURES` | Pictures, under the user's id and the picture's SHA-256 |
 
-The server has no dependencies. It makes its tables on first use (`server/db.ts`); a changed table needs a migration by hand once there are users. A **new** table is made in the
-existing database too, at the first request after a deploy: `prepareTables` runs all of `SCHEMA` when the newest setting is missing, so a new table comes with a new setting, and that check has to ask for it.
+The server has no dependencies. It makes its tables on first use (`server/db.ts`); a **changed** table needs its `ALTER TABLE` in `ADDED`, which runs after `SCHEMA` and may fail where it is done already. A **new** table is made in the
+existing database too, at the first request after a deploy: `prepareTables` asks for the newest column, and runs both lists when it is missing. That question has to name what was added last.
 Without `DB`, `PICTURES` and `SECRET`, `/api/me` answers `{"off":true}` and the app hides everything about accounts.
 
 **It starts on the free plan**: 100,000 requests and 100,000 written rows a day, 10 ms of processor time for each request, 500 MB for a database, 10 GB in R2. The daily ones are shared by
@@ -108,6 +108,11 @@ card has the number of its last one.
 - **Catching up** asks for everything after the known number: at the start, when a cloud set is opened, when the window gets focus or the connection returns, and when a save finds news. No polling.
 - **The same card changed twice**: the server's stays, and the other becomes a version of the card, "Your change from this computer", with a message. A card deleted on one side and changed on the other stays.
   For the set itself this goes part by part (name, colors, symbols…); lists get the entries of both.
+- **Back from deleted**: a set that is sent again after it was deleted starts empty, and everything in it gets new numbers, also what has not changed.
+- **A lost answer**: what is sent is noted down first (`sending`), so when the server has it but the answer never came, it is known as this browser's own and not taken for a change from elsewhere. Requests end after 60 s, those with pictures after 5 minutes,
+  and without a connection the next try is a minute later.
+- **A card moved to another set** is first deleted from the old set and then new in the other, in two requests. All news is read before anything is sent, so that both are seen. If it was changed elsewhere meanwhile, one text is kept as a version,
+  "Change from another computer" or "Your change from this computer". If the card ends up in both sets, it becomes two cards, with the same new id on every computer (`twinOf`). Versions of a card that was deleted elsewhere go after a week, as it may come back in another set.
 - **Pictures** go by their sum. After the cards, each side's list is compared: a browser uploads what the server asks for, and is asked again as long as something is missing (`syncPictures`). The server
   doesn't count or keep pictures that only sets with `noPictures` show.
 - One tab at a time talks to the server (`navigator.locks`); the others follow through the library.
@@ -124,6 +129,7 @@ card has the number of its last one.
 - Every change needs the site's own `Origin` and JSON or a picture as its type.
 - **Limits**: 100 MB for each user (`LIMITS` in `server/db.ts`; the admin page can change it for one user); 50 sets, 2,000 cards in each, 5 MB for a picture; 3 new accounts a day from one address and 200 in all. Failed logins slow down the next
   ones, by name and address together, and never lock the owner out; after five, Turnstile asks too. Addresses are kept only as a keyed hash.
+- **When there is no room for a picture**, or it is refused for another reason, the texts are saved without it and it is tried again with the next sync. A save of texts is refused only when they alone are over the limit, and taking pictures or the set out of the cloud always works. Pictures that nothing shows any more go with the daily tidying, or after an hour when their room is needed.
 - **Pictures** are JPEG, PNG or WebP, checked by content, and only their owner gets them, or whoever has the [link](sharing.md) to a set that shows them, with `nosniff` and a sandbox policy.
 
 ## Admin page
@@ -138,7 +144,8 @@ npx wrangler@4 d1 execute <database> --remote --command "UPDATE users SET role =
 ## Working on it
 
 `npm run server` ("server" in `.claude/launch.json`) runs the server on port 8788 with a local database and bucket in `.wrangler/`; the dev server sends `/api` there. It uses Turnstile's public test keys, and Google is off.
-The tests run the real server code against SQLite in memory: `server/server.test.ts` for the server, `src/cloud/sync.test.ts` for two computers and one account.
+The tests run the real server code against SQLite in memory: `server/server.test.ts` for the server, `src/cloud/sync.test.ts` for two computers and one account, `latency.test.ts` for lost requests, lost answers and slow ones. `stress.test.ts` lets three computers change, move and delete cards at random over a bad connection and checks
+that they agree and that no text is lost; `STRESS=300 FROM=1000 npx vitest run src/cloud/stress.test.ts` runs more rounds.
 
 ## Opening and closing
 

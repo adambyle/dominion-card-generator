@@ -93,7 +93,8 @@ export class CloudPage {
         const there = storage.pictures.reduce((n, p) => n + p.bytes, 0);
         [this.meter.max, this.meter.high, this.meter.value] = [storage.quota, storage.quota * 0.9, storage.usage.bytes];
         this.sizes.textContent = `This set takes ${sizeText(storage.cards + there)} of the cloud${there ? `: ${sizeText(storage.cards)} for its cards and ${sizeText(there)} for ${count(storage.pictures.length)}` : ""}. All your sets together take ${sizeText(storage.usage.bytes)} of ${sizeText(storage.quota)}.`;
-      } else this.sizes.textContent = pictures ? `Its pictures take ${sizeText(sum)} in this browser.` : "";
+      } else if (s.state === "cloud") this.sizes.textContent = pictures ? "The server doesn’t say right now what is in the cloud. This is what the set shows:" : "";
+      else this.sizes.textContent = pictures ? `Its pictures take ${sizeText(sum)} in this browser.` : "";
       this.storage.hidden = !pictures;
     }
     const rows = [...(pictures ?? [])].sort((a, b) => b.bytes - a.bytes);
@@ -101,7 +102,7 @@ export class CloudPage {
       const uses = r.uses.slice(0, 3).join(", ") + (r.uses.length > 3 ? ` and ${r.uses.length - 3} more` : ""), { card } = r;
       return [
         thumb(act.picture(r.id)), card ? h("button", { className: "link", title: "Edit this card", data: { key: `o${r.id}` }, onclick: () => this.act.openCard(card) }, uses) : uses,
-        r.here ? (r.there ? "Here and in the cloud" : "In this browser") : r.there ? "In the cloud" : "In another browser", r.bytes ? sizeText(r.bytes) : "",
+        s.state === "cloud" && !storage ? (r.here ? "Here" : "Not here") : r.here ? (r.there ? "Here and in the cloud" : "In this browser") : r.there ? "In the cloud" : "In another browser", r.bytes ? sizeText(r.bytes) : "",
       ];
     }));
   }

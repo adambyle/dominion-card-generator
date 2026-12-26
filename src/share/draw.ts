@@ -14,10 +14,17 @@ import { drawSymbol, ownSymbol } from "../text/paint";
 import type { SharedSet } from "./load";
 
 export interface Artist {
-  /** At full size. */
-  card(doc: EditorDoc): Promise<HTMLCanvasElement>;
+  /** At full size. `before` gets the canvas first. */
+  card(doc: EditorDoc, before?: (ctx: CanvasRenderingContext2D) => void): Promise<HTMLCanvasElement>;
   /** For the text about a card. */
   symbol(sym: Sym, value: string): Promise<SymbolPicture>;
+}
+
+/** The set and its cards as a library in memory, for the code that works on one. */
+export async function libraryOf({ set, cards }: Pick<SharedSet, "set" | "cards">): Promise<Library> {
+  const lib = new Library(memoryStore()), { order: _, ...parts } = set;
+  await lib.addBundle({ sets: [{ id: "shared", modified: 0, ...parts }], cards: cards.map((c, i) => ({ ...c, setId: "shared", pos: i + 1 })), versions: [] });
+  return lib;
 }
 
 export async function makeArtist({ set, picture }: SharedSet): Promise<Artist> {
@@ -32,12 +39,10 @@ export async function makeArtist({ set, picture }: SharedSet): Promise<Artist> {
     p.catch(() => own.delete(id)); // tried again
     return p;
   };
-  const lib = new Library(memoryStore());
-  const { order: _, ...parts } = set;
-  const [plates, symbols, missing, overlays, icons] = await Promise.all([loadPlates(), loadSymbols(), loadFonts(), loadOverlays(), loadIcons((key) => {
+  const [plates, symbols, missing, overlays, icons, lib] = await Promise.all([loadPlates(), loadSymbols(), loadFonts(), loadOverlays(), loadIcons((key) => {
     const id = ownIconId(key);
     return id ? icon(id) : undefined;
-  }), lib.addBundle({ sets: [{ id: "shared", modified: 0, ...parts }], cards: [], versions: [] })]);
+  }), libraryOf({ set, cards: [] })]);
   if (missing.length) throw new Error("The fonts didn’t load.");
   if (innerWidth < 900) frames.most = 6;
   const style: SetStyle = lib.styleOf("shared");
@@ -52,10 +57,11 @@ export async function makeArtist({ set, picture }: SharedSet): Promise<Artist> {
   }));
   const pictures = new Map<string, SymbolPicture>();
   return {
-    card: async (doc) => {
+    card: async (doc, before) => {
       const [art] = await Promise.all([doc.art ? bitmap(doc.art.id) : undefined, needSymbols(ownSymbolsOf(doc))]);
       const c = document.createElement("canvas"), g = c.getContext("2d")!, wide = shapeOf(doc) === "landscape";
       [c.width, c.height] = wide ? [LANDSCAPE_W, LANDSCAPE_H] : [CARD_W, CARD_H];
+      before?.(g);
       await (wide ? renderLandscape(g, toCardDoc(doc, style), land, art) : renderCard(g, toCardDoc(doc, style), res, art));
       art?.close();
       return c;

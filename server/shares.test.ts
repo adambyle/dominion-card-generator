@@ -79,6 +79,41 @@ describe("sharing by link", () => {
     expect((await visit(s, id)).copy).toBe(false);
   });
 
+  it("lets the owner say whether viewers may export and print, apart from copying", async () => {
+    const s = testServer(), ada = await testUser(s, "Ada");
+    await save(ada, "one", { a: card("A") });
+    const id = await link(ada, "one");
+    expect(await ada.call("GET", "sets/one/link")).toMatchObject({ copy: true, export: false });
+    expect((await visit(s, id)).export).toBe(false);
+    expect(await ada.call("POST", "sets/one/link", { export: true })).toMatchObject({ link: id, copy: true, export: true });
+    expect(await ada.call("POST", "sets/one/link", { copy: false })).toMatchObject({ link: id, copy: false, export: true });
+    expect(await visit(s, id)).toMatchObject({ copy: false, export: true });
+  });
+
+  it("is only for a set with its pictures in the cloud, and ends when they leave it", async () => {
+    const s = testServer(), ada = await testUser(s, "Ada");
+    await save(ada, "one", { a: card("A") }, { noPictures: true });
+    expect(await ada.call("POST", "sets/one/link", {})).toMatchObject({ status: 409, code: "pictures" });
+    await save(ada, "one", { a: card("A") });
+    const id = await link(ada, "one");
+    await save(ada, "one", { a: card("B") });
+    expect((await visit(s, id)).cards).toHaveLength(1);
+    await save(ada, "one", { a: card("B") }, { noPictures: true });
+    expect(await codeOf(visit(s, id))).toBe("ended");
+  });
+
+  it("gets its new column where the table is already, and keeps the links", async () => {
+    const s = testServer(), ada = await testUser(s, "Ada");
+    await save(ada, "one", { a: card("A") });
+    const id = await link(ada, "one");
+    s.db.sql.exec("ALTER TABLE shares DROP COLUMN export; DROP TRIGGER shares_bare");
+    s.env.DB = { prepare: s.db.prepare, batch: s.db.batch }; // as after a deploy
+    expect(await visit(s, id)).toMatchObject({ copy: true, export: false });
+    expect((await ada.call("POST", "sets/one/link", { export: true })).export).toBe(true);
+    await save(ada, "one", { a: card("A") }, { noPictures: true });
+    expect(await codeOf(visit(s, id))).toBe("ended");
+  });
+
   it("gets its table where the others are already", async () => {
     const s = testServer();
     await testUser(s, "Ada");

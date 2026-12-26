@@ -1,7 +1,7 @@
 import { quotaOf, usage } from "./accounts";
-import { ceilings, LIMITS } from "./db";
+import { ceilings, DAY, LIMITS } from "./db";
 import { body, Fail, json, me, type Context } from "./http";
-import { full, isOn } from "./sets";
+import { dropUnused, full, isOn } from "./sets";
 
 const HASH = /^[0-9a-f]{64}$/;
 
@@ -32,7 +32,11 @@ export async function putPicture(c: Context, hash: string): Promise<Response> {
   if (data.byteLength > LIMITS.picture) throw large();
   if (!type) throw new Fail(400, "type", "Only JPEG, PNG and WebP pictures can be kept in the cloud.");
   if (await c.db.prepare("SELECT 1 FROM pictures WHERE owner = ? AND hash = ?").bind(u.id, hash).first()) return json({});
-  if ((await usage(c, u.id)).bytes + data.byteLength > quotaOf(u)) throw full();
+  const fits = async () => (await usage(c, u.id)).bytes + data.byteLength <= quotaOf(u);
+  if (!(await fits())) {
+    await dropUnused(c, u.id, DAY / 24); // art that was replaced; else it goes with the daily tidying
+    if (!(await fits())) throw full();
+  }
   const key = `${u.id}/${hash}`;
   if ((await everything(c)) + data.byteLength > ceilings(c.env).pictures) throw new Fail(507, "ceiling", "The cloud is full. What you make is still saved in this browser.");
   try {
@@ -41,9 +45,9 @@ export async function putPicture(c: Context, hash: string): Promise<Response> {
     console.error(e);
     throw new Fail(400, "bad", "The picture didn't arrive whole.");
   }
-  // several at once may each have found room: this looks again
-  const r = await c.db.prepare(`INSERT INTO pictures SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COALESCE(SUM(bytes), 0) FROM pictures WHERE owner = ?1) + ?4 <= ?6
-    AND (SELECT value FROM settings WHERE key = 'bytes') + ?4 <= ?7 ON CONFLICT DO NOTHING`).bind(u.id, hash, type, data.byteLength, c.now, quotaOf(u), ceilings(c.env).pictures).run();
+  // several at once may each have found room, and the account may be gone by now: this looks again
+  const r = await c.db.prepare(`INSERT INTO pictures SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COALESCE(SUM(bytes), 0) FROM pictures WHERE owner = ?1) + (SELECT COALESCE(SUM(bytes), 0) FROM sets WHERE owner = ?1) + ?4 <= ?6
+    AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND status = 'active') AND (SELECT value FROM settings WHERE key = 'bytes') + ?4 <= ?7 ON CONFLICT DO NOTHING`).bind(u.id, hash, type, data.byteLength, c.now, quotaOf(u), ceilings(c.env).pictures).run();
   if (!r.meta.changes && !(await c.db.prepare("SELECT 1 FROM pictures WHERE owner = ? AND hash = ?").bind(u.id, hash).first())) {
     await c.pictures.delete(key);
     throw full();
@@ -56,6 +60,8 @@ export const everything = async (c: Context): Promise<number> => (await c.db.pre
 export async function getPicture(c: Context, hash: string): Promise<Response> {
   const u = me(c), row = await c.db.prepare("SELECT type FROM pictures WHERE owner = ? AND hash = ?").bind(u.id, hash).first<{ type: string }>();
   const file = row && (await c.pictures.get(`${u.id}/${hash}`));
+  // without its file a row would keep the picture from ever being sent again
+  if (row && !file) await c.db.prepare("DELETE FROM pictures WHERE owner = ? AND hash = ?").bind(u.id, hash).run();
   if (!row || !file) throw new Fail(404, "gone", "That picture isn't in the cloud.");
   return new Response(file.body, { headers: { "content-type": row.type, "content-security-policy": "sandbox; default-src 'none'", "cache-control": "private, no-store" } });
 }

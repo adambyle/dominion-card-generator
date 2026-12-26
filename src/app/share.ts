@@ -23,15 +23,24 @@ export interface LinkSharing {
   /** Puts its pictures there too. */
   addPictures(): Promise<void>;
   read(): Promise<LinkState>;
-  /** `copy`: whether viewers are offered a copy; without it, that stays as it is. */
-  make(copy?: boolean): Promise<LinkState>;
+  /** Makes the link, once everything is saved. */
+  make(): Promise<LinkState>;
+  /** Changes what viewers are offered. */
+  allow(what: Partial<Allowed>): Promise<LinkState>;
   end(): Promise<void>;
 }
 
-export interface LinkState {
+/** What the viewers of a link are offered. */
+export interface Allowed {
+  /** A copy of the set. */
+  copy: boolean;
+  /** To export and print it. */
+  export: boolean;
+}
+
+export interface LinkState extends Allowed {
   /** Null when the set has no link. */
   address: string | null;
-  copy: boolean;
 }
 
 export interface Shared {
@@ -223,37 +232,43 @@ export function showShare(set: Shared): void {
   d.showModal();
 }
 
-/** The part about the link. The window's blue button does the next step: put the set in the cloud, make the link, copy it. */
+/** The part about the link. The window's blue button does the next step: put the set in the cloud, and its pictures, make the link, copy it. */
 function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () => boolean, close: () => void): { box: HTMLElement; show(): void; go(): Promise<void> } {
   /** Undefined until the server has said. */
   let now: LinkState | undefined, busy = false, note = "";
   const field = h("input", { type: "text", readOnly: true, onfocus: () => field.select() });
   field.setAttribute("aria-label", "Link");
-  const say = h("p", { className: "status" }), pictures = h("p", { className: "status" }, "This set is in the cloud without its pictures, so the cards are shown without art. ",
-    h("button", { onclick: () => void doing(() => link.addPictures()) }, "Keep its pictures in the cloud"));
+  const say = h("p", { className: "status" });
   say.setAttribute("role", "status");
   const end = h("button", { onclick: () => void doing(async () => {
     await link.end();
     tell("share", "end-link");
-    now = { address: null, copy: true };
+    now = undefined;
+    await read(); // what a new link starts with
     note = "The link doesn’t work any more.";
   }) }, "End link");
   const row = h("div", { className: "address" }, field, end);
-  const copies = h("input", { type: "checkbox", onchange: () => void doing(async () => (now = await link.make(copies.checked))) });
-  const allow = h("label", { className: "allow" }, copies, "Viewers can copy the set and change their copy"), box = h("div", { className: "link" }, row, allow, say, pictures);
+  const allowing = (what: keyof Allowed, text: string) => {
+    const tick = h("input", { type: "checkbox", onchange: () => void doing(async () => (now = await link.allow({ [what]: tick.checked }))) });
+    return { what, tick, row: h("label", { className: "allow" }, tick, text) };
+  };
+  const allowed = [allowing("copy", "Viewers can copy the set and change their copy"), allowing("export", "Viewers can export and print the cards")];
+  const box = h("div", { className: "link" }, row, ...allowed.map((a) => a.row), say);
 
   const draw = () => {
     if (!shown()) return;
-    const where = link.where(), address = now?.address;
+    const where = link.where(), address = now?.address, bare = where === "cloud" && link.noPictures();
     row.hidden = !address;
     field.value = address ?? "";
-    allow.hidden = !address;
-    if (!busy) copies.checked = !!now?.copy; // else it is what the user just chose
-    end.disabled = copies.disabled = busy;
-    pictures.hidden = where !== "cloud" || !link.noPictures();
+    for (const a of allowed) {
+      a.row.hidden = !address;
+      a.tick.disabled = busy;
+      if (!busy) a.tick.checked = !!now?.[a.what]; // else it is what the user just chose
+    }
+    end.disabled = busy;
     button.disabled = busy || (where === "cloud" && !now);
-    button.textContent = where === "out" ? "Log in…" : where === "here" ? "Keep the set in the cloud" : address ? "Copy link" : "Make a link";
-    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to have a link." : address ? "It always shows the set as it is now, with your username, and works until you end it." : "");
+    button.textContent = where === "out" ? "Log in…" : where === "here" ? "Keep the set in the cloud" : address ? "Copy link" : bare ? "Keep its pictures in the cloud" : busy && now ? "Making the link…" : "Make a link";
+    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to have a link." : bare ? `The pictures of this set aren’t in the cloud${address ? ", so viewers see the cards without art." : ". To share it by link, they have to be."}` : address ? "It always shows the set as it is now, with your username, and works until you end it." : "");
   };
   const doing = async (f: () => Promise<unknown>): Promise<void> => {
     if (busy) return;
@@ -299,6 +314,7 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
         if (link.where() !== "cloud") {
           if (await link.keep()) await read();
         } else if (now?.address) await copy();
+        else if (link.noPictures()) await link.addPictures();
         else {
           now = await link.make();
           await copy();

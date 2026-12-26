@@ -70,8 +70,8 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 /** The cards with the copies that were asked for. */
 export const counted = (jobs: readonly Job[], copies: PrintOptions["copies"]): Job[] => jobs.map((j) => (copies === "one" ? { ...j, copies: 1 } : j)).filter((j) => j.copies > 0);
 
-/** Asks what to print (one of `scopes`, `at` first) and how; null when cancelled. */
-export function askPrint(scopes: readonly Scope[], at: number): Promise<{ scope: Scope; jobs: Job[]; options: PrintOptions } | null> {
+/** Asks what to print (one of `scopes`, `at` first) and how; null when cancelled. `game` says where the number of copies comes from. */
+export function askPrint(scopes: readonly Scope[], at: number, game = "As in the Print view"): Promise<{ scope: Scope; jobs: Job[]; options: PrintOptions } | null> {
   const o = remembered();
   const pick = <T extends string>(value: T, options: [T, string][]) => {
     const s = h("select", {}, ...options.map(([v, t]) => new Option(t, v)));
@@ -79,7 +79,7 @@ export function askPrint(scopes: readonly Scope[], at: number): Promise<{ scope:
     return s;
   };
   const what = h("select", {}, ...scopes.map((s, i) => new Option(s.label, String(i), false, i === at)));
-  const copies = pick(o.copies, [["game", "As in the Print view"], ["one", "One of each"]]);
+  const copies = pick(o.copies, [["game", game], ["one", "One of each"]]);
   const way = (v: PrintOptions["way"], title: string, text: string) => h("label", {}, h("input", { type: "radio", name: "way", value: v, checked: o.way === v }), h("span", {}, h("strong", {}, title), text));
   const paper = pick(o.paper, Object.entries(PAPERS).map(([k, p]): [Paper, string] => [k as Paper, p.name]));
   const backs = pick(o.backs, [["both", "For two-sided printing"], ["after", "After all the fronts"], ["none", "None"]]);
