@@ -13,6 +13,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [generator.md](generator.md) | The code: document → layout → paint, text markup, set styles, what is not drawn |
 | [editor.md](editor.md) | The editor: workspace, saving, code, what comes next |
 | [card-files.md](card-files.md) | Exported files: editable JSON (every field, the text syntax) and single files |
+| [backlog.md](backlog.md) | What the user wants done next |
 | [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools |
 | [asset-pipeline.md](asset-pipeline.md) | Rebuilding the plates and icons from scans |
 | [server.md](server.md) | Accounts and the cloud: syncing, the server, safety, the admin page, how to open it |
@@ -26,7 +27,7 @@ history is in git, and decisions and preferences are in Claude's memory.
   783 second-edition cards were compared with their scans. What still differs is mostly the vertical
   position of the text; ours is centered, which the user prefers to the print.
 - **Built, still a prototype**: the editor, with everything that was planned ([what comes next](editor.md#what-comes-next)).
-- **Built, not open**: accounts and cloud storage. The live site has no database yet, so nothing of them shows ([setting it up](setup.md)).
+- **Built, not open**: accounts and cloud storage. The live site has its database but not `SECRET`, so nothing of them shows ([setting it up](setup.md)).
 - **Published** at https://dominion-generator.pages.dev. `npm run build` makes a complete app in `dist/`: plain files that run from any folder of a
   static host. The host is Cloudflare Pages; every push to `master` puts it live: `.github/workflows/deploy.yml`
   runs `npm run deploy`, which checks, builds and uploads it (it also works by hand). The workflow needs the repository secrets `CLOUDFLARE_API_TOKEN` (permission: Cloudflare Pages, Edit) and `CLOUDFLARE_ACCOUNT_ID`. The `google-site-verification` tag in `index.html` proves ownership to Google Search Console; keep it.

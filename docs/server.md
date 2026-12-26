@@ -1,7 +1,7 @@
 # Accounts and the cloud
 
 An account is optional. It keeps sets on a server so that they can be worked on from several computers. **Built and tested
-locally; not open yet**: the live site has no database, so it shows no trace of accounts ([opening it](#opening-it)).
+locally; not open yet**: the live site has no `SECRET`, so it shows no trace of accounts ([opening it](#opening-it)).
 What is planned on top (sharing, collaboration, costs) is in [accounts-and-sharing.md](accounts-and-sharing.md).
 
 ## The idea
@@ -33,9 +33,25 @@ What is planned on top (sharing, collaboration, costs) is in [accounts-and-shari
 The server has no dependencies. It makes its tables on first use (`server/db.ts`); a changed table needs a migration by hand once there are users.
 Without `DB`, `PICTURES` and `SECRET`, `/api/me` answers `{"off":true}` and the app hides everything about accounts.
 
-**Free plan**: 100,000 requests and 100,000 written rows a day, 10 ms of processor time for each request, 500 MB for a database, 10 GB in R2. The daily ones are shared by
-everything in the Cloudflare account. R2 bills what is over instead of refusing it, so the server stops at 8 GB. Saves go in parts of up to 20 cards or 150 KB
+**It starts on the free plan**: 100,000 requests and 100,000 written rows a day, 10 ms of processor time for each request, 500 MB for a database, 10 GB in R2. The daily ones are shared by
+everything in the Cloudflare account. R2 bills what is over instead of refusing it, so the server stops at 8 GB. With the variable `PLAN` = `paid` its ceilings are those for Workers Paid ([moving up](setup.md#d-moving-to-the-paid-plan)). Saves go in parts of up to 20 cards or 150 KB
 to stay within the 10 ms; that has not been measured on the real plan yet.
+
+### How many users that is
+
+Rows for each action, counted with the real server code on Wrangler's local D1 (2026-12-25), for a user with 300 cards in 3 sets:
+
+| Action | Read | Written |
+|---|---|---|
+| Save one changed card | 15 | 3 |
+| Save a new card | 13 | 4 |
+| Open the app (`me`, `sets`) | 20 | 1 |
+| Tidying, once a day | 330 | 7 |
+| First upload | 3 for each card | 3 for each card |
+
+Reading grows with the number of sets, not of cards, except for the tidying: keep it so, as nothing that runs at each save may go through all cards of a user. **Written rows run out first.** Someone who edits for an hour or two
+makes around 100 saves, so some 300 written rows, and 100,000 a day are enough for about 300 such users in one day, less what the other apps of the account write.
+Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each.
 
 ## Code
 
@@ -46,7 +62,7 @@ to stay within the 10 ms; that has not been measured on the real plan yet.
 | `server/google.ts` | "Continue with Google" |
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
 | `server/admin.ts`, `src/admin/main.ts` | The admin page |
-| `server/db.ts` | Tables, and all limits (`LIMITS`) |
+| `server/db.ts` | Tables, and all limits (`LIMITS`; `CEILINGS` for all users together, by plan) |
 | `server/testing.ts` | Stand-ins for D1 and R2 for the tests |
 | `src/cloud/sync.ts` | Syncing, in the browser |
 | `src/cloud/records.ts` | What a set and a card are in the cloud: one definition for app and server, on top of `src/library/clean.ts` |

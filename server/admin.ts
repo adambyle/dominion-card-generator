@@ -1,7 +1,7 @@
 // For the admin page. Who is an admin is set in the database by hand (docs/server.md). Nothing here opens a set.
 
 import { quotaOf, removeUser } from "./accounts";
-import { DAY, LIMITS } from "./db";
+import { ceilings, DAY } from "./db";
 import { body, Fail, json, log, me, type Context, type User } from "./http";
 
 function admin(c: Context): User {
@@ -21,7 +21,7 @@ export async function overview(c: Context): Promise<Response> {
   ]);
   return json({
     settings: Object.fromEntries(settings!.results.map((r) => [r.key, r.value])), users: users!.results[0], days: days!.results, sets: sets!.results[0], events: events!.results,
-    database: settings!.meta.size_after ?? 0, limits: { pictures: LIMITS.allPictures, database: LIMITS.database },
+    database: settings!.meta.size_after ?? 0, limits: ceilings(c.env),
   });
 }
 

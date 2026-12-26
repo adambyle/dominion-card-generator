@@ -243,7 +243,7 @@ describe("sets", () => {
     const { s, a } = await start();
     s.db.sql.exec("UPDATE sets SET count = 1999");
     expect((await a.call("POST", "sets/s1", { cards: [{ id: "x", base: 0, doc: card("X") }, { id: "y", base: 0, doc: card("Y") }] })).code).toBe("full");
-    s.db.sql.exec("UPDATE users SET quota = 900");
+    s.db.sql.exec("UPDATE users SET quota = (SELECT bytes FROM sets)");
     expect((await a.call("POST", "sets/s1", { cards: [{ id: "x", base: 0, doc: card("X") }] })).code).toBe("full");
     expect((await a.call("POST", "sets/s1", { cards: [{ id: "a", base: 1, doc: null }] })).status).toBe(200); // less is always possible
     s.db.sql.exec("UPDATE users SET quota = NULL");
@@ -279,15 +279,27 @@ describe("pictures", () => {
     expect(await eve.call("POST", "pictures", { pictures: [p.hash] })).toMatchObject({ missing: [p.hash] });
   });
 
+  it("and cards count once toward the storage", async () => {
+    const s = testServer(), a = await testUser(s, "Ada");
+    await send(a, png(1));
+    await a.call("POST", "sets/s1", { create: true, set: { base: 0, doc: set() }, cards: [{ id: "a", base: 0, doc: card("A") }, { id: "b", base: 0, doc: card("B") }] });
+    const { n } = s.db.sql.prepare("SELECT (SELECT SUM(LENGTH(doc)) FROM sets) + (SELECT SUM(LENGTH(doc)) FROM cards) AS n").get() as { n: number };
+    expect(await a.call("GET", "account")).toMatchObject({ usage: { bytes: n + 100, pictures: 100 } });
+  });
+
   it("stop at the user's limit and at the site's", async () => {
     const s = testServer(), a = await testUser(s, "Ada");
     s.db.sql.exec("UPDATE users SET quota = 250");
     expect([(await send(a, png(1))).status, (await send(a, png(2))).status, (await send(a, png(3))).status]).toEqual([200, 200, 413]);
     s.db.sql.exec("UPDATE users SET quota = NULL; UPDATE settings SET value = 8e9 WHERE key = 'bytes'");
     expect((await send(a, png(3))).status).toBe(507);
+    s.env.PLAN = "paid";
+    expect((await send(a, png(3))).status).toBe(200);
+    s.db.sql.exec("UPDATE settings SET value = 50e9 WHERE key = 'bytes'");
+    expect((await send(a, png(4))).status).toBe(507);
     s.db.sql.exec("UPDATE settings SET value = 0 WHERE key IN ('bytes', 'uploads')");
-    expect((await send(a, png(3))).status).toBe(503);
-    expect(s.files.size).toBe(2);
+    expect((await send(a, png(4))).status).toBe(503);
+    expect(s.files.size).toBe(3);
   });
 
   it("nothing uses are let go after a day", async () => {

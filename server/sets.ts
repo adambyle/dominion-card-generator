@@ -4,7 +4,7 @@
 
 import { cleanCloudCard, cleanCloudSet, isId, picturesIn } from "../src/cloud/records";
 import { quotaOf, usage } from "./accounts";
-import { DAY, LIMITS, type Statement } from "./db";
+import { ceilings, DAY, LIMITS, type Statement } from "./db";
 import { body, Fail, isRaw, json, me, random, type Context } from "./http";
 
 interface SetRow {
@@ -129,7 +129,7 @@ async function trySave(c: Context, owner: string, quota: number, id: string, sen
 
   if (count > 0 && (set?.count ?? 0) + count > LIMITS.cards) throw new Fail(413, "full", `A set in the cloud holds up to ${LIMITS.cards} cards.`);
   if (bytes > 0) {
-    if ((s!.meta.size_after ?? 0) > LIMITS.database) throw new Fail(507, "ceiling", "The cloud is full. What you make is still saved in this browser.");
+    if ((s!.meta.size_after ?? 0) > ceilings(c.env).database) throw new Fail(507, "ceiling", "The cloud is full. What you make is still saved in this browser.");
     if ((await usage(c, owner)).bytes + bytes > quota) throw full();
   }
 

@@ -1,5 +1,5 @@
 import { quotaOf, usage } from "./accounts";
-import { LIMITS } from "./db";
+import { ceilings, LIMITS } from "./db";
 import { body, Fail, json, me, type Context } from "./http";
 import { full, isOn } from "./sets";
 
@@ -34,7 +34,7 @@ export async function putPicture(c: Context, hash: string): Promise<Response> {
   if (await c.db.prepare("SELECT 1 FROM pictures WHERE owner = ? AND hash = ?").bind(u.id, hash).first()) return json({});
   if ((await usage(c, u.id)).bytes + data.byteLength > quotaOf(u)) throw full();
   const key = `${u.id}/${hash}`;
-  if ((await everything(c)) + data.byteLength > LIMITS.allPictures) throw new Fail(507, "ceiling", "The cloud is full. What you make is still saved in this browser.");
+  if ((await everything(c)) + data.byteLength > ceilings(c.env).pictures) throw new Fail(507, "ceiling", "The cloud is full. What you make is still saved in this browser.");
   try {
     await c.pictures.put(key, data, { sha256: hash, httpMetadata: { contentType: type } }); // refused when the sum is wrong
   } catch (e) {
@@ -43,7 +43,7 @@ export async function putPicture(c: Context, hash: string): Promise<Response> {
   }
   // several at once may each have found room: this looks again
   const r = await c.db.prepare(`INSERT INTO pictures SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COALESCE(SUM(bytes), 0) FROM pictures WHERE owner = ?1) + ?4 <= ?6
-    AND (SELECT value FROM settings WHERE key = 'bytes') + ?4 <= ?7 ON CONFLICT DO NOTHING`).bind(u.id, hash, type, data.byteLength, c.now, quotaOf(u), LIMITS.allPictures).run();
+    AND (SELECT value FROM settings WHERE key = 'bytes') + ?4 <= ?7 ON CONFLICT DO NOTHING`).bind(u.id, hash, type, data.byteLength, c.now, quotaOf(u), ceilings(c.env).pictures).run();
   if (!r.meta.changes && !(await c.db.prepare("SELECT 1 FROM pictures WHERE owner = ? AND hash = ?").bind(u.id, hash).first())) {
     await c.pictures.delete(key);
     throw full();

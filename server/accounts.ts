@@ -134,7 +134,8 @@ export const quotaOf = (u: User): number => u.quota ?? (u.email ? LIMITS.verifie
 export async function usage(c: Context, user: string): Promise<{ bytes: number; deleted: number; pictures: number }> {
   const [p, s, d] = await c.db.batch([
     c.db.prepare("SELECT COALESCE(SUM(bytes), 0) AS n FROM pictures WHERE owner = ?").bind(user),
-    c.db.prepare("SELECT (SELECT COALESCE(SUM(bytes), 0) FROM sets WHERE owner = ?1) + (SELECT COALESCE(SUM(bytes), 0) FROM cards WHERE owner = ?1) AS n").bind(user),
+    // a set's bytes include its cards: reading those too would count them twice, and cost a row for each card at every save
+    c.db.prepare("SELECT COALESCE(SUM(bytes), 0) AS n FROM sets WHERE owner = ?").bind(user),
     c.db.prepare("SELECT COUNT(*) AS n FROM sets WHERE owner = ? AND deleted IS NOT NULL").bind(user),
   ]);
   const n = (r: typeof p) => Number(r!.results[0]!.n);

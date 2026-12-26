@@ -33,6 +33,8 @@ export interface Env {
   TURNSTILE_SECRET?: string;
   GOOGLE_ID?: string;
   GOOGLE_SECRET?: string;
+  /** "paid" once the Cloudflare account is on Workers Paid: raises the ceilings. Anything else means the free plan. */
+  PLAN?: string;
   /** Other addresses the app may call from: the dev server. */
   ORIGINS?: string;
 }
@@ -72,14 +74,18 @@ export function prepareTables(db: Database): Promise<unknown> {
 }
 
 export const DAY = 86_400_000;
+/** What everybody's data together may take. The free plan refuses a database over 500 MB; R2 bills what is over 10 GB on
+ *  either plan. On the paid plan nothing but these stops the costs of storage. */
+const CEILINGS = {
+  free: { pictures: 8e9, database: 450e6 },
+  paid: { pictures: 50e9, database: 5e9 },
+};
+export const ceilings = (env: Env) => CEILINGS[env.PLAN?.trim().toLowerCase() === "paid" ? "paid" : "free"];
+
 export const LIMITS = {
   quota: 20e6,
   /** With an address that is known to be theirs. */
   verifiedQuota: 100e6,
-  /** All pictures together: R2 bills what is over its free 10 GB instead of refusing it. */
-  allPictures: 8e9,
-  /** D1's free plan ends at 500 MB. */
-  database: 450e6,
   sets: 50,
   cards: 2000,
   picture: 5e6,

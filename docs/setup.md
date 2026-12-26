@@ -3,13 +3,16 @@
 In order, and in parts: each part can be done on its own day, and nothing shows on the site before the part says so. The code reads these settings; none of them is in the repository.
 How the server works is in [server.md](server.md), the statistics are in [telemetry.md](telemetry.md).
 
-**State, read from Cloudflare on 2026-12-25**: the Pages project `dominion-generator` has no bindings, variables or secrets. R2 is active on the account. Nothing below is done yet.
+**State, read from Cloudflare on 2026-12-25**: part A is done. The database `dominion-generator` and the bucket `dominion-generator-pictures` exist, both empty, in eastern North America, and are bound to Production as `DB` and `PICTURES`. There are no variables or secrets yet. B, C and D are not done.
 
 | Part | What it gives | Can be done |
 |---|---|---|
-| [A](#a-database-and-pictures) | Database and place for pictures | Now |
+| [A](#a-database-and-pictures) | Database and place for pictures | **Done** |
 | [B](#b-usage-statistics) | Usage statistics | The settings now; they start once the code for them is built and deployed |
 | [C](#c-accounts) | Accounts, closed until the last step | When accounts are to open |
+| [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
+
+**It starts on the free plan** (decided). Moving up is part D: a purchase and one variable, no code and no moving of data.
 
 **The setting `SECRET` is what opens accounts.** Without it the app shows no trace of them, whatever else is set. So leave it for the last step of part C.
 
@@ -38,7 +41,7 @@ Always **Production**, never Preview: preview addresses are public, and would wr
    | R2 bucket | `PICTURES` | `dominion-generator-pictures` |
 
 3. Nothing to fill in: the server makes its tables when it first uses the database.
-4. Set a billing alert: dashboard → **Notifications** → **Add** → a billing or usage alert, at $1. The free plan stops by itself, but R2 charges for what is over 10 GB. The server stops taking pictures at 8 GB.
+4. A budget alert: Cloudflare has made one by itself, with emails at $10, $20, $50 and $100. For an earlier one: dashboard → **Manage Account** → **Billing** → **Billable Usage** → **Set Budget Alert**, at $1. It sends an email and stops nothing. The free plan stops by itself, but R2 charges for what is over 10 GB, on either plan. The server stops taking pictures at 8 GB.
 
 *Check*: the site works as before, with no "Log in" at the top right.
 
@@ -80,6 +83,21 @@ Needs part A.
 
 6. `/admin` now works for you. To look around alone first, turn **new accounts** off there.
 7. *Check*: keep a set in the cloud, open it in another browser, change a card, and see it arrive in the first. In Cloudflare's dashboard the processor time of the functions stays under 10 ms.
+
+## D. Moving to the paid plan
+
+**When**: Cloudflare sends an email that a daily limit was reached, `/admin` shows the database near 450 MB or the pictures near 8 GB, or requests fail because they take over 10 ms of processor time.
+Until then the site goes on: what can't be saved to the cloud stays in the browser and is sent later.
+
+**What it costs**: Workers Paid is at least $5 a month for the whole Cloudflare account, used or not. Included each month are 10 million requests, 30 million ms of processor time, 50 million written rows and 5 GB of database;
+what is over is billed by itself. At the ceilings below, storage adds about $0.75 a month (40 GB in R2), if nothing else in the account uses the included amounts. Prices: [Workers and D1](https://developers.cloudflare.com/workers/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/).
+
+1. Dashboard → **Workers & Pages** → **Plans** → Workers Paid. The daily limits end, typically within minutes.
+2. Save the variable `PLAN` with the value `paid`, and deploy. It raises the server's ceilings from 8 to 50 GB of pictures and from 450 MB to 5 GB of database (`CEILINGS` in `server/db.ts`). Never set it on the free plan: the database would then fail at 500 MB instead of saying that the cloud is full.
+3. Optional: **Billing** → **Spend limits** → a limit for Workers. When it is reached, *all* Workers of the account stop. It covers requests and processor time only; for storage, the ceilings are what stops the costs.
+4. *Check*: `/admin` shows the new limits.
+
+**Going back**: possible while the database is under 500 MB. Remove `PLAN` and deploy, then cancel the plan.
 
 ## Undoing it
 
