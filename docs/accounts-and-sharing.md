@@ -39,44 +39,23 @@ address says so. Accounts without a login for 24 months are deleted, only after 
 | Spam through invites | Only from verified accounts, 10 a day; no free text in the email; the recipient can block a sender |
 | Offensive or infringing sets | "Report" on shared sets; the admin can end a share or suspend an account, and open a reported set |
 
-A new table: `grants` with id, set, kind (user or link), user or email, role (viewer or editor), can_export, can_duplicate, expires, state.
+Sharing with people needs a table of its own: `grants` with id, set, user or email, role (viewer or editor), state. Links have theirs (`shares`).
 Live rooms for collaboration need a small separate Worker: Pages can't define Durable Objects.
 
 ## Sharing
 
-A set must be in the cloud to be shared with people or by link. This goes into the Share window, which is there already: the blue **Share…** button, today for copying pictures of any set (`src/app/share.ts`). It gets:
+**By link**: the server part and the page are built, but not connected yet: `server/index.ts`, `server/db.ts` and `src/main.ts` don't use them, so nobody can make a link. Described in [sharing.md](sharing.md).
 
-- **People**: add by username or email. **Link**: make one, with an optional end date; copy it again; make a new one, which ends the old.
-- For each: **Can export and print** and **Can duplicate**, both on. **Remove** ends it at once.
-- The set then says **Shared** wherever its name is shown.
+Not built, in the order they would come:
 
-| Case | What happens |
+| | |
 |---|---|
-| Shared with a username | The set appears under "Shared with me" in their list of sets. They can remove it and block the sender |
-| Shared with an email address | The same, for the account that has **verified** that address, now or later. The sharer isn't told whether there is one |
-| Email about it | None: email is for verification and collaboration invites. The window says so and offers the link to send |
-| Link | Works without an account |
-| Ended or expired | The next request is refused; an open page shows that the set is no longer shared |
+| **Duplicate** | A separate set in the viewer's own browser, with new ids, as "Duplicate set" does. It needs no account. On a phone, a line says to open the link on a computer |
+| **An end date** for a link | Until then it works until it is ended |
+| **People**, by username | The set appears under "Shared with me" in their list of sets. They can remove it and block the sender |
+| **People**, by email address | The same, for the account that has **verified** that address, now or later. The sharer isn't told whether there is one, and no email is sent |
 
-**The view.** All cards in a grid; a card opens large with its rules beside it. The people in the set see changes when they
-open it or come back to it. No editor, no menus for editing. This view has to **work well on phones**: links get opened there.
-It is the only part of the app that does; the editor and everything else stay for desktops.
-
-- On a phone held upright: two cards to a row, landscapes one to a row. A card opens over the whole width, with its rules below it instead of beside it. The next and previous card come with a swipe, and with buttons.
-- Card text can be read without zooming once a card is open, and pinching zooms further. Nothing scrolls sideways, and nothing needs a pointer or a right-click. Buttons are at least 44 px high.
-- The phone's back button closes the open card, not the page.
-- It is a page of its own that doesn't load the editor. Small pictures of the cards come first and large ones when a card is opened, so that it is quick on a mobile connection.
-- *Duplicate* leads to the editor, so on a phone it is replaced by a line that says to open the link on a computer. Exporting a card's picture works there, if it is allowed.
-
-**Duplicate** makes a separate set in the viewer's own browser, with new ids, as "Duplicate set" does. It needs no
-account; with one, the copy can then go to their cloud and counts toward their storage.
-
-**What this can't do**, and what the window should say: whoever can see a card can take a picture of it. Turning off export removes the
-buttons and the original data files, not that. Ending a share doesn't take back copies already made.
-
-**The link** is `https://dominion-generator.pages.dev/share#<id>.<signature>`. The part after `#` isn't sent when the page is requested, so
-it stays out of logs. The signature is computed from the id with the server's secret: links can't be guessed, can be copied
-again at any time, and aren't in the database.
+Whoever can see a card can take a picture of it, and ending a share doesn't take back copies already made.
 
 ## Rules
 

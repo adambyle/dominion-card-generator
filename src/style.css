@@ -589,6 +589,10 @@ dialog.print-dialog .fields select { width: 62%; }
 .share-dialog .back svg { rotate: 90deg; }
 .share-dialog .next svg { rotate: -90deg; }
 .share-dialog .status { min-height: 1.5em; margin-top: 8px; color: var(--muted); }
+.share-dialog .link { margin-top: 12px; }
+.share-dialog .address { display: flex; gap: 8px; }
+.share-dialog .address input { flex: 1; }
+.share-dialog .link .status button { min-height: 0; padding: 0; background: none; color: var(--own); text-decoration: underline; }
 .share-dialog .others { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .share-dialog .others button { min-height: 0; padding: 0; border: 0; background: none; color: var(--own); text-decoration: underline; }
 .help pre { margin: 8px 0; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--line); background: var(--field); font: 12px/1.5 Consolas, monospace; }

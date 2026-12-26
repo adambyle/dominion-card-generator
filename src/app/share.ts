@@ -1,4 +1,4 @@
-// The Share window: pictures of the open set to paste into a chat or a post. A page can put one picture on the
+// The Share window: a link to the open set, or pictures of it to paste into a chat or a post. A page can put one picture on the
 // clipboard: Chrome refuses several ("Support for multiple ClipboardItems is not implemented"), and drops files added in
 // a copy event. So several are copied one after the other, each with its own press.
 
@@ -10,7 +10,25 @@ import { h, iconButton } from "./ui";
 
 const PREF = "dcg.gallery";
 
+/** What the link part needs (server/shares.ts). The set has to be in the cloud. */
+export interface LinkSharing {
+  /** `out`: nobody is logged in; `here`: the set is only in this browser. */
+  where(): "out" | "here" | "cloud";
+  /** The set is in the cloud without its pictures. */
+  noPictures(): boolean;
+  /** Puts the set in the cloud, after logging in if need be. False when the user decided otherwise. */
+  keep(): Promise<boolean>;
+  /** Puts its pictures there too. */
+  addPictures(): Promise<void>;
+  /** The address of its link, if it has one. */
+  read(): Promise<string | null>;
+  make(): Promise<string>;
+  end(): Promise<void>;
+}
+
 export interface Shared {
+  /** Absent where there are no accounts. */
+  link?: LinkSharing;
   /** The name of the set. */
   name: string;
   /** For each card, whether it is a landscape. */
@@ -29,7 +47,8 @@ class Stopped extends Error {}
 
 export function showShare(set: Shared): void {
   tell("share", "open");
-  let what: "gallery" | "cards" = "gallery", tiling = readTiling(localStorage.getItem(PREF));
+  const { link } = set;
+  let what: "link" | "gallery" | "cards" = link?.where() === "cloud" ? "link" : "gallery", tiling = readTiling(localStorage.getItem(PREF));
   let pages: Gallery[] = [], at = 0, busy = false, open = true;
   /** Goes up when other pictures are wanted. */
   let round = 0;
@@ -108,9 +127,17 @@ export function showShare(set: Shared): void {
       wait.textContent = "Couldn’t draw this image.";
     });
   };
-  /** Other pictures are wanted: starts at the first. */
+  /** Something else is wanted: pictures start at the first. */
   const restart = () => {
     round++;
+    for (const x of [view, status]) x.hidden = what === "link";
+    if (linkPart) linkPart.box.hidden = what !== "link";
+    if (what === "link") {
+      steps.hidden = true;
+      clear();
+      return linkPart!.show();
+    }
+    copy.disabled = false;
     made.clear();
     at = 0;
     if (what === "gallery") pages = galleries(set.lands, tiling);
@@ -119,6 +146,7 @@ export function showShare(set: Shared): void {
   };
 
   async function copyNow(): Promise<void> {
+    if (what === "link") return linkPart!.go();
     if (busy) return;
     busy = true;
     label();
@@ -151,7 +179,7 @@ export function showShare(set: Shared): void {
     } }, ...Array.from({ length: MOST }, (_, i) => new Option(String(i + 1), String(i + 1), false, i + 1 === tiling[key])));
     return h("label", {}, name, s);
   };
-  const tiles = h("div", { className: "tiling" }, number("rows", "Rows"), number("columns", "Columns"));
+  const tiles = h("div", { className: "tiling", hidden: what !== "gallery" }, number("rows", "Rows"), number("columns", "Columns"));
   const kind = (value: typeof what, name: string, text: string) => h("label", {},
     h("input", { type: "radio", name: "share", value, checked: value === what, onchange: () => {
       what = value;
@@ -159,14 +187,17 @@ export function showShare(set: Shared): void {
       restart();
     } }),
     h("span", {}, h("strong", {}, name), text));
+  const linkPart = link && makeLinkPart(link, copy, () => what === "link");
+  const view = h("div", { className: "preview" }, picture, wait);
   const options = h("fieldset", {},
-    kind("gallery", "Gallery images (recommended)", `The cards side by side, several in each image.${both ? " Landscapes get images of their own." : ""}`), tiles,
+    link ? kind("link", "Link", "Anyone who has it can look at all the cards and their rules, on a phone too, without an account.") : null,
+    kind("gallery", `Gallery images${link ? "" : " (recommended)"}`, `The cards side by side, several in each image.${both ? " Landscapes get images of their own." : ""}`), tiles,
     kind("cards", "Card images", "Each card by itself, at full size."));
 
   const d = h("dialog", { className: "export-dialog share-dialog", data: { keepFocus: "" } },
     h("h2", { id: "share-title" }, `Share ${set.name}`),
     h("div", { className: "formats" }, options),
-    h("div", { className: "preview" }, picture, wait), steps, status,
+    view, steps, status, linkPart?.box ?? null,
     h("div", { className: "buttons" }, copy, h("button", { onclick: () => d.close() }, "Close")),
     h("p", { className: "others" }, "Looking for more options? ", h("button", { onclick: () => {
       d.close();
@@ -182,4 +213,77 @@ export function showShare(set: Shared): void {
   restart();
   document.body.append(d);
   d.showModal();
+}
+
+/** The part about the link. The window's blue button does the next step: put the set in the cloud, make the link, copy it. */
+function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () => boolean): { box: HTMLElement; show(): void; go(): Promise<void> } {
+  /** Undefined until the server has said. */
+  let address: string | null | undefined, busy = false, note = "";
+  const field = h("input", { type: "text", readOnly: true, onfocus: () => field.select() });
+  field.setAttribute("aria-label", "Link");
+  const say = h("p", { className: "status" }), pictures = h("p", { className: "status" }, "This set is in the cloud without its pictures, so the cards are shown without art. ",
+    h("button", { onclick: () => void doing(() => link.addPictures()) }, "Keep its pictures in the cloud"));
+  say.setAttribute("role", "status");
+  const end = h("button", { onclick: () => void doing(async () => {
+    await link.end();
+    address = null;
+    note = "The link doesn’t work any more.";
+  }) }, "End link");
+  const row = h("div", { className: "address" }, field, end), box = h("div", { className: "link" }, row, say, pictures);
+
+  const draw = () => {
+    if (!shown()) return;
+    const where = link.where();
+    row.hidden = !address;
+    field.value = address ?? "";
+    end.disabled = busy;
+    pictures.hidden = where !== "cloud" || !link.noPictures();
+    button.disabled = busy || (where === "cloud" && address === undefined);
+    button.textContent = where === "out" ? "Log in and keep the set in the cloud" : where === "here" ? "Keep the set in the cloud" : address ? "Copy link" : "Make a link";
+    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to have a link." : address ? "It shows the set as it is now, also after you change it. It works until you end it." : "");
+  };
+  const doing = async (f: () => Promise<unknown>): Promise<void> => {
+    if (busy) return;
+    busy = true;
+    note = "";
+    draw();
+    try {
+      await f();
+    } catch (e) {
+      console.error(e);
+      note = e instanceof Error ? e.message : String(e);
+    }
+    busy = false;
+    draw();
+  };
+  const read = async () => {
+    if (link.where() === "cloud") address = await link.read();
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(address!);
+      note = "Copied.";
+      finish();
+    } catch {
+      field.focus();
+      note = "Press Ctrl+C to copy the link.";
+    }
+  };
+  return {
+    box,
+    show: () => {
+      note = "";
+      draw();
+      if (address === undefined) void doing(read);
+    },
+    go: () => doing(async () => {
+      if (link.where() !== "cloud") {
+        if (await link.keep()) await read();
+      } else if (address) await copy();
+      else {
+        address = await link.make();
+        await copy();
+      }
+    }),
+  };
 }

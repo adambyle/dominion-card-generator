@@ -149,8 +149,8 @@ export interface Resources {
 }
 
 const frameCache = new Map<string, ImageBitmap>();
-/** Tuning a color makes many frames of 10 MB each. */
-const MAX_FRAMES = 24;
+/** Frames kept, of 10 MB each: tuning a color makes many. */
+export const frames = { most: 24 };
 
 /** The tinted frame for a color scheme, composited once and cached as a bitmap. */
 export async function frameFor(res: Resources, colors: CardColors, boxStyle?: BoxStyle, looks?: Looks): Promise<ImageBitmap> {
@@ -162,7 +162,7 @@ export async function frameFor(res: Resources, colors: CardColors, boxStyle?: Bo
   if (!bmp) {
     const px = await res.compositor.compose(colors, { boxStyle, looks });
     bmp = bitmapOf(new Uint8ClampedArray(px), CARD_W, CARD_H);
-    if (frameCache.size >= MAX_FRAMES) frameCache.delete(frameCache.keys().next().value!);
+    if (frameCache.size >= frames.most) frameCache.delete(frameCache.keys().next().value!);
     frameCache.set(key, bmp);
   }
   return bmp;

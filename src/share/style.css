@@ -1,0 +1,66 @@
+/* The page of a shared set. Its own styles: style.css is laid out for the editor, which never scrolls. */
+:root {
+  color-scheme: light dark;
+  --back: #f4f4f5;
+  --text: #1c1d20;
+  --muted: #62656c;
+  --link: #0b62c4;
+  --empty: #d3d4d6;
+  --button: color-mix(in srgb, var(--text) 12%, transparent);
+  --gap: 12px;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root { --back: #26272a; --text: #e8e8ea; --muted: #a0a3aa; --link: #7cb8ff; --empty: #17181a; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--back); color: var(--text); -webkit-text-size-adjust: 100%; }
+main, footer { max-width: 1240px; margin: 0 auto; padding: 20px 12px; }
+a { color: var(--link); }
+h1 { margin: 0; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
+.muted, footer { color: var(--muted); }
+header p { margin: 4px 0 16px; }
+footer { padding-bottom: 32px; font-size: 14px; }
+footer p { margin: 0 0 4px; }
+footer a { display: inline-block; padding: 10px 0; }
+.message { margin: 20vh auto; max-width: 420px; text-align: center; }
+button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 2px; background: var(--button); color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid #1f7fe8; outline-offset: 2px; }
+button:disabled { opacity: 0.35; cursor: default; }
+
+/* two cards to a row on a phone, landscapes one */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, (100% - var(--gap)) / 2), 1fr)); gap: var(--gap); }
+.cards.wide { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+.cards + .cards { margin-top: var(--gap); }
+.tile { display: grid; place-items: center; width: 100%; min-width: 0; padding: 0; overflow: hidden; aspect-ratio: 1260 / 2016; background: var(--empty); color: var(--muted); }
+.wide .tile { aspect-ratio: 2016 / 1260; }
+.tile > * { grid-area: 1 / 1; }
+.tile span { padding: 8px; overflow-wrap: anywhere; }
+.tile img { display: block; width: 100%; height: 100%; background: #000; }
+
+html:has(dialog[open]) { overflow: hidden; }
+/* an open card: its rules beside it, or below it where there is no room */
+dialog { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--back); color: var(--text); overflow: hidden auto; overscroll-behavior: contain; }
+dialog[open] { display: flex; flex-direction: column; }
+dialog:focus { outline: 0; }
+.bar { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--back); }
+.bar button { display: grid; place-items: center; min-width: 44px; padding: 0; background: none; }
+.bar output { min-width: 5em; text-align: center; font-variant-numeric: tabular-nums; }
+.bar .close { margin-right: auto; }
+.icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.back svg { rotate: 90deg; }
+.next svg { rotate: -90deg; }
+.open { display: flex; flex: 1; gap: 24px; align-items: center; justify-content: center; min-height: 0; padding: 0 16px 16px; }
+.open { --high: calc(100dvh - 68px); }
+.open > .picture { flex: 0 1 calc(var(--high) * 0.625); min-width: 0; }
+.open.wide > .picture { flex-basis: calc(var(--high) * 1.6); }
+.open img.card { display: block; width: 100%; height: auto; background: #000; aspect-ratio: 1260 / 2016; touch-action: manipulation; }
+.open.wide img.card { aspect-ratio: 2016 / 1260; }
+.rules { flex: 0 1 420px; min-width: 280px; max-height: var(--high); padding: 16px 20px; overflow-y: auto; background: #f1efea; color: #1c1d20; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+.rules .bullet { position: relative; padding-left: 20px; }
+.rules .bullet::before { content: "•"; position: absolute; left: 5px; }
+.rules img { width: auto; margin: -4px 1px; vertical-align: calc(4px - 0.42em); }
+@media (max-width: 760px) {
+  .open { flex: none; flex-direction: column; gap: 0; align-items: stretch; padding: 0; }
+  .open:is(.open, .wide) > .picture { flex: none; }
+  .rules { flex: none; max-height: none; padding: 16px; }
+}

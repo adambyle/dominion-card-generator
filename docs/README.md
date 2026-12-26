@@ -17,6 +17,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools |
 | [asset-pipeline.md](asset-pipeline.md) | Rebuilding the plates and icons from scans |
 | [server.md](server.md) | Accounts and the cloud: syncing, the server, safety, the admin page, how to open it |
+| [sharing.md](sharing.md) | Sharing a set by link: the server, the page for viewers, limits (built, not connected yet) |
 | [setup.md](setup.md) | **For the owner**: setting up the database, statistics and accounts, step by step |
 | [telemetry.md](telemetry.md) | Usage statistics: what is counted, the cookie, the report, and how Claude reads them |
 | [accounts-and-sharing.md](accounts-and-sharing.md) | **Proposal**: sharing, collaboration, and a Support window for the server's costs |

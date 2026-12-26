@@ -6,17 +6,14 @@ import { ASSET_BASE } from "../assets/paths";
 import { insertSymbol, selectAll, selection, styleState, textOf, toggleStyle, valued, type EditState } from "../editor/edit";
 import type { Editor } from "../editor/editor";
 import { autoBold, type EditorDoc, type Node as TextNode } from "../editor/model";
-import { erase, isList, newLine, paste, ruleLines, setRules, step, takeAll, tidy, toggleList, type, type RuleLine } from "../editor/rules";
+import { erase, isList, newLine, paste, ruleLines, setRules, step, takeAll, tidy, toggleList, type } from "../editor/rules";
 import type { Sym } from "../text/markup";
 import { SYMBOLS, symbolTitle } from "../editor/symbols";
 import type { RulesTarget } from "./menus";
+import { lineElement, type SymbolPicture } from "./ruleline";
 import { h, icon } from "./ui";
 
-export interface SymbolPicture {
-  src: string;
-  /** Compared to the text. */
-  height: number;
-}
+export type { SymbolPicture };
 
 export interface RulesActions {
   /** A symbol with its number; null until it is loaded. */
@@ -271,7 +268,7 @@ export class RulesPage implements RulesTarget {
     });
     lines.forEach(({ l, parts, key }, i) => {
       if (this.keys[i] === key && this.text.children[i]) return;
-      const el = this.line(l, parts), was = this.text.childNodes[i];
+      const el = lineElement(l.bullet, parts), was = this.text.childNodes[i];
       if (was) was.replaceWith(el);
       else this.text.append(el);
     });
@@ -280,34 +277,6 @@ export class RulesPage implements RulesTarget {
     this.text.classList.toggle("empty", !nodes.length);
     if (this.active) this.placeCaret();
     this.showStyles();
-  }
-
-  private line(l: RuleLine, parts: { n: TextNode; b: boolean; on: boolean; pic: SymbolPicture | null }[]): HTMLElement {
-    const el = h("div", { className: l.bullet ? "bullet" : "" });
-    let run = "", now = { b: false, i: false };
-    const flush = () => {
-      if (!run) return;
-      let part: globalThis.Node = document.createTextNode(run);
-      if (now.i) part = h("i", {}, part);
-      if (now.b) part = h("b", {}, part);
-      el.append(part);
-      run = "";
-    };
-    for (const { n, b, on, pic } of parts) {
-      const next = { b, i: !!n.i };
-      if (n.t === "s" || next.b !== now.b || next.i !== now.i) flush();
-      now = next;
-      if (n.t === "c") {
-        run += n.c;
-        continue;
-      }
-      const img = h("img", { src: pic?.src ?? "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E", alt: textOf([n]) || "symbol", draggable: false, className: on ? "on" : "" });
-      img.style.height = `${pic?.height ?? 1}em`;
-      el.append(img);
-    }
-    flush();
-    if (!parts.length) el.append(h("br"));
-    return el;
   }
 
   private showStyles(): void {

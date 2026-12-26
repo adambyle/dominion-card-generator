@@ -1,0 +1,187 @@
+// The page of a shared set (share.html): all its cards, and one of them large with its rules. It works on phones, and doesn't
+// load the editor. The link is behind the # of the address, which browsers don't send along.
+
+import { lineElement } from "../app/ruleline";
+import { h, icon } from "../app/ui";
+import { CloudError } from "../cloud/api";
+import { autoBold, shapeOf } from "../editor/model";
+import { ruleLines } from "../editor/rules";
+import { cardName } from "../library/library";
+import { drawScaled } from "../render/scale";
+import { makeArtist, type Artist } from "./draw";
+import { readShared, type SharedSet } from "./load";
+
+const main = document.getElementById("main")!;
+
+function message(text: string, again?: () => void): void {
+  const p = h("p", {}, text);
+  p.setAttribute("role", "status");
+  main.replaceChildren(h("div", { className: "message" }, p, again ? h("button", { onclick: again }, "Try again") : null));
+}
+
+const jpeg = (c: HTMLCanvasElement): Promise<Blob> => new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error("Couldn’t make the image."))), "image/jpeg", 0.92));
+
+function show(shared: SharedSet, artist: Artist): void {
+  const isWide = (i: number) => shapeOf(cards[i]!.doc) === "landscape";
+  // landscapes come after the others, and the arrows go through the cards as they are on the page
+  const cards = [...shared.cards].sort((a, b) => Number(shapeOf(a.doc) === "landscape") - Number(shapeOf(b.doc) === "landscape"));
+  const small = new Map<number, string>(), seen = new Set<number>(), failed = new Set<number>();
+  /** The open card, and its picture once it is drawn. */
+  let open = -1, large = "", drawing = false, over = false;
+
+  const fail = (e: unknown): void => {
+    console.error(e);
+    if (!(e instanceof CloudError) || e.code === "offline" || over) return;
+    over = true; // the link has ended
+    dialog.close();
+    message(e.message);
+  };
+  /** Draws what is waiting: the open card first, then those in view. */
+  const draw = async (): Promise<void> => {
+    if (drawing) return;
+    drawing = true;
+    for (let i: number | undefined; !over; ) {
+      const big = open >= 0 && !large;
+      i = big ? open : [...seen].filter((x) => !small.has(x) && !failed.has(x)).sort((a, b) => a - b)[0];
+      if (i === undefined) break;
+      try {
+        const full = await artist.card(cards[i]!.doc);
+        if (big) {
+          const url = URL.createObjectURL(await jpeg(full));
+          if (open === i) picture.src = large = url;
+          else URL.revokeObjectURL(url);
+        }
+        if (!small.has(i)) {
+          const img = tiles[i]!, w = Math.round(Math.max(120, img.clientWidth) * Math.min(2, devicePixelRatio || 1)), c = h("canvas", { width: w, height: Math.round((w * full.height) / full.width) });
+          drawScaled(c.getContext("2d")!, full, 0, 0, c.width, c.height);
+          small.set(i, URL.createObjectURL(await jpeg(c)));
+          c.width = 0;
+          img.append(h("img", { src: small.get(i)!, alt: "", draggable: false }));
+        }
+        full.width = 0; // gives its memory back at once
+      } catch (e) {
+        failed.add(i);
+        if (big) large = "failed";
+        fail(e);
+      }
+    }
+    drawing = false;
+  };
+
+  const tiles = cards.map((c, i) => h("button", { className: "tile", onclick: () => {
+    history.pushState({ card: i }, "");
+    openCard(i);
+  } }, h("span", {}, cardName(c.doc))));
+  const look = new IntersectionObserver((list) => {
+    for (const x of list) {
+      const i = tiles.indexOf(x.target as HTMLButtonElement);
+      if (x.isIntersecting) seen.add(i);
+      else {
+        seen.delete(i);
+        failed.delete(i); // tried again when it comes back
+      }
+    }
+    void draw();
+  }, { rootMargin: "400px" });
+
+  // --- one card, large ---
+  const picture = h("img", { className: "card" }), rules = h("div", { className: "rules" }), place = h("output"), side = h("div", { className: "open" }, h("div", { className: "picture" }, picture), rules);
+  const button = (name: string, title: string, face: "close" | "down", on: () => void) => {
+    const b = h("button", { className: name, title, onclick: on }, icon(face));
+    b.setAttribute("aria-label", title);
+    return b;
+  };
+  const step = (by: number) => {
+    if (!cards[open + by]) return;
+    history.replaceState({ card: open + by }, "");
+    openCard(open + by);
+  };
+  const back = button("back", "Previous card", "down", () => step(-1)), next = button("next", "Next card", "down", () => step(1));
+  const dialog = h("dialog", {}, h("div", { className: "bar" }, button("close", "Close", "close", () => history.back()), back, place, next), side);
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    history.back();
+  });
+  dialog.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") step(-1);
+    else if (e.key === "ArrowRight") step(1);
+  });
+  let from: Touch | null = null;
+  picture.addEventListener("touchstart", (e) => (from = e.touches.length === 1 ? e.touches[0]! : null), { passive: true });
+  picture.addEventListener("touchend", (e) => {
+    const to = e.changedTouches[0], start = from;
+    from = null;
+    // moving around in an enlarged card isn't a swipe
+    if (!to || !start || e.touches.length || (visualViewport?.scale ?? 1) > 1.05) return;
+    const [dx, dy] = [to.clientX - start.clientX, to.clientY - start.clientY];
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  const drop = () => {
+    if (large.startsWith("blob:")) URL.revokeObjectURL(large);
+    large = "";
+  };
+  const openCard = (i: number): void => {
+    drop();
+    open = i;
+    failed.delete(i);
+    const { doc } = cards[i]!, nodes = doc.rules ?? [], name = cardName(doc);
+    dialog.setAttribute("aria-label", name);
+    side.classList.toggle("wide", isWide(i));
+    [picture.width, picture.height] = isWide(i) ? [2016, 1260] : [1260, 2016];
+    picture.alt = name;
+    if (small.has(i)) picture.src = small.get(i)!;
+    else picture.removeAttribute("src");
+    place.textContent = `${i + 1} of ${cards.length}`;
+    back.disabled = i === 0;
+    next.disabled = i === cards.length - 1;
+    rules.hidden = !nodes.length;
+    rules.replaceChildren();
+    if (nodes.length) void showRules(i);
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+    void draw();
+  };
+  const showRules = async (i: number): Promise<void> => {
+    const nodes = cards[i]!.doc.rules!, bold = autoBold(nodes);
+    const lines = await Promise.all(ruleLines(nodes).map(async (l) => lineElement(l.bullet, await Promise.all(l.nodes.map(async (n, k) => ({
+      n, b: n.b ?? bold[l.start + k]!, pic: n.t === "s" ? await artist.symbol(n.s, n.v).catch(() => null) : null,
+    }))))));
+    if (open === i) rules.replaceChildren(...lines);
+  };
+  // the browser's back button closes the card, and forward opens it again
+  const follow = () => {
+    const i = (history.state as { card?: number } | null)?.card;
+    if (over) return;
+    if (i !== undefined && cards[i]) return openCard(i);
+    const was = open;
+    open = -1;
+    drop();
+    dialog.close();
+    if (was >= 0) tiles[was]!.focus();
+  };
+  window.addEventListener("popstate", follow);
+
+  const n = cards.length, group = (wide: boolean) => {
+    const list = tiles.filter((_, i) => isWide(i) === wide);
+    return list.length ? h("div", { className: wide ? "cards wide" : "cards" }, ...list) : null;
+  };
+  main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, n === 1 ? "1 card" : `${n} cards`)), ...[group(false), group(true)].filter((x) => x !== null), dialog);
+  document.title = `${shared.set.name} - Dominion Card Generator`;
+  for (const t of tiles) look.observe(t);
+  follow(); // after a reload with a card open
+}
+
+async function start(): Promise<void> {
+  message("Loading the cards…");
+  try {
+    const shared = await readShared(location.hash.slice(1));
+    show(shared, await makeArtist(shared));
+  } catch (e) {
+    console.error(e);
+    const final = e instanceof CloudError && e.code !== "offline" && e.code !== "error";
+    message(e instanceof CloudError ? e.message : "The cards couldn’t be loaded.", final ? undefined : () => void start());
+  }
+}
+window.addEventListener("hashchange", () => location.reload()); // another link in the same tab
+void start();
