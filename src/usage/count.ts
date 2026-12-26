@@ -13,7 +13,6 @@ type Page = AboutVisit["page"];
 const EVERY = 5 * 60_000;
 
 export class Visit {
-  private readonly id = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
   private readonly counters = new Map<string, { event: string; value: string; more: string; times: number; seconds: number }>();
   /** What was sent in this visit: events, their values, and counters. */
   private readonly sent = new Set<string>();
@@ -89,7 +88,7 @@ export class Visit {
     }
     if (!counts.length) return;
     this.messages++;
-    const message: Message = { v: 1, visit: this.id, about: this.about, counts };
+    const message: Message = { v: 1, about: this.about, counts };
     void this.post("", JSON.stringify(message), false).catch(() => {});
     if (this.counters.size) this.send();
   }

@@ -54,14 +54,15 @@ async function take(a: Asked): Promise<Response> {
     const text = await a.request.text();
     if (text.length > MOST.bytes) return nothing();
     const m = JSON.parse(text) as unknown;
-    if (!isRaw(m) || m.v !== 1 || typeof m.visit !== "string" || !/^[0-9a-f]{16}$/.test(m.visit) || !isRaw(m.about) || !Array.isArray(m.counts) || m.counts.length > MOST.counters) return nothing();
+    if (!isRaw(m) || m.v !== 1 || !isRaw(m.about) || !Array.isArray(m.counts) || m.counts.length > MOST.counters) return nothing();
     const about = m.about;
     if (!ABOUT_FIELDS.every((f) => knownAbout(f, about[f])) || !(await counts(a))) return nothing();
     const cf = (a.request as { cf?: { country?: unknown } }).cf?.country;
     const said = { ...(about as unknown as AboutVisit), country: typeof cf === "string" && /^[A-Z]{2}$/.test(cf) ? cf.toLowerCase() : "other" };
     const blobs = DETAILS.map((f) => said[f]);
+    // Cloudflare keeps only some of many points written at once under one index. A counter comes once in a message, so each has its own.
     const write = (event: string, value: string, more: string, times: number, seconds: number, first: number) =>
-      a.env.USAGE!.writeDataPoint({ indexes: [m.visit as string], blobs: [event, value, more, ...blobs], doubles: [times, seconds, first] });
+      a.env.USAGE!.writeDataPoint({ indexes: [`${event}/${value}/${more}`], blobs: [event, value, more, ...blobs], doubles: [times, seconds, first] });
     for (const c of m.counts as unknown[]) {
       if (!Array.isArray(c)) continue;
       const [event, value, more] = c as unknown[], times = whole(c[3], 10_000), seconds = whole(c[4], 3600), first = whole(c[5], 3);

@@ -5,7 +5,7 @@ import { SITE, testServer } from "./testing";
 
 type Point = { indexes: string[]; blobs: string[]; doubles: number[] };
 const about = { page: "app", from: "reddit", browser: "firefox", system: "linux", width: "900-1399", language: "de", version: "0123abc", account: "no", last: "week", since: "month" };
-const message = (counts: unknown[] = [["edit", "title", "", 2, 0, 3]], more = {}) => ({ v: 1, visit: "0123456789abcdef", about, counts, ...more });
+const message = (counts: unknown[] = [["edit", "title", "", 2, 0, 3]], more = {}) => ({ v: 1, about, counts, ...more });
 const KEY = "k".repeat(43);
 
 /** A server with accounts closed. Its Analytics Engine adds up what was written, or answers with `rows`. */
@@ -41,9 +41,8 @@ function counting() {
     const r = await b.fetch(`/api/usage/${path}`, { headers: { authorization: `Bearer ${key}` } });
     return { ...((await r.json()) as Record<string, any>), status: r.status } as Record<string, any>;
   };
-  let n = 0;
   /** A visit of its own. */
-  const visit = (counts: Counted[], more = {}) => send(message([["visit", "app", "", 1, 0, 3], ...counts], { visit: (++n).toString(16).padStart(16, "0"), about: { ...about, ...more } }));
+  const visit = (counts: Counted[], more = {}) => send(message([["visit", "app", "", 1, 0, 3], ...counts], { about: { ...about, ...more } }));
   return { s, b, points, asked, state, send, read, visit };
 }
 
@@ -52,14 +51,22 @@ describe("counting", () => {
     const { points, send } = counting();
     expect((await send(message([["edit", "title", "", 2, 0, 3], ["view", "card", "", 0, 30, 0]]))).status).toBe(204);
     expect(points.map((p) => p.doubles)).toEqual([[2, 0, 3], [0, 30, 0]]);
-    expect(points[0]).toMatchObject({ indexes: ["0123456789abcdef"], blobs: ["edit", "title", "", "app", "reddit", "firefox", "linux", "900-1399", "de", "other", "0123abc", "no", "week", "month"] });
+    expect(points[0]).toMatchObject({ indexes: ["edit/title/"], blobs: ["edit", "title", "", "app", "reddit", "firefox", "linux", "900-1399", "de", "other", "0123abc", "no", "week", "month"] });
+  });
+
+  it("gives every point of a message an index of its own, or Cloudflare would keep only some", async () => {
+    const { points, visit } = counting();
+    await visit([["export", "png", "set", 1, 0, 3], ["export", "png", "card", 1, 0, 1], ["edit", "title", "", 1, 0, 3]]);
+    expect(points.length).toBeGreaterThan(10);
+    expect(new Set(points.map((p) => p.indexes[0])).size).toBe(points.length);
+    for (const p of points) expect(p.indexes[0]!.length).toBeLessThanOrEqual(96);
   });
 
   it("answers the same to everything else, and writes nothing", async () => {
     const { points, send, s, b } = counting();
     const bad: unknown[] = [
       "no json", "null", "[]", message([["edit", "Witch", "", 1, 0, 3], ["secret", "title", "", 1, 0, 3], ["edit", "title", "Witch", 1, 0, 3], ["edit", "title", "", -1, 0, 3], ["edit", "title", "", 1.5, 0, 3], ["edit", "title", "", 1, 0, 9], "x", null]),
-      message(Array.from({ length: 101 }, () => ["edit", "title", "", 1, 0, 3])), message(undefined, { visit: "Witch" }), message(undefined, { about: { ...about, from: "https://secret.test" } }), message(undefined, { about: { ...about, language: "Witch" } }), message(undefined, { v: 2 }),
+      message(Array.from({ length: 101 }, () => ["edit", "title", "", 1, 0, 3])), message(undefined, { about: { ...about, from: "https://secret.test" } }), message(undefined, { about: { ...about, language: "Witch" } }), message(undefined, { v: 2 }),
       message(undefined, { long: "x".repeat(9000) }),
     ];
     for (const m of bad) expect((await send(m)).status).toBe(204);

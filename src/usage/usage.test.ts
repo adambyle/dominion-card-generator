@@ -96,7 +96,7 @@ describe("a visit", () => {
     visit.add("export", "png", "set");
     visit.send();
     expect(sent[1]!.message.counts).toEqual([["export", "png", "set", 1, 0, 0]]);
-    expect(sent[1]!.message.visit).toBe(sent[0]!.message.visit);
+    expect(Object.keys(sent[0]!.message)).toEqual(["v", "about", "counts"]); // nothing that ties messages or visits together
     expect(sent.every((s) => !s.cookies)).toBe(true);
   });
 

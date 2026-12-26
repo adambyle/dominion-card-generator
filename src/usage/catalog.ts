@@ -131,7 +131,6 @@ export function knownAbout(field: AboutField, v: unknown): boolean {
 export type Counted = [event: string, value: string, more: string, times: number, seconds: number, first: 0 | 1 | 2 | 3];
 export interface Message {
   v: 1;
-  visit: string;
   about: AboutVisit;
   counts: Counted[];
 }

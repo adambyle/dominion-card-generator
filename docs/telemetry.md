@@ -26,7 +26,7 @@ The cookie is set for everyone, in every country, without a banner (the user's c
 
 ## What is counted
 
-A **visit** is one page load. It gets a random number that lives only in the page's memory: a reload is a new visit, and two visits can't be tied together.
+A **visit** is one page load. A reload is a new visit. Visits get no number, so nothing ties two of them together, or two messages of one.
 So there are no "users" in the numbers, only visits, and for each whether someone was here before ([the cookie](#the-cookie)).
 
 Known about each visit, and sent with every message, as the server remembers nothing between two:
@@ -100,7 +100,7 @@ Most is counted in one place for all: menus in `ui.ts` (every `MenuItem` needs a
 - `POST /api/usage` with `fetch(…, { keepalive: true, credentials: "omit" })`. *Omit* matters: `sendBeacon` would send the login cookie along, and the count would arrive with a name on it.
 - At most 100 different counters in a message and 20 messages in a visit. A message that fails is dropped: no retry, nothing kept in the browser, no notice to the user.
 - Off in the dev server, in tests, and at any address but the real one, so preview deployments don't count. To try it: `VITE_COUNT=1` in `.env.local`, which must not be committed or left in place for a deployment by hand.
-- Messages, in full: `{ v: 1, visit, about: { page, from, browser, system, width, language, version, account, last, since }, counts: [[event, value, more, times, seconds, first]] }`.
+- Messages, in full: `{ v: 1, about: { page, from, browser, system, width, language, version, account, last, since }, counts: [[event, value, more, times, seconds, first]] }`.
   `first` says what is new in this visit: 3 the event, 2 this value of it, 1 only this `more`, 0 nothing. With it, visits can be added up without counting one twice.
 
 There is no setting to turn it off. Blockers and browsers that block such requests will; the app neither notices nor works around that, and the address isn't disguised. The numbers are therefore always a little low.
@@ -131,7 +131,7 @@ A data point (dataset `usage`):
 
 | Column | Content |
 |---|---|
-| `index1` | The visit's random number |
+| `index1` | `event/value/more`. Cloudflare samples when many points come at once under one index, even a dozen from one visit; each counter is once in a message, so this way none are lost at usual traffic |
 | `blob1`–`blob3` | Event, value, more |
 | `blob4`–`blob14` | Page, from, browser, system, width, language, country, version, account, last, since |
 | `double1`, `double2`, `double3` | Times, seconds, `first` |
