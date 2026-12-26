@@ -41,7 +41,7 @@ export function inspectSet(tab: Tab, set: SetRecord, ownTypes: ReadonlyMap<strin
       title: "Check", controls: found ? [
         ...(found.length ? [{ id: "set.found", type: "hints" as const, items: found.map((f) => ({ text: `${f.name}: ${f.problems.join("; ")}`, button: "Open", title: `Edit ${f.name}`, on: () => act.open(f.id) })) }] : []),
         ...(act.checking ? [{ id: "set.checking", type: "note" as const, text: "Checking…" }] : found.length ? [] : [{ id: "set.fine", type: "note" as const, text: "Nothing to fix on these cards." }]),
-      ] : [{ id: "set.check", type: "buttons", buttons: [{ label: "Check all cards", title: "Look for missing parts, wording, text that doesn't fit and small art", on: () => act.check() }] }],
+      ] : [{ id: "set.check", type: "buttons", buttons: [{ does: "check-set", label: "Check all cards", title: "Look for missing parts, wording, text that doesn't fit and small art", on: () => act.check() }] }],
     });
   }
 
@@ -80,7 +80,7 @@ function styleSections(set: SetRecord, cards: readonly CardRecord[], icons: [str
   ];
   if (has && cards.length) {
     defaults.push({ id: "set.use", type: "buttons", buttons: [
-      { label: "Use on all cards", title: "Give every card of the set these values, and its icon", on: () => act.useDefaults() },
+      { does: "use-defaults", label: "Use on all cards", title: "Give every card of the set these values, and its icon", on: () => act.useDefaults() },
     ] });
   }
   defaults.push({ id: "set.note", type: "note", text: has ? "Cards you already have only change when you press the button." : "What you fill in here is on every new card of this set." });
@@ -113,8 +113,8 @@ function printSections(set: SetRecord, ownTypes: ReadonlyMap<string, number>, ac
     return { title, controls: [
       { id: `back.${side}`, type: "picture", src: act.backSrc(side), alt: title, card: side },
       { id: `back.${side}.do`, type: "buttons", buttons: [
-        { label: id ? "Replace…" : "Custom…", title: "A picture of the whole back, 59 × 91 mm. It is cut to that shape", on: () => act.chooseBack(side) },
-        ...(id ? [{ label: "Remove", title: "Use the Dominion back", danger: true, on: () => act.removeBack(side) }] : []),
+        { does: "choose-set-back", label: id ? "Replace…" : "Custom…", title: "A picture of the whole back, 59 × 91 mm. It is cut to that shape", on: () => act.chooseBack(side) },
+        ...(id ? [{ does: "remove-set-back" as const, label: "Remove", title: "Use the Dominion back", danger: true, on: () => act.removeBack(side) }] : []),
       ] },
     ] };
   };

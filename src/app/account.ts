@@ -2,6 +2,7 @@
 
 import { CloudError, type About, type Api, type CloudUser } from "../cloud/api";
 import { passwordKey, passwordProblem } from "../cloud/password";
+import { count } from "../usage/count";
 import { askChoice, h, toast, type Child } from "./ui";
 
 type On = Exclude<About, { off: true }>;
@@ -159,6 +160,7 @@ export function showLogin(why = ""): void {
     after: [h("p", { className: "links" }, link("Create an account", () => form.go(signUp())), link("Forgot your password?", () => form.go(recover())))],
     send: async ({ name = "", password = "" }, human) => {
       await a.api.call("POST", "login", { name: name.trim(), key: await passwordKey(name.trim(), password), human: await human() });
+      count("cloud", "login");
       await a.entered();
     },
   });
@@ -172,6 +174,7 @@ export function showLogin(why = ""): void {
       const human = await checked();
       if (!human) throw new Error("The check for bots didn’t finish. Is something in your browser blocking it?");
       const r = await a.api.call<{ recovery: string }>("POST", "signup", { name: name.trim(), key: await passwordKey(name.trim(), password), human });
+      count("cloud", "signup");
       await a.entered();
       return recoveryStep(r.recovery, `Welcome, ${name.trim()}`);
     },
@@ -203,6 +206,7 @@ export function backFromGoogle(said: string): void {
     fields: [NAME], button: "Create account", after: [h("p", { className: "links" }, h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"))],
     send: async ({ name = "" }) => {
       const r = await a.api.call<{ recovery: string }>("POST", "google/signup", { name: name.trim() });
+      count("cloud", "signup");
       await a.entered();
       return recoveryStep(r.recovery, `Welcome, ${name.trim()}`);
     },

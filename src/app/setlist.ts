@@ -40,10 +40,10 @@ export function showSets(act: SetListActions): void {
         const name = h("button", { className: "name", title: `Open ${s.name}`, onclick: () => { close(); act.open(s.id); } }, h("strong", {}, s.name),
           h("span", { className: "used" }, `${count(cards)}, changed ${day(changed)}${act.inCloud(s.id) ? ", in the cloud" : ""}`));
         if (s.id === act.current()) name.setAttribute("aria-current", "true");
-        const row = h("li", { draggable: true }, name, iconButton("more", `More for ${s.name}`, (b) => openMenu(b, act.menu(s.id, draw))));
+        const row = h("li", { draggable: true }, name, iconButton("more", `More for ${s.name}`, (b) => openMenu(b, "set", act.menu(s.id, draw))));
         row.addEventListener("contextmenu", (e) => {
           e.preventDefault();
-          openMenu({ x: e.clientX, y: e.clientY }, act.menu(s.id, draw));
+          openMenu({ x: e.clientX, y: e.clientY }, "set", act.menu(s.id, draw));
         });
         row.addEventListener("dragstart", (e) => {
           dragged = s.id;
@@ -53,9 +53,9 @@ export function showSets(act: SetListActions): void {
         return row;
       });
       const box = h("section", {},
-        folders ? h("header", {}, h("h3", {}, g.folder || "No folder"), g.folder ? iconButton("more", `More for the folder ${g.folder}`, (b) => openMenu(b, [
-          { label: "Rename folder…", on: () => void act.renameFolder(g.folder).then(draw) },
-          { label: "Remove folder, keep its sets", on: () => void act.removeFolder(g.folder).then(draw) },
+        folders ? h("header", {}, h("h3", {}, g.folder || "No folder"), g.folder ? iconButton("more", `More for the folder ${g.folder}`, (b) => openMenu(b, "folder", [
+          { id: "rename-folder", label: "Rename folder…", on: () => void act.renameFolder(g.folder).then(draw) },
+          { id: "remove-folder", label: "Remove folder, keep its sets", on: () => void act.removeFolder(g.folder).then(draw) },
         ])) : null) : null,
         h("ul", {}, ...rows));
       const over = (on: boolean) => box.classList.toggle("drop", on);
@@ -80,7 +80,7 @@ export function showSets(act: SetListActions): void {
     const more = act.elsewhere();
     if (more.length) list.append(h("section", {}, h("header", {}, h("h3", {}, "In the cloud, not in this browser")), h("ul", {}, ...more.map((s) => h("li", {},
       h("button", { className: "name", title: `Get ${s.name} and open it`, onclick: () => { close(); act.fetch(s.id); } }, h("strong", {}, s.name), h("span", { className: "used" }, `${count(s.count)}, changed ${day(s.modified)}`)),
-      iconButton("more", `More for ${s.name}`, (b) => openMenu(b, [{ label: "Delete set…", danger: true, on: () => void act.removeElsewhere(s.id).then(draw) }])))))));
+      iconButton("more", `More for ${s.name}`, (b) => openMenu(b, "set", [{ id: "delete-set", label: "Delete set…", danger: true, on: () => void act.removeElsewhere(s.id).then(draw) }])))))));
   };
   draw();
   showPage("Your sets", [

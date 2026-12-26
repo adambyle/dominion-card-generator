@@ -394,6 +394,7 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/app/rulespage.ts`, `src/editor/rules.ts` | The Rules view; what typing does to a card's rules |
 | `src/app/setlist.ts` | The windows *Your sets* and *Recently deleted* |
 | `src/app/account.ts`, `src/cloud/` | The account and [syncing](server.md) |
+| `src/usage/` | [Usage statistics](telemetry.md): what is counted (`catalog.ts`), and the only code that sends it (`count.ts`) |
 | `src/app/setpage.ts` | The Style and Print views |
 | `src/app/setpane.ts` | The properties pane beside the views of the set, as data |
 | `src/app/menus.ts`, `help.ts` | The File, Edit, Insert, Help and right-click menus as data, the help page and the export guide |

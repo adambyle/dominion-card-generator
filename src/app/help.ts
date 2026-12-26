@@ -1,5 +1,6 @@
 // The Help menu, and the page that explains the editor.
 
+import { count } from "../usage/count";
 import { ISSUES, showDisclosure } from "./about";
 import { SERVICE_SIZE } from "./print";
 import { h, showPage, type MenuItem } from "./ui";
@@ -35,6 +36,7 @@ const KEYS: [string, string][] = [
 const table = (rows: [string, string][]) => h("dl", { className: "keys" }, ...rows.flatMap(([k, what]) => [h("dt", {}, k), h("dd", {}, what)]));
 
 export function showHelp(): void {
+  count("help", "guide");
   showPage("How to use the editor", [
     h("ul", {},
       h("li", {}, "Click a part of the card and type. Right-click it for everything you can do with it."),
@@ -77,6 +79,7 @@ const MARKUP: [string, string][] = [
 ];
 
 export function showExportGuide(): void {
+  count("help", "export-guide");
   const p = (...text: Parameters<typeof h>[2][]) => h("p", {}, ...text), b = (t: string) => h("strong", {}, t);
   showPage("Export guide", [
     p("Export (Ctrl+Shift+E) saves the open card or the whole set, in the format you choose. For some of the cards, go to All cards and select them first."),
@@ -104,6 +107,7 @@ export function showExportGuide(): void {
 }
 
 export function showPrintGuide(): void {
+  count("help", "print-guide");
   const p = (...text: Parameters<typeof h>[2][]) => h("p", {}, ...text), b = (t: string) => h("strong", {}, t), li = (...text: Parameters<typeof h>[2][]) => h("li", {}, ...text);
   const a = (href: string, text: string) => h("a", { href, target: "_blank", rel: "noopener" }, text);
   showPage("Printing guide", [
@@ -140,12 +144,12 @@ export function showPrintGuide(): void {
 }
 
 export const helpMenu = (search: () => void, start: () => void): MenuItem[] => [
-  { label: "Getting started", on: start },
-  { label: "How to use the editor", on: showHelp },
-  { label: "Export guide", on: showExportGuide },
-  { label: "Printing guide", on: showPrintGuide },
-  { label: "Search cards and commands", hint: "Ctrl+K", on: search },
+  { id: "getting-started", label: "Getting started", on: start },
+  { id: "how-to", label: "How to use the editor", on: showHelp },
+  { id: "export-guide", label: "Export guide", on: showExportGuide },
+  { id: "print-guide", label: "Printing guide", on: showPrintGuide },
+  { id: "search", label: "Search cards and commands", hint: "Ctrl+K", on: search },
   "line",
-  { label: "Report a problem", on: () => void window.open(ISSUES, "_blank", "noopener") },
-  { label: "Disclosure", on: showDisclosure },
+  { id: "report-problem", label: "Report a problem", on: () => void window.open(ISSUES, "_blank", "noopener") },
+  { id: "disclosure", label: "Disclosure", on: showDisclosure },
 ];

@@ -4,6 +4,8 @@
 
 import { drawScaled } from "../render/scale";
 import { galleries, MOST, readTiling, writeTiling, type Gallery } from "./gallery";
+import type { More } from "../usage/catalog";
+import { count as tell, finish } from "../usage/count";
 import { h, iconButton } from "./ui";
 
 const PREF = "dcg.gallery";
@@ -26,6 +28,7 @@ export interface Shared {
 class Stopped extends Error {}
 
 export function showShare(set: Shared): void {
+  tell("share", "open");
   let what: "gallery" | "cards" = "gallery", tiling = readTiling(localStorage.getItem(PREF));
   let pages: Gallery[] = [], at = 0, busy = false, open = true;
   /** Goes up when other pictures are wanted. */
@@ -121,6 +124,9 @@ export function showShare(set: Shared): void {
     label();
     try {
       await set.copy(image(at));
+      if (what === "gallery") tell("share", "copy-gallery", `${tiling.rows}x${tiling.columns}` as More<"share">);
+      else tell("share", "copy-card");
+      finish();
       if (!open) return;
       const last = at === count() - 1;
       say(count() === 1 ? "Copied. Now paste it where you want to share it." : last ? `Copied image ${at + 1}, the last one.` : `Copied image ${at + 1}. Paste it, then copy the next.`);
@@ -164,6 +170,7 @@ export function showShare(set: Shared): void {
     h("div", { className: "buttons" }, copy, h("button", { onclick: () => d.close() }, "Close")),
     h("p", { className: "others" }, "Looking for more options? ", h("button", { onclick: () => {
       d.close();
+      tell("share", "to-export");
       set.more();
     } }, "Export…")));
   d.setAttribute("aria-labelledby", "share-title");

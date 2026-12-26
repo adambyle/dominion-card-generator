@@ -1,6 +1,7 @@
 // The Getting started window beside the card: there until it is closed, then only from the Help menu.
 
 import { ASSET_BASE } from "../assets/paths";
+import { count } from "../usage/count";
 import { showHelp } from "./help";
 import { h, iconButton } from "./ui";
 
@@ -29,6 +30,7 @@ export class StartWindow {
 
   open(): void {
     if (this.el) return;
+    count("help", "start");
     const link = h(
       "button",
       { className: "link", onclick: showHelp },

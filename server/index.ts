@@ -7,6 +7,7 @@ import * as google from "./google";
 import { Fail, json, type Context } from "./http";
 import * as pictures from "./pictures";
 import * as sets from "./sets";
+import { usage } from "./usage";
 
 type Handler = (c: Context, id: string) => Promise<Response>;
 const ROUTES: [method: string, path: RegExp, Handler][] = [
@@ -60,6 +61,8 @@ export async function handle(request: Request, env: Env, options: Options = {}):
 
 async function route(request: Request, env: Env, options: Options, headers: Headers): Promise<Response> {
   const url = new URL(request.url), path = url.pathname.replace(/^\/api\/?/, "");
+  // it works while accounts are closed, and doesn't look at who is logged in
+  if (/^usage(\/|$)/.test(path)) return usage(request, url, path.slice(6), env, options, headers);
   if (!env.DB || !env.PICTURES || !env.SECRET) {
     if (path === "me") return json({ off: true });
     throw new Fail(404, "off", "There are no accounts here.");

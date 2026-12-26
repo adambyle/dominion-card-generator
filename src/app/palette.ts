@@ -1,8 +1,12 @@
 // Quick search (Ctrl+K): type a few letters to open a card, run a command or start from a real card.
 
+import type { Command } from "../usage/catalog";
+import { command } from "../usage/count";
 import { h } from "./ui";
 
 export interface Entry {
+  /** A command, by its name in the usage statistics. */
+  id?: Command;
   label: string;
   /** Shown muted after the label. */
   detail?: string;
@@ -64,6 +68,7 @@ export function openPalette(placeholder: string, entries: Entry[], later?: Promi
   const run = (e: Entry | undefined) => {
     if (!e) return;
     d.close();
+    if (e.id) command(e.id, "search", "search");
     e.on();
   };
   const draw = () => {

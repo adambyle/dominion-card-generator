@@ -3,12 +3,12 @@
 In order, and in parts: each part can be done on its own day, and nothing shows on the site before the part says so. The code reads these settings; none of them is in the repository.
 How the server works is in [server.md](server.md), the statistics are in [telemetry.md](telemetry.md).
 
-**State, read from Cloudflare on 2026-12-25**: part A is done. The database `dominion-generator` and the bucket `dominion-generator-pictures` exist, both empty, in eastern North America, and are bound to Production as `DB` and `PICTURES`. There are no variables or secrets yet. B, C and D are not done.
+**State, read from Cloudflare on 2026-12-25**: part A is done. The database `dominion-generator` and the bucket `dominion-generator-pictures` exist, both empty, in eastern North America, and are bound to Production as `DB` and `PICTURES`. Of part B, steps 1 to 4 are done (the binding `USAGE`, the variable `ACCOUNT_ID`, the secrets `USAGE_TOKEN` and `USAGE_KEY`; that the token works shows only once it is deployed). C and D are not done.
 
 | Part | What it gives | Can be done |
 |---|---|---|
 | [A](#a-database-and-pictures) | Database and place for pictures | **Done** |
-| [B](#b-usage-statistics) | Usage statistics | The settings now; they start once the code for them is built and deployed |
+| [B](#b-usage-statistics) | Usage statistics | The settings are there; they start with the next deployment from `master` |
 | [C](#c-accounts) | Accounts, closed until the last step | When accounts are to open |
 | [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
 
@@ -47,16 +47,16 @@ Always **Production**, never Preview: preview addresses are public, and would wr
 
 ## B. Usage statistics
 
-1. Add a binding: kind **Analytics engine**, variable name `USAGE`, dataset `usage`. If Cloudflare asks to turn on Analytics Engine first, do so; it is free up to 100,000 entries a day.
-2. Make a token for reading: dashboard → **My Profile** → **API Tokens** → **Create Token** → **Custom token**. Permission: **Account – Account Analytics – Read**, nothing else, for this account only. Save it as the secret `USAGE_TOKEN`.
-3. Save the account's id (on the overview of **Workers & Pages**, at the right) as the variable `ACCOUNT_ID`.
-4. Make the key for the Claude agent, and save it as the secret `USAGE_KEY`. Keep a copy in the password manager; it is needed again in step 7.
+1. (Done) Add a binding: kind **Analytics engine**, variable name `USAGE`, dataset `usage`. If Cloudflare asks to turn on Analytics Engine first, do so; it is free up to 100,000 entries a day.
+2. (Done) Make a token for reading: dashboard → **My Profile** → **API Tokens** → **Create Token** → **Custom token**. Permission: **Account – Account Analytics – Read**, nothing else, for this account only. Save it as the secret `USAGE_TOKEN`.
+3. (Done) Save the account's id (on the overview of **Workers & Pages**, at the right) as the variable `ACCOUNT_ID`.
+4. (Done) Make the key for the Claude agent, and save it as the secret `USAGE_KEY`. Keep a copy in the password manager; it is needed again in step 7.
 
    ```
    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
    ```
 
-5. Tell a Claude session that A and B are done. It builds the [spec](telemetry.md), then merges `accounts-and-sharing` into `master`, which deploys it. Accounts stay closed.
+5. The [statistics](telemetry.md) are built. A Claude session merges `accounts-and-sharing` into `master`, which deploys it. Accounts stay closed.
 6. *Check*: open the site, use it for a minute, close the tab. A few minutes later this shows visits (put the key in place of `KEY`):
 
    ```
@@ -64,7 +64,7 @@ Always **Production**, never Preview: preview addresses are public, and would wr
    ```
 
 7. Connect Claude: claude.ai → **Customize** → **Connectors** → **Add custom connector**. Address `https://dominion-generator.pages.dev/api/usage/mcp`, with the request header `Authorization` and the value `Bearer KEY`.
-8. Ask Claude "How many visits did the card generator have yesterday?", then make the weekly task with the [text in the spec](telemetry.md#for-the-claude-agent). In Claude Duet if it offers the connector; otherwise as a scheduled task in Claude.
+8. Ask Claude "How many visits did the card generator have yesterday?", then make the weekly task with [this text](telemetry.md#for-the-claude-agent). In Claude Duet if it offers the connector; otherwise as a scheduled task in Claude.
 
 ## C. Accounts
 

@@ -14,7 +14,7 @@ export function memoryDatabase(): Database & { sql: DatabaseSync } {
   }
   const statement = (text: string, values: Value[] = []): Own => {
     const go = (): Result<never> => {
-      const s = sql.prepare(text), reads = /^\s*SELECT|RETURNING/i.test(text);
+      const s = sql.prepare(text), reads = /^\s*(SELECT|WITH)\b|RETURNING/i.test(text);
       const results = reads ? (s.all(...values).map((r) => ({ ...r })) as never[]) : [];
       return { results, meta: { changes: reads ? results.length : Number(s.run(...values).changes), size_after: 4096 } };
     };

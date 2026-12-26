@@ -62,6 +62,7 @@ Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each.
 | `server/google.ts` | "Continue with Google" |
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
 | `server/admin.ts`, `src/admin/main.ts` | The admin page |
+| `server/usage.ts` | [Usage statistics](telemetry.md): counting, the report, the connector. Works without accounts |
 | `server/db.ts` | Tables, and all limits (`LIMITS`; `CEILINGS` for all users together, by plan) |
 | `server/testing.ts` | Stand-ins for D1 and R2 for the tests |
 | `src/cloud/sync.ts` | Syncing, in the browser |
@@ -114,6 +115,6 @@ The tests run the real server code against SQLite in memory: `server/server.test
 
 The owner's steps are in [setup.md](setup.md), in parts: the database first, then the usage statistics, accounts last. Accounts open when `SECRET` is set. Until then `/api/me` says `{"off":true}`, even with a database.
 
-The branch may go into `master` before accounts open, as the statistics need it to. `about.html` and `privacy.html` speak of accounts already, so until then they have to say that accounts aren't open yet.
+The branch may go into `master` before accounts open, as the [statistics](telemetry.md) need it to. `about.html` and `privacy.html` say that accounts aren't open yet: change that when they are.
 
 Not built: email (so no address except Google's), deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.

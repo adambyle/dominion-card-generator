@@ -106,6 +106,8 @@ export interface EditorHost {
   onChange(): void;
   /** Something the panes show may have changed (the document, the selection, the layout). */
   onState(): void;
+  /** A change began, with the name of its undo step. `part`: what was changed on the card itself, once each time it is entered. */
+  onStep(step: string, part: Target | PartId | "art" | null): void;
   /** Art: open the file picker, or take what was pasted (an image or a link to one). */
   pickArt(): void;
   pasteArt(data: DataTransfer): boolean;
@@ -254,6 +256,7 @@ export class Editor {
     if (this.frame === id && this.pieceAt === null) return;
     this.pieceAt = null;
     this.frame = id;
+    this.told = false;
     if (id) {
       this.artActive = false;
       this.selected = null;
@@ -283,6 +286,7 @@ export class Editor {
   setArtActive(on: boolean): void {
     if (this.artActive === on) return;
     this.artActive = on;
+    this.told = false;
     if (on) {
       this.frame = null;
       this.setFocus(null);
@@ -356,7 +360,7 @@ export class Editor {
   /** Any change to the document from outside the editor, as one undo step. Changes in quick
    *  succession with the same `merge` key (dragging a number) make a single step. */
   change(label: string, edit: (doc: EditorDoc) => void, merge = ""): void {
-    this.record(label, merge);
+    this.record(label, merge, false);
     edit(this.doc);
     const { st } = this;
     if (st && st.caret.i > st.nodes.length) st.caret = { i: st.nodes.length };
@@ -387,14 +391,20 @@ export class Editor {
   /** The words the card had before it that add something by themselves (shortcuts.ts). */
   private wordsWere: Shortcut[] = [];
 
-  /** Saves an undo point before a change. */
-  private record(label: string, merge = ""): void {
+  /** Whether the host knows that the active part was changed. */
+  private told = false;
+
+  /** Saves an undo point before a change. `here`: made on the card itself, in its active part, and not from a pane. */
+  private record(label: string, merge = "", here = true): void {
     this.scrollWas = scrollOf(this.doc);
     this.wordsWere = wordsIn(this.doc);
     const now = Date.now();
     const same = !!merge && this.lastEdit.key === merge && now - this.lastEdit.time < 1500;
     this.lastEdit = { key: merge, time: now };
     const { undo } = this.history;
+    const part = this.told || !here ? null : this.focus ?? (this.selected !== null ? { kind: "el" as const, id: this.selected } : this.artActive ? "art" as const : this.frame);
+    this.told ||= !!part;
+    if (!same || part) this.host.onStep(same ? "" : label, part);
     if (same) {
       const last = undo[undo.length - 1];
       if (last) last.time = now;
@@ -500,6 +510,7 @@ export class Editor {
       return;
     }
     if (!prev && !t) return;
+    this.told = false;
     this.focus = null;
     this.st = null;
     if (prev) this.finalize(prev);
@@ -735,6 +746,7 @@ export class Editor {
   select(id: number | null): void {
     if (this.selected === id) return;
     this.selected = id;
+    this.told = false;
     if (id !== null) {
       this.frame = null;
       this.artActive = false;

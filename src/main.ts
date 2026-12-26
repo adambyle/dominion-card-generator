@@ -38,7 +38,7 @@ import { makeApi } from "./cloud/api";
 import { needsShrinking, shrinkPicture } from "./cloud/picture";
 import { picturesIn } from "./cloud/records";
 import { Cloud } from "./cloud/sync";
-import { Editor, recordIn, type History, type SymbolChoice } from "./editor/editor";
+import { Editor, recordIn, type EditorHost, type History, type SymbolChoice } from "./editor/editor";
 import { cardTypes, colorsShown, colorTypes, isShadow, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shadowPlace, shadowText, shapeOf, shownTypes, toCardDoc, type EditorDoc, type SetStyle } from "./editor/model";
 import { wordingHints } from "./editor/wording";
 import { checkCard } from "./library/check";
@@ -60,6 +60,10 @@ import { isOwnColor, ownColorKey, type OwnColor } from "./render/recolor";
 import { numeralSize, SYMBOL_ASPECT } from "./text/layout";
 import { isOwnSym, numbered, type OwnSym, type Sym } from "./text/markup";
 import { drawSymbol, ownSymbol } from "./text/paint";
+import type { Command, Value } from "./usage/catalog";
+import { command, count, countOnce, failing, finish, firstEdit, loggedIn, startCounting, viewing } from "./usage/count";
+import { formatOf } from "./usage/names";
+import { shapeOfLibrary, shapeOfSet } from "./usage/shape";
 import { drawScaled } from "./render/scale";
 import { renderShadowBack } from "./render/shadow";
 import { LANDSCAPE_H, LANDSCAPE_LOOKS, LANDSCAPE_W, renderLandscape, type LandscapeResources, type LandscapeType } from "./render/landscape";
@@ -139,6 +143,7 @@ async function addIcon(to: "card" | "set" | "list"): Promise<void> {
   const file = await pickImage(), card = openId;
   if (!file) return;
   const id = await lib.addArt(await makeIcon(file));
+  count("own", "icon");
   await lib.addIcon(setOf(card), { id, name: nameOfFile(file, "Your icon") });
   if (to === "set") await setSetIcon(ownIconKey(id));
   else if (to === "card" && openId === card) editor.change("Set icon", (d) => (d.icon = ownIconKey(id)));
@@ -161,13 +166,14 @@ async function checkImage(blob: Blob): Promise<void> {
   }
 }
 
-async function setArt(blob: Blob): Promise<void> {
+async function setArt(blob: Blob, how: Value<"art">): Promise<void> {
   const card = openId;
   await checkImage(blob);
   const id = await lib.addArt(blob);
   if (openId !== card) return; // another card was opened meanwhile
   endTuning();
   devArt = undefined;
+  count("art", how);
   editor.change(editor.doc.art ? "Replace art" : "Add art", (d) => (d.art = { id }));
 }
 
@@ -181,11 +187,11 @@ async function setArtFromUrl(url: string): Promise<void> {
   } catch {
     throw new Error("Couldn't load that link (the site may not allow it). Download the image and use the file instead.");
   }
-  await setArt(blob);
+  await setArt(blob, "link");
 }
 
 /** A new card for each image (dropped or pasted in the overview). */
-async function cardsFromImages(files: File[]): Promise<void> {
+async function cardsFromImages(files: File[], how: Value<"art">): Promise<void> {
   const setId = setOf(), ids: string[] = [], good: File[] = [];
   for (const f of files) if (await checkImage(f).then(() => true, () => false)) good.push(f);
   if (!good.length) throw new Error(NOT_IMAGE);
@@ -193,6 +199,7 @@ async function cardsFromImages(files: File[]): Promise<void> {
   for (const f of good) {
     ids.push((await lib.addCard(setId, { ...lib.blankCard(setId), art: { id: await lib.addArt(f) } })).id);
   }
+  count("art", how);
   selectCards(ids);
   const made = ids.length === 1 ? "Made a card with this art" : `Made ${ids.length} cards with this art`;
   toast(bad ? `${made}. ${bad} ${bad === 1 ? "file isn't an image" : "files aren't images"} this browser can open.` : made, { label: "Undo", on: () => run(deleteCards(ids, false)) });
@@ -203,7 +210,7 @@ const imagesIn = (files: Iterable<File>) => [...files].filter((f) => f.type.star
 function pasteArt(data: DataTransfer): boolean {
   const files = imagesIn(data.files);
   if (files.length) {
-    run(overview.isOpen ? cardsFromImages(files) : setArt(files[0]!));
+    run(overview.isOpen ? cardsFromImages(files, "paste") : setArt(files[0]!, "paste"));
     return true;
   }
   if (overview.isOpen) return false;
@@ -228,7 +235,7 @@ async function pasteFromMenu(): Promise<void> {
   }
   if (rules.active && text) return rules.pasteText(text);
   if (editor.st && text) return editor.pasteText(text);
-  if (image) return overview.isOpen ? cardsFromImages([new File([image], "Pasted image", { type: image.type })]) : setArt(image);
+  if (image) return overview.isOpen ? cardsFromImages([new File([image], "Pasted image", { type: image.type })], "paste") : setArt(image, "paste");
   if (editor.artActive && /^(https?|data):\S+$/.test(text.trim())) return setArtFromUrl(text.trim());
   toast(text ? "Click a text of the card first, then paste" : "There is nothing to paste");
 }
@@ -304,6 +311,7 @@ function render(): Promise<void> {
       }
     } catch (e) {
       console.error(e);
+      count("error", "draw");
       toast(`Couldn't draw the card: ${errorText(e)}`);
     } finally {
       rendering = null;
@@ -324,6 +332,7 @@ function png(c: HTMLCanvasElement): Promise<Blob> {
 async function copyImage(ids = shownIds()): Promise<void> {
   if (ids.length !== 1) return toast("Select one card to copy its image");
   await copyPicture(overview.isOpen || ids[0] !== openId ? flush().then(() => draw(lib.card(ids[0]!)!.doc)).then(png) : cardImage());
+  finish();
   toast("Card image copied");
 }
 
@@ -333,6 +342,7 @@ async function copyPicture(image: Promise<Blob>): Promise<void> {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
   } catch (e) {
     console.error(e);
+    count("error", "copy");
     await image; // if that is what failed, its own message
     throw new Error("The browser didn't allow copying. Use Export instead.");
   }
@@ -357,7 +367,10 @@ async function exportCards(ids: string[], format: ImageFormat = "png"): Promise<
   // as they are now: editing can go on meanwhile
   const docs = ids.map((id) => structuredClone(lib.card(id)!.doc));
   const looks = styleOf(setId), title = many ? fileName(lib.set(setId)!.name, "Card set") : fileName(cardName(docs[0]!), "card");
-  if (!many && format === "png") return download(await png(await draw(docs[0]!, looks)), `${title}.png`);
+  if (!many && format === "png") {
+    download(await png(await draw(docs[0]!, looks)), `${title}.png`);
+    return finish();
+  }
   const p = progress(many ? `Exporting ${docs.length} cards…` : "Exporting the card…");
   const pool = new EncoderPool(format === "png" ? "image/png" : "image/jpeg");
   try {
@@ -401,6 +414,7 @@ async function exportCards(ids: string[], format: ImageFormat = "png"): Promise<
     pool.close();
     p.done();
   }
+  finish();
   toast(many ? `Exported ${docs.length} cards` : `Exported ${title}`);
 }
 
@@ -464,13 +478,20 @@ async function printCards(ids: string[] = []): Promise<void> {
   const o = await askPrint(scopes, at);
   if (!o) return;
   const which = scopes.findIndex((x) => x === o.scope), home = o.options.way === "home", p = progress("Drawing the cards…");
+  const { options } = o;
+  count("print", home ? "sheets" : "service");
+  if (home) count("print", "paper", options.paper);
+  if (home) count("print", "backs", options.backs);
+  count("print", "copies", options.copies);
+  count("print", "randomizers", options.randomizers ? "yes" : "no");
   let file: Blob | null;
   try {
-    file = await makePrint(o.jobs, o.options, sideDrawer(o.jobs), (i, of) => p.update(`Drawing ${i + 1} of ${of}…`));
+    file = await failing("export", makePrint(o.jobs, options, sideDrawer(o.jobs), (i, of) => p.update(`Drawing ${i + 1} of ${of}…`)));
   } finally {
     p.done();
   }
   if (!file) return;
+  finish();
   download(file, `${fileName(name(which), "Cards")} (print).${home ? "pdf" : "zip"}`);
   toast(home ? "Saved the sheets. Print them at 100% size." : "Saved the pictures", { label: "Printing guide", on: showPrintGuide });
 }
@@ -544,6 +565,7 @@ async function flush(): Promise<void> {
     saveState = keeps ? "saved" : "off";
   } catch (e) {
     console.error(e);
+    if (saveState !== "failed") count("error", "save");
     if (replaced) appReplaced();
     else if (saveState !== "failed") toast("Couldn't save: the browser's storage may be full. Save the set to a file.");
     saveState = "failed";
@@ -634,6 +656,7 @@ async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeTyp
   if (openId !== card) return;
   const look = simpleLook(like.banner);
   const color: OwnColor = { id: crypto.randomUUID(), name, look };
+  count("own", "color");
   await lib.putColor(setId, color);
   editor.change("New color", (d) => {
     if (slot === "color1" && shapeOf(d) === "portrait") chooseColor(d, ownColorKey(color.id));
@@ -740,6 +763,7 @@ async function newSymbol(use = !overview.isOpen): Promise<void> {
   const setId = setOf(), card = openId, file = await pickImage();
   if (!file) return;
   const id = await lib.addArt(await makeIcon(file, true)), name = nameOfFile(file, "Symbol"), key = symbolKey(id);
+  count("own", "symbol");
   await lib.addSymbol(setId, { id, name });
   if (use && openId === card && !overview.isOpen) {
     await needSymbols([key]);
@@ -767,6 +791,7 @@ async function colorForSet(type?: string): Promise<void> {
   const setId = setOf(), { colors = [], typeColors = [] } = lib.set(setId)!;
   const banner = NEW_COLORS.find((c) => !colors.some((o) => o.look.banner === c)) ?? NEW_COLORS[0]!;
   const color: OwnColor = { id: crypto.randomUUID(), name: freeColorName(type), look: simpleLook(banner) };
+  count("own", type ? "type-color" : "color");
   await lib.putColor(setId, color);
   if (type) {
     const entry = { type, color: ownColorKey(color.id) };
@@ -807,6 +832,7 @@ async function pickBack(): Promise<string | null> {
   const file = await pickImage();
   if (!file) return null;
   await checkImage(file);
+  count("own", "back");
   return lib.addArt(file);
 }
 
@@ -977,9 +1003,9 @@ function backMenu(id: string, at: HTMLElement): void {
       if (picture) await setBack(id, picture);
     },
     self: () => setBack(id, "self"),
-    card: () => openPalette("Which card is on the back?", others.map((x) => ({ ...cardEntry(x.id), on: () => run(setBack(id, { card: x.id })) }))),
+    card: () => openPalette("Which card is on the back?", others.map((x) => ({ ...cardEntry(x.id), id: undefined, on: () => run(setBack(id, { card: x.id })) }))),
   };
-  openMenu(at, (Object.keys(BACK_NAMES) as BackKind[]).filter((k) => k !== "shadow" || shadow).map((k) => ({ label: BACK_NAMES[k], checked: k === now, disabled: k === "card" && !others.length, on: () => run(Promise.resolve(on[k]())) })));
+  openMenu(at, "back", (Object.keys(BACK_NAMES) as BackKind[]).filter((k) => k !== "shadow" || shadow).map((k) => ({ id: `back-${k}`, label: BACK_NAMES[k], checked: k === now, disabled: k === "card" && !others.length, on: () => run(Promise.resolve(on[k]())) })));
 }
 
 /** What else decides how a card looks, for the pictures in the views of the set. */
@@ -1103,17 +1129,17 @@ function linkMenu(at: HTMLElement | { x: number; y: number }): void {
   const group = lib.linked(openId).map((c) => c.id);
   const others = lib.cardsOf(setOf()).filter((c) => c.id !== openId && !group.includes(c.id));
   const given = scrollName(editor.doc, "heirloom"), study = scrollName(editor.doc, "study");
-  openMenu(at, [
+  openMenu(at, "links", [
     { heading: "Make a card that belongs to this one" },
-    { label: given ? `Heirloom: ${given}` : "Heirloom", on: () => run(makePartner("heirloom")) },
-    { label: study ? `Study: ${study}` : "Study", on: () => run(makePartner("study")) },
-    { label: "Next Traveller", on: () => run(makePartner("traveller")) },
-    { label: "Other card of a split pile", on: () => run(makePartner("pile")) },
-    { label: "Other side of this card", disabled: !!(lib.reverseOf(openId) ?? lib.frontOf(openId)), on: () => run(makePartner("reverse")) },
+    { id: "make-heirloom", label: given ? `Heirloom: ${given}` : "Heirloom", on: () => run(makePartner("heirloom")) },
+    { id: "make-study", label: study ? `Study: ${study}` : "Study", on: () => run(makePartner("study")) },
+    { id: "make-traveller", label: "Next Traveller", on: () => run(makePartner("traveller")) },
+    { id: "make-split-pile", label: "Other card of a split pile", on: () => run(makePartner("pile")) },
+    { id: "make-other-side", label: "Other side of this card", disabled: !!(lib.reverseOf(openId) ?? lib.frontOf(openId)), on: () => run(makePartner("reverse")) },
     ...(others.length ? ["line", {
-      label: "Link a card of this set…", on: () => openPalette("Link which card?", others.map((c) => ({ ...cardEntry(c.id), on: () => run(linkTo(c.id)) }))),
+      id: "link-card", label: "Link a card of this set…", on: () => openPalette("Link which card?", others.map((c) => ({ ...cardEntry(c.id), id: undefined, on: () => run(linkTo(c.id)) }))),
     }] as MenuItem[] : []),
-    ...(group.length ? ["line", { label: "Unlink this card", on: () => run(unlinkCard()) }] as MenuItem[] : []),
+    ...(group.length ? ["line", { id: "unlink-card", label: "Unlink this card", on: () => run(unlinkCard()) }] as MenuItem[] : []),
   ]);
 }
 
@@ -1121,7 +1147,7 @@ function linkMenu(at: HTMLElement | { x: number; y: number }): void {
 
 function cardEntry(id: string): Entry {
   const c = lib.card(id)!, doc = id === openId && !detached ? editor.doc : c.doc;
-  return { label: cardName(doc), detail: shownTypes(doc).join(" - "), group: "Cards", on: () => run(editCard(id)) };
+  return { id: "open-card", label: cardName(doc), detail: shownTypes(doc).join(" - "), group: "Cards", on: () => run(editCard(id)) };
 }
 
 async function realEntries(group: string): Promise<Entry[]> {
@@ -1133,50 +1159,50 @@ const chooseReal = () => openPalette("Start from which real card?", [], realEntr
 
 function quickSearch(): void {
   const cur = setOf(), all = overview.isOpen;
-  const cmd = (label: string, on: () => void, keys?: string, also?: string): Entry => ({ label, on, keys, also, group: "Commands" });
+  const cmd = (id: Command, label: string, on: () => void, keys?: string, also?: string): Entry => ({ id, label, on, keys, also, group: "Commands" });
   openPalette("Search cards and commands", [
     ...lib.cardsOf(cur).map((c) => cardEntry(c.id)),
-    cmd("New card", () => run(newCard())),
-    cmd("Recently deleted…", () => run(openTrash()), undefined, "trash bin restore undo undelete bring back"),
-    cmd("Start from a real card…", chooseReal, undefined, "template copy official new"),
-    cmd(all ? "Show the open card" : "Show all cards", toggleOverview, "Ctrl+G", "view overview grid back"),
-    cmd("Show the rules of the card", () => showView("rules"), undefined, "faq hints notes text view"),
-    cmd("Show the style of the set", () => run(showTab("style")), undefined, "view colors types symbols icons coins manage"),
-    cmd("Show copies and backs", () => run(showTab("print")), undefined, "view print piles count number double-sided back"),
-    cmd("New symbol…", () => run(newSymbol()), undefined, "custom coin inline icon"),
+    cmd("new-card", "New card", () => run(newCard())),
+    cmd("recently-deleted", "Recently deleted…", () => run(openTrash()), undefined, "trash bin restore undo undelete bring back"),
+    cmd("start-from-real", "Start from a real card…", chooseReal, undefined, "template copy official new"),
+    cmd("switch-view", all ? "Show the open card" : "Show all cards", toggleOverview, "Ctrl+G", "view overview grid back"),
+    cmd("view-rules", "Show the rules of the card", () => showView("rules"), undefined, "faq hints notes text view"),
+    cmd("view-style", "Show the style of the set", () => run(showTab("style")), undefined, "view colors types symbols icons coins manage"),
+    cmd("view-print", "Show copies and backs", () => run(showTab("print")), undefined, "view print piles count number double-sided back"),
+    cmd("new-symbol", "New symbol…", () => run(newSymbol()), undefined, "custom coin inline icon"),
     ...(all ? [] : [
-      cmd("Insert a dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
-      cmd("Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
-      cmd("Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper"),
-      cmd("Export card…", () => run(exportAs([openId])), "Ctrl+Shift+E", "save download image png svg pdf vector json zip text source git share editable single"),
-      cmd("Save a version…", () => run(saveVersion()), undefined, "history draft"),
-      cmd("Move card to another set…", () => moveCardsTo([openId])),
-      cmd("Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
-      cmd("Delete card", () => run(deleteCards([openId])), undefined, "remove"),
-      cmd("Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
-      cmd("Make a Study", () => run(makePartner("study")), undefined, "link learning"),
-      cmd("Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
-      cmd("Make the other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
+      cmd("dividing-line", "Insert a dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
+      cmd("copy-image", "Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
+      cmd("print", "Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper"),
+      cmd("export", "Export card…", () => run(exportAs([openId])), "Ctrl+Shift+E", "save download image png svg pdf vector json zip text source git share editable single"),
+      cmd("save-version", "Save a version…", () => run(saveVersion()), undefined, "history draft"),
+      cmd("move-card", "Move card to another set…", () => moveCardsTo([openId])),
+      cmd("duplicate-card", "Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
+      cmd("delete-card", "Delete card", () => run(deleteCards([openId])), undefined, "remove"),
+      cmd("make-heirloom", "Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
+      cmd("make-study", "Make a Study", () => run(makePartner("study")), undefined, "link learning"),
+      cmd("make-traveller", "Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
+      cmd("make-other-side", "Make the other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
     ]),
-    cmd("Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper"),
-    cmd("Sort cards…", () => run(chooseSort()), undefined, "order arrange name cost type"),
-    cmd("Manage sets and folders…", manageSets, undefined, "your sets rename list"),
-    cmd("Rename set…", () => run(renameSet(cur))),
-    cmd("Duplicate set", () => run(duplicateSet(cur)), undefined, "copy"),
-    cmd("Move set to folder…", () => run(fileSet(cur)), undefined, "group organize"),
-    cmd("Delete set…", () => run(deleteSet(cur)), undefined, "remove"),
-    cmd("Share set…", () => run(shareSet()), undefined, "gallery galleries images copy clipboard discord reddit social post"),
-    cmd("Export set…", () => run(exportSet()), undefined, "all images png svg pdf vector zip download json text git editable single"),
-    cmd("Check all cards", () => run(startCheck()), undefined, "problems wording missing"),
-    cmd("Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
-    cmd("Open set or card file…", () => run(openFiles()), "Ctrl+O", "import load json zip"),
-    cmd("Import from shardofhonor’s generator…", () => run(importOld()), undefined, "old shard of honor favorites json open load"),
-    cmd("New set…", () => run(newSet()), undefined, "expansion collection"),
-    cmd("Getting started", showStart, undefined, "help tips"),
-    cmd("How to use the editor", showHelp, undefined, "help shortcuts keyboard"),
-    cmd("Export guide", showExportGuide, undefined, "help formats files json git"),
-    cmd("Show or hide the panes", togglePanes, "Ctrl+\\"),
-    ...lib.sets.filter((s) => s.id !== cur).map((s): Entry => ({ label: s.name, detail: "Open this set", group: "Sets", on: () => run(openFirst(s.id)) })),
+    cmd("print", "Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper"),
+    cmd("sort-set", "Sort cards…", () => run(chooseSort()), undefined, "order arrange name cost type"),
+    cmd("manage-sets", "Manage sets and folders…", manageSets, undefined, "your sets rename list"),
+    cmd("rename-set", "Rename set…", () => run(renameSet(cur))),
+    cmd("duplicate-set", "Duplicate set", () => run(duplicateSet(cur)), undefined, "copy"),
+    cmd("file-set", "Move set to folder…", () => run(fileSet(cur)), undefined, "group organize"),
+    cmd("delete-set", "Delete set…", () => run(deleteSet(cur)), undefined, "remove"),
+    cmd("share-set", "Share set…", () => run(shareSet()), undefined, "gallery galleries images copy clipboard discord reddit social post"),
+    cmd("export", "Export set…", () => run(exportSet()), undefined, "all images png svg pdf vector zip download json text git editable single"),
+    cmd("check-set", "Check all cards", () => run(startCheck()), undefined, "problems wording missing"),
+    cmd("save-set", "Save set to file", () => run(saveSet(false)), "Ctrl+S", "backup"),
+    cmd("open-file", "Open set or card file…", () => run(openFiles()), "Ctrl+O", "import load json zip"),
+    cmd("import-old", "Import from shardofhonor’s generator…", () => run(importOld()), undefined, "old shard of honor favorites json open load"),
+    cmd("new-set", "New set…", () => run(newSet()), undefined, "expansion collection"),
+    cmd("getting-started", "Getting started", showStart, undefined, "help tips"),
+    cmd("how-to", "How to use the editor", showHelp, undefined, "help shortcuts keyboard"),
+    cmd("export-guide", "Export guide", showExportGuide, undefined, "help formats files json git"),
+    cmd("panes", "Show or hide the panes", togglePanes, "Ctrl+\\"),
+    ...lib.sets.filter((s) => s.id !== cur).map((s): Entry => ({ id: "open-set", label: s.name, detail: "Open this set", group: "Sets", on: () => run(openFirst(s.id)) })),
     ...lib.sets.filter((s) => s.id !== cur).flatMap((s) => lib.cardsOf(s.id).map((c): Entry => ({ ...cardEntry(c.id), detail: `in ${s.name}`, group: "Cards of other sets" }))),
   ], realEntries("Start from a real card"));
 }
@@ -1290,32 +1316,32 @@ function cardItems(ids: string[], keys: boolean): MenuItem[] {
   const open = one === openId && !overview.isOpen;
   const hint = (k: string) => (keys ? k : undefined);
   return [
-    ...(one && !open ? [{ label: "Open card", hint: overview.isOpen ? hint("Enter") : undefined, on: () => run(editCard(one)) }, "line"] satisfies MenuItem[] : []),
-    { label: `Duplicate ${what}`, disabled: none, on: () => run(duplicateCards(ids)) },
-    { label: `Move ${what} to another set…`, disabled: none, on: () => moveCardsTo(ids) },
-    ...(open ? [{ label: "Linked cards…", on: () => linkMenu($("menu-card")) }, { label: "Save a version…", on: () => run(saveVersion()) }] : []),
+    ...(one && !open ? [{ id: "open-card", label: "Open card", hint: overview.isOpen ? hint("Enter") : undefined, on: () => run(editCard(one)) }, "line"] satisfies MenuItem[] : []),
+    { id: "duplicate-card", label: `Duplicate ${what}`, disabled: none, on: () => run(duplicateCards(ids)) },
+    { id: "move-card", label: `Move ${what} to another set…`, disabled: none, on: () => moveCardsTo(ids) },
+    ...(open ? [{ id: "linked-cards" as const, label: "Linked cards…", on: () => linkMenu($("menu-card")) }, { id: "save-version" as const, label: "Save a version…", on: () => run(saveVersion()) }] : []),
     "line",
-    ...(one || none ? [{ label: "Copy card image", hint: hint("Ctrl+Shift+C"), disabled: none, on: () => run(copyImage(ids)) }] : []),
-    { label: "Export…", hint: hint("Ctrl+Shift+E"), disabled: none, on: () => run(exportAs(ids)) },
-    { label: "Print…", hint: hint("Ctrl+P"), disabled: none, on: () => run(printCards(ids)) },
+    ...(one || none ? [{ id: "copy-image" as const, label: "Copy card image", hint: hint("Ctrl+Shift+C"), disabled: none, on: () => run(copyImage(ids)) }] : []),
+    { id: "export", label: "Export…", hint: hint("Ctrl+Shift+E"), disabled: none, on: () => run(exportAs(ids)) },
+    { id: "print", label: "Print…", hint: hint("Ctrl+P"), disabled: none, on: () => run(printCards(ids)) },
     "line",
-    { label: `Delete ${what}`, hint: overview.isOpen ? hint("Del") : undefined, danger: true, disabled: none, on: () => run(deleteCards(ids)) },
+    { id: "delete-card", label: `Delete ${what}`, hint: overview.isOpen ? hint("Del") : undefined, danger: true, disabled: none, on: () => run(deleteCards(ids)) },
   ];
 }
-const cardMenu = (ids: string[], at: { x: number; y: number }) => openMenu(at, cardItems(ids, ids.join() === shownIds().join()));
+const cardMenu = (ids: string[], at: { x: number; y: number }) => openMenu(at, "card", cardItems(ids, ids.join() === shownIds().join()));
 
 /** For a right-click beside the cards. */
 function listMenu(at: { x: number; y: number }): void {
-  openMenu(at, [
-    { label: "New card", on: () => run(newCard()) },
-    { label: "Start from a real card…", on: chooseReal },
+  openMenu(at, "beside-cards", [
+    { id: "new-card", label: "New card", on: () => run(newCard()) },
+    { id: "start-from-real", label: "Start from a real card…", on: chooseReal },
     "line",
     sortItem(),
-    ...(overview.isOpen ? [{ label: "Select all", hint: "Ctrl+A", on: () => overview.selectAll() }] satisfies MenuItem[] : []),
+    ...(overview.isOpen ? [{ id: "select-all", label: "Select all", hint: "Ctrl+A", on: () => overview.selectAll() }] satisfies MenuItem[] : []),
   ]);
 }
 
-const sortItem = (): MenuItem => ({ label: "Sort cards…", disabled: lib.cardsOf(setOf()).length < 2, on: () => run(chooseSort()) });
+const sortItem = (): MenuItem => ({ id: "sort-set", label: "Sort cards…", disabled: lib.cardsOf(setOf()).length < 2, on: () => run(chooseSort()) });
 
 async function chooseSort(): Promise<void> {
   const orders: [Parameters<typeof arrange>[1], string][] = [["name", "Name"], ["cost", "Cost"], ["type", "Type"], ["added", "Date added"]];
@@ -1461,17 +1487,17 @@ async function restoreVersion(v: VersionRecord): Promise<void> {
 }
 
 function versionMenu(v: VersionRecord, at: HTMLElement): void {
-  openMenu(at, [
-    { label: "Restore", on: () => run(restoreVersion(v)) },
-    { label: "Make a new card from it", on: () => run(flush().then(() => lib.addCard(setOf(v.cardId), v.doc, v.cardId)).then((c) => editCard(c.id))) },
+  openMenu(at, "version", [
+    { id: "restore-version", label: "Restore", on: () => run(restoreVersion(v)) },
+    { id: "version-to-card", label: "Make a new card from it", on: () => run(flush().then(() => lib.addCard(setOf(v.cardId), v.doc, v.cardId)).then((c) => editCard(c.id))) },
     {
-      label: "Rename", on: () => run(askText("Rename version", v.name, "Rename").then(async (name) => {
+      id: "rename-version", label: "Rename", on: () => run(askText("Rename version", v.name, "Rename").then(async (name) => {
         if (name) await lib.renameVersion(v, name).then(loadVersions);
       })),
     },
     "line",
     {
-      label: "Delete", danger: true, on: () => run(lib.deleteVersion(v.id).then(loadVersions).then(() => {
+      id: "delete-version", label: "Delete", danger: true, on: () => run(lib.deleteVersion(v.id).then(loadVersions).then(() => {
         toast(`Deleted ${v.name}`, { label: "Undo", on: () => run(lib.putVersion(v).then(loadVersions)) });
       })),
     },
@@ -1482,9 +1508,9 @@ function versionMenu(v: VersionRecord, at: HTMLElement): void {
 
 function setMenu(at: HTMLElement): void {
   const cur = setOf(), seen = JSON.parse(localStorage.getItem(PREF_FOLDERS) ?? "[]") as string[];
-  openMenu(at, [
+  openMenu(at, "sets", [
     ...byFolder(lib.sets).flatMap(({ folder, sets }): MenuItem[] => {
-      const items = sets.map((s): MenuItem => ({ label: s.name, checked: s.id === cur, ...(cloud.has(s.id) ? { hint: "Cloud" } : {}), on: () => { if (s.id !== cur) run(openFirst(s.id)); } }));
+      const items = sets.map((s): MenuItem => ({ id: "open-set" as const, label: s.name, checked: s.id === cur, ...(cloud.has(s.id) ? { hint: "Cloud" } : {}), on: () => { if (s.id !== cur) run(openFirst(s.id)); } }));
       if (!folder) return items;
       return [{
         folder, items, open: seen.includes(folder) || sets.some((s) => s.id === cur), fold: (open) => {
@@ -1493,10 +1519,10 @@ function setMenu(at: HTMLElement): void {
         },
       }];
     }),
-    ...(cloud.elsewhere.length ? [{ heading: "In the cloud, not in this browser" }, ...[...cloud.elsewhere].sort(byName).map((s): MenuItem => ({ label: s.name, on: () => run(fetchSet(s.id)) }))] : []),
+    ...(cloud.elsewhere.length ? [{ heading: "In the cloud, not in this browser" }, ...[...cloud.elsewhere].sort(byName).map((s): MenuItem => ({ id: "fetch-set" as const, label: s.name, on: () => run(fetchSet(s.id)) }))] : []),
     "line",
-    { label: "New set…", on: () => run(newSet()) },
-    { label: "Manage sets and folders…", on: manageSets },
+    { id: "new-set", label: "New set…", on: () => run(newSet()) },
+    { id: "manage-sets", label: "Manage sets and folders…", on: manageSets },
   ]);
 }
 /** The folders that are open in the menu of sets. */
@@ -1507,18 +1533,18 @@ function setItems(id: string, done?: () => void): MenuItem[] {
   const cur = id === setOf() && !done;
   const act = (f: () => Promise<unknown>) => () => run(f().then(done));
   return [
-    { label: "Rename set…", on: act(() => renameSet(id)) },
-    { label: "Duplicate set", on: act(() => duplicateSet(id)) },
-    { label: "Move set to folder…", on: act(() => fileSet(id)) },
-    ...(!cloudOn() ? [] : cloud.has(id) ? [{ label: "Keep on this computer only…", disabled: !cloud.user, on: act(() => releaseSet(id)) }] : [{ label: "Keep in the cloud", on: act(() => keepSet(id)) }]),
+    { id: "rename-set", label: "Rename set…", on: act(() => renameSet(id)) },
+    { id: "duplicate-set", label: "Duplicate set", on: act(() => duplicateSet(id)) },
+    { id: "file-set", label: "Move set to folder…", on: act(() => fileSet(id)) },
+    ...(!cloudOn() ? [] : cloud.has(id) ? [{ id: "release-set" as const, label: "Keep on this computer only…", disabled: !cloud.user, on: act(() => releaseSet(id)) }] : [{ id: "keep-set" as const, label: "Keep in the cloud", on: act(() => keepSet(id)) }]),
     "line",
-    ...(cur ? [sortItem(), { label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
+    ...(cur ? [sortItem(), { id: "check-set", label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
     // for the open set, that is in the File menu
-    ...(cur ? [] : [{ label: "Save set to file", on: act(() => saveSet(false, id)) }]),
-    { label: "Share set…", on: act(() => shareSet(id)) },
-    { label: "Export set…", on: act(() => exportSet(id)) },
+    ...(cur ? [] : [{ id: "save-set" as const, label: "Save set to file", on: act(() => saveSet(false, id)) }]),
+    { id: "share-set", label: "Share set…", on: act(() => shareSet(id)) },
+    { id: "export", label: "Export set…", on: act(() => exportSet(id)) },
     "line",
-    { label: "Delete set…", danger: true, on: act(() => deleteSet(id)) },
+    { id: "delete-set", label: "Delete set…", danger: true, on: act(() => deleteSet(id)) },
   ];
 }
 
@@ -1613,6 +1639,7 @@ function makeCloud(): void {
     },
     changed: refresh,
     conflicts: (ids) => {
+      count("cloud", "conflict");
       void loadVersions();
       const one = lib.card(ids[0]!);
       toast(ids.length === 1 ? `${one ? cardName(one.doc) : "A card"} was also changed on another computer. Your change is among its versions.` : `${ids.length} cards were also changed on another computer. Your changes are among their versions.`);
@@ -1663,20 +1690,22 @@ async function keepSet(id: string): Promise<void> {
   }
   if (large && !(await askChoice(`Keep ${name} in the cloud?`, `${large === 1 ? "One picture is" : `${large} pictures are`} larger than the cloud takes and will be made smaller, also on your cards here. They still print as sharp as a card can be.`, [{ label: "Keep in the cloud", value: "yes", primary: true }]))) return;
   toast(`Saving ${name} to the cloud…`);
-  await cloud.keep(id);
+  await failing("cloud", cloud.keep(id));
+  count("cloud", "keep-set");
   toast(`${name} is in the cloud`);
 }
 
 async function releaseSet(id: string): Promise<void> {
   const { name } = lib.set(id)!;
   if (!(await askChoice(`Keep ${name} on this computer only?`, "It is deleted from the cloud and from your other computers, and stays in this browser.", [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
-  await cloud.release(id);
+  await failing("cloud", cloud.release(id));
+  count("cloud", "release-set");
   toast(`${name} is on this computer only`);
 }
 
 async function fetchSet(id: string): Promise<void> {
   toast(`Getting ${cloud.sets.find((s) => s.id === id)?.name ?? "the set"} from the cloud…`);
-  await cloud.download(id);
+  await failing("cloud", cloud.download(id));
   await openFirst(id);
   document.querySelector(".toast")?.remove();
 }
@@ -1711,11 +1740,13 @@ function saveText(setId: string): { text: string; warn?: boolean; title?: string
 
 async function saveSet(ask: boolean, id = setOf()): Promise<void> {
   const { name } = lib.set(id)!;
-  const saved = await saveSetFile(lib.store, id, name, async () => {
+  const saved = await failing("save", saveSetFile(lib.store, id, name, async () => {
     await flush();
     return writeSetFile(lib, id);
-  }, ask);
+  }, ask));
   if (!saved) return;
+  count("file", "save-set");
+  finish();
   await lib.updateSet(id, { filed: Date.now() });
   toast(`Saved ${name} to a file`);
 }
@@ -1726,7 +1757,7 @@ async function openFiles(): Promise<void> {
   const sets = picked.filter((p) => isSetFile(p.file));
   if (sets.length) return addSets(sets.map((p) => ({ name: p.file.name, add: () => addSetFile(p.file, p.handle) })));
   if (!picked.some((p) => isCardFile(p.file))) throw new Error("Choose a set or card file: .dcgset, .dcgcard, .json or .zip.");
-  await addCardFiles(picked.map((p) => p.file));
+  await failing("open-file", addCardFiles(picked.map((p) => p.file)));
 }
 
 async function importOld(): Promise<void> {
@@ -1749,11 +1780,17 @@ async function exportAs(ids: string[], setId = setOf(ids[0])): Promise<void> {
   const o = await askExport(scopes, ids.length ? 0 : scopes.length - 1);
   if (!o) return;
   const { format } = o, whole = scopes[o.scope]!.set, what = whole ? all : cards;
-  if (isImage(format)) return exportCards(what, format);
+  count("export", format, whole ? "set" : what.length === 1 ? "card" : "cards");
+  await failing("export", isImage(format) ? exportCards(what, format) : exportFiles(setId, whole, what, format));
+}
+
+async function exportFiles(setId: string, whole: boolean, what: string[], format: "single" | "editable"): Promise<void> {
+  const { name } = lib.set(setId)!;
   await flush();
   const one = !whole && what.length === 1 ? cardName(lib.card(what[0]!)!.doc) : "", file = whole ? name : one || `${name} cards`;
   if (format === "single") download(await (whole ? writeSetFile(lib, setId) : writeCardsFile(lib, what)), fileName(file, whole ? "Card set" : "Cards") + (whole ? SET_FILE_EXT : CARD_FILE_EXT));
   else await downloadFiles(await (whole ? writeSetFiles(lib, setId) : writeCards(lib, what.map((id) => lib.card(id)!))), file);
+  finish();
   toast(`Exported ${whole ? name : one || `${what.length} cards`}`);
 }
 
@@ -1850,6 +1887,7 @@ async function addCardFiles(files: File[]): Promise<void> {
     if (front && back) await lib.setReverse(front, back);
   }
   await flush();
+  count("file", old.cards.length ? "import-old" : "open-card");
   const ids = [...made, ...changed];
   if (ids.length === 1) await editCard(ids[0]!);
   else if (made.length) {
@@ -1872,7 +1910,8 @@ const toastLost = (what: string, lost: string[]) =>
   toast(`Opened ${what} without ${lost.length === 1 ? lost[0]! : `${lost.length} pictures`}. Open the text files together with their pictures to include them.`, { label: "OK", on: () => {} });
 
 /** Opens one set after the other; one that can't be read doesn't stop the rest. */
-async function addSets(sets: { name: string; add: () => Promise<boolean> }[]): Promise<void> {
+const addSets = (sets: Parameters<typeof openSets>[0]): Promise<void> => failing("open-file", openSets(sets));
+async function openSets(sets: { name: string; add: () => Promise<boolean> }[]): Promise<void> {
   if (sets.length === 1) return void (await sets[0]!.add());
   let n = 0;
   const failed: string[] = [];
@@ -1880,6 +1919,7 @@ async function addSets(sets: { name: string; add: () => Promise<boolean> }[]): P
     try {
       if (await add()) n++;
     } catch (e) {
+      count("error", "open-file");
       console.error(e);
       failed.push(`Couldn't open ${name}: ${errorText(e)}`);
     }
@@ -1930,6 +1970,7 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
     }
     throw e;
   }
+  count("file", "open-set");
   const set = read.bundle.sets[0]!;
   if (handle && !copy) await remember(lib.store, set.id, handle);
   await openFirst(set.id);
@@ -2023,6 +2064,22 @@ function showSetPage(set: SetRecord): void {
   if (checked === set.id && !checking && cards.some((c) => !drawnIssues.has(c.doc))) run(checkSet());
 }
 
+/** For the usage statistics: which part of the card was changed, and which tweaks were used. */
+function onStep(step: string, part: Parameters<EditorHost["onStep"]>[1]): void {
+  if (detached) return;
+  const at = part && typeof part === "object" ? (part.kind === "el" ? "text" : part.id) : part;
+  if (at) {
+    count("edit", at === "cornerLeft" || at === "cornerRight" ? "corner" : at === "creditLeft" || at === "creditRight" ? "credits" : at === "heirloom" ? "scroll" : at);
+  }
+  if (firstEdit()) {
+    const set = lib.set(setOf());
+    if (set) for (const [k, v] of Object.entries(shapeOfSet(set, lib.cardsOf(set.id)))) count("set", k as Value<"set">, v);
+    for (const [k, v] of Object.entries(shapeOfLibrary(lib.sets, lib.sets.reduce((n, s) => n + lib.cardsOf(s.id).length, 0)))) count("library", k as Value<"library">, v);
+  }
+  const format = formatOf(step);
+  if (format) count("format", ...format);
+}
+
 let refreshing = 0;
 /** Updates everything around the card, once per frame. */
 function refresh(): void {
@@ -2036,6 +2093,9 @@ function refresh(): void {
     const all = overview.isOpen;
     if (all) showSetPage(lib.set(setId)!);
     else views.show(rulesOpen ? "rules" : "card");
+    viewing(all ? overview.tab : rulesOpen ? "rules" : "card");
+    loggedIn(!!cloud.user);
+    if (cloud.problem?.code === "full") countOnce("cloud", "quota-full");
     if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), shapeOf(editor.doc) === "landscape"));
     else if (!all) pane.show(inspect(editor, {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
@@ -2063,7 +2123,7 @@ function refresh(): void {
     $("saved").title = title;
     $("saved").classList.toggle("warn", warn);
     const on = cloudOn();
-    $("account").hidden = $("privacy").hidden = !on;
+    $("account").hidden = !on;
     $("account").textContent = cloud.user?.name ?? "Log in";
     $("account").title = cloud.user ? "Your account" : "Log in to keep sets in the cloud";
     $("zoom-label").textContent = `${Math.round(viewport.scale * 100)}%`;
@@ -2086,12 +2146,12 @@ const artInput = $<HTMLInputElement>("art");
 const pickArt = () => artInput.click();
 
 function zoomMenu(at: HTMLElement): void {
-  openMenu(at, [
-    { label: "Fit", hint: "Ctrl+0", checked: viewport.zoom === "fit", on: () => viewport.set("fit") },
-    ...[0.5, 1, 2].map((z): MenuItem => ({ label: `${z * 100}%`, hint: z === 1 ? "Ctrl+1" : undefined, checked: viewport.zoom === z, on: () => viewport.set(z) })),
+  openMenu(at, "zoom", [
+    { id: "zoom-fit", label: "Fit", hint: "Ctrl+0", checked: viewport.zoom === "fit", on: () => viewport.set("fit") },
+    ...[0.5, 1, 2].map((z): MenuItem => ({ id: "zoom-to", label: `${z * 100}%`, hint: z === 1 ? "Ctrl+1" : undefined, checked: viewport.zoom === z, on: () => viewport.set(z) })),
     "line",
-    { label: "Zoom in", hint: "Ctrl+=", on: () => viewport.step(1) },
-    { label: "Zoom out", hint: "Ctrl+-", on: () => viewport.step(-1) },
+    { id: "zoom-in", label: "Zoom in", hint: "Ctrl+=", on: () => viewport.step(1) },
+    { id: "zoom-out", label: "Zoom out", hint: "Ctrl+-", on: () => viewport.step(-1) },
   ]);
 }
 
@@ -2122,14 +2182,19 @@ function editMenuNow(): MenuItem[] {
   if (!overview.isOpen) return editMenu(editor, menuActions());
   const { ids } = overview, none = !ids.length;
   return [
-    { label: "Undo", hint: "Ctrl+Z", disabled: !canUndoToast(), on: undoToast },
+    { id: "undo", label: "Undo", hint: "Ctrl+Z", disabled: !canUndoToast(), on: undoToast },
     "line",
-    { label: "Select all", hint: "Ctrl+A", on: () => overview.selectAll() },
-    { label: `Duplicate ${cardsText(ids.length || 1)}`, disabled: none, on: () => run(duplicateCards(ids)) },
-    { label: `Delete ${cardsText(ids.length || 1)}`, hint: "Del", danger: true, disabled: none, on: () => run(deleteCards(ids)) },
+    { id: "select-all", label: "Select all", hint: "Ctrl+A", on: () => overview.selectAll() },
+    { id: "duplicate-card", label: `Duplicate ${cardsText(ids.length || 1)}`, disabled: none, on: () => run(duplicateCards(ids)) },
+    { id: "delete-card", label: `Delete ${cardsText(ids.length || 1)}`, hint: "Del", danger: true, disabled: none, on: () => run(deleteCards(ids)) },
   ];
 }
 
+/** What the shortcuts are called in the usage statistics. */
+const KEYS: Record<string, Command> = {
+  s: "save-set", "shift+s": "save-set-as", o: "open-file", "shift+c": "copy-image", "shift+e": "export", "\\": "panes", g: "switch-view", k: "search", p: "print", a: "select-all", z: "undo", "shift+z": "redo", y: "redo",
+  "0": "zoom-fit", "1": "zoom-to", "=": "zoom-in", "shift++": "zoom-in", "+": "zoom-in", "-": "zoom-out",
+};
 /** Shortcuts that work wherever the keyboard is; the editor handles its own first. */
 function onKey(e: KeyboardEvent): void {
   if (e.defaultPrevented || e.altKey || !(e.ctrlKey || e.metaKey)) return;
@@ -2154,10 +2219,11 @@ function onKey(e: KeyboardEvent): void {
     // a text field in a pane keeps its own undo
     ...(field ? {} : overview.isOpen ? { z: () => (tuner ? undo() : undoToast()), ...(tuner ? { "shift+z": redo, y: redo } : {}) } : { z: undo, "shift+z": redo, y: redo }),
   };
-  const f = keys[(e.shiftKey ? "shift+" : "") + k];
+  const pressed = (e.shiftKey ? "shift+" : "") + k, f = keys[pressed];
   if (!f) return;
   e.preventDefault();
   dismissMenu();
+  command(KEYS[pressed]!, "key", "key");
   f();
 }
 
@@ -2239,6 +2305,7 @@ function recheck(): void {
 }
 
 async function init(): Promise<void> {
+  startCounting("app");
   loadPrefs();
   // a narrow window has no room for them beside the card, unless the user wants them
   if ((localStorage.getItem(PREF_PANES) ?? (innerWidth < 900 ? "off" : "on")) === "off") document.body.classList.add("no-panes");
@@ -2261,10 +2328,11 @@ async function init(): Promise<void> {
     stage,
     onChange: () => void render(),
     onState: refresh,
+    onStep,
     pickArt,
     pasteArt,
     hasArt: () => !!(devArt ?? editor.doc.art),
-    menu: (at) => openMenu(at, cardPartMenu(editor, menuActions())),
+    menu: (at) => openMenu(at, "part", cardPartMenu(editor, menuActions())),
   });
   viewport = new Viewport(stage, canvas, () => !!editor.st, () => {
     startWindow.place(canvas.getBoundingClientRect(), stage.getBoundingClientRect());
@@ -2279,7 +2347,7 @@ async function init(): Promise<void> {
     newCard: () => run(newCard()),
     listMenu,
     openCard: (id) => run(editCard(id)),
-    setActions: (at) => openMenu(at, setItems(setOf())),
+    setActions: (at) => openMenu(at, "set", setItems(setOf())),
     pick: (id, how) => (overview.tab === "cards" ? overview.pick(id, how) : run(editCard(id))),
     cardMenu: (id, at) => {
       if (overview.isOpen && !overview.selected.has(id)) overview.select([id], id);
@@ -2315,30 +2383,34 @@ async function init(): Promise<void> {
 
   splitter($("split-left"), { name: "--left", pane: $("sidebar"), label: "Resize the cards pane", axis: "x", dir: 1, min: 180, max: () => Math.min(480, innerWidth * 0.35) });
   splitter($("split-right"), { name: "--right", pane: $("inspector"), label: "Resize the properties pane", axis: "x", dir: -1, min: 264, max: () => Math.min(480, innerWidth * 0.35) });
+  const click = (id: string, does: Command, on: () => void) => $(id).addEventListener("click", () => {
+    command(does, "button", "button");
+    on();
+  });
   for (const [id, name, on] of [["undo", "undo", undo], ["redo", "redo", redo], ["find", "search", quickSearch], ["panes", "panes", togglePanes]] as const) {
     $(id).append(icon(name));
-    $(id).addEventListener("click", on);
+    click(id, name, on);
   }
-  menuBar([[$("menu-file"), fileMenuNow], [$("menu-edit"), editMenuNow], [$("menu-insert"), () => (rules.active ? rulesInsertMenu(rules, menuActions()) : insertMenu(editor, menuActions(), !overview.isOpen))], [$("menu-card"), () => cardItems(shownIds(), true)], [$("menu-set"), () => setItems(setOf())], [$("menu-preferences"), () => preferencesMenu(recheck)], [$("menu-help"), () => helpMenu(quickSearch, showStart)]]);
+  menuBar([[$("menu-file"), "file", fileMenuNow], [$("menu-edit"), "edit", editMenuNow], [$("menu-insert"), "insert", () => (rules.active ? rulesInsertMenu(rules, menuActions()) : insertMenu(editor, menuActions(), !overview.isOpen))], [$("menu-card"), "card", () => cardItems(shownIds(), true)], [$("menu-set"), "set", () => setItems(setOf())], [$("menu-preferences"), "preferences", () => preferencesMenu(recheck)], [$("menu-help"), "help", () => helpMenu(quickSearch, showStart)]]);
   // beside the card
   stage.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;
     e.preventDefault();
     editor.clear();
-    openMenu({ x: e.clientX, y: e.clientY }, cardPartMenu(editor, menuActions()));
+    openMenu({ x: e.clientX, y: e.clientY }, "part", cardPartMenu(editor, menuActions()));
   });
   $("zoom").append(icon("down"));
   $("zoom").addEventListener("click", () => zoomMenu($("zoom")));
   $("account").addEventListener("click", showAccountNow);
-  $("disclosure").addEventListener("click", showDisclosure);
-  $("copy").addEventListener("click", () => run(copyImage()));
-  $("share").addEventListener("click", () => run(shareSet()));
-  $("export").addEventListener("click", () => run(exportShown()));
+  click("disclosure", "disclosure", showDisclosure);
+  click("copy", "copy-image", () => run(copyImage()));
+  click("share", "share-set", () => run(shareSet()));
+  click("export", "export", () => run(exportShown()));
   for (const b of document.querySelectorAll("#topbar button")) b.addEventListener("pointerdown", (e) => e.preventDefault());
 
   artInput.addEventListener("change", () => {
     const f = artInput.files?.[0];
-    if (f) run(setArt(f));
+    if (f) run(setArt(f, "file"));
     artInput.value = "";
   });
   document.addEventListener("keydown", onKey);
@@ -2357,8 +2429,8 @@ async function init(): Promise<void> {
     const sets = files.filter(isSetFile);
     const images = imagesIn(files);
     if (sets.length) run(addSets(sets.map((f) => ({ name: f.name, add: () => addSetFile(f) }))));
-    else if (files.some(isCardFile)) run(addCardFiles(files));
-    else if (images.length) run(overview.isOpen ? cardsFromImages(images) : setArt(images[0]!));
+    else if (files.some(isCardFile)) run(failing("open-file", addCardFiles(files)));
+    else if (images.length) run(overview.isOpen ? cardsFromImages(images, "drop") : setArt(images[0]!, "drop"));
     else toast("Drop an image, a set file or a card file");
   });
   document.addEventListener("visibilitychange", () => {

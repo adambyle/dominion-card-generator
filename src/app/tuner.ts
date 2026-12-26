@@ -121,9 +121,9 @@ export class Tuner {
           this.act.changed();
         } },
         { id: "tune.end", type: "buttons", buttons: [
-          { label: "Done", title: "Keep the color", on: () => this.act.done() },
-          { label: "Cancel", title: this.isNew ? "Don't make this color" : "Put the color back as it was", on: () => this.act.cancel() },
-          ...(this.isNew ? [] : [{ label: "Delete", title: "Take this color out of the set", danger: true, on: () => this.act.remove() }]),
+          { does: "keep-color", label: "Done", title: "Keep the color", on: () => this.act.done() },
+          { does: "cancel-color", label: "Cancel", title: this.isNew ? "Don't make this color" : "Put the color back as it was", on: () => this.act.cancel() },
+          ...(this.isNew ? [] : [{ does: "delete-color" as const, label: "Delete", title: "Take this color out of the set", danger: true, on: () => this.act.remove() }]),
         ] },
         { id: "tune.used", type: "note", text: used === 1 ? "1 card of this set has this color." : `${used} cards of this set have this color, and all change with it.` },
       ],

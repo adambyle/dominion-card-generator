@@ -194,7 +194,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   out.push({
     title: "Linked cards", controls: [
       ...(act.linked.length ? [{ id: "links", type: "hints" as const, items: act.linked.map(({ id, name }) => ({ text: name, button: "Open", title: `Edit ${name}`, on: () => act.openCard(id) })) }] : []),
-      { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together: an Heirloom, a Study, the next Traveller, a split pile", on: act.linkMenu }] },
+      { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together: an Heirloom, a Study, the next Traveller, a split pile", menu: true, on: act.linkMenu }] },
     ],
   });
 
@@ -226,7 +226,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
     text.push({ id: "fit", type: "note", warn: true, text: own.body ? "The text doesn't fit at this size." : "The text doesn't fit, even at the smallest size." });
   }
   if (editor.part !== "text") {
-    text.push({ id: "box-edit", type: "buttons", buttons: [{ label: "Adjust text box", title: "Move or resize the area of the text on the card", on: () => editor.selectPart("text") }] });
+    text.push({ id: "box-edit", type: "buttons", buttons: [{ does: "adjust-text-box", label: "Adjust text box", title: "Move or resize the area of the text on the card", on: () => editor.selectPart("text") }] });
   }
   out.push({ title: "Card text", controls: text });
   out.push(checkSection(editor, act));
@@ -252,7 +252,7 @@ function checkSection(editor: Editor, act: PaneActions): Section {
         ignore: () => ignore(x.key),
       })),
     });
-    if (hints.length > 1) controls.push({ id: "wording-all", type: "buttons", buttons: [{ label: "Change all", title: "Take all of these suggestions", on: () => editor.reword(hints) }] });
+    if (hints.length > 1) controls.push({ id: "wording-all", type: "buttons", buttons: [{ does: "take-all-wording", label: "Change all", title: "Take all of these suggestions", on: () => editor.reword(hints) }] });
   }
   if (issues.length) controls.push({ id: "issues", type: "hints", items: issues.map(({ text, at, key }) => ({ text, ...(key ? { ignore: () => ignore(key) } : {}), ...(at ? { title: "Go to that part of the card", on: () => show(at) } : {}) })) });
   if (!controls.length) controls.push({ id: "fine", type: "note", text: "Nothing to fix." });
@@ -290,9 +290,9 @@ function elementSection(editor: Editor): Section | null {
     });
   }
   const buttons = [
-    ...(at > 0 ? [{ label: "Move up", title: "Move up (Alt+↑ when selected)", on: () => editor.moveElement(el.id, -1) }] : []),
-    ...(at < editor.doc.elements.length - 1 ? [{ label: "Move down", title: "Move down (Alt+↓ when selected)", on: () => editor.moveElement(el.id, 1) }] : []),
-    { label: "Delete", title: "Delete (Del when selected)", danger: true, on: () => { editor.setFocus(null); editor.deleteElement(el.id); } },
+    ...(at > 0 ? [{ does: "move-up" as const, label: "Move up", title: "Move up (Alt+↑ when selected)", on: () => editor.moveElement(el.id, -1) }] : []),
+    ...(at < editor.doc.elements.length - 1 ? [{ does: "move-down" as const, label: "Move down", title: "Move down (Alt+↓ when selected)", on: () => editor.moveElement(el.id, 1) }] : []),
+    { does: "delete-text" as const, label: "Delete", title: "Delete (Del when selected)", danger: true, on: () => { editor.setFocus(null); editor.deleteElement(el.id); } },
   ];
   controls.push({ id: "element", type: "buttons", buttons });
   return { title: el.kind === "para" ? "Paragraph" : el.kind === "value" ? "Large value" : "Dividing line", controls };
@@ -368,7 +368,7 @@ function symbolSection(editor: Editor, id: ValueFieldId): Section | null {
       });
     }
   }
-  if (!editor.piece) controls.push({ id: "pieces", type: "buttons", buttons: [{ label: "Move on the card", title: "Drag each symbol by itself, or use the arrow keys", on: () => editor.selectPiece(id, pieces[0]!.src!) }] });
+  if (!editor.piece) controls.push({ id: "pieces", type: "buttons", buttons: [{ does: "move-symbols", label: "Move on the card", title: "Drag each symbol by itself, or use the arrow keys", on: () => editor.selectPiece(id, pieces[0]!.src!) }] });
   return { title: "Symbols", controls };
 }
 
@@ -446,8 +446,8 @@ function artSection(editor: Editor, act: PaneActions): Section {
       {
         id: "art", type: "buttons",
         buttons: [
-          { label: has ? "Replace" : "Choose file", title: "Choose an image file (or double-click the art)", on: act.pickArt },
-          ...(has ? [{ label: "Remove", title: "Remove the art", danger: true, on: () => editor.change("Remove art", (d: EditorDoc) => delete d.art) }] : []),
+          { does: "choose-art", label: has ? "Replace" : "Choose file", title: "Choose an image file (or double-click the art)", on: act.pickArt },
+          ...(has ? [{ does: "remove-art" as const, label: "Remove", title: "Remove the art", danger: true, on: () => editor.change("Remove art", (d: EditorDoc) => delete d.art) }] : []),
         ],
       },
       { id: "art-note", type: "note", text: has ? "Drag the art to move it, and turn the wheel to zoom." : "You can also drop an image anywhere, or paste one." },
@@ -506,7 +506,7 @@ function colorSection(editor: Editor, types: string[], act: PaneActions, portrai
         add: () => act.newColor(id, chosen === "auto" || chosen === "none" ? now : (chosen as ColorKey | LandscapeType)),
         set: (v) => (v === "auto" ? reset() : editor.change(label, (d) => put(d, v))),
       }),
-      ...(mine ? [{ id: `${id}.tune`, type: "buttons" as const, buttons: [{ label: `Adjust ${mine[1]}…`, title: "Change this color, on every card of the set that has it", on: () => act.tuneColor(chosen) }] }] : []),
+      ...(mine ? [{ id: `${id}.tune`, type: "buttons" as const, buttons: [{ does: "adjust-color" as const, label: `Adjust ${mine[1]}…`, title: "Change this color, on every card of the set that has it", on: () => act.tuneColor(chosen) }] }] : []),
     ];
   };
   if (!portrait) {

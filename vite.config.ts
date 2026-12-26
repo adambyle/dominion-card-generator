@@ -1,4 +1,5 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { FONT_FILES } from "./src/render/fonts.ts";
@@ -147,7 +148,17 @@ function copyRuntimeFiles(): Plugin {
   };
 }
 
+/** The commit the app is built from, for the usage statistics. */
+function version(): string {
+  try {
+    return execSync("git rev-parse HEAD", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).slice(0, 7);
+  } catch {
+    return "0000000";
+  }
+}
+
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(version()) },
   base: "./", // runs from any folder of a site
   publicDir: false,
   plugins: [devData(), copyRuntimeFiles()],

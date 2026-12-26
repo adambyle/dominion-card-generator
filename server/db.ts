@@ -37,6 +37,12 @@ export interface Env {
   PLAN?: string;
   /** Other addresses the app may call from: the dev server. */
   ORIGINS?: string;
+  /** Usage statistics (usage.ts): where counts go, and what reads them back. */
+  USAGE?: { writeDataPoint(point: { indexes: string[]; blobs: string[]; doubles: number[] }): void };
+  ACCOUNT_ID?: string;
+  USAGE_TOKEN?: string;
+  /** Opens the reports. */
+  USAGE_KEY?: string;
 }
 
 const SCHEMA = [
@@ -56,7 +62,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
   // the size of all pictures, without reading every row
-  `INSERT OR IGNORE INTO settings VALUES ('bytes', 0), ('signups', 1), ('uploads', 1)`,
+  `INSERT OR IGNORE INTO settings VALUES ('bytes', 0), ('signups', 1), ('uploads', 1), ('usage', 1)`,
   `CREATE TRIGGER IF NOT EXISTS pictures_in AFTER INSERT ON pictures BEGIN UPDATE settings SET value = value + NEW.bytes WHERE key = 'bytes'; END`,
   `CREATE TRIGGER IF NOT EXISTS pictures_out AFTER DELETE ON pictures BEGIN UPDATE settings SET value = value - OLD.bytes WHERE key = 'bytes'; END`,
 ];

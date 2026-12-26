@@ -2,6 +2,9 @@
 // change; controls that stay the same are updated in place, so a drag or a half-typed number isn't
 // interrupted. A value the user set (`own`) is marked, with a button that makes it automatic again.
 
+import type { Choice, Command } from "../usage/catalog";
+import { command, count } from "../usage/count";
+import { choiceOf, REMARKS, settingOf } from "../usage/names";
 import { h, icon, iconButton } from "./ui";
 
 interface Base {
@@ -16,7 +19,7 @@ export type Control =
   | (Base & { type: "number"; value: number; min: number; max: number; step: number; /** With a slider under it. */ slider?: boolean; set: (v: number) => void })
   | (Base & { type: "select"; value: string; options: [value: string, label: string][]; set: (v: string) => void })
   | (Base & { type: "segments"; value: string; options: [value: string, label: string][]; set: (v: string) => void })
-  | { id: string; type: "buttons"; buttons: { label: string; title: string; danger?: boolean; /** It opens a menu. */ menu?: boolean; on: (button: HTMLElement) => void }[] }
+  | { id: string; type: "buttons"; buttons: PaneButton[] }
   | (Base & { type: "text"; value: string; placeholder?: string; set: (v: string) => void })
   /** "#rrggbb", or "" for no color. */
   | (Base & { type: "color"; value: string; set: (v: string) => void })
@@ -29,6 +32,9 @@ export type Control =
   /** A picture on a surface like a card's; "" while there is none. */
   | { id: string; type: "picture"; src: string; alt: string; /** A side of a card, in its shape. */ card?: "portrait" | "landscape"; /** What a click does. */ on?: () => void; title?: string }
   | { id: string; type: "entry"; placeholder: string; button: string; submit: (v: string) => void };
+
+/** It opens a menu, or is a command: `does` is its name in the usage statistics. */
+export type PaneButton = { label: string; title: string; danger?: boolean; on: (button: HTMLElement) => void } & ({ menu: true; does?: undefined } | { menu?: undefined; does: Command });
 
 export interface HintItem {
   text?: string;
@@ -85,6 +91,33 @@ const isOwn = (c: Control): boolean => "own" in c && !!c.own;
 
 type Update = (c: Control) => void;
 
+/** The setting that was counted last, and when: dragging a number is one change. */
+let lastSetting = { id: "", time: 0 };
+function countSetting(id: string, to: Choice): void {
+  const name = settingOf(id), now = Date.now(), same = lastSetting.id === id && to === "changed" && now - lastSetting.time < 1500;
+  lastSetting = { id, time: now };
+  if (name && !same) count("setting", name, to);
+}
+/** The control, which tells the usage statistics when it is used: which setting, never what a person wrote in it. */
+function counted(c: Control): Control {
+  if (c.type === "buttons") return { ...c, buttons: c.buttons.map((b) => (b.menu ? b : { ...b, on: (at) => { command(b.does, "pane", "button"); b.on(at); } })) };
+  if (c.type === "hints") {
+    const does = REMARKS[c.id];
+    return { ...c, items: c.items.map((it) => ({
+      ...it, ...(it.on ? { on: () => { if (does) command(does, "pane", "button"); it.on!(); } } : {}), ...(it.ignore ? { ignore: () => { command("ignore-suggestion", "pane", "button"); it.ignore!(); } } : {}),
+    })) };
+  }
+  if (!("set" in c)) return c;
+  const offered = "options" in c && c.type !== "swatches", { id } = c, reset = "reset" in c ? c.reset : undefined;
+  return {
+    ...c, set: (v: never) => {
+      if ((v as string) !== ADD) countSetting(id, choiceOf(id, v, offered));
+      (c.set as (v: never) => void)(v);
+    },
+    ...(reset ? { reset: () => { countSetting(id, "auto"); reset(); } } : {}),
+  } as Control;
+}
+
 /** What decides whether the controls must be rebuilt (rather than updated). */
 const shape = (s: Section[]) => JSON.stringify(s.map((x) => [x.title, x.controls.length, x.more?.label, allOf(x).map((c) => [
   c.id, c.type, "label" in c ? c.label : 0, "options" in c ? c.options : 0, c.type === "buttons" ? c.buttons.map((b) => b.label) : 0,
@@ -111,7 +144,8 @@ export class ControlPane {
     this.shape = "";
   }
 
-  show(sections: Section[]): void {
+  show(asked: Section[]): void {
+    const sections = asked.map((s) => ({ ...s, controls: s.controls.map(counted), ...(s.more ? { more: { ...s.more, controls: s.more.controls.map(counted) } } : {}) }));
     const k = shape(sections);
     if (k !== this.shape) {
       this.shape = k;

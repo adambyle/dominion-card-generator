@@ -1,5 +1,8 @@
 // Small building blocks for the app's own interface: elements, icons, menus, dialogs, messages.
 
+import type { Command, Menu } from "../usage/catalog";
+import { command, count } from "../usage/count";
+
 export type Child = globalThis.Node | string | null | false;
 
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { data?: Record<string, string> } = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
@@ -49,17 +52,18 @@ export function iconButton(name: IconName, title: string, on: (b: HTMLButtonElem
 // --- menus -----------------------------------------------------------------------------------------
 
 export type MenuItem =
-  | { label: string; hint?: string; checked?: boolean; danger?: boolean; disabled?: boolean; on: () => void }
+  /** `id`: its name in the usage statistics, as labels can hold names of sets and cards. */
+  | { id: Command; label: string; hint?: string; checked?: boolean; danger?: boolean; disabled?: boolean; on: () => void }
   | "line"
   | { heading: string }
   /** A part that folds open in place. */
   | { folder: string; open: boolean; items: MenuItem[]; fold: (open: boolean) => void }
   /** Pictures side by side. */
-  | { row: { label: string; src: string; disabled?: boolean; on: () => void }[] }
+  | { row: { id: Command; label: string; src: string; disabled?: boolean; on: () => void }[] }
   /** On or off; the menu stays open, so several can be changed. */
   | { toggle: string; value: () => boolean; on: () => void }
   /** A value with − and +; the menu stays open while it is changed. */
-  | { step: string; value: () => string; on: (dir: -1 | 1) => void };
+  | { step: string; id: Command; value: () => string; on: (dir: -1 | 1) => void };
 
 let closeMenu: ((restore?: boolean) => void) | null = null;
 /** Whether the last thing used was a key: a menu opened with one starts on its first item. */
@@ -71,12 +75,12 @@ let menuBack: HTMLElement | null = null;
 export const dismissMenu = (): void => closeMenu?.(true);
 
 /** Menus side by side, as in a menu bar: while one is open, pointing at another or ← and → opens that. */
-export function menuBar(menus: [button: HTMLElement, items: () => MenuItem[]][]): void {
+export function menuBar(menus: [button: HTMLElement, name: Menu, items: () => MenuItem[]][]): void {
   document.addEventListener("keydown", () => (keyed = true), true);
   document.addEventListener("pointerdown", () => (keyed = false), true);
   const open = (i: number) => {
-    const [button, items] = menus[(i + menus.length) % menus.length]!;
-    openMenu(button, items(), (dir) => open(i + dir));
+    const [button, name, items] = menus[(i + menus.length) % menus.length]!;
+    openMenu(button, name, items(), (dir) => open(i + dir));
   };
   menus.forEach(([button], i) => {
     button.setAttribute("aria-haspopup", "menu");
@@ -92,12 +96,14 @@ export function menuBar(menus: [button: HTMLElement, items: () => MenuItem[]][])
 
 /** Opens a menu under a button, or at a point. A second click on the same button closes it.
  *  `beside` opens the menu before or after it. */
-export function openMenu(at: HTMLElement | { x: number; y: number }, items: MenuItem[], beside?: (dir: -1 | 1) => void): void {
+export function openMenu(at: HTMLElement | { x: number; y: number }, name: Menu, items: MenuItem[], beside?: (dir: -1 | 1) => void): void {
   const again = at instanceof HTMLElement && at.getAttribute("aria-expanded") === "true";
   const from = closeMenu ? menuBack : (document.activeElement as HTMLElement | null);
   closeMenu?.();
   if (again) return;
   const anchor = at instanceof HTMLElement ? at : null;
+  count("menu", name);
+  const used = (id: Command) => command(id, name, anchor ? "menu" : "right-click");
   const back = (menuBack = from);
   const menu = h("div", { className: "menu", data: { keepFocus: "" } });
   menu.setAttribute("role", "menu");
@@ -121,7 +127,7 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
     }
     else if ("row" in it) {
       menu.append(h("div", { className: "row-items" }, ...it.row.map((r) => {
-        const b = h("button", { title: r.label, disabled: !!r.disabled, onclick: () => { close(true); r.on(); } }, h("img", { src: r.src, alt: "", draggable: false }));
+        const b = h("button", { title: r.label, disabled: !!r.disabled, onclick: () => { close(true); used(r.id); r.on(); } }, h("img", { src: r.src, alt: "", draggable: false }));
         b.setAttribute("aria-label", r.label);
         b.setAttribute("role", "menuitem");
         return b;
@@ -139,14 +145,14 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, items: Menu
     } else if ("step" in it) {
       const value = h("output", {}, it.value());
       const button = (dir: -1 | 1) => {
-        const b = h("button", { onclick: () => { it.on(dir); value.textContent = it.value(); } }, dir < 0 ? "−" : "+");
+        const b = h("button", { onclick: () => { used(it.id); it.on(dir); value.textContent = it.value(); } }, dir < 0 ? "−" : "+");
         b.setAttribute("aria-label", `${it.step}: ${dir < 0 ? "smaller" : "larger"}`);
         b.setAttribute("role", "menuitem");
         return b;
       };
       menu.append(h("div", { className: "row-items step" }, h("span", { className: "label" }, it.step), button(-1), value, button(1)));
     } else {
-      const b = h("button", { className: it.danger ? "danger" : "", disabled: !!it.disabled, onclick: () => { close(true); it.on(); } },
+      const b = h("button", { className: it.danger ? "danger" : "", disabled: !!it.disabled, onclick: () => { close(true); used(it.id); it.on(); } },
         h("span", { className: "check" }, it.checked ? "✓" : ""), h("span", { className: "label" }, it.label), it.hint ? h("kbd", {}, it.hint) : null);
       b.setAttribute("role", it.checked === undefined ? "menuitem" : "menuitemradio");
       if (it.checked !== undefined) b.setAttribute("aria-checked", String(it.checked));
