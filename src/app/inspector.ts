@@ -14,6 +14,7 @@ import { wordingHints } from "../editor/wording";
 import { checkCard, type Issue } from "../library/check";
 import { MAX_COPIES } from "../library/clean";
 import { choice, type Control, type Section } from "./controls";
+import type { StylePart } from "./setpage";
 import { COLOR_NAMES } from "./tuner";
 
 export interface PaneActions {
@@ -22,6 +23,8 @@ export interface PaneActions {
   /** The user's own set icons this card can choose from. */
   icons: [key: string, name: string][];
   addIcon(): void;
+  /** Shows what the whole set shares, at one part of it. */
+  openStyle(part: StylePart): void;
   /** The number of this card in a game when it isn't set by hand; null for the back of another card. */
   usualCopies: number | null;
   /** What is on its back, as its menu calls it. */
@@ -163,7 +166,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   }
   if (portrait && (types.includes("Treasure") || cornerNodes(doc, "cornerLeft").length || cornerNodes(doc, "cornerRight").length)) card.push(cornerSource(editor));
   card.push(...choice({
-    id: "icon", label: "Set icon", customLabel: "Custom icon", value: doc.icon, builtIn: [["", "None"], ...SET_ICONS], custom: act.icons, none: "", addLabel: "Add an icon…",
+    id: "icon", label: "Set icon", customLabel: "Custom icon", value: doc.icon, builtIn: [["", "None"], ...SET_ICONS], custom: act.icons, none: "", addLabel: "Add an icon…", all: { label: "Icon of the whole set…", on: () => act.openStyle("icon") },
     set: (v) => editor.change("Set icon", (d) => (d.icon = v)),
     add: () => {
       act.addIcon();
@@ -502,7 +505,7 @@ function colorSection(editor: Editor, types: string[], act: PaneActions, portrai
     const reset = () => editor.change(`Automatic ${label.toLowerCase()}`, (d) => put(d, "auto"));
     return [
       ...choice({
-        id, label, customLabel: "Custom color", title, value: chosen, own: isOwn, builtIn: [...first, ...colors], custom: own, none: "auto", reset, addLabel: "New color…",
+        id, label, customLabel: "Custom color", title, value: chosen, own: isOwn, builtIn: [...first, ...colors], custom: own, none: "auto", reset, addLabel: "New color…", all: { label: "Colors of types…", on: () => act.openStyle("types") },
         add: () => act.newColor(id, chosen === "auto" || chosen === "none" ? now : (chosen as ColorKey | LandscapeType)),
         set: (v) => (v === "auto" ? reset() : editor.change(label, (d) => put(d, v))),
       }),

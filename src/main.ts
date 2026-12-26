@@ -13,7 +13,7 @@ import { EncoderPool } from "./app/encoder";
 import { openPalette, type Entry } from "./app/palette";
 import { face } from "./app/faces";
 import { askPrint, dominionBack, makePrint, RANDOMIZER_BACK, type DrawFace, type Job, type Scope } from "./app/print";
-import { PrintPage, StylePage, type PileRow } from "./app/setpage";
+import { PrintPage, StylePage, type PileRow, type StylePart } from "./app/setpage";
 import { inspectSet } from "./app/setpane";
 import { showSets, showTrash, trashName } from "./app/setlist";
 import { showShare } from "./app/share";
@@ -768,7 +768,7 @@ async function newSymbol(use = !overview.isOpen): Promise<void> {
   if (use && openId === card && !overview.isOpen) {
     await needSymbols([key]);
     into.addSymbol(key);
-    toast(`Added ${name} to the symbols of this set`, { label: "Adjust", on: () => run(showTab("style")) });
+    toast(`Added ${name} to the symbols of this set`, { label: "Adjust", on: () => openStyle("symbols") });
   }
   refresh();
 }
@@ -1174,6 +1174,9 @@ function quickSearch(): void {
     cmd("switch-view", all ? "Show the open card" : "Show all cards", toggleOverview, "Ctrl+G", "view overview grid back"),
     cmd("view-rules", "Show the rules of the card", () => showView("rules"), undefined, "faq hints notes text view"),
     cmd("view-style", "Show the style of the set", () => run(showTab("style")), undefined, "view colors types symbols icons coins manage"),
+    cmd("view-style", "Set icon…", () => openStyle("icon"), undefined, "expansion logo custom"),
+    cmd("view-style", "Colors of types…", () => openStyle("types"), undefined, "custom own type color"),
+    cmd("view-style", "Symbols of the set…", () => openStyle("symbols"), undefined, "custom own edit size manage"),
     cmd("view-print", "Show copies and backs", () => run(showTab("print")), undefined, "view print piles count number double-sided back"),
     cmd("new-symbol", "New symbol…", () => run(newSymbol()), undefined, "custom coin inline icon"),
     ...(all ? [] : [
@@ -1453,6 +1456,19 @@ async function showTab(tab: Tab): Promise<void> {
   overview.go(tab);
 }
 
+/** Shows the Style view at one of its parts. */
+function openStyle(part: StylePart): void {
+  run((async () => {
+    endTuning();
+    pane.reset(); // a menu this was chosen from shows its own value again
+    await showTab("style");
+    await new Promise(requestAnimationFrame); // refresh fills it in the next frame
+    if (part !== "icon") return stylePage.goTo(part);
+    document.body.classList.remove("no-panes");
+    $("inspector").querySelector("select")?.focus();
+  })());
+}
+
 function closeOverview(): void {
   if (!overview.isOpen) return;
   endTuning();
@@ -1555,7 +1571,8 @@ function setItems(id: string, done?: () => void): MenuItem[] {
     { id: "file-set", label: "Move set to folder…", on: act(() => fileSet(id)) },
     ...(!cloudOn() ? [] : cloud.has(id) ? [{ id: "release-set" as const, label: "Keep on this computer only…", disabled: !cloud.user, on: act(() => releaseSet(id)) }] : [{ id: "keep-set" as const, label: "Keep in the cloud", on: act(() => keepSet(id)) }]),
     "line",
-    ...(cur ? [sortItem(), { id: "check-set", label: "Check all cards", on: () => run(startCheck()) }, "line"] satisfies MenuItem[] : []),
+    ...(cur ? [sortItem(), { id: "check-set", label: "Check all cards", on: () => run(startCheck()) }, "line",
+      { id: "view-style", label: "Set icon…", on: () => openStyle("icon") }, { id: "view-style", label: "Colors of types…", on: () => openStyle("types") }, { id: "view-style", label: "Symbols…", on: () => openStyle("symbols") }, "line"] satisfies MenuItem[] : []),
     // for the open set, that is in the File menu
     ...(cur ? [] : [{ id: "save-set" as const, label: "Save set to file", on: act(() => saveSet(false, id)) }]),
     { id: "share-set", label: "Share set…", on: act(() => shareSet(id)) },
@@ -2116,7 +2133,7 @@ function refresh(): void {
     if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), shapeOf(editor.doc) === "landscape"));
     else if (!all) pane.show(inspect(editor, {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
-      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")),
+      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")), openStyle,
       colors: lib.set(setId)?.colors ?? [], style: styleOf(), tuneColor,
       ...pileOf(openId), backSrc: detached ? "" : backSrc(openId), shadowBack: !detached && backKind(openId) === "shadow", showSides: () => run(showSides(openId)), backMenu: (at) => backMenu(openId, at),
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
@@ -2180,7 +2197,7 @@ function menuActions(): MenuActions {
   const steps = editor.steps();
   return {
     undo, redo, canUndo: tuner ? tuner.canUndo : steps.at > 0, canRedo: tuner ? tuner.canRedo : steps.at < steps.changes.length,
-    copy: (cut) => run((rules.active ? rules : editor).copyText(cut)), paste: () => run(pasteFromMenu()), pickArt, newSymbol: () => run(newSymbol()),
+    copy: (cut) => run((rules.active ? rules : editor).copyText(cut)), paste: () => run(pasteFromMenu()), pickArt, newSymbol: () => run(newSymbol()), openStyle,
     newCard: () => run(newCard()), startFromReal: chooseReal, card: cardItems([openId], true),
   };
 }
@@ -2335,7 +2352,7 @@ async function init(): Promise<void> {
 
   editor = new Editor(newDoc(), {
     wrap: $("wrap"),
-    pickSymbol: () => pickSymbol(editor),
+    pickSymbol: () => pickSymbol(editor, menuActions()),
     canvas,
     overlay: $<HTMLCanvasElement>("overlay"),
     boxes: $("boxes"),
@@ -2380,7 +2397,7 @@ async function init(): Promise<void> {
     },
   });
 
-  rules = new RulesPage($("rules"), editor, { picture: symbolPicture });
+  rules = new RulesPage($("rules"), editor, { picture: symbolPicture, pickSymbol: () => pickSymbol(rules, menuActions()) });
   views = new Views($("views"), showView);
   overview = new Overview($("overview"), $("views"), { style: stylePage.el, print: printPage.el }, {
     open: (id) => run(editCard(id)),

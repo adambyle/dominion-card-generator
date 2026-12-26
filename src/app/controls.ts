@@ -54,7 +54,7 @@ export interface Section {
 }
 
 type Options = [value: string, label: string][];
-const ADD = "+", CUSTOM = "custom";
+const ADD = "+", CUSTOM = "custom", ALL = "all";
 
 /** Two menus for one value: what the app comes with, and the user's own, with a way to add one. */
 export function choice(o: {
@@ -62,6 +62,8 @@ export function choice(o: {
   /** The value when the user takes their own away again. */
   none: string;
   addLabel: string; add: () => void; set: (v: string) => void; own?: boolean; reset?: () => void;
+  /** The way to what the whole set has. */
+  all?: { label: string; on: () => void };
 }): Control[] {
   const mine = o.custom.some(([k]) => k === o.value);
   const state = (on: boolean) => ({ own: on && o.own, reset: on ? o.reset : undefined });
@@ -72,7 +74,7 @@ export function choice(o: {
     },
     {
       id: `${o.id}.custom`, type: "select", label: o.customLabel, title: "The ones you made, in this set", value: mine ? o.value : "", ...state(mine),
-      options: [["", "None"], ...o.custom, [ADD, o.addLabel]], set: (v) => (v === ADD ? o.add() : v ? o.set(v) : mine && o.set(o.none)),
+      options: [["", "None"], ...o.custom, [ADD, o.addLabel], ...(o.all ? [[ALL, o.all.label]] satisfies Options : [])], set: (v) => (v === ADD ? o.add() : v === ALL ? o.all!.on() : v ? o.set(v) : mine && o.set(o.none)),
     },
   ];
 }
