@@ -1,6 +1,6 @@
 # Usage statistics
 
-**Built and tested locally; not live yet.** The dashboard and the weekly task are still to come ([order of work](#order-of-work)). What the app counts about its own use, where that goes, the dashboard, and how a Claude agent reads it for a regular summary.
+**Live since 2026-12-26 (UTC).** The dashboard and the weekly task are still to come ([order of work](#order-of-work)). What the app counts about its own use, where that goes, the dashboard, and how a Claude agent reads it for a regular summary.
 Cloudflare's and Claude's documentation were read on 2026-12-25; what they leave open is under [to check first](#to-check-first).
 
 ## Requirements
@@ -247,7 +247,7 @@ By hand after larger changes, with `VITE_COUNT=1`: make a card with a rare word 
 
 | | Step | Done when |
 |---|---|---|
-| 1 | The branch goes into `master`, with accounts closed | Real visits arrive, and the report can be read with the key |
+| 1 | The report is read with the key ([setup.md](setup.md#b-usage-statistics), step 6). Visits arrive already | It shows visits; this also proves the token |
 | 2 | The connector is added in Claude | Claude answers "how many visits last week?" |
 | 3 | The weekly task | Its first summary has arrived and its numbers match Cloudflare's |
 | 4 | The dashboard on `/admin` | Once accounts are open; reads the same report |

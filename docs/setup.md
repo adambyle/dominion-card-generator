@@ -3,12 +3,12 @@
 In order, and in parts: each part can be done on its own day, and nothing shows on the site before the part says so. The code reads these settings; none of them is in the repository.
 How the server works is in [server.md](server.md), the statistics are in [telemetry.md](telemetry.md).
 
-**State, read from Cloudflare on 2026-12-25**: part A is done. The database `dominion-generator` and the bucket `dominion-generator-pictures` exist, both empty, in eastern North America, and are bound to Production as `DB` and `PICTURES`. Of part B, steps 1 to 4 are done (the binding `USAGE`, the variable `ACCOUNT_ID`, the secrets `USAGE_TOKEN` and `USAGE_KEY`; that the token works shows only once it is deployed). C and D are not done.
+**State, read from Cloudflare on 2026-12-25**: part A is done. The database `dominion-generator` and the bucket `dominion-generator-pictures` exist, both empty, in eastern North America, and are bound to Production as `DB` and `PICTURES`. Of part B, steps 1 to 4 are done (the binding `USAGE`, the variable `ACCOUNT_ID`, the secrets `USAGE_TOKEN` and `USAGE_KEY`), and so is step 5: the statistics are live. Whether the token works shows in step 6. C and D are not done.
 
 | Part | What it gives | Can be done |
 |---|---|---|
 | [A](#a-database-and-pictures) | Database and place for pictures | **Done** |
-| [B](#b-usage-statistics) | Usage statistics | The settings are there; they start with the next deployment from `master` |
+| [B](#b-usage-statistics) | Usage statistics | Counting is on; steps 6 to 8 are left |
 | [C](#c-accounts) | Accounts, closed until the last step | When accounts are to open |
 | [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
 
@@ -56,7 +56,7 @@ Always **Production**, never Preview: preview addresses are public, and would wr
    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
    ```
 
-5. The [statistics](telemetry.md) are built. A Claude session merges `accounts-and-sharing` into `master`, which deploys it. Accounts stay closed.
+5. (Done) The [statistics](telemetry.md) are deployed: `accounts-and-sharing` is merged into `master`. Accounts stay closed.
 6. *Check*: open the site, use it for a minute, close the tab. A few minutes later this shows visits (put the key in place of `KEY`):
 
    ```
