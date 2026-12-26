@@ -54,12 +54,12 @@ export interface PaneActions {
 
 export const LEVEL_HINT = "Real cards print debt a little higher than the coin beside it; Level lines them up";
 
-const SCROLLS: Record<ScrollKind, string> = { heirloom: "Heirloom scroll", study: "Study banner" };
-/** Shows the Heirloom scroll, the Study banner or neither; hiding keeps the text for when it comes back. */
+const BANNERS: Record<ScrollKind, string> = { heirloom: "Heirloom banner", study: "Study banner" };
+/** Shows the Heirloom banner, the Study banner or neither; hiding keeps the text for when it comes back. */
 export function setScroll(editor: Editor, on: ScrollKind | null): void {
   const was = scrollOf(editor.doc);
   if (on === was) return;
-  editor.change(on ? `Add ${SCROLLS[on]}` : `Remove ${SCROLLS[was!]}`, (d) => {
+  editor.change(on ? `Add ${BANNERS[on]}` : `Remove ${BANNERS[was!]}`, (d) => {
     setScrollKind(d, on);
   });
   if (on) editor.setFocus({ kind: "field", id: "heirloom" });
@@ -148,7 +148,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   const types = cardTypes(doc);
   const card: Control[] = [{
     id: "shape", type: "select", label: "Shape", title: "Automatic: by the types, so an Event is landscape", value: doc.shape ?? "auto", own: !!doc.shape,
-    options: [["auto", landscapeType(types) ? "Auto (wide)" : "Auto (tall)"], ["portrait", "Portrait"], ["landscape", "Landscape"]],
+    options: [["auto", landscapeType(types) ? "Auto (landscape)" : "Auto (portrait)"], ["portrait", "Portrait"], ["landscape", "Landscape"]],
     set: (v) => editor.change("Shape", (d) => {
       if (v === "auto") delete d.shape;
       else setShape(d, v as Shape);
@@ -172,7 +172,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   }));
   if (portrait) {
     card.push({
-      id: "scroll", type: "select", label: "Scroll", title: "At the bottom of the text: the yellow scroll that names a card's Heirloom, or the purple banner that names a Learning card's Study", value: scrollOf(doc) ?? "off", options: [["off", "None"], ["heirloom", "Heirloom (yellow)"], ["study", "Study (purple)"]],
+      id: "scroll", type: "select", label: "Banner", title: "At the bottom of the text: the yellow banner that names a card's Heirloom, or the purple one that names a Learning card's Study", value: scrollOf(doc) ?? "off", options: [["off", "None"], ["heirloom", "Heirloom (yellow)"], ["study", "Study (purple)"]],
       set: (v) => setScroll(editor, v === "off" ? null : (v as ScrollKind)),
     }, {
       id: "arrow", type: "segments", label: "Traveller arrow", title: "The pale arrow behind the text; by itself on cards with the type Traveller", value: hasArrow(doc) ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
@@ -300,7 +300,7 @@ function elementSection(editor: Editor): Section | null {
 
 const PART_NAMES: Record<PartId, string> = {
   title: "Title", types: "Types", cost: "Cost", cornerLeft: "Left corner value", cornerRight: "Right corner value",
-  creditLeft: "Illustration credit", creditRight: "Copyright", heirloom: "Scroll", icon: "Set icon", text: "Text box",
+  creditLeft: "Illustration credit", creditRight: "Copyright", heirloom: "Banner", icon: "Set icon", text: "Text box",
 };
 
 /** The numbers of a line, value row, icon or the text box. */

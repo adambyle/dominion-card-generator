@@ -48,6 +48,7 @@ const RULES: Rule[] = [
   swap("trash", /\bgraveyard\b|\btrash pile\b/gi, "trash"),
   swap("discard", /\bdiscard deck\b/gi, "discard pile"),
   swap("deck", /\b(?:draw pile|draw deck|library)\b/gi, "deck"),
+  { id: "buy", re: /\bpurchas(?:es?|ed|ing)\b/gi, put: (m) => [like(m[0], { e: "buy", es: "buys", ed: "bought", ing: "buying" }[m[0].slice(7).toLowerCase()]!)] },
   swap("others", /\b(?:each opponent|every opponent|(?:all|every) other players?)\b/gi, "each other player"),
   swap("others", /\b(?:your|all) opponents\b/gi, "the other players"),
   swap("they", /\b(?:he or she|he\/she|s\/he)\b/gi, "they"),

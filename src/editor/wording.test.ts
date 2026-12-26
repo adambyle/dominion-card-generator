@@ -25,6 +25,7 @@ describe("wording", () => {
   });
 
   it("suggests today's terms", () => {
+    expect(fixed("When you purchase this, each player who purchased a Copper may buy it.")).toBe("When you buy this, each player who bought a Copper may buy it.");
     expect(fixed("Each opponent puts a copper card from the trash pile into the graveyard.")).toBe("Each other player puts a Copper from the trash into the trash.");
     expect(fixed("Gain a card that costs up to {cost:4} to your hand.")).toBe("Gain a card costing up to {coin4} to your hand.");
     expect(fixed("At the beginning of your clean up phase, discard  a card .")).toBe("At the start of your Clean-up phase, discard a card.");
@@ -80,6 +81,14 @@ describe("card check", () => {
     expect(asked("Action", "Overpay: +1 Card per {cost:1} overpaid.", "4+")).toEqual([]);
     expect(asked("Action", "(This is not in the Supply.)")).toEqual(["cost:*"]);
     expect(asked("Action", "(This is not in the Supply.)", "4*")).toEqual([]);
+  });
+
+  it("asks about the order of types and bonuses", () => {
+    expect(asked("Attack - Action", "Text.")).toEqual(["types:order"]);
+    expect(asked("Night - Attack", "Text.")).toEqual([]);
+    expect(asked("Action", "+1 Action\n+1 Card")).toEqual(["bonuses:order"]);
+    expect(asked("Action", "+1 Card\n+1 Action\n+1 Buy\n+{coin:1}")).toEqual([]);
+    expect(asked("Action", "+1 Action\nDiscard a card. If you did:\n+1 Card")).toEqual([]);
   });
 
   it("asks only what is turned on", () => {

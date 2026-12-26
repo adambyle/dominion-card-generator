@@ -4,6 +4,7 @@
 import { ASSET_BASE } from "../assets/paths";
 import type { Editor } from "../editor/editor";
 import { bigParts, cornerNodes, hasArrow, isCorner, isTimes, isValueField, scrollOf, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
+import { SYMBOLS, symbolHint, symbolTitle } from "../editor/symbols";
 import { isOwnSym, type Sym } from "../text/markup";
 import type { Command } from "../usage/catalog";
 import { alignElement, editElement, multiply, setLevel, setScroll, showArrow, sizeElement } from "./inspector";
@@ -66,8 +67,6 @@ export function fileMenu(act: FileActions): MenuItem[] {
 /** Where the menus put symbols: the card, or the rules about it. */
 export type SymbolTarget = Pick<Editor, "takes" | "addSymbol" | "ownSymbols" | "handySymbols" | "manySymbols">;
 
-export const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"], ["book", "Book"]];
-
 const symbolId = (s: Sym): Command => (isOwnSym(s) ? "symbol-own" : `symbol-${s}`);
 
 /** All of the set's own symbols, to choose from by picture or name. */
@@ -76,7 +75,7 @@ export const pickSymbol = (editor: SymbolTarget): void =>
 
 const symbolRow = (editor: Editor): MenuItem[] => [{
   row: [
-    ...SYMBOLS.filter(([s]) => editor.takes(s)).map(([s, name, keys]) => ({ id: symbolId(s), label: keys ? `${name} (type ${keys})` : name, src: `${ASSET_BASE}/symbols/${s}.png`, on: () => editor.addSymbol(s) })),
+    ...SYMBOLS.filter(({ sym }) => editor.takes(sym)).map((s) => ({ id: symbolId(s.sym), label: symbolTitle(s), src: `${ASSET_BASE}/symbols/${s.sym}.png`, on: () => editor.addSymbol(s.sym) })),
     ...editor.handySymbols.map(({ key, name, src }) => ({ id: "symbol-own" as const, label: name, src, on: () => editor.addSymbol(key) })),
   ],
 }, ...(editor.manySymbols ? [{ id: "pick-symbol" as const, label: "Custom symbols…", on: () => pickSymbol(editor) }] : [])];
@@ -142,7 +141,7 @@ export function editMenu(editor: Editor, act: MenuActions): MenuItem[] {
 }
 
 const symbolItems = (to: SymbolTarget, act: MenuActions): MenuItem[] => [
-  ...SYMBOLS.map(([s, label, keys]): MenuItem => ({ id: symbolId(s), label, hint: keys && `type ${keys}`, disabled: !to.takes(s), on: () => to.addSymbol(s) })),
+  ...SYMBOLS.map((s): MenuItem => ({ id: symbolId(s.sym), label: s.name, hint: symbolHint(s), disabled: !to.takes(s.sym), on: () => to.addSymbol(s.sym) })),
   ...(to.manySymbols ? [{ id: "pick-symbol" as const, label: "Custom symbols…", disabled: !to.takes("coin"), on: () => pickSymbol(to) }] : []),
   ...(to.manySymbols ? [] : to.ownSymbols).map(({ key, name }): MenuItem => ({ id: "symbol-own" as const, label: name, disabled: !to.takes(key), on: () => to.addSymbol(key) })),
   { id: "new-symbol", label: "New symbol…", disabled: !to.takes("coin"), on: act.newSymbol },
@@ -190,12 +189,12 @@ export function insertMenu(editor: Editor, act: MenuActions, card: boolean): Men
     ...symbolItems(editor, act),
     "line",
     { id: "choose-art", label: editor.doc.art ? "Replace art…" : "Art…", on: act.pickArt },
-    ...(shapeOf(editor.doc) === "portrait" ? [{ id: "heirloom-scroll" as const, label: "Heirloom scroll", disabled: scroll === "heirloom", on: () => setScroll(editor, "heirloom") }, { id: "study-banner" as const, label: "Study banner", disabled: scroll === "study", on: () => setScroll(editor, "study") }, { id: "traveller-arrow" as const, label: "Traveller arrow", disabled: hasArrow(editor.doc), on: () => showArrow(editor, true) }] : []),
+    ...(shapeOf(editor.doc) === "portrait" ? [{ id: "heirloom-scroll" as const, label: "Heirloom banner", disabled: scroll === "heirloom", on: () => setScroll(editor, "heirloom") }, { id: "study-banner" as const, label: "Study banner", disabled: scroll === "study", on: () => setScroll(editor, "study") }, { id: "traveller-arrow" as const, label: "Traveller arrow", disabled: hasArrow(editor.doc), on: () => showArrow(editor, true) }] : []),
   ];
 }
 
 const NAMES: Record<FieldId, string> = {
-  title: "title", types: "types", cost: "cost", cornerLeft: "left value", cornerRight: "right value", creditLeft: "credit", creditRight: "copyright", heirloom: "scroll's text",
+  title: "title", types: "types", cost: "cost", cornerLeft: "left corner value", cornerRight: "right corner value", creditLeft: "illustration credit", creditRight: "copyright", heirloom: "banner",
 };
 
 /** What a right-click on the card offers, for the part it selected. */

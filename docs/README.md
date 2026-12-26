@@ -6,7 +6,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 
 | Page | Read it for |
 |---|---|
-| [dominion.md](dominion.md) | The game: card types, sets, symbols, vocabulary |
+| [dominion.md](dominion.md) | The game: card types, sets, symbols, pile sizes, the order and wording of card text |
 | [card-formatting.md](card-formatting.md) | How real cards are laid out: measurements of every part, portrait and landscape |
 | [colors.md](colors.md) | Which types have colors, how two colors share a card, the user's own colors |
 | [sources.md](sources.md) | Card data, wiki scans, which printings to trust, what is in `research/`, fonts |

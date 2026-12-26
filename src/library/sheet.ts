@@ -1,6 +1,6 @@
 // Lays cards out on sheets of paper, at the size of real ones. All in millimeters, from the top left.
 
-import { cardTypes, shapeOf, type EditorDoc } from "../editor/model";
+import { cardTypes, plain, shapeOf, type EditorDoc } from "../editor/model";
 import { sameType, type CardRecord, type Counts } from "./library";
 
 /** A real card. */
@@ -59,17 +59,25 @@ function ownPile(doc: EditorDoc, { types = {} }: Counts): number | undefined {
   return cardTypes(doc).map((t) => sizes.find(([k]) => sameType(k, t))?.[1]).find((n) => n !== undefined);
 }
 
+/** "This is not in the Supply.", as Horses, Prizes and later Travellers say. */
+export const notInSupply = (doc: EditorDoc): boolean => doc.elements.some((e) => /\bThis (?:is not|isn’t|isn't) in the Supply\b/.test(plain(e.nodes)));
+
+/** Piles that a type gives its own size (docs/dominion.md). The first that fits counts. */
+const TYPE_PILES: [types: string[], copies: number][] = [
+  [["Knight", "Castle", "Prize", "Zombie"], 1], [["Reward", "Loot"], 2], [["Heirloom", "Shelter"], 6], [["Curse"], 30],
+];
+
 /** How many of a card the game would come with. `partners`: how many cards share its pile, itself included. */
 export function copiesInGame(doc: EditorDoc, partners = 1, counts: Counts = {}): number {
   const { standard, victory, landscape } = { ...COUNTS, ...counts };
   const t = cardTypes(doc), own = ownPile(doc, counts), share = (pile: number) => (partners === 2 ? Math.ceil(pile / 2) : partners === 4 ? Math.ceil(pile * 0.4) : pile);
   if (own !== undefined) return share(own);
-  if (shapeOf(doc) === "landscape") return landscape;
-  if (t.includes("Knight") || t.includes("Castle")) return 1;
-  if (t.includes("Heirloom") || t.includes("Shelter")) return 6;
-  if (t.includes("Reward") || t.includes("Loot")) return 2;
-  if (t.includes("Traveller")) return standard;
-  if (t.includes("Victory")) return victory;
+  // each player may need a State of their own
+  if (shapeOf(doc) === "landscape") return t.includes("State") ? 6 : landscape;
+  const special = TYPE_PILES.find(([types]) => types.some((x) => t.includes(x)));
+  if (special) return special[1];
+  // a Victory card of a split pile is one of its parts like the others (Territory)
+  if (t.includes("Victory") && !t.includes("Traveller") && share(standard) === standard) return victory;
   return share(standard);
 }
 
@@ -83,8 +91,9 @@ export function usualCopies(c: CardRecord, all: readonly CardRecord[], counts?: 
   const line = group.filter((x) => has(x, "Traveller") && !backs.has(x.id));
   // by id: `c` may be a newer state of the one in the list
   const isIt = (x: CardRecord) => x.id === c.id;
-  if (line.length > 1 && line.some(isIt)) return Math.ceil(copiesInGame(c.doc, 1, counts) / (isIt(line[0]!) ? 1 : 2));
   const pile = group.filter((x) => !has(x, "Heirloom") && !has(x, "Traveller") && !backs.has(x.id) && shapeOf(x.doc) === "portrait");
+  // the last of a line is no Traveller itself (Champion, Teacher)
+  if (line.length > 1 && [...line, ...pile].some(isIt)) return Math.ceil(copiesInGame(c.doc, 1, counts) / (isIt(line[0]!) ? 1 : 2));
   return copiesInGame(c.doc, line.length || !pile.some(isIt) ? 1 : pile.length, counts);
 }
 
@@ -95,7 +104,8 @@ const NOT_KINGDOM = ["Heirloom", "Shelter", "Reward", "Prize", "Loot", "Spirit",
  *  That card is on the pile's randomizer. */
 export function kingdomPiles(cards: readonly CardRecord[], all: readonly CardRecord[]): CardRecord[] {
   const backs = new Set(all.map((x) => x.reverse));
-  const inPile = (x: CardRecord) => !backs.has(x.id) && shapeOf(x.doc) === "portrait" && !cardTypes(x.doc).some((t) => NOT_KINGDOM.includes(t));
+  const inPile = (x: CardRecord) => !backs.has(x.id) && shapeOf(x.doc) === "portrait" && !cardTypes(x.doc).some((t) => NOT_KINGDOM.includes(t))
+    && (!notInSupply(x.doc) || cardTypes(x.doc).includes("Traveller")); // those lead to the first of their line
   return [...new Set(cards.filter(inPile).map((c) => (c.link && all.find((x) => x.link === c.link && inPile(x))) || c))];
 }
 

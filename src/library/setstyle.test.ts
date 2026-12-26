@@ -129,8 +129,8 @@ describe("counts", () => {
     const { lib, id } = await full(), all = () => lib.cardsOf(id);
     await lib.addCard(id, card("D", "Victory"));
     await lib.addCard(id, card("E"));
-    expect(copiesOf(all(), all(), null)).toEqual([4, 1, 0, 12, 10]);
-    expect(copiesOf(all(), all(), null, { standard: 8, victory: 6, landscape: 2 })).toEqual([4, 2, 0, 6, 8]);
+    expect(copiesOf(all(), all(), null)).toEqual([4, 6, 0, 12, 10]); // a State: one for each player
+    expect(copiesOf(all(), all(), null, { standard: 8, victory: 6, landscape: 2 })).toEqual([4, 6, 0, 6, 8]);
   });
 });
 

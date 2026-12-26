@@ -18,6 +18,9 @@ never edit it from here.**
 - `research/previews.json` holds the previewed cards of a coming set (Arcana), in the same form, taken from the wiki by
   hand. `tools/carddata.py` and the developer tools add those that the randomizer doesn't have yet. Add new
   previews there; once the randomizer has the set, empty the file.
+- `research/game.json` is what the app has to know about the game itself: every type with its kind, set and pile size, the sets, which set
+  a symbol belongs to, and piles of unusual size. From the wiki, December 2026; [dominion.md](dominion.md) explains it. `src/library/game.test.ts` holds
+  the app to it, so a new set or type goes in here first and the test then names what the app lacks.
 - `data/raw/wiki-images.json`: file names, URLs and sizes of the wiki's images.
 
 ## Scans: the Dominion Strategy Wiki

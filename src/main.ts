@@ -7,7 +7,7 @@ import { backFromGoogle, setAccountActions, showAccount, showLogin } from "./app
 import { ControlPane } from "./app/controls";
 import { download, fileName, pickFiles, pickImage, remember, saveSetFile } from "./app/files";
 import { makeIcon } from "./app/icons";
-import { chooseColor, inspect } from "./app/inspector";
+import { chooseColor, inspect, setScroll, showArrow } from "./app/inspector";
 import { Sidebar } from "./app/sidebar";
 import { EncoderPool } from "./app/encoder";
 import { openPalette, type Entry } from "./app/palette";
@@ -45,7 +45,7 @@ import { checkCard } from "./library/check";
 import { cleanDoc } from "./library/clean";
 import { memoryStore, openStore } from "./library/db";
 import { mention, partnerOf, scrollName, type Partner } from "./library/partners";
-import { loadRealCards, startFrom, type RealCard } from "./library/realcards";
+import { KNOWN_TYPES, loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
 import { CARD_MM, copiesInGame, copiesOf, DPMM, kingdomPiles, usualCopies } from "./library/sheet";
 import { arrange } from "./library/stats";
@@ -779,10 +779,6 @@ async function removeSymbol(id: string): Promise<void> {
   toast(`Removed ${name} from the set's symbols`, { label: "Undo", on: () => run(changeSet({ symbols: was }, setId)) });
 }
 
-/** The types of real cards: they have their color, or none on purpose, so the Style view doesn't suggest one. */
-const KNOWN_TYPES = new Set(["Action", "Treasure", "Victory", "Curse", "Reaction", "Duration", "Reserve", "Ruins", "Shelter", "Night", "Attack", "Looter", "Command",
-  "Event", "Landmark", "Project", "Way", "Ally", "Trait", "Prophecy", "Boon", "Hex", "State", "Artifact", "Study", "Augur", "Castle", "Clash", "Doom", "Fate", "Fort",
-  "Gathering", "Heirloom", "Knight", "Learning", "Liaison", "Loot", "Odyssey", "Omen", "Prize", "Reward", "Shadow", "Spirit", "Townsfolk", "Traveller", "Wizard", "Zombie"]);
 /** For new colors, one after the other. */
 const NEW_COLORS = ["#5aa39a", "#d98c9a", "#8a73b8", "#a9bf5a", "#7fb2d8", "#e08a3c", "#c4544a", "#8f6b4a"];
 
@@ -1129,11 +1125,12 @@ function linkMenu(at: HTMLElement | { x: number; y: number }): void {
   const group = lib.linked(openId).map((c) => c.id);
   const others = lib.cardsOf(setOf()).filter((c) => c.id !== openId && !group.includes(c.id));
   const given = scrollName(editor.doc, "heirloom"), study = scrollName(editor.doc, "study");
+  const wide = shapeOf(editor.doc) === "landscape"; // has no banner, and is no Traveller
   openMenu(at, "links", [
     { heading: "Make a card that belongs to this one" },
-    { id: "make-heirloom", label: given ? `Heirloom: ${given}` : "Heirloom", on: () => run(makePartner("heirloom")) },
-    { id: "make-study", label: study ? `Study: ${study}` : "Study", on: () => run(makePartner("study")) },
-    { id: "make-traveller", label: "Next Traveller", on: () => run(makePartner("traveller")) },
+    { id: "make-heirloom", label: given ? `Heirloom: ${given}` : "Heirloom", disabled: wide, on: () => run(makePartner("heirloom")) },
+    { id: "make-study", label: study ? `Study: ${study}` : "Study", disabled: wide, on: () => run(makePartner("study")) },
+    { id: "make-traveller", label: "Next Traveller", disabled: wide, on: () => run(makePartner("traveller")) },
     { id: "make-split-pile", label: "Other card of a split pile", on: () => run(makePartner("pile")) },
     { id: "make-other-side", label: "Other side of this card", disabled: !!(lib.reverseOf(openId) ?? lib.frontOf(openId)), on: () => run(makePartner("reverse")) },
     ...(others.length ? ["line", {
@@ -1179,9 +1176,15 @@ function quickSearch(): void {
       cmd("move-card", "Move card to another set…", () => moveCardsTo([openId])),
       cmd("duplicate-card", "Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
       cmd("delete-card", "Delete card", () => run(deleteCards([openId])), undefined, "remove"),
-      cmd("make-heirloom", "Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
-      cmd("make-study", "Make a Study", () => run(makePartner("study")), undefined, "link learning"),
-      cmd("make-traveller", "Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
+      ...(shapeOf(editor.doc) === "portrait" ? [
+        cmd("make-heirloom", "Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
+        cmd("make-study", "Make a Study", () => run(makePartner("study")), undefined, "link learning"),
+        cmd("make-traveller", "Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
+        cmd("heirloom-scroll", "Add an Heirloom banner", () => setScroll(editor, "heirloom"), undefined, "scroll yellow band insert"),
+        cmd("study-banner", "Add a Study banner", () => setScroll(editor, "study"), undefined, "scroll purple band insert learning"),
+        cmd("traveller-arrow", "Add the Traveller arrow", () => showArrow(editor, true), undefined, "insert upgrade"),
+      ] : []),
+      cmd("make-split-pile", "Make another card of a split pile", () => run(makePartner("pile")), undefined, "link"),
       cmd("make-other-side", "Make the other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
     ]),
     cmd("print", "Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper"),
@@ -1201,6 +1204,7 @@ function quickSearch(): void {
     cmd("getting-started", "Getting started", showStart, undefined, "help tips"),
     cmd("how-to", "How to use the editor", showHelp, undefined, "help shortcuts keyboard"),
     cmd("export-guide", "Export guide", showExportGuide, undefined, "help formats files json git"),
+    cmd("print-guide", "Printing guide", showPrintGuide, undefined, "help paper sleeves printing service"),
     cmd("panes", "Show or hide the panes", togglePanes, "Ctrl+\\"),
     ...lib.sets.filter((s) => s.id !== cur).map((s): Entry => ({ id: "open-set", label: s.name, detail: "Open this set", group: "Sets", on: () => run(openFirst(s.id)) })),
     ...lib.sets.filter((s) => s.id !== cur).flatMap((s) => lib.cardsOf(s.id).map((c): Entry => ({ ...cardEntry(c.id), detail: `in ${s.name}`, group: "Cards of other sets" }))),

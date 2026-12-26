@@ -43,9 +43,9 @@ export interface CardDoc {
   /** Right-hand credit; default "© <year> Rio Grande Games". */
   credit?: string;
   year?: number;
-  /** Text on the yellow Heirloom scroll at the bottom of the text box ("Heirloom: Goat"); absent = no scroll. */
+  /** Text on the yellow Heirloom banner at the bottom of the text box ("Heirloom: Goat"); absent = no banner. */
   heirloom?: string;
-  /** Which scroll that is: Nocturne's yellow one, or Arcana's purple banner that names a Learning card's Study. */
+  /** Which banner that is: Nocturne's yellow one, or Arcana's purple one that names a Learning card's Study. */
   scroll?: ScrollKind;
   /** The Traveller arrow under the text; absent = when the types include Traveller. */
   arrow?: boolean;

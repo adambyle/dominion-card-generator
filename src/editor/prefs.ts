@@ -9,7 +9,7 @@ const LABELS = {
   overpay: "Add + to the cost for Overpay",
   shadow: "Add the text of Shadow cards",
   missing: "List what is missing",
-  types: "Question types and costs",
+  types: "Question types, costs and bonuses",
   wording: "Suggest wording",
 } as const;
 export type Pref = keyof typeof LABELS;

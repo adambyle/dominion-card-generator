@@ -13,7 +13,7 @@ The numbers in use are the constants in the code, which are medians over hundred
 | Use | Face |
 |---|---|
 | Titles, type line, landscape ribbons | Trajan Pro Bold; its lowercase is small caps |
-| Text, credits, Heirloom scroll, Study banner | Times New Roman, regular / bold / italic |
+| Text, credits, Heirloom and Study banner | Times New Roman, regular / bold / italic |
 | Numbers in coins and debt | Minion Std Black. Two digits are 5.5 % smaller and nearly touch: "10" is 115 px wide in a 141 px coin |
 
 Printed text uses curly quotes and apostrophes; only Devil's Workshop has a straight one in its title.
@@ -31,7 +31,7 @@ Printed text uses curly quotes and apostrophes; only Devil's Workshop has a stra
 | Cost coin | 141 px, centered on ≈ (143, 1854). A wider cost pushes the type line right |
 | Set icon | center ≈ (1176, 1855), ≈ 78 px high; measured per set in `assets/icons/icons.json` |
 | Credits | white Times 41.5 px, baseline 1976: "Illustration: Name" from x 75, "© YEAR Rio Grande Games" to x 1190 |
-| Heirloom scroll | yellow, at the bottom of the text box from y 1660; text 74 px. The text area then ends at y 1672 |
+| Heirloom banner | yellow, at the bottom of the text box from y 1660; text 74 px. The text area then ends at y 1672 |
 | Study banner (Learning) | purple, in the same place but wider and from y 1646; white text 82.4 px, baseline 1755. The text area then ends at y 1650 |
 | Traveller arrow | pale watermark behind the text, x 449–803, y 1130–1722 |
 

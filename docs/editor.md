@@ -66,7 +66,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 Ctrl+K (or the magnifier) finds cards of every set, commands, sets and real cards by a few letters; accents and
 apostrophes don't matter. Enter runs the marked one.
 
-**Start from a real card**: picking one of the 793 real cards (second edition only) makes a card with its title,
+**Start from a real card**: picking one of the 828 real cards (second edition only, and the previews of Arcana) makes a card with its title,
 text, cost, types and corner values. Art, illustrator, set icon and the set's printed sizes are left out; the
 set's defaults apply instead. A card that is still empty is filled in, otherwise a new one is made. Also in the
 File menu.
@@ -132,7 +132,8 @@ How many of each card there are, and what is on the back.
 
 - **Copies** are as in a real game (`usualCopies` in `sheet.ts`) until one is set by hand (`EditorDoc.copies`): Kingdom cards 10, Victory 12, landscapes 1, which the set can change in the properties pane (`SetRecord.counts`);
   there it can also give each of its own types a number (`counts.types`), which goes before the others: the first of a card's types that has one counts;
-  Heirloom 6; later Travellers half a pile; split piles share one.
+  each type with piles of its own size has that (`TYPE_PILES`, from [dominion.md](dominion.md#pile-sizes)); later Travellers half a pile; split piles share one, also their Victory cards.
+  *Randomizers* are for Kingdom piles: none for cards that say they are not in the Supply.
 - **Back**, with the same menu here and under *Back and copies* in the pane of a card (`BACK_NAMES` in `main.ts`):
   - *Shadow*: only for portrait cards with that type, which have it by themselves, also in a set with a back of its own: a card played from the deck must be recognized there. The app draws it from the card's art
     (`src/render/shadow.ts`), with the same point of the art in the middle as on the front. The banner's text and the art's zoom and place can be changed under the picture of the back (`EditorDoc.shadowBack`). The text is English, or French for the type
@@ -149,8 +150,8 @@ How many of each card there are, and what is on the back.
 
 - **Parts**: hovering outlines each editable part; clicking puts a caret in it. Title, type line, cost,
   Treasure corner values, credits, art, and the text box. 
-- **Scroll**: *Scroll* in the properties pane chooses the Heirloom's yellow one, the Study's purple banner or none
-  (`EditorDoc.scroll`). By itself a Learning card has the Study banner, other cards none, and text that starts with
+- **Banner**: *Banner* in the properties pane chooses the Heirloom's yellow one, the Study's purple one or none. Users only see the word
+  "banner", as on the wiki; the code and card files say `scroll` (`EditorDoc.scroll`). By itself a Learning card has the Study banner, other cards none, and text that starts with
   "Study:" or "Heirloom:" its own kind (`scrollOf`). Turning it off keeps its text; changing the kind changes the first word.
   Editing the text never changes the kind: when the new text would, the kind the card had is kept as if chosen by hand (`keepScroll`).
   Clicking an empty Study banner starts it with "Study: ".
@@ -274,9 +275,10 @@ colors, or an own one. It changes only the color: type, lettering and layout sta
 Cards that belong together (`CardRecord.link`): an Heirloom, a Study, a Traveller line, a split pile. *Linked cards* in the
 properties pane opens the others and has the menu to link and unlink.
 
-- **Making one**: *Heirloom* puts its name on the scroll (or uses the one there) and makes the Treasure - Heirloom card;
+- **Making one**: *Heirloom* puts its name on the banner (or uses the one there) and makes the Treasure - Heirloom card;
   *Study* does the same with the purple banner, adds the type Learning, and makes the Study;
-  *Next Traveller* adds the exchange text and the type, and makes a Traveller that costs $1 more; *Other card of a
+  *Next Traveller* adds the exchange text and the type, and makes a Traveller that costs $1 more, with the `*` and the last line
+  "(This is not in the Supply.)"; none of these three on landscapes. *Other card of a
   split pile* makes one with the same types; *Other side of this card* makes the one on its [back](#print).
 - They stand together in the set, with a bar beside them, and move together, to other sets too. Dragging one next to
   its partners changes the order within the group; nothing lands in between. Deleting one leaves the others.
@@ -290,7 +292,7 @@ The *Check* section of the properties pane:
   (`EditorDoc.ignore`). A rule may only exist if it finds nothing on any real card; a test checks all of them.
 - **The card**: missing parts, text that doesn't fit, art too small to be sharp (under 200 dots per inch at the size of a real card), and questions about
   what the text asks for: a type (`TYPE_WORDS` in `check.ts`: Liaison for +1 Favor, Fate for Boons, Omen for a Sun and so on), a `+` on the cost for
-  Overpay, a `*` for "This is not in the Supply". × stops a question for that card. As with wording, a question may not come up on any real card (tested).
+  Overpay, a `*` for "This is not in the Supply"; and about the order of types (Action or Treasure first) and of the bonuses at the top (Cards, Actions, Buys, coins). × stops a question for that card. As with wording, a question may not come up on any real card (tested).
 - *Check all cards* (Set menu, or the pane beside All cards) lists what it finds in the whole set, and titles used twice. The list
   follows changes until another set is checked.
 

@@ -126,7 +126,7 @@ export async function seed(lib: Library): Promise<void> {
   await add(moon, { title: "Sealed Letter", types: "Action", coin: 4, art: ["#4b5a80", "#1f2638"], text: "+3 Cards\n---\nPut a card from your hand onto your deck.", more: { color1: ownColorKey(lib.set(moon)!.colors!.at(-1)!.id), color2: "none" } });
   const page = await add(moon, { title: "Stable Hand", types: "Action - Traveller", coin: 2, art: ["#90b5d1", "#6a7a3a"], text: "+1 Card\n+1 Action" });
   const rider = partnerOf(page.doc, "traveller", "Night Rider", lib.blankCard(moon));
-  rider.elements = written("+2 Actions\n{coin:+1}");
+  rider.elements.unshift(...written("+2 Actions\n{coin:+1}")); // above "(This is not in the Supply.)"
   mention(page.doc, "traveller", "Night Rider");
   await lib.saveDoc(page.id, structuredClone(page.doc));
   await lib.link((await lib.addCard(moon, rider, page.id)).id, page.id);

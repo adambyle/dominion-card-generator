@@ -82,7 +82,7 @@ is a vanilla line. In the editor users don't type markup; it is how real cards a
 ## What can be drawn
 
 All ten portrait colors and every pair of them; the twelve landscape types; coin, debt, Potion, VP,
-Sun and Book; every cost arrangement; Treasure corner values; Heirloom scroll or Study banner; Traveller arrow (when the types
+Sun and Book; every cost arrangement; Treasure corner values; Heirloom or Study banner; Traveller arrow (when the types
 include Traveller, or `CardDoc.arrow`); lists; all set icons.
 
 **Not drawn, on purpose**: base cards with full art, double cards, pile markers, mats, card backs.

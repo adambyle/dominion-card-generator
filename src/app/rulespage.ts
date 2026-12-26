@@ -8,7 +8,8 @@ import type { Editor } from "../editor/editor";
 import { autoBold, type EditorDoc, type Node as TextNode } from "../editor/model";
 import { erase, isList, newLine, paste, ruleLines, setRules, step, takeAll, tidy, toggleList, type, type RuleLine } from "../editor/rules";
 import type { Sym } from "../text/markup";
-import { pickSymbol, SYMBOLS, type RulesTarget } from "./menus";
+import { SYMBOLS, symbolTitle } from "../editor/symbols";
+import { pickSymbol, type RulesTarget } from "./menus";
 import { h, icon } from "./ui";
 
 export interface SymbolPicture {
@@ -51,7 +52,7 @@ export class RulesPage implements RulesTarget {
     };
     this.tools.setAttribute("role", "toolbar");
     this.tools.setAttribute("aria-label", "Formatting");
-    this.tools.append(...Object.values(this.buttons), ...SYMBOLS.map(([s, name, keys]) => this.symbolButton(s, keys ? `${name} (type ${keys})` : name, `${ASSET_BASE}/symbols/${s}.png`)), this.own);
+    this.tools.append(...Object.values(this.buttons), ...SYMBOLS.map((s) => this.symbolButton(s.sym, symbolTitle(s), `${ASSET_BASE}/symbols/${s.sym}.png`)), this.own);
     this.tools.addEventListener("pointerdown", (e) => e.preventDefault()); // the text keeps the keyboard
     root.append(this.tools, text);
 

@@ -52,7 +52,7 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `levelSymbols` | Several symbols of a cost stand level |
 | `text` | A list of paragraphs, large values and dividing lines (`---`). One with settings is `{ text, above, below, size, small }`; `small` keeps lone symbols from being large |
 | `rules` | Rules about the card, not printed on it: a list of lines, or one text with line breaks. A line that starts with `- ` is a bullet (`\- ` isn't). Markup as in `text` |
-| `scroll` | Text of the Heirloom scroll or Study banner; `{ text, show }` when chosen by hand: `heirloom`, `study`, `none` |
+| `scroll` | Text of the Heirloom or Study banner; `{ text, show }` when chosen by hand: `heirloom`, `study`, `none` |
 | `travellerArrow` | The arrow, by hand |
 | `icon` | A built-in icon's key (`SET_ICONS`), or `{ file, name }` |
 | `art` | `file`; `zoom`, and `x`, `y`: the point of the picture in the middle of the window, 0 to 1 |
@@ -121,7 +121,7 @@ The cards go into the open set, and always as new ones, since they have no id.
 - **Pictures** are links. Each is loaded straight from its site, which must allow it (CORS); no proxy is used. Art keeps its position and zoom.
   A page lists the pictures that couldn't be loaded, with their links, and the ones that were files on the user's computer
   (`[local image]`), which are not in the file.
-- **Not drawn here**: custom symbols (`§` stays in the text), and an Heirloom's scroll on a landscape (its text becomes a paragraph). Base cards become
+- **Not drawn here**: custom symbols (`§` stays in the text), and an Heirloom's banner on a landscape (its text becomes a paragraph). Base cards become
   ordinary portrait cards. Double cards, pile markers and mats are left out, and listed.
 
 ## Code

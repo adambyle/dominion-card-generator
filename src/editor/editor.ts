@@ -7,6 +7,7 @@
 import { ASSET_BASE } from "../assets/paths";
 import { pref } from "./prefs";
 import { additions, wordsIn, type Shortcut } from "./shortcuts";
+import { SYMBOLS, symbolTitle } from "./symbols";
 import { applyHints, type Hint } from "./wording";
 import { FONTS } from "../render/fonts";
 import type { ScrollKind } from "../render/card";
@@ -159,7 +160,7 @@ type Area = Target | { kind: "art" } | { kind: "icon" } | { kind: "text" };
 
 const FIELD_NAMES: Record<FieldId, string> = {
   title: "title", types: "types", cost: "cost", cornerLeft: "left corner value", cornerRight: "right corner value",
-  creditLeft: "illustration credit", creditRight: "copyright", heirloom: "Heirloom",
+  creditLeft: "illustration credit", creditRight: "copyright", heirloom: "banner",
 };
 
 export class Editor {
@@ -1939,11 +1940,9 @@ export class Editor {
       });
       bar.append(b);
     };
-    const NAMES = { coin: "Coin (type $)", debt: "Debt (type @)", potion: "Potion", vp: "Victory points (type VP)", sun: "Sun", book: "Book (Arcana)" };
-    // costs and Treasure corner values take no VP
-    const syms: (keyof typeof NAMES)[] = k === "value" ? ["coin", "debt", "potion"] : ["coin", "debt", "potion", "vp", "sun", "book"];
-    for (const sym of syms) {
-      button(Object.assign(document.createElement("img"), { src: `${ASSET_BASE}/symbols/${sym}.png`, alt: "", draggable: false }), NAMES[sym], () => this.symbol(sym));
+    // costs and Treasure corner values take no VP, Sun or Book
+    for (const s of SYMBOLS.filter(({ sym }) => this.takes(sym))) {
+      button(Object.assign(document.createElement("img"), { src: `${ASSET_BASE}/symbols/${s.sym}.png`, alt: "", draggable: false }), symbolTitle(s), () => this.symbol(s.sym));
     }
     for (const { key, name, src } of this.handySymbols) button(Object.assign(document.createElement("img"), { src, alt: "", draggable: false }), name, () => this.symbol(key));
     if (this.manySymbols) button(Object.assign(document.createElement("b"), { textContent: "…" }), "All custom symbols", () => this.host.pickSymbol());

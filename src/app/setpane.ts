@@ -72,7 +72,7 @@ function styleSections(set: SetRecord, cards: readonly CardRecord[], icons: [str
   ];
   const defaults: Control[] = [
     {
-      id: "set.level", type: "segments", label: "Cost symbols", title: LEVEL_HINT, value: d.level ? "level" : "print", options: [["print", "Printed"], ["level", "Level"]],
+      id: "set.level", type: "segments", label: "Cost symbols", title: LEVEL_HINT, value: d.level ? "level" : "print", options: [["print", "As printed"], ["level", "Level"]],
       set: (v) => change({ level: v === "level" }),
     },
     credit("creditLeft", "Illustration", "Illustration: …"),
@@ -121,7 +121,7 @@ function printSections(set: SetRecord, ownTypes: ReadonlyMap<string, number>, ac
   return [
     { title: "Usual number of cards", controls: [
       count("standard", "Kingdom cards", "And all others that aren't named here"), count("victory", "Victory cards", "Cards of the type Victory"), count("landscape", "Landscapes", "Events, Landmarks and other landscape cards"),
-      { id: "count.note", type: "note", text: "Split piles share one pile, and Travellers after the first come in half as many. Knights, Heirlooms and Rewards have the numbers of real games." },
+      { id: "count.note", type: "note", text: "Split piles share one pile, and Travellers after the first come in half as many. Heirlooms, Prizes, Curses and other special cards have the numbers of real games." },
     ] },
     ...(types.length ? [{ title: "Your own types", controls: types.map(ofType) }] : []),
     back("portrait", "Back of portrait cards"), back("landscape", "Back of landscapes"),

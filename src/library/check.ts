@@ -5,7 +5,7 @@ import { OVERPAY } from "../editor/shortcuts";
 import { cardTypes, isEmpty, plain, shapeOf, type EditorDoc, type FieldId } from "../editor/model";
 import type { RenderInfo } from "../render/info";
 import { NO_COST } from "./realcards";
-import { DPMM } from "./sheet";
+import { DPMM, notInSupply } from "./sheet";
 
 export interface Issue {
   text: string;
@@ -52,6 +52,24 @@ const TYPE_WORDS: [type: string, re: RegExp, why: string][] = [
   ["Victory", /^Worth\b/m, "It is worth VP."],
 ];
 
+/** The order of the bonuses at the top of a card; Treasures start with their coins. Coffers, Villagers and VP come after
+ *  these, but not always (Patron). */
+const BONUSES = ["Card", "Action", "Buy", "$"];
+function bonusesInOrder(doc: EditorDoc): boolean {
+  let at = 0;
+  for (const e of doc.elements) {
+    if (e.kind !== "para") break;
+    for (const line of e.nodes.map((n) => (n.t === "c" ? n.c : n.s === "coin" ? "$" : "¤")).join("").split("\n")) {
+      const m = /^\+ ?(?:\d+ (Card|Action|Buy)s?|(\$))$/.exec(line.trim());
+      if (!m) return true;
+      const now = BONUSES.indexOf(m[1] ?? "$");
+      if (now < at) return false;
+      at = now;
+    }
+  }
+  return true;
+}
+
 /** Types and marks on the cost that the text of a card asks for. English only, like the texts it looks for. */
 function questions(doc: EditorDoc): Issue[] {
   const out: Issue[] = [];
@@ -61,6 +79,8 @@ function questions(doc: EditorDoc): Issue[] {
     out.push({ text: `Is it ${/^[AEIOU]/.test(type) ? "an" : "a"} ${type}? ${why}`, at: "types", key: `type:${type}` });
   };
   if (types.length) {
+    const first = ["Action", "Treasure"].find((t) => types.includes(t));
+    if (first && types[0] !== first) out.push({ text: `Should ${first} come first in the types? It does on real cards.`, at: "types", key: "types:order" });
     for (const [type, re, why] of TYPE_WORDS) if (re.test(text)) ask(type, why);
     const has = (sym: string, large = false) => doc.elements.some((e) => (!large || e.kind === "value") && e.nodes.some((n) => n.t === "s" && n.s === sym));
     if (has("sun")) ask("Omen", "It has a Sun.");
@@ -68,10 +88,11 @@ function questions(doc: EditorDoc): Issue[] {
     if (has("coin", true)) ask("Treasure", "It is worth coins.");
     if (has("vp", true) && !types.includes("Curse")) ask("Victory", "It is worth VP.");
   }
+  if (!types.includes("Treasure") && !bonusesInOrder(doc)) out.push({ text: "Should the bonuses be in the usual order? Real cards have Cards, Actions, Buys, then coins.", at: "text", key: "bonuses:order" });
   // a plain number of coins, without a mark
   if (doc.cost.some((n) => n.t === "s" && n.s === "coin" && /^\d+$/.test(n.v))) {
     if (OVERPAY.test(text)) out.push({ text: "Should the cost have a +? The text says Overpay.", at: "cost", key: "cost:+" });
-    if (/\bThis (?:is not|isn’t|isn't) in the Supply\b/.test(text)) out.push({ text: "Should the cost have a *? It isn’t in the Supply.", at: "cost", key: "cost:*" });
+    if (notInSupply(doc)) out.push({ text: "Should the cost have a *? It isn’t in the Supply.", at: "cost", key: "cost:*" });
   }
   return out.filter((i) => !doc.ignore?.includes(i.key!));
 }

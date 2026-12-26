@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PdfPage, writePdf } from "../app/pdf";
-import { chars, newDoc } from "../editor/model";
+import { chars, elementsFromMarkup, newDoc } from "../editor/model";
 import type { CardRecord } from "./library";
 import { copiesOf, gridFor, kingdomPiles, perPage, usualCopies } from "./sheet";
 
@@ -32,6 +32,11 @@ describe("print sheets", () => {
     expect(cards.map((c) => usualCopies({ ...c }, cards))).toEqual(copiesOf(cards, cards, null)); // also of a copy of the card
   });
 
+  it("count special piles, and the last of a line of Travellers", () => {
+    const cards = [rec("Action - Prize"), rec("Action - Reward"), rec("Treasure - Loot"), rec("Action - Zombie"), rec("Curse"), rec("State"), rec("Boon"), rec("Action - Traveller", "t"), rec("Action - Traveller - Attack", "t"), rec("Action", "t"), rec("Action - Clash", "p"), rec("Victory - Clash", "p")];
+    expect(copiesOf(cards, cards, null)).toEqual([1, 2, 2, 1, 30, 6, 1, 10, 5, 5, 5, 5]);
+  });
+
   it("take the pile size of the user's own types, also shared or halved", () => {
     const counts = { victory: 8, types: { fairy: 6, Quest: 3 } };
     const cards = [rec("Action - Fairy"), rec("Victory - Fairy"), rec("Quest - Fairy"), rec("Victory"), rec("Action - Fairy - Traveller", "t"), rec("Night - Fairy - Traveller", "t"), rec("Treasure - Fairy", "p"), rec("Night - Fairy", "p")];
@@ -44,6 +49,9 @@ describe("print sheets", () => {
     const cards = [rec("Action"), rec("Event"), rec("Action - Traveller", "t"), rec("Action - Traveller - Attack", "t"), rec("Treasure - Heirloom", "h"), rec("Action - Fate", "h"), rec("Action - Townsfolk", "p"), rec("Treasure - Townsfolk", "p"), mild, worse];
     expect(kingdomPiles(cards, cards).map((c) => c.id)).toEqual(["Action", "Action - Traveller", "Action - Fate", "Action - Townsfolk", "mild"]);
     expect(kingdomPiles([cards[7]!], cards).map((c) => c.id)).toEqual(["Action - Townsfolk"]); // the pile's first card, whichever is chosen
+    const horse = rec("Action");
+    horse.doc.elements = elementsFromMarkup("+2 Cards\n\n*(This is not in the Supply.)*");
+    expect(kingdomPiles([horse], [horse])).toEqual([]);
   });
 
   it("make a well-formed PDF", async () => {
