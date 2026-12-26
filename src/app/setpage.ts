@@ -8,6 +8,9 @@ import { isOwnColor, ownColorKey } from "../render/recolor";
 import { COLOR_NAMES } from "./tuner";
 import { h, icon, iconButton } from "./ui";
 
+/** What the Style view can be opened at. The icon is in the pane beside it. */
+export type StylePart = "icon" | "types" | "symbols";
+
 export interface StyleActions {
   /** The address of a picture, "" until it is loaded. */
   picture(id: string): string;
@@ -158,6 +161,13 @@ export class StylePage {
       group("Symbols", "Your own symbols for texts and costs, inserted like the built-in ones.", button("Add symbol…", "Choose a picture. White paper around it becomes clear", () => this.act.addSymbol()), this.symbols.el),
       group("Set icons", "Icons you added. The pane on the right has the one this set uses.", button("Add icon…", "Choose a picture. A dark drawing works best; white becomes clear", () => this.act.addIcon()), this.icons.el),
     );
+  }
+
+  /** Scrolls to a table, with the keyboard where something is added to it. */
+  goTo(part: Exclude<StylePart, "icon">): void {
+    const group = this[part].el.closest<HTMLElement>(".group")!;
+    group.scrollIntoView({ block: "start" });
+    group.querySelector<HTMLElement>("header :is(input, button)")!.focus({ preventScroll: true });
   }
 
   /** Where a card with the color being adjusted is drawn. */

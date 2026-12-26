@@ -25,7 +25,7 @@ ownSymbolsOf,
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
 import { elementStops, hitStop, lineFieldStops, stopFor, toPage, valueFieldStops, type StopMap } from "./stops";
 
-/** With more symbols than this of its own, a set has a window to choose from. */
+/** With more symbols than this of its own, only those on the card have a button. */
 const MANY_SYMBOLS = 8;
 
 /** One of the set's own symbols, and its picture. */
@@ -590,12 +590,9 @@ export class Editor {
   get ownSymbols(): readonly SymbolChoice[] {
     return this.own;
   }
-  /** Too many of them for a menu: then it has those on this card, and a button for all. */
-  get manySymbols(): boolean {
-    return this.own.length > MANY_SYMBOLS;
-  }
+  /** Those with a button of their own: all, or with too many of them the ones on this card. */
   get handySymbols(): readonly SymbolChoice[] {
-    if (!this.manySymbols) return this.own;
+    if (this.own.length <= MANY_SYMBOLS) return this.own;
     const used = ownSymbolsOf(this.doc);
     return this.own.filter((s) => used.includes(s.key)).slice(0, MANY_SYMBOLS);
   }
@@ -1946,7 +1943,7 @@ export class Editor {
       button(Object.assign(document.createElement("img"), { src: `${ASSET_BASE}/symbols/${sym}.png`, alt: "", draggable: false }), NAMES[sym], () => this.symbol(sym));
     }
     for (const { key, name, src } of this.handySymbols) button(Object.assign(document.createElement("img"), { src, alt: "", draggable: false }), name, () => this.symbol(key));
-    if (this.manySymbols) button(Object.assign(document.createElement("b"), { textContent: "…" }), "All custom symbols", () => this.host.pickSymbol());
+    button(Object.assign(document.createElement("b"), { textContent: "+" }), "Custom symbols…", () => this.host.pickSymbol());
     if (k !== "value") {
       const line = Object.assign(document.createElement("span"), { className: "rule" });
       button(line, "Dividing line (type --- on a line of its own)", () => this.addRule());

@@ -114,13 +114,16 @@ All cards of the set; Enter or a double-click opens one.
 
 What the cards of a set share (`src/app/setpage.ts`). Everything here changes all cards at once, and removing something can be undone from the message.
 
+- **Ways straight to a part of it** (`openStyle` in `main.ts`): *Set icon…*, *Colors of types…* and *Symbols…* in the Set menu, and the same in the quick search. From a card: *Icon of the whole set…* in the
+  *Custom icon* menu and on a right-click on the icon, *Colors of types…* in the *Custom color* menus and on a right-click on the types, *Edit symbols…* in the window of symbols.
+
 - Four tables with rows of one height and columns that line up, each with its button to add something beside its heading.
 - **Colors**: the set's [own colors](#own-colors), with how many cards show each. *Adjust* opens the color tuner, with a card that has the color at the top of the page.
 - **Colors of types** (`SetRecord.typeColors`): a type gets a color, one of the app's or an own one, and cards with it are colored by themselves
   ([colors.md](colors.md#colors-of-types-by-the-set)). Adding a type makes a color named after it and opens the tuner. Types of the set's cards that no real card has
   (`KNOWN_TYPES` in `main.ts`) and that have no color yet are suggested.
 - **Symbols** (`SetRecord.symbols`): the user's own, from any picture, for texts, costs and corner values. They are in the strip, the Insert menu and the right-click menus beside the
-  built-in ones; *New symbol…* there adds one and puts it in the text. *Number inside* lets a number be typed into it as into a coin. *Size* compares it with a coin. A picture without clear
+  built-in ones; *Custom symbols…* → *New symbol…* there adds one and puts it in the text. *Number inside* lets a number be typed into it as into a coin. *Size* compares it with a coin. A picture without clear
   parts loses the white around it, but not inside. A symbol taken off the list stays on the cards that have it.
 - **Set icons**: the ones added, to rename or remove. A removed one stays on its cards.
 - The properties pane has the **set icon**: new cards get it, and cards that had the previous one change with it. **New cards start with** (`SetRecord.defaults`) is whether cost
@@ -174,7 +177,8 @@ How many of each card there are, and what is on the back.
 - **The first generator's symbols** `%` (VP) and `^` (potion) work as well, typed or pasted. This is left out of the app's
   own hints on purpose: `VP` is the way to go. No symbol is made in titles, types and credits, nor VP in costs.
 - **Symbols, a dividing line, B and I** are in a strip beside the card while text is edited, so nothing covers the card.
-  A set with more than 8 symbols of its own (`MANY_SYMBOLS`) shows only those on the card there and in the right-click menu; *…* and *Custom symbols…* open a window with all of them, by picture and name, with a search (`pickSymbol`, `openPalette` with `tiles`).
+  The set's own symbols come after the built-in ones, there and in the Insert and right-click menus; a set with more than 8 (`MANY_SYMBOLS`) shows only those on the card. After them, *+* in the strip and
+  *Custom symbols…* in the menus always open a window with all of them, by picture and name, with a search, *New symbol…* and *Edit symbols…* (`pickSymbol`, `openPalette` with `tiles`).
 - **Art**: drop an image anywhere, paste one, double-click the art to choose a file, or load a link.
 
 | Keys | |

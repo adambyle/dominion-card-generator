@@ -8,6 +8,7 @@ import { isOwnSym, type Sym } from "../text/markup";
 import type { Command } from "../usage/catalog";
 import { alignElement, editElement, multiply, setLevel, setScroll, showArrow, sizeElement } from "./inspector";
 import { openPalette } from "./palette";
+import type { StylePart } from "./setpage";
 import type { MenuItem } from "./ui";
 
 export interface MenuActions {
@@ -20,6 +21,8 @@ export interface MenuActions {
   pickArt(): void;
   /** Adds a symbol to the set, and puts it where the caret is. */
   newSymbol(): void;
+  /** Shows what the whole set shares, at one part of it. */
+  openStyle(part: StylePart): void;
   newCard(): void;
   startFromReal(): void;
   /** What can be done with the whole card. */
@@ -64,22 +67,28 @@ export function fileMenu(act: FileActions): MenuItem[] {
 }
 
 /** Where the menus put symbols: the card, or the rules about it. */
-export type SymbolTarget = Pick<Editor, "takes" | "addSymbol" | "ownSymbols" | "handySymbols" | "manySymbols">;
+export type SymbolTarget = Pick<Editor, "takes" | "addSymbol" | "ownSymbols" | "handySymbols">;
 
 export const SYMBOLS: [Sym, string, string?][] = [["coin", "Coin", "$"], ["debt", "Debt", "@"], ["potion", "Potion"], ["vp", "Victory points", "VP"], ["sun", "Sun"], ["book", "Book"]];
 
 const symbolId = (s: Sym): Command => (isOwnSym(s) ? "symbol-own" : `symbol-${s}`);
 
-/** All of the set's own symbols, to choose from by picture or name. */
-export const pickSymbol = (editor: SymbolTarget): void =>
-  openPalette("Which symbol?", editor.ownSymbols.filter(({ key }) => editor.takes(key)).map(({ key, name, src }) => ({ label: name, src, group: "Custom symbols", on: () => editor.addSymbol(key) })), undefined, true);
+/** All of the set's own symbols, to choose from by picture or name, and the ways to add and change them. */
+export const pickSymbol = (to: SymbolTarget, act: Pick<MenuActions, "newSymbol" | "openStyle">): void =>
+  openPalette("Which symbol?", [
+    ...to.ownSymbols.filter(({ key }) => to.takes(key)).map(({ key, name, src }) => ({ label: name, src, group: "Custom symbols", on: () => to.addSymbol(key) })),
+    { id: "new-symbol", label: "New symbol…", also: "add custom picture", group: "This set", on: act.newSymbol },
+    ...(to.ownSymbols.length ? [{ id: "view-style" as const, label: "Edit symbols…", also: "name size number remove delete manage", group: "This set", on: () => act.openStyle("symbols") }] : []),
+  ], undefined, true);
+/** The same everywhere, also in a set that has none yet. */
+const customSymbols = (to: SymbolTarget, act: MenuActions): MenuItem => ({ id: "pick-symbol", label: "Custom symbols…", disabled: !to.takes("coin"), on: () => pickSymbol(to, act) });
 
-const symbolRow = (editor: Editor): MenuItem[] => [{
+const symbolRow = (editor: Editor, act: MenuActions): MenuItem[] => [{
   row: [
     ...SYMBOLS.filter(([s]) => editor.takes(s)).map(([s, name, keys]) => ({ id: symbolId(s), label: keys ? `${name} (type ${keys})` : name, src: `${ASSET_BASE}/symbols/${s}.png`, on: () => editor.addSymbol(s) })),
     ...editor.handySymbols.map(({ key, name, src }) => ({ id: "symbol-own" as const, label: name, src, on: () => editor.addSymbol(key) })),
   ],
-}, ...(editor.manySymbols ? [{ id: "pick-symbol" as const, label: "Custom symbols…", on: () => pickSymbol(editor) }] : [])];
+}, customSymbols(editor, act)];
 
 const clipboard = (editor: { hasSelection: boolean }, act: MenuActions): MenuItem[] => [
   { id: "cut", label: "Cut", hint: "Ctrl+X", disabled: !editor.hasSelection, on: () => act.copy(true) },
@@ -143,9 +152,8 @@ export function editMenu(editor: Editor, act: MenuActions): MenuItem[] {
 
 const symbolItems = (to: SymbolTarget, act: MenuActions): MenuItem[] => [
   ...SYMBOLS.map(([s, label, keys]): MenuItem => ({ id: symbolId(s), label, hint: keys && `type ${keys}`, disabled: !to.takes(s), on: () => to.addSymbol(s) })),
-  ...(to.manySymbols ? [{ id: "pick-symbol" as const, label: "Custom symbols…", disabled: !to.takes("coin"), on: () => pickSymbol(to) }] : []),
-  ...(to.manySymbols ? [] : to.ownSymbols).map(({ key, name }): MenuItem => ({ id: "symbol-own" as const, label: name, disabled: !to.takes(key), on: () => to.addSymbol(key) })),
-  { id: "new-symbol", label: "New symbol…", disabled: !to.takes("coin"), on: act.newSymbol },
+  ...to.handySymbols.map(({ key, name }): MenuItem => ({ id: "symbol-own" as const, label: name, disabled: !to.takes(key), on: () => to.addSymbol(key) })),
+  customSymbols(to, act),
 ];
 
 /** What the menus can do with the rules about the card. */
@@ -217,7 +225,7 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
       ...clipboard(editor, act), "line",
       ...format(editor), "line",
       { heading: "Insert" },
-      ...symbolRow(editor),
+      ...symbolRow(editor, act),
       { id: "dividing-line", label: "Dividing line", hint: "type ---", on: () => editor.addRule() },
       { id: "paragraph", label: "Paragraph below", on: () => editor.addParagraph() }, "line",
       ...element(editor),
@@ -259,7 +267,7 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
       id: "reset-part", label: "Reset size and position", disabled: !Object.keys(tweakOf(doc, part)).length,
       on: () => editor.change(`Automatic ${part === "icon" ? "set icon" : NAMES[part]}`, (d) => setTweak(d, part, { size: undefined, dx: undefined, dy: undefined, w: undefined })),
     };
-    if (part === "icon") return [...resize, reset, "line", { id: "remove-icon", label: "Remove set icon", danger: true, on: () => editor.change("Remove set icon", (d) => (d.icon = "")) }];
+    if (part === "icon") return [...resize, reset, "line", { id: "view-style", label: "Icon of the whole set…", on: () => act.openStyle("icon") }, { id: "remove-icon", label: "Remove set icon", danger: true, on: () => editor.change("Remove set icon", (d) => (d.icon = "")) }];
     if (piece) {
       const n = doc[piece.id][piece.src];
       return [
@@ -272,13 +280,14 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
     const first = row ? doc[row].findIndex((n) => n.t === "s") : -1;
     return [
       ...(typing ? [...clipboard(editor, act), "line"] satisfies MenuItem[] : [{ id: "edit-part" as const, label: `Edit ${NAMES[part]}`, hint: "Enter", on: () => editor.setFocus({ kind: "field", id: part }) }]),
-      ...(typing && row ? [{ heading: "Insert" }, ...symbolRow(editor), "line"] satisfies MenuItem[] : []),
+      ...(typing && row ? [{ heading: "Insert" }, ...symbolRow(editor, act), "line"] satisfies MenuItem[] : []),
       ...(typing ? [{ id: "move-or-resize" as const, label: "Move or resize", on: () => editor.selectPart(part) }] : []),
       ...(row && doc[row].length > 1 && first >= 0 ? [{ id: "move-symbols" as const, label: "Move symbols one by one", on: () => editor.selectPiece(row, first) }] : []),
       ...(isCorner(part) ? [{ id: "multiplier" as const, label: "Multiplier ×", hint: "type x2", checked: isTimes(cornerNodes(doc, part)), on: () => multiply(editor, part, !isTimes(cornerNodes(doc, part))) }] : []),
       ...(row && doc[row].filter((n) => n.t === "s").length > 1 ? [{ id: "level-symbols" as const, label: "Level symbols", checked: !!doc.level, on: () => setLevel(editor, !doc.level) }] : []),
       ...resize,
       reset,
+      ...(part === "types" ? ["line", { id: "view-style", label: "Colors of types…", on: () => act.openStyle("types") }] satisfies MenuItem[] : []),
     ];
   }
   return [

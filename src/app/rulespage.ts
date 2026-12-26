@@ -8,7 +8,7 @@ import type { Editor } from "../editor/editor";
 import { autoBold, type EditorDoc, type Node as TextNode } from "../editor/model";
 import { erase, isList, newLine, paste, ruleLines, setRules, step, takeAll, tidy, toggleList, type, type RuleLine } from "../editor/rules";
 import type { Sym } from "../text/markup";
-import { pickSymbol, SYMBOLS, type RulesTarget } from "./menus";
+import { SYMBOLS, type RulesTarget } from "./menus";
 import { h, icon } from "./ui";
 
 export interface SymbolPicture {
@@ -20,6 +20,7 @@ export interface SymbolPicture {
 export interface RulesActions {
   /** A symbol with its number; null until it is loaded. */
   picture(sym: Sym, value: string): SymbolPicture | null;
+  pickSymbol(): void;
 }
 
 const length = (n: globalThis.Node): number => (n.nodeName === "IMG" ? 1 : n.nodeType === Node.TEXT_NODE ? [...n.textContent!].length : [...n.childNodes].reduce((sum, x) => sum + length(x), 0));
@@ -113,11 +114,11 @@ export class RulesPage implements RulesTarget {
       this.text.scrollTop = 0;
       this.st = { nodes: structuredClone(now), caret: { i: now.length }, anchor: null, pending: null };
     }
-    const { handySymbols, manySymbols } = this.editor, key = JSON.stringify([handySymbols, manySymbols]);
+    const { handySymbols } = this.editor, key = JSON.stringify(handySymbols);
     if (key !== this.ownKey) {
       this.ownKey = key;
       this.own.replaceChildren(...handySymbols.map((s) => this.symbolButton(s.key, s.name, s.src)),
-        ...(manySymbols ? [this.button("Custom symbols…", icon("more"), () => pickSymbol(this))] : []));
+        this.button("Custom symbols…", icon("plus"), () => this.act.pickSymbol()));
     }
     if (this.composing) return;
     this.sync();
@@ -154,9 +155,6 @@ export class RulesPage implements RulesTarget {
   }
   get handySymbols() {
     return this.editor.handySymbols;
-  }
-  get manySymbols() {
-    return this.editor.manySymbols;
   }
   get hasSelection(): boolean {
     return !!selection(this.st);
