@@ -17,7 +17,7 @@
    "dy": 0
   },
   "night": {
-   "alpha": "alpha_a.png",
+   "alpha": "alpha_b.png",
    "dy": 0
   },
   "ruins": {
@@ -236,7 +236,7 @@
     "shelter"
    ]
   ],
-  "nightEdge": 0.314,
+  "nightEdge": 0.42,
   "colors": {
    "treasure": {
     "field": "fields/treasure_box.png",

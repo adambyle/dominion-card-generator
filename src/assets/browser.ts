@@ -106,7 +106,7 @@ export async function loadPlates(dir = `${ASSET_BASE}/portrait`): Promise<PlateS
   const [split, box, ...px] = await Promise.all([
     pixels(`${dir}/split.png`), pixels(`${dir}/box.png`), ...files.map((f) => pixels(`${dir}/${f}`)),
   ]);
-  const masks = once((file) => pixels(`${dir}/${file}`)); // only own colors need them
+  const masks = once((file) => pixels(`${dir}/${file}`)); // cards of one plain color do without
   return {
     spec,
     split: channel(split!.data, 0),
@@ -114,6 +114,7 @@ export async function loadPlates(dir = `${ASSET_BASE}/portrait`): Promise<PlateS
     fields: Object.fromEntries(files.map((f, i) => [f, rgb(px[i]!)])),
     plate: once(async (c) => (await pixels(`${dir}/plates/${c}.jpg`)).data),
     masks: () => masks("masks.png").then((p) => p.data),
+    twirls: () => masks("twirls.png").then((p) => p.data),
     alpha: once(async (f) => channel((await pixels(`${dir}/${f}`)).data, 0)),
   };
 }
