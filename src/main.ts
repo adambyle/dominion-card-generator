@@ -1714,9 +1714,9 @@ function catchUp(): void {
 }
 
 async function keepSet(id: string): Promise<void> {
-  if (!cloud.user) return showLogin("To keep a set in the cloud, log in or create an account.");
-  await flush();
   const { name } = lib.set(id)!;
+  if (!cloud.user) return showLogin(`To keep ${name} in the cloud, log in or create an account.`, () => run(keepSet(id)));
+  await flush();
   let large = 0;
   for (const p of picturesIn(JSON.stringify([lib.set(id), lib.cardsOf(id).map((c) => c.doc)]))) {
     const blob = await lib.art(p);
@@ -1759,7 +1759,10 @@ async function downloadAll(): Promise<void> {
 const showAccountNow = () => {
   const u = cloud.user;
   if (u) run(showAccount(u));
-  else showLogin();
+  else showLogin("", (joined) => {
+    const id = setOf();
+    if (joined && !cloud.has(id)) toast(`Welcome, ${cloud.user?.name}. Your sets are still only in this browser.`, { label: `Keep ${lib.set(id)!.name} in the cloud`, on: () => run(keepSet(id)) });
+  });
 };
 
 /** How the open set is saved, in words. */
@@ -2123,7 +2126,7 @@ function refresh(): void {
     if (tuner && editor.active) endTuning(); // a part of the card was chosen: the pane and undo are the card's again
     const setId = setOf();
     const steps = editor.steps();
-    sidebar.show({ setName: lib.set(setId)?.name ?? "", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null });
+    sidebar.show({ setName: lib.set(setId)?.name ?? "", inCloud: !cloudOn() || detached ? null : cloud.has(setId), cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null });
     const all = overview.isOpen;
     if (all) showSetPage(lib.set(setId)!);
     else views.show(rulesOpen ? "rules" : "card");
@@ -2379,6 +2382,7 @@ async function init(): Promise<void> {
   sidebar = new Sidebar($("sidebar"), {
     setMenu,
     newCard: () => run(newCard()),
+    keep: () => run(keepSet(setOf())),
     listMenu,
     openCard: (id) => run(editCard(id)),
     setActions: (at) => openMenu(at, "set", setItems(setOf())),

@@ -49,11 +49,14 @@ function loadTurnstile(): Promise<Turnstile> {
 // --- a window with a form ----------------------------------------------------------------------------
 
 interface Field {
+  /** The key of the value. Not the name in the page, by which Firefox offers what was typed on any other site. */
   name: string;
   label: string;
   type?: "text" | "password";
   autocomplete?: string;
   value?: string;
+  /** Not shown: tells a password manager whose password it is. */
+  hidden?: boolean;
 }
 
 interface FormStep {
@@ -69,7 +72,7 @@ interface FormStep {
 }
 
 /** A window that asks for something and stays open until it worked. */
-function showForm(first: FormStep): { go(step: FormStep): void; close(): void } {
+function showForm(first: FormStep, closed?: () => void): { go(step: FormStep): void; close(): void } {
   const d = h("dialog", { className: "account-form", data: { keepFocus: "" } });
   let widget: { t: Turnstile; id: string } | null = null;
   const go = (step: FormStep) => {
@@ -78,11 +81,15 @@ function showForm(first: FormStep): { go(step: FormStep): void; close(): void } 
     let human = "", busy = false;
     const error = h("p", { className: "note warn" }), box = h("div", { className: "human" });
     error.setAttribute("role", "alert");
+    const start = step.fields.findIndex((f) => !f.hidden), boxes: Record<string, HTMLInputElement> = {};
     const inputs = step.fields.map((f, i) => {
-      const input = h("input", { type: f.type ?? "text", name: f.name, value: f.value ?? "", required: true, maxLength: 200, autofocus: i === 0, spellcheck: false });
+      const input = boxes[f.name] = h("input", { type: f.type ?? "text", name: `dominion-generator-${f.name}`, value: f.value ?? "", required: true, maxLength: 200, autofocus: i === start, spellcheck: false });
       input.setAttribute("autocomplete", f.autocomplete ?? "off");
       input.setAttribute("autocapitalize", "off");
-      return h("label", {}, h("span", {}, f.label), input);
+      if (f.hidden) [input.readOnly, input.tabIndex] = [true, -1];
+      const label = h("label", { className: f.hidden ? "unseen" : "" }, h("span", {}, f.label), input);
+      if (f.hidden) label.setAttribute("aria-hidden", "true");
+      return label;
     });
     const button = h("button", { type: "submit", className: step.danger ? "danger" : "primary" }, step.button);
     const check = () => void loadTurnstile().then((t) => {
@@ -97,7 +104,7 @@ function showForm(first: FormStep): { go(step: FormStep): void; close(): void } 
       if (busy) return;
       busy = button.disabled = true;
       error.textContent = "";
-      const values = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v)]));
+      const values = Object.fromEntries(Object.entries(boxes).map(([k, box]) => [k, box.value]));
       const checked = async () => {
         for (let i = 0; widget && !human && i < 200; i++) await new Promise((ok) => setTimeout(ok, 100)); // it is still looking
         return human;
@@ -112,12 +119,13 @@ function showForm(first: FormStep): { go(step: FormStep): void; close(): void } 
     });
     d.replaceChildren(form);
     if (step.human) check();
-    if (d.open) form.querySelector("input")?.focus();
+    if (d.open) Object.values(boxes)[start]?.focus();
   };
   d.setAttribute("aria-labelledby", "form-title");
   d.addEventListener("close", () => {
     if (widget) widget.t.remove(widget.id);
     d.remove();
+    closed?.();
   });
   go(first);
   document.body.append(d);
@@ -150,23 +158,30 @@ function recoveryStep(code: string, done: string): FormStep {
   };
 }
 
-/** `why`: what the user wanted to do that needs an account. */
-export function showLogin(why = ""): void {
+const benefits = (): Child[] => [
+  h("p", {}, "An account is free and optional. Everything else works without one. With it you can keep sets in the cloud:"),
+  h("ul", { className: "benefits" }, h("li", {}, "Work on them from any computer."), h("li", {}, "Get them back if this browser loses its data."), h("li", {}, "You choose which sets. The others stay only in this browser.")),
+];
+
+/** `why`: what the user wanted to do that needs an account. `then`: runs when the window has closed and they are logged in. */
+export function showLogin(why = "", then?: (joined: boolean) => void): void {
   const a = act!, { google } = a.about();
+  let entered: "login" | "signup" | null = null;
   const google1 = google ? [h("button", { className: "wide", onclick: () => (location.href = "/api/google/start") }, "Continue with Google")] : [];
   const said = why ? [h("p", {}, why)] : [];
   const logIn = (): FormStep => ({
-    title: "Log in", before: [...said, ...google1], fields: [NAME, { name: "password", label: "Password", type: "password", autocomplete: "current-password" }], button: "Log in",
-    after: [h("p", { className: "links" }, link("Create an account", () => form.go(signUp())), link("Forgot your password?", () => form.go(recover())))],
+    title: "Log in", before: [...said, ...benefits(), ...google1], fields: [NAME, { name: "password", label: "Password", type: "password", autocomplete: "current-password" }], button: "Log in",
+    after: [h("p", { className: "links" }, link("Forgot your password?", () => form.go(recover()))), h("div", { className: "join" }, h("span", {}, "New here?"), h("button", { onclick: () => form.go(signUp()) }, "Create an account"))],
     send: async ({ name = "", password = "" }, human) => {
       await a.api.call("POST", "login", { name: name.trim(), key: await passwordKey(name.trim(), password), human: await human() });
       count("cloud", "login");
       await a.entered();
+      entered = "login";
     },
   });
   const signUp = (): FormStep => ({
     title: "Create an account",
-    before: [h("p", {}, "With an account you can keep sets in the cloud and work on them from any computer. Everything else works without one."), ...google1],
+    before: [...benefits(), ...google1],
     fields: [NAME, { ...NEW[0]!, label: "Password" }, { ...NEW[1]!, label: "Password again" }], human: true, button: "Create account",
     after: [h("p", { className: "links" }, link("I have an account", () => form.go(logIn())), h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"))],
     send: async ({ name = "", password = "", again = "" }, checked) => {
@@ -176,6 +191,7 @@ export function showLogin(why = ""): void {
       const r = await a.api.call<{ recovery: string }>("POST", "signup", { name: name.trim(), key: await passwordKey(name.trim(), password), human });
       count("cloud", "signup");
       await a.entered();
+      entered = "signup";
       return recoveryStep(r.recovery, `Welcome, ${name.trim()}`);
     },
   });
@@ -187,10 +203,11 @@ export function showLogin(why = ""): void {
       checkNew(password, again, name.trim());
       const r = await a.api.call<{ recovery: string }>("POST", "recover", { name: name.trim(), code, key: await passwordKey(name.trim(), password) });
       await a.entered();
+      entered = "login";
       return recoveryStep(r.recovery, "Your password is changed");
     },
   });
-  const form = showForm(logIn());
+  const form = showForm(logIn(), () => entered && then?.(entered === "signup"));
 }
 
 /** Back from Google (server/google.ts); `said` is what it added to the address. */
@@ -237,7 +254,7 @@ export async function showAccount(user: CloudUser): Promise<void> {
     const row = (text: Child, ...more: Child[]) => h("div", { className: "line" }, h("span", {}, text), ...more);
     const password: FormStep = {
       title: u.password ? "Change password" : "Set a password",
-      fields: [...(u.password ? [{ name: "old", label: "Password now", type: "password", autocomplete: "current-password" } as const] : []), ...NEW], button: "Save",
+      fields: [{ ...NAME, value: u.name, hidden: true }, ...(u.password ? [{ name: "old", label: "Password now", type: "password", autocomplete: "current-password" } as const] : []), ...NEW], button: "Save",
       before: [h("p", {}, "You stay logged in here and are logged out everywhere else. You also get a new recovery code.")],
       send: async ({ old = "", password: next = "", again: twice = "" }) => {
         checkNew(next, twice, u.name);

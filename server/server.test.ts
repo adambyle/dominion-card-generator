@@ -77,6 +77,25 @@ describe("accounts", () => {
     expect((await other.call("POST", "recover", { name: "ada", code: a.recovery, key: keyOf("x") })).code).toBe("wrong");
   });
 
+  it("a changed SECRET stops passwords and codes, and can be put right (docs/setup.md)", async () => {
+    const s = testServer(), a = await testUser(s, "Ada"), b = s.browser(), old = s.env.SECRET!;
+    const logIn = async (key: string) => (await b.call("POST", "login", { name: "ada", key: keyOf(key) })).status;
+    s.env.SECRET = "another";
+    expect(await logIn("Ada")).toBe(403);
+    expect((await b.call("POST", "recover", { name: "ada", code: a.recovery, key: keyOf("new") })).code).toBe("wrong");
+    expect(await a.call("GET", "me")).toMatchObject({ user: { name: "Ada" } }); // still logged in
+    s.env.SECRET = old;
+    expect(await logIn("Ada")).toBe(200);
+    // lost for good: whoever is logged in sets a new password
+    s.env.SECRET = "another";
+    s.db.sql.exec("UPDATE users SET salt = NULL, pass = NULL, recovery = NULL");
+    expect(await logIn("Ada")).toBe(403);
+    expect(await a.call("GET", "me")).toMatchObject({ user: { password: false } });
+    const { recovery } = await a.call<{ recovery: string }>("POST", "password", { next: keyOf("new") });
+    expect(await logIn("new")).toBe(200);
+    expect((await b.call("POST", "recover", { name: "ada", code: recovery, key: keyOf("newer") })).status).toBe(200);
+  });
+
   it("the recovery code sets a new password, once", async () => {
     const s = testServer(), a = await testUser(s, "Ada"), b = s.browser();
     expect((await b.call("POST", "recover", { name: "ada", code: a.recovery.toLowerCase(), key: keyOf("new") })).status).toBe(200);

@@ -12,6 +12,8 @@ import { h, icon, iconButton } from "./ui";
 
 export interface SidebarState {
   setName: string;
+  /** Whether the set is in the cloud; null where there are no accounts. */
+  inCloud: boolean | null;
   cards: CardRecord[];
   openId: string;
   /** The open card as it is now (it may not be saved yet). */
@@ -28,6 +30,8 @@ export interface SidebarActions {
   /** What can be done with the set. */
   setActions(at: { x: number; y: number }): void;
   newCard(): void;
+  /** Keeps the set in the cloud. */
+  keep(): void;
   /** For the list as a whole. */
   listMenu(at: { x: number; y: number }): void;
   openCard(id: string): void;
@@ -59,12 +63,13 @@ function when(t: number): string {
 
 export class Sidebar {
   private tab: "versions" | "history" = "versions";
-  private keys = { cards: "", lower: "" };
+  private keys = { cards: "", lower: "", place: "" };
   private state: SidebarState | null = null;
   private dragged: string | null = null;
   private readonly setButton: HTMLButtonElement;
   private readonly split: HTMLElement;
   private readonly list = h("ol", { className: "cards" });
+  private readonly place = h("div", { className: "place", hidden: true });
   private readonly count = h("span", { className: "count" });
   private readonly bottom = h("div", { className: "bottom" });
   private readonly tabs = h("div", { className: "tabs", data: { keepFocus: "" } });
@@ -81,7 +86,7 @@ export class Sidebar {
       act.setActions({ x: e.clientX, y: e.clientY });
     });
     root.append(
-      set, header,
+      set, this.place, header,
       this.list, split, this.bottom,
     );
     splitter(split, { name: "--lower", pane: split.nextElementSibling as HTMLElement, label: "Resize versions and history", axis: "y", dir: -1, min: 120, max: () => innerHeight * 0.7 });
@@ -137,6 +142,12 @@ export class Sidebar {
       const [up, down] = [mate(state.cards[i - 1]), mate(state.cards[i + 1])];
       return { wide: !!land, link: up ? (down ? "mid" : "last") : down ? "first" : "", id: c.id, name: cardName(doc), cost: cost(doc), colors: land ? [!tint ? land : typeof tint === "string" ? tint : tint.banner] : [colors.banner1, colors.banner2 ?? colors.banner1].map((c) => (isOwnColor(c) ? state.style.looks[c]!.banner : c)), types: shownTypes(doc).join(" - ") };
     });
+    if (this.keys.place !== String(state.inCloud)) {
+      this.keys.place = String(state.inCloud);
+      this.place.hidden = state.inCloud === null;
+      this.place.replaceChildren(state.inCloud ? h("span", { title: "Open it on any computer where you log in" }, icon("cloud"), "In the cloud")
+        : h("button", { title: "This set is only in this browser. In the cloud you can work on it from any computer.", onclick: () => this.act.keep() }, icon("cloud"), "Keep in the cloud"));
+    }
     const ck = JSON.stringify([state.setName, state.openId, rows]);
     if (ck !== this.keys.cards) {
       const opened = JSON.parse(this.keys.cards || "[]")[1] !== state.openId;

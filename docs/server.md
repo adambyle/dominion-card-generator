@@ -14,7 +14,10 @@ What is planned on top (sharing, collaboration, costs) is in [accounts-and-shari
 
 - One button at the top right: *Log in*, or the username, which opens the **account window**: storage, password, Google, where they are
   logged in, all cloud sets as files, delete account, log out.
-- The set's menu has **Keep in the cloud**, and for a cloud set **Keep on this computer only**. The menu of sets and *Your sets* mark cloud sets
+- **Under the set's name** in the left pane: *Keep in the cloud*, or *In the cloud*. Logged out, it opens the login window and goes on by itself once the user is in
+  (not after Google, which leaves the page). After signing up from the top right, a message says that nothing is in the cloud yet and offers the open set.
+- The login and sign-up windows say that an account is optional and what it is for.
+- The set's menu has **Keep in the cloud** too, and for a cloud set **Keep on this computer only**. The menu of sets and *Your sets* mark cloud sets
   and list the ones that aren't in this browser; one is downloaded when it is opened.
 - The save state says "Saved", "Saving to the cloud…", "Not saved to the cloud yet" (the reason is its tooltip) or "Log in to save to the cloud".
 - Logging out saves everything first, then takes the cloud sets out of the browser. Folders, versions and the trash are kept only on each computer.
@@ -88,7 +91,8 @@ card has the number of its last one.
 ## Safety
 
 - **Passwords**: the browser computes PBKDF2-SHA256 with 600,000 rounds, salted with the username and a fixed site name; the server stores the HMAC of that with a random salt and `SECRET`. The slow part is in the browser because of
-  the 10 ms. So the username can't be changed without the password, and `SITE` in `password.ts` and `SECRET` must never change, or nobody can log in.
+  the 10 ms. So the username can't be changed without the password, and `SITE` in `password.ts` and `SECRET` must never change, or nobody can log in ([if it does](setup.md#if-secret-changes)).
+- **Password managers**: the fields have `autocomplete` values, and names of their own (`dominion-generator-…`): Firefox offers what was typed in a field of the same name on any site. The change of a password holds the username in a field out of sight. Tried in Firefox: it offers to save after signing up and logging in, to update after a change, and fills both fields in.
 - **Recovery code**, shown once at sign-up and after each new password: the only way back without Google, as no email is sent.
 - **Google**: redirect with PKCE, `state` and `nonce`. The account is tied to Google's id, never to the address: an existing account gets Google only from its own window.
 - **Sessions**: a random token in a `__Host-` cookie, only its hash in the database, 60 days from the last use. A new password ends all others.

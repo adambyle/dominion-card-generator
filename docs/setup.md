@@ -84,6 +84,22 @@ Needs part A.
 6. (Done) `/admin` now works for you, with the [usage dashboard](telemetry.md#the-dashboard). To look around alone first, turn **new accounts** off there.
 7. (Done) *Check*: keep a set in the cloud, open it in another browser, change a card, and see it arrive in the first. In Cloudflare's dashboard the processor time of the functions stays under 10 ms.
 
+### If `SECRET` changes
+
+It is mixed into the stored form of every password and recovery code, so with another value none of them fits. Nothing else depends on it: sets, cards and pictures aren't encrypted with it, whoever is logged in stays logged in
+(60 days from the last use), and Google login goes on working. Cloudflare doesn't show a saved secret again, so the copy in the password manager is the only one.
+
+- **The old value is known**: save it again and deploy. Everything is as before, except for passwords and accounts made in between, which need the other value.
+- **It is lost**: save a new one, deploy, and clear the passwords that can't fit any more:
+
+  ```
+  npx wrangler@4 d1 execute dominion-generator --remote --command "UPDATE users SET salt = NULL, pass = NULL, recovery = NULL"
+  ```
+
+  Whoever is still logged in can then choose *Set…* beside *Password* in the account window without the old password, and gets a new recovery code. Tell users not to log out before.
+  Who is logged out everywhere and has no Google login can't get in: there is no email to prove who they are. Their sets are still in the database, and in the browsers they were used in.
+- **Somebody else has it**: alone it opens nothing. With a copy of the database it allows guessing passwords, slowly. There is no way yet to change it without the steps above.
+
 ## D. Moving to the paid plan
 
 **When**: Cloudflare sends an email that a daily limit was reached, `/admin` shows the database near 450 MB or the pictures near 8 GB, or requests fail because they take over 10 ms of processor time.

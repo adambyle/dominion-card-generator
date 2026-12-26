@@ -144,6 +144,12 @@ input[type="range"]::-moz-range-thumb { width: 8px; height: 16px; border: 0; bor
 #sidebar .set-row { display: flex; margin: 8px; }
 #sidebar .set { display: flex; flex: 1; align-items: center; justify-content: space-between; min-width: 0; font-weight: 600; text-align: left; }
 #sidebar .set span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sidebar .place { margin: -4px 8px 6px; color: var(--muted); font-size: 12px; }
+#sidebar .place[hidden] { display: none; }
+#sidebar .place :is(span, button) { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 0 8px; font-size: 12px; }
+#sidebar .place button { border: 0; background: none; color: var(--own); text-align: left; }
+#sidebar .place button:hover { background: var(--hover); }
+#sidebar .place svg { width: 15px; height: 15px; }
 #sidebar header { display: flex; align-items: center; gap: 6px; padding: 0 6px 4px 16px; }
 #sidebar .count { flex: 1; color: var(--muted); font-size: 12px; }
 #sidebar ol { margin: 0; padding: 0; list-style: none; }
@@ -515,6 +521,10 @@ dialog .buttons { display: flex; flex-direction: row-reverse; justify-content: f
 .account-form .stack { display: grid; gap: 10px; margin: 12px 0; }
 .account-form .stack label { display: grid; gap: 4px; }
 .account-form .stack input { width: 100%; height: 32px; padding: 0 8px; }
+.account-form .stack .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.account-form p:not(.links) { margin-bottom: 8px; }
+.account-form .benefits { margin: 0 0 12px; padding-left: 18px; }
+.account-form .join { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .account-form .stack:empty, .account-form .human:empty, .account-form .warn:empty { display: none; }
 .account-form .wide { width: 100%; margin-top: 12px; }
 .account-form .code { display: block; margin: 14px 0; padding: 10px; border: 1px solid var(--line); background: var(--raised); font: 600 15px/1.4 ui-monospace, monospace; text-align: center; user-select: all; }
