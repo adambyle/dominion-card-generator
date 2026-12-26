@@ -51,6 +51,8 @@ export interface PaneActions {
   linkMenu(at: HTMLElement): void;
   /** The size of the art on the card. */
   art?: { width: number; height: number };
+  /** The card's art isn't in this browser. */
+  artAway: boolean;
 }
 
 /** Menu entry that is an action rather than an icon or color. */
@@ -444,6 +446,7 @@ function artSection(editor: Editor, act: PaneActions): Section {
   return {
     title: "Art",
     controls: [
+      ...(act.artAway ? [{ id: "art-away", type: "note" as const, text: "This picture isn’t in this browser. The Cloud view of the set says how to get it.", warn: true }] : []),
       ...placeControls(editor),
       { id: "art-link", type: "entry", placeholder: "Paste an image link", button: "Load", submit: act.linkArt },
       {

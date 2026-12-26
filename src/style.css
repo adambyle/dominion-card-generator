@@ -148,6 +148,7 @@ input[type="range"]::-moz-range-thumb { width: 8px; height: 16px; border: 0; bor
 #sidebar .place[hidden] { display: none; }
 #sidebar .place :is(span, button) { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 26px; padding: 0 8px; font-size: 12px; }
 #sidebar .place button { border: 0; background: none; color: var(--own); text-align: left; }
+#sidebar .place button.there { color: var(--muted); }
 #sidebar .place button:hover { background: var(--hover); }
 #sidebar .place svg { width: 15px; height: 15px; }
 #sidebar header { display: flex; align-items: center; gap: 6px; padding: 0 6px 4px 16px; }
@@ -344,6 +345,20 @@ body.overview #toolbar { display: none; }
 .set-page .free button { color: var(--text); }
 .set-page .preview { display: flex; justify-content: center; }
 .set-page .preview canvas { max-width: 100%; height: 440px; }
+.set-page.cloud { max-width: 760px; }
+.set-page .check-row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.set-page .check-row input { width: 16px; height: 16px; margin: 0; accent-color: var(--select); }
+.set-page .free[hidden] { display: none; }
+.set-page .free .warn { flex: 1 1 300px; }
+.set-page meter { margin-bottom: 12px; }
+/* how full the storage is */
+meter { appearance: none; display: block; width: 100%; height: 10px; border: 0; background: color-mix(in srgb, var(--text) 15%, transparent); }
+meter::-webkit-meter-inner-element { display: block; }
+meter::-webkit-meter-bar { height: 100%; border: 0; border-radius: 0; background: none; }
+meter::-webkit-meter-optimum-value { background: var(--select); }
+meter:-moz-meter-optimum::-moz-meter-bar { border-radius: 0; background: var(--select); }
+meter::-webkit-meter-suboptimum-value { background: var(--danger); }
+meter:-moz-meter-sub-optimum::-moz-meter-bar { border-radius: 0; background: var(--danger); }
 /* rows of one height; the columns of the tables line up */
 .list { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .list :is(th, td) { height: 40px; padding: 0 16px 0 0; overflow: hidden; border-bottom: 1px solid var(--line); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
@@ -376,6 +391,11 @@ body.overview #toolbar { display: none; }
 .piles .opens .icon { flex: none; }
 .piles .link { max-width: 100%; padding: 0; overflow: hidden; background: none; font-weight: 600; text-overflow: ellipsis; }
 .piles .link:hover { text-decoration: underline; }
+.pictures .link { max-width: 100%; padding: 0; overflow: hidden; background: none; font-weight: 600; text-overflow: ellipsis; }
+.pictures .link:hover { text-decoration: underline; }
+.list.pictures th:nth-child(3) { width: 200px; }
+.list.pictures th:nth-child(4) { width: 72px; }
+.pictures :is(th, td):nth-child(4) { text-align: right; font-variant-numeric: tabular-nums; }
 /* with little room, names stay and what matters less goes */
 @container (max-width: 720px) {
   .list { min-width: 340px; }
@@ -399,6 +419,7 @@ body.overview #toolbar { display: none; }
   .piles th:nth-child(4) { width: 192px; }
 }
 @container (max-width: 480px) {
+  .list.pictures th:nth-child(3) { width: 130px; }
   .piles th:nth-child(4) { width: 144px; }
 }
 .picture { box-sizing: border-box; justify-self: start; width: 56px; height: 56px; padding: 6px; background: #cfcfce; object-fit: contain; }
@@ -532,7 +553,6 @@ dialog .links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 16px;
 dialog .links :is(a, .link) { min-height: 0; padding: 0; border: 0; background: none; color: var(--own); text-decoration: underline; }
 .account { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
 .account h3 { margin: 16px 0 6px; color: var(--muted); font-size: 12px; }
-.account meter { width: 100%; height: 10px; }
 .account .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; }
 .account .line span { min-width: 0; overflow-wrap: anywhere; }
 

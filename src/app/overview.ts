@@ -8,8 +8,8 @@ import { h } from "./ui";
 
 /** Longer side of the stored pictures, in px; they are shown smaller. */
 export const THUMB = 640;
-/** What the page of a set shows: its cards, how they look, or how many there are and their backs. */
-export type Tab = "cards" | "style" | "print";
+/** What the page of a set shows: its cards, how they look, how many there are and their backs, or where it is kept. */
+export type Tab = "cards" | "style" | "print" | "cloud";
 const PREF = { size: "dcg.thumbs", sort: "dcg.sort", apart: "dcg.apart" };
 const SORTS: [Sort, string][] = [["set", "Set order"], ["name", "Name"], ["cost", "Cost"], ["type", "Type"], ["added", "Date added"]];
 
@@ -107,7 +107,7 @@ export class Overview {
     this.print = h("button", { className: "primary", title: "Save sheets to cut out, or pictures for a printing service (Ctrl+P)", onclick: () => act.print() }, "Print…");
     this.tools.append(this.title, by, apart, size, this.print);
     bar.append(this.tools);
-    root.append(this.grid, pages.style, pages.print);
+    root.append(this.grid, pages.style, pages.print, pages.cloud);
     this.grid.setAttribute("role", "listbox");
     this.grid.setAttribute("aria-multiselectable", "true");
     this.grid.setAttribute("aria-label", "Cards of the set");
@@ -169,9 +169,16 @@ export class Overview {
     this.tab = tab;
     for (const el of this.forCards) el.hidden = tab !== "cards";
     this.pages.style.hidden = tab !== "style";
+    this.pages.cloud.hidden = tab !== "cloud";
     this.pages.print.hidden = this.print.hidden = tab !== "print";
     this.root.scrollTop = 0;
     this.marks();
+  }
+
+  /** Draws all cards again: pictures arrived. */
+  redraw(): void {
+    for (const t of this.tiles.values()) t.drawn = "";
+    void this.drawNext();
   }
 
   /** What the header says on the other tabs. */

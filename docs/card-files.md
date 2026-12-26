@@ -15,6 +15,8 @@
 - What is in the library already (by `id`) can be replaced or kept beside the new one. Replacing a card is one undo
   step; a replaced set can be brought back from the message. Saved versions stay.
 - A picture that didn't come along is named in a message. A replaced card keeps the one it had.
+- **A set whose pictures aren't all in this browser** (it came [from the cloud without them](server.md#the-cloud-view-and-pictures)) is saved all the same. Its file keeps the references, so that the pictures
+  show again wherever they are: in a single file by their sum, in editable files by the name of a file that isn't there. A file that has pictures the library's set lacks can also only add those.
 
 ## A card as text
 

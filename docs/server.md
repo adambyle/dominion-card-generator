@@ -14,7 +14,7 @@ What is planned on top (sharing, collaboration, costs) is in [accounts-and-shari
 
 - One button at the top right: *Log in*, or the username, which opens the **account window**: storage, password, Google, where they are
   logged in, all cloud sets as files, delete account, log out.
-- **Under the set's name** in the left pane: *Keep in the cloud*, or *In the cloud*. Logged out, it opens the login window and goes on by itself once the user is in
+- **Under the set's name** in the left pane: *Keep in the cloud*, or *In the cloud*, which opens the [Cloud view](#the-cloud-view-and-pictures). Logged out, it opens the login window and goes on by itself once the user is in
   (not after Google, which leaves the page). After signing up from the top right, a message says that nothing is in the cloud yet and offers the open set.
 - The login and sign-up windows say that an account is optional and what it is for.
 - The set's menu has **Keep in the cloud** too, and for a cloud set **Keep on this computer only**. The menu of sets and *Your sets* mark cloud sets
@@ -23,6 +23,26 @@ What is planned on top (sharing, collaboration, costs) is in [accounts-and-shari
 - Logging out saves everything first, then takes the cloud sets out of the browser. Folders, versions and the trash are kept only on each computer.
 - A set deleted anywhere goes from the cloud and, on other computers, to *Recently deleted*. The cloud keeps it for 30 days, and it counts toward the storage until then.
 - A picture over 2 MB, or of a kind the cloud doesn't take, is drawn anew at up to 3000 px (`src/cloud/picture.ts`). Keeping a set in the cloud asks about that once.
+
+### The Cloud view and pictures
+
+The *Cloud* tab of the set (`src/app/cloudpage.ts`) has its state with the buttons to keep it in the cloud or on this computer only, whether its pictures are in the cloud, and its storage: what its cards
+and pictures take, the account's use against its limit, and every picture by size, with the cards that show it and whether it is here, in the cloud, or in another browser.
+
+- **Keep its pictures in the cloud** is on unless the user turns it off (`noPictures`, one setting of the set for all computers; it can be set before the set goes to the cloud). Off, a picture is only in the browser where it was added.
+  Cards keep the reference: elsewhere they say *Art is in another browser*, and nothing done there takes the picture from the card.
+- **Turning it off** first gets the pictures this browser lacks, then deletes them from the cloud. Browsers that have them keep them. Pictures that another set of the user shows stay.
+- **Turning it on** uploads what this browser has. Any other browser that has more uploads them when it opens the set.
+- What is lost with a browser's data is said where it matters: when turning it off, and when logging out of a browser that has such pictures.
+- Exporting, printing and sharing ask first when pictures are missing.
+
+### Set files and the cloud
+
+- A file holds the pictures that are in this browser, and the references to the others; saving says how many are missing. Opened where they are, in place of the set, **nothing is lost** ([card-files.md](card-files.md)).
+- **Replacing** a cloud set from a file changes it on all computers, and the question says so. The set stays in the cloud, with or without its pictures as before: that isn't in the file. No sync runs between
+  removing the old set and adding the new one (`Cloud.still`), which would delete it from the cloud.
+- A set that is in the cloud but not in this browser is asked about in the same way, and downloaded before it is replaced.
+- **Add pictures** is offered when the file has pictures that the library's set lacks. It leaves the cards as they are: the way to bring pictures to another computer without the cloud.
 
 ## Where it runs
 
@@ -54,7 +74,7 @@ Rows for each action, counted with the real server code on Wrangler's local D1 (
 
 Reading grows with the number of sets, not of cards, except for the tidying: keep it so, as nothing that runs at each save may go through all cards of a user. **Written rows run out first.** Someone who edits for an hour or two
 makes around 100 saves, so some 300 written rows, and 100,000 a day are enough for about 300 such users in one day, less what the other apps of the account write.
-Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each.
+Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each, or 80 who fill their 100 MB. After that uploads are refused for everyone, and text goes on.
 
 ## Code
 
@@ -72,6 +92,7 @@ Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each.
 | `src/cloud/records.ts` | What a set and a card are in the cloud: one definition for app and server, on top of `src/library/clean.ts` |
 | `src/cloud/password.ts`, `api.ts` | The browser's part of keeping a password; calls to the server |
 | `src/app/account.ts` | The windows |
+| `src/app/cloudpage.ts` | The Cloud view |
 
 ## Syncing
 
@@ -85,6 +106,8 @@ card has the number of its last one.
 - **Catching up** asks for everything after the known number: at the start, when a cloud set is opened, when the window gets focus or the connection returns, and when a save finds news. No polling.
 - **The same card changed twice**: the server's stays, and the other becomes a version of the card, "Your change from this computer", with a message. A card deleted on one side and changed on the other stays.
   For the set itself this goes part by part (name, colors, symbols…); lists get the entries of both.
+- **Pictures** go by their sum. After the cards, each side's list is compared: a browser uploads what the server asks for, and is asked again as long as something is missing (`syncPictures`). The server
+  doesn't count or keep pictures that only sets with `noPictures` show.
 - One tab at a time talks to the server (`navigator.locks`); the others follow through the library.
 - Anything that replaces the library must clear the `cloud` store too, or the missing sets are deleted from the cloud (`__dcg.seed()` does).
 
@@ -97,7 +120,7 @@ card has the number of its last one.
 - **Google**: redirect with PKCE, `state` and `nonce`. The account is tied to Google's id, never to the address: an existing account gets Google only from its own window.
 - **Sessions**: a random token in a `__Host-` cookie, only its hash in the database, 60 days from the last use. A new password ends all others.
 - Every change needs the site's own `Origin` and JSON or a picture as its type.
-- **Limits**: 20 MB for each user, 100 MB with an address confirmed by Google; 50 sets, 2,000 cards in each, 5 MB for a picture; 3 new accounts a day from one address and 200 in all. Failed logins slow down the next
+- **Limits**: 100 MB for each user (`LIMITS` in `server/db.ts`; the admin page can change it for one user); 50 sets, 2,000 cards in each, 5 MB for a picture; 3 new accounts a day from one address and 200 in all. Failed logins slow down the next
   ones, by name and address together, and never lock the owner out; after five, Turnstile asks too. Addresses are kept only as a keyed hash.
 - **Pictures** are JPEG, PNG or WebP, checked by content, and only their owner gets them, with `nosniff` and a sandbox policy.
 

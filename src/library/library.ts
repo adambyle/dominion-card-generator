@@ -81,6 +81,8 @@ export interface SetRecord {
   defaults?: CardDefaults;
   /** The folder it is in, in the list of sets. How the user files sets is not part of the set: it isn't exported. */
   folder?: string;
+  /** In the cloud, it is without its pictures. A matter of where it is kept, like the folder: it isn't exported. */
+  noPictures?: boolean;
   /** When it was last saved to a file. */
   filed?: number;
 }
@@ -225,11 +227,11 @@ export class Library {
     return s;
   }
 
-  async updateSet(id: string, change: Partial<Pick<SetRecord, "name" | "filed" | "icons" | "colors" | "defaults" | "folder" | "typeColors" | "symbols" | "counts" | "backs">>): Promise<void> {
+  async updateSet(id: string, change: Partial<Pick<SetRecord, "name" | "filed" | "icons" | "colors" | "defaults" | "folder" | "typeColors" | "symbols" | "counts" | "backs" | "noPictures">>): Promise<void> {
     const s = this.set(id);
     if (!s) return;
     Object.assign(s, change);
-    if (Object.keys(change).some((k) => k !== "filed" && k !== "folder")) s.modified = Date.now();
+    if (Object.keys(change).some((k) => k !== "filed" && k !== "folder" && k !== "noPictures")) s.modified = Date.now();
     await this.write({ put: [["sets", s]] });
   }
 
@@ -612,6 +614,19 @@ export class Library {
 
   async art(id: string): Promise<Blob | undefined> {
     return (await this.store.get<BlobRecord>("blobs", id))?.blob;
+  }
+
+  /** The pictures a set refers to that aren't in this browser: the set came from the cloud or a file without them.
+   *  With `versions`, also those of the named versions. */
+  async lacking(setId: string, versions = false): Promise<string[]> {
+    const s = this.set(setId), docs = (versions ? await this.bundle(setId).then((b) => [...b.cards, ...b.versions]) : this.cardsOf(setId)).map((r) => r.doc);
+    const out: string[] = [];
+    for (const id of new Set([...docs.flatMap(picturesOf), ...(s ? setPictures(s) : [])])) if (!(await this.hasArt(id))) out.push(id);
+    return out;
+  }
+
+  hasArt(id: string): Promise<boolean> {
+    return this.store.has("blobs", id);
   }
 
   /** Removes pictures no card, version or set uses, deleted ones included. Recent art stays: an undo or another tab may want it. */

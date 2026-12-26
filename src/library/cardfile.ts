@@ -87,9 +87,10 @@ export class Folder {
   }
   async picture(id: string | undefined, name: () => string): Promise<string | undefined> {
     const known = id && this.pictures.get(id), blob = id && !known && (await this.lib.art(id));
-    if (!id || known || !blob) return known;
-    const file = `${name()}.${EXT[blob.type] ?? "img"}`;
-    this.files.push({ name: file, blob });
+    if (!id || known) return known;
+    // one that isn't in this browser is named all the same: where the set is opened again, its place is known
+    const file = `${name()}.${blob ? EXT[blob.type] ?? "img" : "jpg"}`;
+    if (blob) this.files.push({ name: file, blob });
     this.pictures.set(id, file);
     return file;
   }
@@ -546,8 +547,6 @@ export async function readSetFiles(files: readonly NamedFile[]): Promise<SetFile
         const blob = await lib.art(p);
         if (blob) art.set(p, blob);
       }
-      set.icons = set.icons?.filter((i) => art.has(i.id));
-      set.symbols &&= set.symbols.filter((s) => art.has(s.id));
       if (!asCopy) for (const r of [set, ...bundle.cards]) "setId" in r ? (r.setId = id) : (r.id = id);
       return { read: { bundle, art }, missing: [...missing] };
     },

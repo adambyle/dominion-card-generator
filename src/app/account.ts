@@ -3,6 +3,7 @@
 import { CloudError, type About, type Api, type CloudUser } from "../cloud/api";
 import { passwordKey, passwordProblem } from "../cloud/password";
 import { count } from "../usage/count";
+import { sizeText } from "./cloudpage";
 import { askChoice, h, toast, type Child } from "./ui";
 
 type On = Exclude<About, { off: true }>;
@@ -13,6 +14,8 @@ export interface AccountActions {
   entered(): Promise<void>;
   /** What is shown about the account may have changed. */
   updated(): Promise<void>;
+  /** What is lost by logging out here, besides what is always said; may be empty. */
+  leaving(): Promise<string>;
   /** Saves everything and logs out. */
   leave(): Promise<void>;
   /** The account is gone. */
@@ -20,7 +23,6 @@ export interface AccountActions {
   downloadAll(): Promise<void>;
 }
 
-const mb = (bytes: number) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB` : `${Math.ceil(bytes / 1000)} KB`);
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // --- the check for bots ----------------------------------------------------------------------------
@@ -277,7 +279,7 @@ export async function showAccount(user: CloudUser): Promise<void> {
     const parts: Child[] = [
       h("h2", { id: "account-title" }, u.name),
       h("h3", {}, "Storage"), meter,
-      h("p", { className: "note" }, `${mb(usage.bytes)} of ${mb(quota)} used${usage.deleted ? `, including ${usage.deleted === 1 ? "a set" : `${usage.deleted} sets`} you deleted in the last 30 days` : ""}`),
+      h("p", { className: "note" }, `${sizeText(usage.bytes)} of ${sizeText(quota)} used${usage.deleted ? `, including ${usage.deleted === 1 ? "a set" : `${usage.deleted} sets`} you deleted in the last 30 days` : ""}`),
       h("h3", {}, "Logging in"),
       row("Password", h("button", { onclick: () => void showForm(password) }, u.password ? "Change…" : "Set…")),
       a.about().google || u.google ? row(u.google ? `Google${u.email ? ` (${u.email})` : ""}` : "Google", u.google
@@ -296,7 +298,7 @@ export async function showAccount(user: CloudUser): Promise<void> {
       row("Delete account", h("button", { className: "danger", onclick: () => void showForm(remove) }, "Delete…")),
       h("p", { className: "links" }, h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"), u.admin ? h("a", { href: "./admin.html", target: "_blank" }, "Admin page") : null),
       h("div", { className: "buttons" }, h("button", { className: "primary", autofocus: true, onclick: () => d.close() }, "Close"), h("button", { onclick: guard(async () => {
-        if (!(await askChoice("Log out?", "Everything is saved to the cloud first. Then your cloud sets are taken out of this browser, with the saved versions of their cards, which are only kept here. Other sets stay.", [{ label: "Log out", value: "yes", primary: true }]))) return;
+        if (!(await askChoice("Log out?", `Everything is saved to the cloud first. Then your cloud sets are taken out of this browser, with the saved versions of their cards, which are only kept here. Other sets stay.${await a.leaving()}`, [{ label: "Log out", value: "yes", primary: true }]))) return;
         await a.leave();
         d.close();
         toast("Logged out");

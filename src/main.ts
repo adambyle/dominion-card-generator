@@ -28,6 +28,7 @@ import { PdfPage, writePdf } from "./app/pdf";
 import { helpMenu, showExportGuide, showHelp, showPrintGuide } from "./app/help";
 import { askOldFile, getPictures, showLost, type Lost } from "./app/oldcards";
 import { Overview, THUMB, type Tab } from "./app/overview";
+import { CloudPage, type PictureRow } from "./app/cloudpage";
 import { Views, type View } from "./app/views";
 import { h, showPage, askChoice, askList, askText, icon, dismissMenu, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
 import { loadPrefs, preferencesMenu } from "./app/preferences";
@@ -37,7 +38,7 @@ import { uniqueNames, unzip, Zip } from "./app/zip";
 import { makeApi } from "./cloud/api";
 import { needsShrinking, shrinkPicture } from "./cloud/picture";
 import { picturesIn } from "./cloud/records";
-import { Cloud } from "./cloud/sync";
+import { Cloud, type SetStorage } from "./cloud/sync";
 import { Editor, recordIn, type EditorHost, type History, type SymbolChoice } from "./editor/editor";
 import { cardTypes, colorsShown, colorTypes, isShadow, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shadowPlace, shadowText, shapeOf, shownTypes, toCardDoc, type EditorDoc, type SetStyle } from "./editor/model";
 import { wordingHints } from "./editor/wording";
@@ -49,7 +50,7 @@ import { KNOWN_TYPES, loadRealCards, startFrom, type RealCard } from "./library/
 import { readOldCards, type OldCards } from "./library/oldcards";
 import { CARD_MM, copiesInGame, copiesOf, DPMM, kingdomPiles, usualCopies } from "./library/sheet";
 import { arrange } from "./library/stats";
-import { applyDefaults, byFolder, byName, cardName, Library, sameType, symbolKey, TRASH_DAYS, withoutNew, type Bundle, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
+import { applyDefaults, byFolder, byName, cardName, Library, picturesOf, sameType, setPictures, symbolKey, TRASH_DAYS, withoutNew, type Bundle, type CardRecord, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
 import { CARD_FILE_EXT, importSet, readCardsFile, readSetFile, writeCardsFile, SET_FILE_EXT, writeSetFile } from "./library/setfile";
 import { renderCard, type Resources } from "./render/card";
@@ -110,6 +111,8 @@ let detached = false;
 let devArt: Art | undefined;
 /** The art on the card as last drawn. */
 let shownArt: Art | undefined;
+/** The picture of the open card that isn't in this browser. */
+let awayArt = "";
 let afterRender: ((ctx: CanvasRenderingContext2D, info: RenderInfo) => void) | null = null;
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -133,6 +136,18 @@ function artFor(id: string): Promise<ImageBitmap | undefined> {
   bitmaps.set(id, p); // most recently used last
   if (bitmaps.size > 10) bitmaps.delete(bitmaps.keys().next().value!);
   return p;
+}
+
+/** Pictures of cards that are here already have just come. */
+function picturesCame(): void {
+  bitmaps.clear();
+  symbolPictures.clear();
+  for (const [id, url] of urls) if (!url) urls.delete(id);
+  picturesSeen++;
+  drawnIssues = new WeakMap();
+  overview.redraw();
+  void render();
+  refresh();
 }
 
 const nameOfFile = (f: File, or: string) => f.name.replace(/\.[^.]*$/, "").trim() || or;
@@ -306,6 +321,7 @@ function render(): Promise<void> {
         if (dirty) continue;
         const info = await paint(ctx, editor.doc, art, styleOf(), () => viewport.layout());
         shownArt = art;
+        awayArt = ref && !art ? ref.id : "";
         afterRender?.(ctx, info);
         editor.setInfo(info);
       }
@@ -348,11 +364,23 @@ async function copyPicture(image: Promise<Blob>): Promise<void> {
   }
 }
 
+const picturesAre = (n: number) => (n === 1 ? "1 picture isn’t" : `${n} pictures aren’t`);
+/** Asks before a set or some of its cards are drawn or saved without pictures that aren't in this browser. */
+async function goOnWithout(setId: string, ids?: readonly string[]): Promise<boolean> {
+  let lack = await lib.lacking(setId);
+  if (ids && lack.length) {
+    const shown = new Set(ids.flatMap((id) => picturesOf(lib.card(id)!.doc)));
+    lack = lack.filter((p) => shown.has(p));
+  }
+  return !lack.length || !!(await askChoice("Go on without all pictures?", `${picturesAre(lack.length)} in this browser. ${lack.length === 1 ? "Its place stays" : "Their places stay"} empty. The Cloud view of the set says how to get them here.`, [{ label: "Go on", value: "yes", primary: true }]));
+}
+
 /** The Share window, with a set as it is now. */
 async function shareSet(setId = setOf()): Promise<void> {
   await flush();
   const looks = styleOf(setId), docs = lib.cardsOf(setId).map((c) => structuredClone(c.doc));
   if (!docs.length) return toast("There are no cards to share");
+  if (!(await goOnWithout(setId))) return;
   showShare({
     name: lib.set(setId)!.name, lands: docs.map((d) => shapeOf(d) === "landscape"),
     draw: (i) => draw(docs[i]!, looks), encode: png, copy: copyPicture, more: () => run(exportSet(setId)),
@@ -475,6 +503,7 @@ async function printCards(ids: string[] = []): Promise<void> {
     printScope(`Whole set: ${set.name}`, all),
   ];
   const at = ids.length ? 0 : scopes.length - 1, name = (i: number) => (i < scopes.length - 1 && cards.length === 1 ? scopes[i]!.label : set.name);
+  if (!(await goOnWithout(set.id, ids.length ? ids : undefined))) return;
   const o = await askPrint(scopes, at);
   if (!o) return;
   const which = scopes.findIndex((x) => x === o.scope), home = o.options.way === "home", p = progress("Drawing the cards…");
@@ -1178,6 +1207,7 @@ function quickSearch(): void {
     cmd("view-style", "Colors of types…", () => openStyle("types"), undefined, "custom own type color"),
     cmd("view-style", "Symbols of the set…", () => openStyle("symbols"), undefined, "custom own edit size manage"),
     cmd("view-print", "Show copies and backs", () => run(showTab("print")), undefined, "view print piles count number double-sided back"),
+    ...(cloudOn() ? [cmd("view-cloud", "Show the cloud storage of the set", () => run(showTab("cloud")), undefined, "view online sync backup account pictures space")] : []),
     cmd("new-symbol", "New symbol…", () => run(newSymbol()), undefined, "custom coin inline icon"),
     ...(all ? [] : [
       cmd("dividing-line", "Insert a dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
@@ -1679,6 +1709,10 @@ function makeCloud(): void {
       toast(ids.length === 1 ? `${one ? cardName(one.doc) : "A card"} was also changed on another computer. Your change is among its versions.` : `${ids.length} cards were also changed on another computer. Your changes are among their versions.`);
     },
     removed: (name) => toast(`${name} was deleted from the cloud on another computer. It is in File → Recently deleted.`),
+    pictures: () => {
+      channel?.postMessage("pictures");
+      picturesCame();
+    },
     shrink: shrinkPicture,
   });
   setAccountActions({
@@ -1692,6 +1726,15 @@ function makeCloud(): void {
       void cloud.sync(); // the window doesn't wait for it
     },
     updated: () => cloud.enter(),
+    leaving: async () => {
+      const names: string[] = [];
+      for (const s of lib.sets) {
+        if (!s.noPictures || !cloud.has(s.id)) continue;
+        const all = new Set([...lib.cardsOf(s.id).flatMap((c) => picturesOf(c.doc)), ...setPictures(s)]);
+        if ((await lib.lacking(s.id)).length < all.size) names.push(s.name);
+      }
+      return names.length ? ` The pictures of ${names.join(", ")} aren’t in the cloud, and are deleted from this browser too: to keep them, save ${names.length === 1 ? "the set" : "each set"} to a file first.` : "";
+    },
     leave: async () => {
       endTuning();
       await cloud.leave();
@@ -1717,21 +1760,40 @@ async function keepSet(id: string): Promise<void> {
   const { name } = lib.set(id)!;
   if (!cloud.user) return showLogin(`To keep ${name} in the cloud, log in or create an account.`, () => run(keepSet(id)));
   await flush();
-  let large = 0;
-  for (const p of picturesIn(JSON.stringify([lib.set(id), lib.cardsOf(id).map((c) => c.doc)]))) {
-    const blob = await lib.art(p);
-    if (blob && needsShrinking(blob)) large++;
-  }
-  if (large && !(await askChoice(`Keep ${name} in the cloud?`, `${large === 1 ? "One picture is" : `${large} pictures are`} larger than the cloud takes and will be made smaller, also on your cards here. They still print as sharp as a card can be.`, [{ label: "Keep in the cloud", value: "yes", primary: true }]))) return;
+  if (!lib.set(id)!.noPictures && !(await smallerIsFine(id))) return;
   toast(`Saving ${name} to the cloud…`);
   await failing("cloud", cloud.keep(id));
   count("cloud", "keep-set");
   toast(`${name} is in the cloud`);
 }
 
-async function releaseSet(id: string): Promise<void> {
+/** Asks when pictures of a set are too large to go to the cloud as they are. */
+async function smallerIsFine(id: string): Promise<boolean> {
+  let large = 0;
+  for (const p of picturesIn(JSON.stringify([lib.set(id), lib.cardsOf(id).map((c) => c.doc)]))) {
+    const blob = await lib.art(p);
+    if (blob && needsShrinking(blob)) large++;
+  }
+  return !large || !!(await askChoice(`Keep the pictures of ${lib.set(id)!.name} in the cloud?`, `${large === 1 ? "One picture is" : `${large} pictures are`} larger than the cloud takes and will be made smaller, also on your cards here. They still print as sharp as a card can be.`, [{ label: "Keep in the cloud", value: "yes", primary: true }]));
+}
+
+/** Whether the pictures of a set are in the cloud with it. For a set that isn't there, that counts once it is. */
+async function setCloudPictures(id: string, on: boolean): Promise<void> {
   const { name } = lib.set(id)!;
-  if (!(await askChoice(`Keep ${name} on this computer only?`, "It is deleted from the cloud and from your other computers, and stays in this browser.", [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
+  await flush();
+  if (cloud.has(id)) {
+    if (on ? !(await smallerIsFine(id)) : !(await askChoice(`Take the pictures of ${name} out of the cloud?`, "They are deleted from the cloud and stay in this browser, and in others that have them already. A new picture only shows in the browser where you add it. If a browser loses its data, its pictures are gone, so save the set to a file now and then.", [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
+    toast(on ? `Saving the pictures of ${name} to the cloud…` : `Taking the pictures of ${name} out of the cloud…`);
+    await failing("cloud", cloud.setPictures(id, on));
+    toast(on ? `The pictures of ${name} are in the cloud` : `The pictures of ${name} are only in your browsers now`);
+  } else await lib.updateSet(id, { noPictures: on ? undefined : true });
+  count("cloud", on ? "pictures-on" : "pictures-off");
+  refresh();
+}
+
+async function releaseSet(id: string): Promise<void> {
+  const { name } = lib.set(id)!, away = (await lib.lacking(id)).length;
+  if (!(await askChoice(`Keep ${name} on this computer only?`, `It is deleted from the cloud and from your other computers, and stays in this browser.${away ? ` ${picturesAre(away)} here: you would have to bring ${away === 1 ? "it" : "them"} over with a set file first.` : ""}`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
   await failing("cloud", cloud.release(id));
   count("cloud", "release-set");
   toast(`${name} is on this computer only`);
@@ -1754,6 +1816,9 @@ async function downloadAll(): Promise<void> {
   const files: NamedFile[] = [];
   for (const [i, s] of there.entries()) if (lib.set(s.id)) files.push({ name: names[i]!, blob: await writeSetFile(lib, s.id) });
   await downloadFiles(files, "My sets");
+  let away = 0;
+  for (const s of there) away += (await lib.lacking(s.id)).length;
+  if (away) toast(`${picturesAre(away)} in this browser, so the files don’t have ${away === 1 ? "it" : "them"}.`, { label: "OK", on: () => {} });
 }
 
 const showAccountNow = () => {
@@ -1785,7 +1850,9 @@ async function saveSet(ask: boolean, id = setOf()): Promise<void> {
   count("file", "save-set");
   finish();
   await lib.updateSet(id, { filed: Date.now() });
-  toast(`Saved ${name} to a file`);
+  const away = await lib.lacking(id, true);
+  if (away.length) toast(`Saved ${name} to a file, but ${picturesAre(away.length)} in this browser, so the file doesn’t have ${away.length === 1 ? "it" : "them"}.`, { label: "Cloud view", on: () => run(openFirst(id).then(() => showTab("cloud"))) });
+  else toast(`Saved ${name} to a file`);
 }
 
 async function openFiles(): Promise<void> {
@@ -1817,6 +1884,8 @@ async function exportAs(ids: string[], setId = setOf(ids[0])): Promise<void> {
   const o = await askExport(scopes, ids.length ? 0 : scopes.length - 1);
   if (!o) return;
   const { format } = o, whole = scopes[o.scope]!.set, what = whole ? all : cards;
+  await flush();
+  if (!(await goOnWithout(setId, whole ? undefined : what))) return;
   count("export", format, whole ? "set" : what.length === 1 ? "card" : "cards");
   await failing("export", isImage(format) ? exportCards(what, format) : exportFiles(setId, whole, what, format));
 }
@@ -1977,12 +2046,24 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
   await flush();
   let old: Bundle | null = null, gone: TrashRecord | null = null;
   let copy = false;
-  if (lib.set(id)) {
-    const pick = await askChoice(`${lib.set(id)!.name} is already in your library`, "You can replace it with the version in this file, or keep both.", [
-      { label: "Replace", value: "replace" }, { label: "Keep both", value: "copy", primary: true },
+  const there = lib.set(id) ? undefined : cloud.elsewhere.find((s) => s.id === id);
+  if (lib.set(id) || there) {
+    const { name } = lib.set(id) ?? there!, synced = !!there || cloud.has(id);
+    // pictures that stayed in another browser: the file may be there to bring them
+    const lack = there ? [] : await lib.lacking(id, true), art = lack.length ? (await make({})).read.art : new Map<string, Blob>(), bring = lack.filter((p) => art.has(p));
+    const pick = await askChoice(there ? `${name} is in your cloud` : `${name} is already in your library`, `You can replace it with the version in this file${synced ? ", here and on all your computers" : ""}, or keep both.${bring.length ? ` Or only add ${bring.length === 1 ? "a picture that is" : `${bring.length} pictures that are`} missing here, and leave the cards as they are.` : ""}`, [
+      ...(bring.length ? [{ label: "Add pictures", value: "pictures", primary: true }] : []), { label: "Replace", value: "replace" }, { label: "Keep both", value: "copy", primary: !bring.length },
     ]);
     if (!pick) return false;
+    if (pick === "pictures") {
+      for (const p of bring) await lib.addArt(art.get(p)!);
+      channel?.postMessage("pictures");
+      picturesCame();
+      toast(`Added ${bring.length === 1 ? "1 picture" : `${bring.length} pictures`} to ${name}`);
+      return true;
+    }
     copy = pick === "copy";
+    if (there && !copy) await failing("cloud", cloud.download(id)); // then it is replaced as any other
     if (!copy) old = await lib.bundle(id);
   }
   const { read, missing } = await make({ asCopy: copy, ...(old ? { old: lib } : {}) });
@@ -1994,37 +2075,46 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
     histories.clear();
     gone = await lib.trashSet(id);
   };
-  const { folder } = lib.set(id) ?? {};
-  if (old && folder) read.bundle.sets[0]!.folder = folder;
+  // where a set is kept isn't in the file
+  const { folder, noPictures } = lib.set(id) ?? {};
+  if (old) Object.assign(read.bundle.sets[0]!, folder && { folder }, noPictures && { noPictures });
   const settle = async () => { if (gone) await lib.forget([gone.id]); };
-  try {
-    await importSet(lib, read, old ? leave : undefined);
-  } catch (e) {
-    if (old && !openId) {
-      await lib.addBundle(old); // the set as it was
-      await settle();
-      await openFirst(id);
+  const waiting = setTimeout(() => toast("Waiting for the cloud to finish saving…"), 1500);
+  await cloud.still(async () => {
+    clearTimeout(waiting);
+    try {
+      await importSet(lib, read, old ? leave : undefined);
+    } catch (e) {
+      if (old && !openId) {
+        await lib.addBundle(old); // the set as it was
+        await settle();
+        await openFirst(id);
+      }
+      throw e;
     }
-    throw e;
-  }
+  });
   count("file", "open-set");
   const set = read.bundle.sets[0]!;
   if (handle && !copy) await remember(lib.store, set.id, handle);
   await openFirst(set.id);
+  const away = (await lib.lacking(set.id)).length;
   if (!old) {
     if (missing.length) toastLost(set.name, missing);
+    else if (away) toast(`Opened ${set.name}, but ${picturesAre(away)} in the file or in this browser.`, { label: "OK", on: () => {} });
     else toast(`Opened ${set.name}`);
     return true;
   }
   const before = old;
-  toast(`Replaced ${set.name}`, {
+  toast(`Replaced ${set.name}${away ? `, but ${picturesAre(away)} in the file or in this browser` : ""}`, {
     label: "Undo", on: () => run((async () => {
       endTuning();
       await flush(); // another set may be open by now
       openId = "";
       histories.clear();
-      await lib.deleteSet(id);
-      await lib.addBundle(before);
+      await cloud.still(async () => {
+        await lib.deleteSet(id);
+        await lib.addBundle(before);
+      });
       await settle();
       await openFirst(id);
     })()),
@@ -2034,7 +2124,56 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
 
 // --- the panes -------------------------------------------------------------------------------------------
 
-const stylePage = new StylePage(), printPage = new PrintPage();
+const stylePage = new StylePage(), printPage = new PrintPage(), cloudPage = new CloudPage();
+
+/** Goes up when pictures arrive. */
+let picturesSeen = 0;
+/** What the Cloud view shows was looked up for this state of the set (`key`). */
+let cloudFacts: { key: string; setId: string; pictures: PictureRow[]; storage: SetStorage | null } | null = null, cloudAsked = "";
+
+async function lookUpCloud(key: string, set: SetRecord): Promise<void> {
+  const uses = new Map<string, { names: string[]; card?: string }>();
+  const add = (id: string | undefined, name: string, card?: string) => {
+    if (!id) return;
+    const u = uses.get(id) ?? uses.set(id, { names: [] }).get(id)!;
+    if (!u.names.includes(name)) u.names.push(name);
+    if (card) u.card ??= card;
+  };
+  for (const i of set.icons ?? []) add(i.id, `Set icon ${i.name}`);
+  for (const x of set.symbols ?? []) add(x.id, `Symbol ${x.name}`);
+  add(set.backs?.portrait, "Back of the cards");
+  add(set.backs?.landscape, "Back of landscapes");
+  for (const p of setPictures(set)) if (!uses.has(p)) add(p, "Set icon");
+  const own = new Set(uses.keys()); // the cards show those too
+  for (const c of lib.cardsOf(set.id)) for (const p of picturesOf(c.doc)) if (!own.has(p)) add(p, cardName(c.doc), c.id);
+  const storage = cloud.user && cloud.has(set.id) ? await cloud.storage(set.id).catch(() => null) : null;
+  const there = new Map(storage?.pictures.map((p) => [p.id, p.bytes]));
+  const pictures: PictureRow[] = [];
+  for (const [id, { names, card }] of uses) {
+    const blob = await lib.art(id);
+    pictures.push({ id, uses: names, ...(card ? { card } : {}), bytes: there.get(id) ?? blob?.size ?? 0, here: !!blob, there: there.has(id) });
+  }
+  if (cloudAsked !== key) return; // it has changed since
+  cloudFacts = { key, setId: set.id, pictures, storage };
+  refresh();
+}
+
+function showCloudPage(set: SetRecord, cards: CardRecord[]): void {
+  const inCloud = cloud.has(set.id), state = cloud.stateOf(set.id);
+  const key = JSON.stringify([set.id, set.modified, !!set.noPictures, cards.length, Math.max(0, ...cards.map((c) => c.modified)), inCloud, state === "saved", cloud.user?.id, picturesSeen]);
+  if (cloudAsked !== key) {
+    cloudAsked = key;
+    run(lookUpCloud(key, set));
+  }
+  const facts = cloudFacts?.setId === set.id ? cloudFacts : null;
+  cloudPage.show({
+    name: set.name, state: !inCloud ? "local" : cloud.user ? "cloud" : "login", loggedIn: !!cloud.user, saved: saveText(set.id).text.replace("…", ""), withPictures: !set.noPictures,
+    pictures: facts?.pictures ?? null, storage: inCloud ? facts?.storage ?? null : null,
+  }, {
+    picture: pictureUrl, keep: () => run(keepSet(set.id)), release: () => run(releaseSet(set.id)), logIn: () => showLogin(), setPictures: (on) => run(setCloudPictures(set.id, on)),
+    openFile: () => run(openFiles()), openCard: (id) => run(editCard(id)),
+  });
+}
 
 /** The view of the set that is on show, and the pane beside it. */
 function showSetPage(set: SetRecord): void {
@@ -2077,6 +2216,9 @@ function showSetPage(set: SetRecord): void {
         else d.copies = n;
       }).then(refresh)),
     });
+  } else if (tab === "cloud") {
+    overview.note = "";
+    showCloudPage(set, cards);
   }
   overview.show(set.id, cards);
   if (tuner) return;
@@ -2126,7 +2268,7 @@ function refresh(): void {
     if (tuner && editor.active) endTuning(); // a part of the card was chosen: the pane and undo are the card's again
     const setId = setOf();
     const steps = editor.steps();
-    sidebar.show({ setName: lib.set(setId)?.name ?? "", inCloud: !cloudOn() || detached ? null : cloud.has(setId), cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null });
+    sidebar.show({ setName: lib.set(setId)?.name ?? "", inCloud: !cloudOn() || detached ? null : !cloud.has(setId) ? "nothing" : lib.set(setId)?.noPictures ? "cards" : "all", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null });
     const all = overview.isOpen;
     if (all) showSetPage(lib.set(setId)!);
     else views.show(rulesOpen ? "rules" : "card");
@@ -2140,7 +2282,7 @@ function refresh(): void {
       colors: lib.set(setId)?.colors ?? [], style: styleOf(), tuneColor,
       ...pileOf(openId), backSrc: detached ? "" : backSrc(openId), shadowBack: !detached && backKind(openId) === "shadow", showSides: () => run(showSides(openId)), backMenu: (at) => backMenu(openId, at),
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
-      art: shownArt,
+      art: shownArt, artAway: !detached && !!awayArt && editor.doc.art?.id === awayArt,
       redraw: refresh,
       newColor: (slot, from) => {
         pane.reset(); // the menu shows the color in use again
@@ -2160,6 +2302,7 @@ function refresh(): void {
     $("saved").title = title;
     $("saved").classList.toggle("warn", warn);
     const on = cloudOn();
+    views.cloud(on);
     $("account").hidden = !on;
     $("account").textContent = cloud.user?.name ?? "Log in";
     $("account").title = cloud.user ? "Your account" : "Log in to keep sets in the cloud";
@@ -2282,7 +2425,7 @@ async function openLibrary(): Promise<void> {
   makeCloud();
   await lib.load();
   // the same library in another tab: show what it saved
-  channel?.addEventListener("message", (e) => run(e.data === "account" ? cloud.enter().then(() => cloud.sync()) : syncTabs()));
+  channel?.addEventListener("message", (e) => run(e.data === "account" ? cloud.enter().then(() => cloud.sync()) : e.data === "pictures" ? Promise.resolve(picturesCame()) : syncTabs()));
   if (!lib.sets.length) {
     const set = await lib.addSet("My cards");
     let doc: EditorDoc | null = null;
@@ -2368,7 +2511,7 @@ async function init(): Promise<void> {
     onStep,
     pickArt,
     pasteArt,
-    hasArt: () => !!(devArt ?? editor.doc.art),
+    hasArt: () => !!(devArt ?? editor.doc.art), artAway: () => !devArt && !!awayArt && editor.doc.art?.id === awayArt,
     menu: (at) => openMenu(at, "part", cardPartMenu(editor, menuActions())),
   });
   viewport = new Viewport(stage, canvas, () => !!editor.st, () => {
@@ -2382,7 +2525,7 @@ async function init(): Promise<void> {
   sidebar = new Sidebar($("sidebar"), {
     setMenu,
     newCard: () => run(newCard()),
-    keep: () => run(keepSet(setOf())),
+    keep: () => run(keepSet(setOf())), showCloud: () => run(showTab("cloud")),
     listMenu,
     openCard: (id) => run(editCard(id)),
     setActions: (at) => openMenu(at, "set", setItems(setOf())),
@@ -2403,7 +2546,7 @@ async function init(): Promise<void> {
 
   rules = new RulesPage($("rules"), editor, { picture: symbolPicture, pickSymbol: () => pickSymbol(rules, menuActions()) });
   views = new Views($("views"), showView);
-  overview = new Overview($("overview"), $("views"), { style: stylePage.el, print: printPage.el }, {
+  overview = new Overview($("overview"), $("views"), { style: stylePage.el, print: printPage.el, cloud: cloudPage.el }, {
     open: (id) => run(editCard(id)),
     close: () => showView("card"),
     menu: cardMenu, listMenu,

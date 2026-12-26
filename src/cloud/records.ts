@@ -9,6 +9,8 @@ export interface CloudSet extends SetParts {
   created: number;
   /** Card ids. A card that is missing here comes last. */
   order: string[];
+  /** Its pictures stay in the browsers they are in. */
+  noPictures?: true;
 }
 
 export interface CloudCard {
@@ -30,6 +32,7 @@ export function cleanCloudSet(v: unknown): CloudSet | null {
     name: typeof v.name === "string" && v.name ? v.name.slice(0, 200) : "Untitled set", created: time(v.created),
     ...cleanSetParts(v, (id) => PICTURE.test(id)),
     order: [...new Set((Array.isArray(v.order) ? v.order : []).filter(isId))],
+    ...(v.noPictures === true ? { noPictures: true as const } : {}),
   };
 }
 
