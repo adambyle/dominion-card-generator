@@ -133,7 +133,7 @@ The room is a small Worker of its own, deployed by the same workflow *before* th
 A link **Support** at the bottom left of the middle, with About, GitHub and Disclosure (`#links` in `index.html`). It opens a small window that says
 openly what the server costs this month and how much of it users have paid. It needs a server, but no accounts: everyone sees the same numbers.
 
-- The window: a sentence with the cost and what was contributed (`supportText`), a bar, that the money goes only toward the server, which the owner's other projects use too, and one button, **Contribute**, to the owner's page at Buy Me a Coffee. Card data never touches this site.
+- The window: the cost, a bar, "$0.00 covered this month." with thanks once it is more than that (`supportText`), that the money goes only toward the server, which the owner's other projects use too, and one button, **Contribute**, to the owner's page at Buy Me a Coffee. Card data never touches this site.
 - It never opens by itself, and nothing in the app depends on having paid. No names of contributors are shown or stored.
 - **The link shows only while the month's cost is above $0** (decided). The app asks `GET /api/support` once after it has started. The link is hidden in `index.html`, so it never appears and vanishes again. The window asks again when it is opened, and says so when there is no answer.
 
