@@ -9,5 +9,8 @@ decisions) and read the page for the area you are working on.
   and stays untracked.
 - `../dominion-randomizer` supplies card data. Never edit it from here.
 - Text layout and card templates are final. The editor is a prototype.
+- Every feature change: make sure that collaboration (sets that others edit, undo, syncing), the save
+  formats (`docs/card-files.md`, cloud records, older files and databases) and the MCP server are still
+  correct, with tests for what the change touches.
 - Checks: `npm test`, `npm run typecheck`; for drawing changes, the dashboard (`docs/dev-tools.md`).
   Start the dev server from `.claude/launch.json` ("dev", port 5180).
