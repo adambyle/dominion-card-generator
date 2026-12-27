@@ -8,6 +8,11 @@ const api = makeApi(), main = document.getElementById("main")!;
 const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${(n / 1e6).toFixed(1)} MB`);
 const day = (t: number) => new Date(t).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
 const DAY = 86_400_000;
+/** The server notes the use of an account once a day, so this can be a day behind. */
+const ago = (t: number) => {
+  const n = Math.floor((Date.now() - t) / DAY);
+  return n < 2 ? "in the last 2 days" : `${n} days ago`;
+};
 
 interface Overview {
   settings: { bytes: number; signups: number; uploads: number; shares: number; usage: number };
@@ -57,15 +62,19 @@ async function draw(): Promise<void> {
   };
   const today = Math.floor(Date.now() / DAY), days = Array.from({ length: 30 }, (_, i) => today - 29 + i).map((d) => ({ d, n: o.days.find((x) => x.day === d)?.n ?? 0 })), most = Math.max(1, ...days.map((x) => x.n));
   const search = h("input", { type: "search", placeholder: "Username or email" }), users = h("div", {});
+  const idle = h("select", {}, ...([["0", "All accounts"], ["30", "Not used for 30 days"], ["90", "Not used for 90 days"], ["180", "Not used for 6 months"], ["365", "Not used for a year"]] as const).map(([value, label]) => h("option", { value }, label)));
+  idle.setAttribute("aria-label", "By last use");
+  const find = () => void drawUsers(users, search.value, idle.value).catch(fail);
   search.setAttribute("aria-label", "Find a user");
-  search.addEventListener("change", () => void drawUsers(users, search.value).catch(fail));
+  search.addEventListener("change", find);
+  idle.addEventListener("change", find);
   used ??= usagePart(api); // kept when a switch draws the rest again
   main.replaceChildren(
     used, h("h2", {}, "Storage and accounts"),
     h("div", { className: "facts" }, full("Pictures", o.settings.bytes, o.limits.pictures), full("Database", o.database, o.limits.database),
       fact("Accounts", String(o.users.n), `${o.users.active ?? 0} used in 30 days, ${o.users.suspended ?? 0} suspended`), fact("Sets", String(o.sets.n), `${o.sets.cards} cards`)),
     h("p", { className: "muted" }, "At these limits the server refuses new pictures and cards. Requests and database rows of today are in Cloudflare’s dashboard."),
-    h("h2", {}, "Switches"), setting("signups", "New accounts can be made"), setting("uploads", "New sets and pictures can be uploaded"), setting("shares", "Links to sets can be made and opened"), setting("usage", "Usage is counted"),
+    h("h2", {}, "Switches"), setting("signups", "New accounts can be made"), setting("uploads", "New sets and pictures can be uploaded"), setting("shares", "Sets can be shared, by link and with people"), setting("usage", "Usage is counted"),
     h("h2", {}, "New accounts in the last 30 days"),
     h("div", { className: "days" }, ...days.map(({ d, n }) => {
       const bar = h("i", { title: `${day(d * DAY + DAY / 2)}: ${n}` });
@@ -73,16 +82,17 @@ async function draw(): Promise<void> {
       return bar;
     })),
     h("p", { className: "muted" }, `${days.reduce((a, x) => a + x.n, 0)} in all, at most ${Math.max(...days.map((x) => x.n))} a day`),
-    h("h2", {}, "Users"), search, users,
+    h("h2", {}, "Users"), h("div", { className: "find" }, search, idle), users,
     h("h2", {}, "Log"), table(["Time", "User", "What", "Detail"], o.events.map((e) => [new Date(e.time).toLocaleString(), e.name ?? "", e.what, e.detail])));
-  await drawUsers(users, "");
+  await drawUsers(users, "", "0");
 }
 
-async function drawUsers(into: HTMLElement, q: string): Promise<void> {
-  const { users } = await api.call<{ users: UserRow[] }>("GET", `admin/users?q=${encodeURIComponent(q)}`);
-  const act = (u: UserRow, what: string, more: object = {}) => void api.call("POST", `admin/users/${u.id}`, { do: what, ...more }).catch(fail).then(() => drawUsers(into, q)).catch(fail);
-  into.replaceChildren(table(["User", "Email", "Joined", "Last used", "Sets", "Storage", "Limit", ""], users.map((u) => [
-    h("span", { className: u.status === "active" ? "" : "bad" }, u.name + (u.role === "admin" ? " (admin)" : u.status === "active" ? "" : ` (${u.status})`)), u.email ?? "", day(u.created), day(u.seen), String(u.sets), mb(u.bytes), mb(u.quota) + (u.ownQuota === null ? "" : " *"),
+async function drawUsers(into: HTMLElement, q: string, idle: string): Promise<void> {
+  const { users, found } = await api.call<{ users: UserRow[]; found: number }>("GET", `admin/users?q=${encodeURIComponent(q)}&idle=${idle}`);
+  const act = (u: UserRow, what: string, more: object = {}) => void api.call("POST", `admin/users/${u.id}`, { do: what, ...more }).catch(fail).then(() => drawUsers(into, q, idle)).catch(fail);
+  const one = found === 1 ? "1 account" : `${found} accounts`;
+  into.replaceChildren(h("p", { className: "muted" }, `${one}${found > users.length ? `, the first ${users.length} shown` : ""}, ${idle === "0" ? "the largest first" : "the longest unused first"}`), table(["User", "Email", "Joined", "Last used", "Sets", "Storage", "Limit", ""], users.map((u) => [
+    h("span", { className: u.status === "active" ? "" : "bad" }, u.name + (u.role === "admin" ? " (admin)" : u.status === "active" ? "" : ` (${u.status})`)), u.email ?? "", day(u.created), h("span", { title: day(u.seen) }, ago(u.seen)), String(u.sets), mb(u.bytes), mb(u.quota) + (u.ownQuota === null ? "" : " *"),
     h("span", {},
       h("button", { onclick: () => {
         const v = prompt(`Storage for ${u.name}, in MB. Leave it empty for the usual limit.`, String(u.quota / 1e6));

@@ -73,6 +73,8 @@ export interface CloudHooks {
 
 const BATCH = 20, BATCH_SIZE = 150_000; // the free plan gives the server 10 ms for a request
 const WAIT = 10_000, WAIT_LONGEST = 60_000, RETRY = 60_000, RETRY_LATE = 600_000;
+/** The server cuts off a request that takes too long, which mostly works the next time. After so many in a row it is something else. */
+const SOON = 5;
 /** How long the versions of a card stay that was deleted elsewhere: when it was moved, it comes back in another set, maybe much later. */
 const ORPHANED = 7 * 86_400_000;
 const GONE = "";
@@ -164,6 +166,8 @@ export class Cloud {
   sets: CloudEntry[] = [];
   /** Why the last try failed. */
   problem: CloudError | null = null;
+  /** How often in a row the server failed without saying why. */
+  private errors = 0;
   private known = new Map<string, Known>();
   private busy = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -331,13 +335,14 @@ export class Cloud {
         return f();
       });
       this.problem = null;
+      this.errors = 0;
       return r;
     } catch (e) {
       const p = e instanceof CloudError ? e : new CloudError("error", e instanceof Error ? e.message : String(e));
       if (!(e instanceof CloudError)) console.error(e);
       this.problem = p;
       if (p.code === "login" && this.about && !this.about.off) this.about.user = null;
-      else this.later(p.code === "offline" || p.code === "busy" ? RETRY : RETRY_LATE);
+      else this.later(p.code === "offline" || p.code === "busy" || (p.code === "error" && ++this.errors <= SOON) ? RETRY : RETRY_LATE);
       throw p;
     } finally {
       this.busy--;

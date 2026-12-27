@@ -341,6 +341,24 @@ describe("the admin page", () => {
     expect((await a.call("POST", "admin/users/x", { do: "delete" })).code).toBe("admin");
   });
 
+  it("finds the accounts that aren't used", async () => {
+    const s = testServer(), a = await testUser(s, "Ada"), day = 86_400_000;
+    s.db.sql.exec("UPDATE users SET role = 'admin'");
+    for (const [i, days] of [10, 400, 100].entries()) {
+      await testUser(s, `User${i}`, `${i}.1.1.1`);
+      s.db.sql.exec(`UPDATE users SET seen = ${s.now - days * day} WHERE name = 'User${i}'`);
+    }
+    const find = async (q: string) => {
+      const r = await a.call<{ found: number; users: { name: string }[] }>("GET", `admin/users?${q}`);
+      return [r.found, ...r.users.map((u) => u.name)];
+    };
+    expect((await find(""))[0]).toBe(4);
+    expect(await find("idle=90")).toEqual([2, "User1", "User2"]); // the longest unused first
+    expect(await find("idle=90&q=user2")).toEqual([1, "User2"]);
+    expect(await find("idle=500")).toEqual([0]);
+    expect((await find("idle=x"))[0]).toBe(4);
+  });
+
   it("shows totals, changes and suspends users, and logs it", async () => {
     const s = testServer(), a = await testUser(s, "Ada"), b = await testUser(s, "Bob");
     s.db.sql.exec("UPDATE users SET role = 'admin' WHERE name = 'Ada'");

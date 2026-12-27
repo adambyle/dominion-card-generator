@@ -36,12 +36,15 @@ export async function usageDays(c: Context): Promise<Response> {
   return json(await daysWith(c, c.url.searchParams));
 }
 
+/** By name or address, the largest first; with `idle`, only those not used for so many days, the longest unused first. */
 export async function findUsers(c: Context): Promise<Response> {
   admin(c);
-  const q = (c.url.searchParams.get("q") ?? "").toLowerCase().slice(0, 60);
+  const q = (c.url.searchParams.get("q") ?? "").toLowerCase().slice(0, 60), idle = Math.max(0, Number(c.url.searchParams.get("idle")) || 0);
   const { results } = await c.db.prepare(`SELECT u.*, (SELECT COALESCE(SUM(bytes), 0) FROM pictures WHERE owner = u.id) + (SELECT COALESCE(SUM(bytes), 0) FROM sets WHERE owner = u.id) AS bytes,
-    (SELECT COUNT(*) FROM sets WHERE owner = u.id AND deleted IS NULL) AS sets FROM users u WHERE ?1 = '' OR instr(name_key, ?1) OR instr(LOWER(COALESCE(email, '')), ?1) ORDER BY bytes DESC LIMIT 100`).bind(q).all<User & { bytes: number; sets: number; seen: number }>();
-  return json({ users: results.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, status: u.status, created: u.created, seen: u.seen, bytes: u.bytes, sets: u.sets, quota: quotaOf(u), ownQuota: u.quota })) });
+    (SELECT COUNT(*) FROM sets WHERE owner = u.id AND deleted IS NULL) AS sets, COUNT(*) OVER () AS found
+    FROM users u WHERE (?1 = '' OR instr(name_key, ?1) OR instr(LOWER(COALESCE(email, '')), ?1)) AND u.seen <= ?2 ORDER BY ${idle ? "u.seen" : "bytes DESC"} LIMIT 100`)
+    .bind(q, c.now - idle * DAY).all<User & { bytes: number; sets: number; seen: number; found: number }>();
+  return json({ found: results[0]?.found ?? 0, users: results.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, status: u.status, created: u.created, seen: u.seen, bytes: u.bytes, sets: u.sets, quota: quotaOf(u), ownQuota: u.quota })) });
 }
 
 export async function changeUser(c: Context, id: string): Promise<Response> {

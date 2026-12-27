@@ -13,7 +13,7 @@ How the server works is in [server.md](server.md), the statistics are in [teleme
 | [E](#e-email) | Email addresses for forgotten passwords | **Done**, except the check in step 6 |
 | [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
 
-**It starts on the free plan** (decided). Moving up is part D: a purchase and one variable, no code and no moving of data.
+**It started on the free plan**, and the account moved to Workers Paid on 2026-12-27 (part D): a purchase and one variable, no code and no moving of data.
 
 **The setting `SECRET` is what opens accounts.** Without it the app shows no trace of them, whatever else is set. So leave it for the last step of part C.
 
@@ -109,8 +109,8 @@ Until then the site goes on: what can't be saved to the cloud stays in the brows
 **What it costs**: Workers Paid is at least $5 a month for the whole Cloudflare account, used or not. Included each month are 10 million requests, 30 million ms of processor time, 50 million written rows and 5 GB of database;
 what is over is billed by itself. At the ceilings below, storage adds about $0.75 a month (40 GB in R2), if nothing else in the account uses the included amounts. Prices: [Workers and D1](https://developers.cloudflare.com/workers/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/).
 
-1. Dashboard → **Workers & Pages** → **Plans** → Workers Paid. The daily limits end, typically within minutes.
-2. Save the variable `PLAN` with the value `paid`, and deploy. It raises the server's ceilings from 8 to 50 GB of pictures and from 450 MB to 5 GB of database (`CEILINGS` in `server/db.ts`). Never set it on the free plan: the database would then fail at 500 MB instead of saying that the cloud is full.
+1. (Done) Dashboard → **Workers & Pages** → **Plans** → Workers Paid. The daily limits end, typically within minutes.
+2. Save the variable `PLAN` with the value `paid`, and deploy. Deploying is needed for the processor time too: what was uploaded on the free plan keeps its 10 ms. It raises the server's ceilings from 8 to 50 GB of pictures and from 450 MB to 5 GB of database (`CEILINGS` in `server/db.ts`). Never set it on the free plan: the database would then fail at 500 MB instead of saying that the cloud is full.
 3. Optional: **Billing** → **Spend limits** → a limit for Workers. When it is reached, *all* Workers of the account stop. It covers requests and processor time only; for storage, the ceilings are what stops the costs.
 4. *Check*: `/admin` shows the new limits.
 

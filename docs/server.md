@@ -57,9 +57,22 @@ The server has no dependencies. It makes its tables on first use (`server/db.ts`
 existing database too, at the first request after a deploy: `prepareTables` asks for the newest column, and runs both lists when it is missing. That question has to name what was added last.
 Without `DB`, `PICTURES` and `SECRET`, `/api/me` answers `{"off":true}` and the app hides everything about accounts.
 
-**It starts on the free plan**: 100,000 requests and 100,000 written rows a day, 10 ms of processor time for each request, 500 MB for a database, 10 GB in R2. The daily ones are shared by
+**The account is on Workers Paid** since 2026-12-27; the server was made to fit the free plan and still does: 100,000 requests and 100,000 written rows a day, 10 ms of processor time for each request, 500 MB for a database, 10 GB in R2. The daily ones are shared by
 everything in the Cloudflare account. R2 bills what is over instead of refusing it, so the server stops at 8 GB. With the variable `PLAN` = `paid` its ceilings are those for Workers Paid ([moving up](setup.md#d-moving-to-the-paid-plan)). Saves go in parts of up to 20 cards or 150 KB
-to stay within the 10 ms. Measured on the first evening, over 136 requests: half took under 2.1 ms, the slowest hundredth 12.3 ms, and none failed. Not measured yet: a set with many cards.
+to stay within the 10 ms ([processor time](#processor-time)).
+
+### Processor time
+
+Measured on the live server, 1,129 requests on 2026-12-26 and 27: half took under 3 ms, but the slowest hundredth 62 ms on the first day and 14 ms on the second, the slowest of all 113 ms. **None was stopped**: Cloudflare lets a Worker
+go over now and then, and stops it when that is frequent. Which requests are the slow ones isn't known: Cloudflare doesn't tell by address. That was on the free plan, with 10 ms. Workers Paid allows 30 seconds, for what is deployed after the purchase.
+
+What happens when a request is stopped (error 1102, a page without our JSON):
+
+| | |
+|---|---|
+| Saving | Nothing is lost: the change is in the browser, and is sent again after a minute, five times, then every 10 minutes (`SOON` in `sync.ts`). Parts that did arrive are recognized |
+| Logging in, sharing, settings | The user sees that it failed, and tries again |
+| An email being sent | It may be missing, without a word. To confirm an address or a password it can be asked for again; a notice about sharing isn't repeated, but the set is in the list |
 
 ### How many users that is
 
@@ -147,7 +160,7 @@ Always optional, and used for two things: a new password when the old one is for
 
 ## Admin page
 
-`/admin`: the [usage dashboard](telemetry.md#the-dashboard), storage and database against their limits, accounts, sets, sign-ups by day, users (limit, log out, suspend, delete), switches for new accounts, uploads, links to sets and counting usage, and the log (90 days). It can't open sets. Requests and written rows of the day are
+`/admin`: the [usage dashboard](telemetry.md#the-dashboard), storage and database against their limits, accounts, sets, sign-ups by day, users (last use, to a day; a filter for those not used for 30 days up to a year; limit, log out, suspend, delete), switches for new accounts, uploads, links to sets and counting usage, and the log (90 days). It can't open sets. Requests and written rows of the day are
 in Cloudflare's dashboard. The role is given in the database:
 
 ```
@@ -164,4 +177,4 @@ that they agree and that no text is lost; `STRESS=300 FROM=1000 npx vitest run s
 
 The owner's steps are in [setup.md](setup.md), in parts: the database first, then the usage statistics, accounts last. Accounts open when `SECRET` is set. Without it `/api/me` says `{"off":true}`, even with a database, and the app shows no trace of accounts: removing it and deploying closes them and deletes nothing. The same value must come back later. To stop only new accounts, use the switch on `/admin`.
 
-Not built: deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.
+Decided against: deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.

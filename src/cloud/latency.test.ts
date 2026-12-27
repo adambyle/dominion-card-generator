@@ -22,6 +22,8 @@ interface Net {
   before?: (method: string, path: string) => Promise<void> | void;
   /** The server did it, and the answer is lost. */
   lose?: (method: string, path: string) => boolean;
+  /** Cloudflare stops the server for taking too long, and answers with a page of its own. */
+  cut?: (method: string, path: string) => boolean;
 }
 async function computer(b: Pick<Browser, "fetch">, net: Net = {}) {
   const inner = memoryStore(), store: typeof inner = { all: async (n) => structuredClone(await inner.all(n)) as never, get: inner.get, has: inner.has, write: async (w) => inner.write({ ...w, put: w.put?.map(([n, r]) => [n, n === "blobs" ? r : structuredClone(r)]) }) };
@@ -30,6 +32,7 @@ async function computer(b: Pick<Browser, "fetch">, net: Net = {}) {
   const api = makeApi(async (p, i) => {
     const method = i?.method ?? "GET";
     await net.before?.(method, p);
+    if (net.cut?.(method, p)) return new Response("<h1>Error 1102</h1>", { status: 503, headers: { "content-type": "text/html" } });
     const r = await b.fetch(p, i);
     if (net.lose?.(method, p)) throw new TypeError("the connection broke");
     return r;
@@ -296,4 +299,35 @@ it("a picture that made room for another goes to the cloud again when its card g
     s.now += 2 * 3_600_000;
   }
   expect(s.db.sql.prepare("SELECT hash FROM pictures").all().map((x) => x.hash)).toContain(first);
+});
+
+it("a save that the server is stopped in is sent again a minute later, and seldom when that goes on", async () => {
+  const b = await testUser(s, "Ada"), one = await computer(b), { id } = await one.lib.addSet("Court"), a = await one.lib.addCard(id, doc("A"));
+  await one.cloud.keep(id);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const minutes = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      do await new Promise((r) => setImmediate(r)); while (one.cloud.stateOf(id) === "saving"); // a try that has begun takes real time
+    }
+  };
+  try {
+    await one.lib.saveDoc(a.id, doc("B"));
+    let tries = 0;
+    one.net.cut = (m, p) => saves(m, p) && ++tries === 1;
+    await one.cloud.sync(false);
+    expect([tries, one.cloud.stateOf(id)]).toEqual([1, "waiting"]);
+    await minutes(1);
+    expect([tries, one.cloud.stateOf(id)]).toEqual([2, "saved"]);
+    await one.lib.saveDoc(a.id, doc("C"));
+    tries = 0;
+    one.net.cut = (m, p) => saves(m, p) && ++tries > 0;
+    await one.cloud.sync(false);
+    await minutes(5);
+    expect(tries).toBe(6);
+    await minutes(30);
+    expect(tries).toBe(9); // every 10 minutes from here
+  } finally {
+    vi.useRealTimers();
+  }
 });
