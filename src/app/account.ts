@@ -54,9 +54,13 @@ interface Field {
   /** The key of the value. Not the name in the page, by which Firefox offers what was typed on any other site. */
   name: string;
   label: string;
-  type?: "text" | "password";
+  type?: "text" | "password" | "email";
   autocomplete?: string;
   value?: string;
+  /** May stay empty. */
+  optional?: boolean;
+  /** A line below it. */
+  hint?: string;
   /** Not shown: tells a password manager whose password it is. */
   hidden?: boolean;
 }
@@ -85,11 +89,11 @@ function showForm(first: FormStep, closed?: () => void): { go(step: FormStep): v
     error.setAttribute("role", "alert");
     const start = step.fields.findIndex((f) => !f.hidden), boxes: Record<string, HTMLInputElement> = {};
     const inputs = step.fields.map((f, i) => {
-      const input = boxes[f.name] = h("input", { type: f.type ?? "text", name: `dominion-generator-${f.name}`, value: f.value ?? "", required: true, maxLength: 200, autofocus: i === start, spellcheck: false });
+      const input = boxes[f.name] = h("input", { type: f.type ?? "text", name: `dominion-generator-${f.name}`, value: f.value ?? "", required: !f.optional, maxLength: 254, autofocus: i === start, spellcheck: false });
       input.setAttribute("autocomplete", f.autocomplete ?? "off");
       input.setAttribute("autocapitalize", "off");
       if (f.hidden) [input.readOnly, input.tabIndex] = [true, -1];
-      const label = h("label", { className: f.hidden ? "unseen" : "" }, h("span", {}, f.label), input);
+      const label = h("label", { className: f.hidden ? "unseen" : "" }, h("span", {}, f.label), input, f.hint ? h("span", { className: "note" }, f.hint) : null);
       if (f.hidden) label.setAttribute("aria-hidden", "true");
       return label;
     });
@@ -142,23 +146,33 @@ const link = (text: string, on: () => void) => h("button", { className: "link", 
 const NAME: Field = { name: "name", label: "Username", autocomplete: "username" };
 const NEW: Field[] = [{ name: "password", label: "New password", type: "password", autocomplete: "new-password" }, { name: "again", label: "New password again", type: "password", autocomplete: "new-password" }];
 
+const EMAIL: Field = { name: "email", label: "Email (optional)", type: "email", autocomplete: "email", optional: true, hint: "Only used to let you back in if you forget your password." };
+interface Joined {
+  recovery: string;
+  mail?: boolean;
+}
+
 function checkNew(password: string, again: string, name: string): void {
   const problem = passwordProblem(password, name) ?? (password !== again ? "The two passwords aren't the same." : null);
   if (problem) throw new Error(problem);
 }
 
-/** The recovery code is shown this once. */
-function recoveryStep(code: string, done: string): FormStep {
+/** The recovery code is shown this once. `email`: what became of the address of a new account. */
+function recoveryStep(code: string, done: string, email = ""): FormStep {
   return {
     title: "Your recovery code",
     before: [
-      h("p", {}, "Write this down or keep it with your passwords. It is the only way back into your account if you forget your password, and it isn’t shown again."),
+      h("p", {}, "Write this down or keep it with your passwords. With it you can set a new password if you forget yours. It isn’t shown again."),
+      email ? h("p", {}, email) : null,
       h("output", { className: "code" }, code),
       h("button", { onclick: () => void navigator.clipboard.writeText(code).then(() => toast("Copied the code"), () => toast("Select the code and copy it")) }, "Copy the code"),
     ],
     fields: [], button: "I’ve kept it", send: async () => toast(done),
   };
 }
+
+const mailed = (r: Joined, email: string): string =>
+  r.mail === undefined ? "" : r.mail ? `We sent a link to ${email}. Open it to confirm the address.` : `The email to ${email} couldn’t be sent. You can try again in your account.`;
 
 const benefits = (): Child[] => [
   h("p", {}, "An account is free and optional. Everything else works without one. With it you can keep sets in the cloud:"),
@@ -167,13 +181,13 @@ const benefits = (): Child[] => [
 
 /** `why`: what the user wanted to do that needs an account. `then`: runs when the window has closed and they are logged in. */
 export function showLogin(why = "", then?: (joined: boolean) => void): void {
-  const a = act!, { google } = a.about();
+  const a = act!, { google, mail } = a.about();
   let entered: "login" | "signup" | null = null;
   const google1 = google ? [h("button", { className: "wide", onclick: () => (location.href = "/api/google/start") }, "Continue with Google")] : [];
   const said = why ? [h("p", {}, why)] : [];
   const logIn = (): FormStep => ({
     title: "Log in", before: [...said, ...benefits(), ...google1], fields: [NAME, { name: "password", label: "Password", type: "password", autocomplete: "current-password" }], button: "Log in",
-    after: [h("p", { className: "links" }, link("Forgot your password?", () => form.go(recover()))), h("div", { className: "join" }, h("span", {}, "New here?"), h("button", { onclick: () => form.go(signUp()) }, "Create an account"))],
+    after: [h("p", { className: "links" }, link("Forgot your password?", () => form.go(mail ? forgot() : recover()))), h("div", { className: "join" }, h("span", {}, "New here?"), h("button", { onclick: () => form.go(signUp()) }, "Create an account"))],
     send: async ({ name = "", password = "" }, human) => {
       await a.api.call("POST", "login", { name: name.trim(), key: await passwordKey(name.trim(), password), human: await human() });
       count("cloud", "login");
@@ -184,17 +198,30 @@ export function showLogin(why = "", then?: (joined: boolean) => void): void {
   const signUp = (): FormStep => ({
     title: "Create an account",
     before: [...benefits(), ...google1],
-    fields: [NAME, { ...NEW[0]!, label: "Password" }, { ...NEW[1]!, label: "Password again" }], human: true, button: "Create account",
+    fields: [NAME, { ...NEW[0]!, label: "Password" }, { ...NEW[1]!, label: "Password again" }, ...(mail ? [EMAIL] : [])], human: true, button: "Create account",
     after: [h("p", { className: "links" }, link("I have an account", () => form.go(logIn())), h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"))],
-    send: async ({ name = "", password = "", again = "" }, checked) => {
+    send: async ({ name = "", password = "", again = "", email = "" }, checked) => {
       checkNew(password, again, name.trim());
       const human = await checked();
       if (!human) throw new Error("The check for bots didn’t finish. Is something in your browser blocking it?");
-      const r = await a.api.call<{ recovery: string }>("POST", "signup", { name: name.trim(), key: await passwordKey(name.trim(), password), human });
+      const r = await a.api.call<Joined>("POST", "signup", { name: name.trim(), key: await passwordKey(name.trim(), password), human, email });
       count("cloud", "signup");
       await a.entered();
       entered = "signup";
-      return recoveryStep(r.recovery, `Welcome, ${name.trim()}`);
+      return recoveryStep(r.recovery, `Welcome, ${name.trim()}`, mailed(r, email));
+    },
+  });
+  const forgot = (): FormStep => ({
+    title: "Forgot your password?", before: [h("p", {}, "If your account has a confirmed email address, we send you a link to set a new password.")],
+    fields: [{ name: "who", label: "Username or email", autocomplete: "username" }], human: true, button: "Send the link",
+    after: [h("p", { className: "links" }, link("Use my recovery code", () => form.go(recover())), link("Back to logging in", () => form.go(logIn())))],
+    send: async ({ who = "" }, checked) => {
+      await a.api.call("POST", "forgot", { who: who.trim(), human: await checked() });
+      return {
+        title: "Check your email", fields: [], button: "OK", send: async () => {},
+        before: [h("p", {}, "If there is such an account with a confirmed address, a link is on its way. It works for 30 minutes. Look in your spam folder too.")],
+        after: [h("p", { className: "links" }, link("Use my recovery code", () => form.go(recover())))],
+      };
     },
   });
   const recover = (): FormStep => ({
@@ -219,17 +246,18 @@ export function backFromGoogle(said: string): void {
   if (said === "suspended") return toast("This account is suspended.");
   if (said === "failed") return toast("Logging in with Google didn’t work. Try again.");
   if (said !== "new") return;
-  const a = act!;
-  showForm({
+  const a = act!, { mail } = a.about();
+  // the address is filled in, and the user can take it out
+  void (mail ? a.api.call<{ email: string | null }>("GET", "google/new") : Promise.resolve({ email: null })).then(({ email: own }) => showForm({
     title: "Choose a username", before: [h("p", {}, "This makes a new account that you log in to with Google. If you have an account here already, cancel, log in with your password and add Google in your account.")],
-    fields: [NAME], button: "Create account", after: [h("p", { className: "links" }, h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"))],
-    send: async ({ name = "" }) => {
-      const r = await a.api.call<{ recovery: string }>("POST", "google/signup", { name: name.trim() });
+    fields: [NAME, ...(mail ? [{ ...EMAIL, value: own ?? "" }] : [])], button: "Create account", after: [h("p", { className: "links" }, h("a", { href: "./privacy.html", target: "_blank" }, "Privacy"))],
+    send: async ({ name = "", email = "" }) => {
+      const r = await a.api.call<Joined>("POST", "google/signup", { name: name.trim(), email });
       count("cloud", "signup");
       await a.entered();
-      return recoveryStep(r.recovery, `Welcome, ${name.trim()}`);
+      return recoveryStep(r.recovery, `Welcome, ${name.trim()}`, mailed(r, email));
     },
-  });
+  }), (e: unknown) => toast(errorText(e)));
 }
 
 // --- the account ----------------------------------------------------------------------------------------
@@ -237,6 +265,8 @@ export function backFromGoogle(said: string): void {
 interface Details {
   usage: { bytes: number; deleted: number };
   quota: number;
+  /** An address that waits to be confirmed. */
+  pending: string | null;
   sessions: { id: string; seen: number; device: string; current: boolean }[];
 }
 
@@ -244,7 +274,7 @@ export async function showAccount(user: CloudUser): Promise<void> {
   const a = act!, d = h("dialog", { className: "page account", data: { keepFocus: "" } });
   const guard = (f: () => Promise<unknown>) => () => void f().catch((e: unknown) => toast(errorText(e)));
   const draw = async (u: CloudUser): Promise<void> => {
-    const { usage, quota, sessions } = await a.api.call<Details>("GET", "account");
+    const { usage, quota, pending, sessions } = await a.api.call<Details>("GET", "account");
     const again = async () => {
       await a.updated();
       const now = a.about().user;
@@ -265,6 +295,24 @@ export async function showAccount(user: CloudUser): Promise<void> {
         return recoveryStep(r.recovery, "Your password is changed");
       },
     };
+    const { mail } = a.about();
+    const email: FormStep = {
+      title: u.email ? "Change email" : "Add an email", button: "Send the link",
+      before: [h("p", {}, "We send a link to the address. Open it to confirm that it is yours.", u.email ? " Until then the old one stays." : "")],
+      fields: [{ ...EMAIL, label: "Email", optional: false }, ...(u.password ? [{ name: "password", label: "Password", type: "password", autocomplete: "current-password" } as const] : [])],
+      send: async ({ email: to = "", password: p = "" }) => {
+        try {
+          await a.api.call("POST", "email", { email: to, ...(u.password ? { key: await passwordKey(u.name, p) } : {}) });
+        } finally {
+          void again();
+        }
+        toast(`We sent a link to ${to}`);
+      },
+    };
+    const removeEmail = (text: string) => h("button", { onclick: guard(async () => {
+      await a.api.call("POST", "email/remove");
+      await again();
+    }) }, text);
     const remove: FormStep = {
       title: "Delete your account?", danger: true, button: "Delete account",
       before: [h("p", {}, "All your sets in the cloud are deleted for good. The ones in this browser stay in it. To go on, type your username", u.password ? " and password." : ".")],
@@ -293,7 +341,12 @@ export async function showAccount(user: CloudUser): Promise<void> {
       h("p", { className: "note" }, `${sizeText(usage.bytes)} of ${sizeText(quota)} used${usage.deleted ? `, including ${usage.deleted === 1 ? "a set" : `${usage.deleted} sets`} you deleted in the last 30 days` : ""}`),
       h("h3", {}, "Logging in"),
       row("Password", h("button", { onclick: () => void showForm(password) }, u.password ? "Change…" : "Set…")),
-      a.about().google || u.google ? row(u.google ? `Google${u.email ? ` (${u.email})` : ""}` : "Google", u.google
+      u.email || (mail && !pending) ? row(u.email ? `Email (${u.email})` : "Email (optional)", mail && !pending ? h("button", { onclick: () => void showForm(email) }, u.email ? "Change…" : "Add…") : null, u.email && !pending ? removeEmail("Remove") : null) : null,
+      mail && pending ? row(`${pending}, not confirmed yet`, h("button", { onclick: guard(async () => {
+        await a.api.call("POST", "email/again");
+        toast(`We sent another link to ${pending}`);
+      }) }, "Send again"), removeEmail("Cancel")) : null,
+      a.about().google || u.google ? row("Google", u.google
         ? h("button", { onclick: guard(async () => {
           await a.api.call("POST", "google/remove");
           await again();

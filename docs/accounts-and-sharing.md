@@ -20,15 +20,16 @@ unchecked is listed under [to check first](#to-check-first).
 | | Question | Recommendation |
 |---|---|---|
 | 1 | Free plan, or Workers Paid ($5 a month for the whole Cloudflare account)? | **Decided: free to start.** Moving up when a limit gets close is a purchase and one variable ([setup.md](setup.md#d-moving-to-the-paid-plan)) |
-| 2 | Email needs a domain to send from; `pages.dev` can't be one. Buy a neutral domain, use `adambyle.net`, or start without email? | Start without. Google accounts bring a verified address; add email with collaboration, which is what needs it |
-| 3 | May email also reset a forgotten password? The request allows email for verification and collaboration invites only | Yes, once there is email. Until then: a recovery code, or Google |
+| 2 | Which domain does email come from? | **Decided: a subdomain of `adambyle.net`**, sent by Resend ([server.md](server.md#email)) |
+| 3 | What is email for? | **Decided: getting back into an account, and telling people that something was shared with them** |
 | 4 | Storage for each user | **Decided: 100 MB for everyone** |
 | 5 | Two people in the same text box at once | One types, the other sees it ([collaboration](#collaboration-a-later-phase)) |
 
-## Email (not built)
+## Emails about sharing (not built)
 
-Optional, and unused until verified. Two kinds of message: verification and collaboration invites (three if decision 3 is yes). Adding an
-address says so. Accounts without a login for 24 months are deleted, only after a warning by email; without an address they stay.
+Addresses, confirming them and new passwords are built: [server.md](server.md#email). Still to come, with [sharing with people](#sharing): an email when somebody shares a set with you. Only to confirmed addresses, with a way to turn it off in the email and
+in the account, and within what Resend's free plan leaves. The form's line "Only used to let you back in…" and the privacy page must change first, and people who gave their address before need to be asked.
+Accounts without a login for 24 months are deleted, only after a warning by email; without an address they stay.
 
 ## What sharing and collaboration add to the server
 
@@ -52,7 +53,7 @@ Not built, in the order they would come:
 |---|---|
 | **An end date** for a link | Until then it works until it is ended |
 | **People**, by username | The set appears under "Shared with me" in their list of sets. They can remove it and block the sender |
-| **People**, by email address | The same, for the account that has **verified** that address, now or later. The sharer isn't told whether there is one, and no email is sent |
+| **People**, by email address | The same, for the account that has **verified** that address, now or later. The sharer isn't told whether there is one. It gets an [email](#emails-about-sharing-not-built) |
 
 Whoever can see a card can take a picture of it, and ending a share doesn't take back copies already made.
 
@@ -226,7 +227,6 @@ Cloudflare: [Workers limits](https://developers.cloudflare.com/workers/platform/
 [R2 pricing](https://developers.cloudflare.com/r2/pricing/),
 [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/),
 [Pages Functions](https://developers.cloudflare.com/pages/functions/),
-[Email Service](https://developers.cloudflare.com/email-service/),
 [Turnstile](https://developers.cloudflare.com/turnstile/).
 Support: Cloudflare's [billable usage](https://developers.cloudflare.com/billing/manage/billable-usage/), its [announcement of the API](https://blog.cloudflare.com/billable-usage-api/) and
 [API reference](https://developers.cloudflare.com/api/resources/billing/); Stripe's [customer chooses price](https://docs.stripe.com/payments/checkout/pay-what-you-want),

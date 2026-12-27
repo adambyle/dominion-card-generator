@@ -12,7 +12,7 @@ Sets can be [shared by link](sharing.md). What is planned on top (sharing with p
 
 ## For the user
 
-- One button at the top right: *Log in*, or the username, which opens the **account window**: storage, password, Google, where they are
+- One button at the top right: *Log in*, or the username, which opens the **account window**: storage, password, email, Google, where they are
   logged in, all cloud sets as files, delete account, log out.
 - **Under the set's name** in the left pane: *Keep in the cloud*, or *In the cloud*, which opens the [Cloud view](#the-cloud-view-and-pictures). Logged out, it opens the login window and goes on by itself once the user is in
   (not after Google, which leaves the page). After signing up from the top right, a message says that nothing is in the cloud yet and offers the open set.
@@ -84,6 +84,7 @@ Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each, o
 | `server/index.ts` | All routes; what every request goes through |
 | `server/accounts.ts` | Signing up, logging in, sessions, limits on attempts, deleting an account |
 | `server/google.ts` | "Continue with Google" |
+| `server/mail.ts`, `email.html`, `src/email/` | [Email addresses](#email): confirming one, a new password by email; the page their links open |
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
 | `server/shares.ts` | [Links to sets](sharing.md) |
 | `server/admin.ts`, `src/admin/main.ts`, `usage.ts` | The admin page; its [usage dashboard](telemetry.md#the-dashboard) |
@@ -123,7 +124,7 @@ card has the number of its last one.
 - **Passwords**: the browser computes PBKDF2-SHA256 with 600,000 rounds, salted with the username and a fixed site name; the server stores the HMAC of that with a random salt and `SECRET`. The slow part is in the browser because of
   the 10 ms. So the username can't be changed without the password, and `SITE` in `password.ts` and `SECRET` must never change, or nobody can log in ([if it does](setup.md#if-secret-changes)).
 - **Password managers**: the fields have `autocomplete` values, and names of their own (`dominion-generator-…`): Firefox offers what was typed in a field of the same name on any site. The change of a password holds the username in a field out of sight. Tried in Firefox: it offers to save after signing up and logging in, to update after a change, and fills both fields in.
-- **Recovery code**, shown once at sign-up and after each new password: the only way back without Google, as no email is sent.
+- **Recovery code**, shown once at sign-up and after each new password: a way back that needs neither Google nor an [email address](#email).
 - **Google**: redirect with PKCE, `state` and `nonce`. The account is tied to Google's id, never to the address: an existing account gets Google only from its own window.
 - **Sessions**: a random token in a `__Host-` cookie, only its hash in the database, 60 days from the last use. A new password ends all others.
 - Every change needs the site's own `Origin` and JSON or a picture as its type.
@@ -131,6 +132,18 @@ card has the number of its last one.
   ones, by name and address together, and never lock the owner out; after five, Turnstile asks too. Addresses are kept only as a keyed hash.
 - **When there is no room for a picture**, or it is refused for another reason, the texts are saved without it and it is tried again with the next sync. A save of texts is refused only when they alone are over the limit, and taking pictures or the set out of the cloud always works. Pictures that nothing shows any more go with the daily tidying, or after an hour when their room is needed.
 - **Pictures** are JPEG, PNG or WebP, checked by content, and only their owner gets them, or whoever has the [link](sharing.md) to a set that shows them, with `nosniff` and a sandbox policy.
+
+## Email
+
+Always optional, and used for one thing: a new password when the old one is forgotten. **Off on the live site** until `RESEND_KEY` and `MAIL_FROM` are set ([setup.md](setup.md#e-email)); without them the app shows no trace of it.
+[Resend](https://resend.com) sends the emails, from an address under `adambyle.net` (decided 2026-12-27; the app itself stays on `pages.dev`).
+
+- **"Email (optional)"** is in the sign-up form, also after Google, where Google's address is filled in and can be taken out. The account window adds, changes and removes it; adding and changing need the password, as whoever has the address can set a new one.
+- **An address counts once it is confirmed**, by a link that works for 3 days. Until then it is only in the table `links`; `users.email` is always a confirmed one. The old address stays until the new one is confirmed. Google's own address needs no link: adding Google confirms the same address if it is waiting, and fills in an empty one, but never replaces another.
+- **A new password**: "Forgot your password?" asks for the username or the address and sends a link that works once, for 30 minutes. The answer never tells whether there is such an account. An address may belong to several accounts, and then gets a link for each.
+  A new password ends all sessions, changes the recovery code and logs nobody in. A link stops working when the password or the address changes.
+- **The links** open `email.html`, which works on phones. Their secret is behind the `#`, and only its hash is in the database. Opening one changes nothing until a button is pressed, as programs that check emails open links too.
+- **Limits** (`LIMITS`): 60 emails a day to confirm and 35 for passwords, within Resend's free 100 a day and 3,000 a month; the second share is its own, so that sign-ups can't use it up. Also by account, by address and by asker, and "Forgot your password?" always has Turnstile. When an email can't be sent, the new account is made all the same.
 
 ## Admin page
 
@@ -143,7 +156,7 @@ npx wrangler@4 d1 execute <database> --remote --command "UPDATE users SET role =
 
 ## Working on it
 
-`npm run server` ("server" in `.claude/launch.json`) runs the server on port 8788 with a local database and bucket in `.wrangler/`; the dev server sends `/api` there. It uses Turnstile's public test keys, and Google is off.
+`npm run server` ("server" in `.claude/launch.json`) runs the server on port 8788 with a local database and bucket in `.wrangler/`; the dev server sends `/api` there. It uses Turnstile's public test keys, and Google is off. Emails aren't sent but shown on its console (`RESEND_KEY=log`).
 The tests run the real server code against SQLite in memory: `server/server.test.ts` for the server, `src/cloud/sync.test.ts` for two computers and one account, `latency.test.ts` for lost requests, lost answers and slow ones. `stress.test.ts` lets three computers change, move and delete cards at random over a bad connection and checks
 that they agree and that no text is lost; `STRESS=300 FROM=1000 npx vitest run src/cloud/stress.test.ts` runs more rounds.
 
@@ -151,4 +164,4 @@ that they agree and that no text is lost; `STRESS=300 FROM=1000 npx vitest run s
 
 The owner's steps are in [setup.md](setup.md), in parts: the database first, then the usage statistics, accounts last. Accounts open when `SECRET` is set. Without it `/api/me` says `{"off":true}`, even with a database, and the app shows no trace of accounts: removing it and deploying closes them and deletes nothing. The same value must come back later. To stop only new accounts, use the switch on `/admin`.
 
-Not built: email (so no address except Google's), deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.
+Not built: emails about sharing, deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.

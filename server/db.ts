@@ -33,6 +33,9 @@ export interface Env {
   TURNSTILE_SECRET?: string;
   GOOGLE_ID?: string;
   GOOGLE_SECRET?: string;
+  /** Sends emails (mail.ts): the key of Resend and the sender, "Name <address>". Without both there are none. The key "log" only shows them on the server's console. */
+  RESEND_KEY?: string;
+  MAIL_FROM?: string;
   /** "paid" once the Cloudflare account is on Workers Paid: raises the ceilings. Anything else means the free plan. */
   PLAN?: string;
   /** Other addresses the app may call from: the dev server. */
@@ -73,17 +76,21 @@ const SCHEMA = [
   // and one whose pictures leave the cloud: a link is for a set with its pictures
   `CREATE TRIGGER IF NOT EXISTS shares_bare AFTER UPDATE OF doc ON sets WHEN json_extract(NEW.doc, '$.noPictures') AND json_extract(OLD.doc, '$.noPictures') IS NULL
     BEGIN DELETE FROM shares WHERE owner = NEW.owner AND set_id = NEW.id; END`,
+  // links in emails (mail.ts), by the hash of their secret
+  `CREATE TABLE IF NOT EXISTS links (token TEXT PRIMARY KEY, user TEXT NOT NULL, what TEXT NOT NULL, email TEXT NOT NULL, until INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS links_user ON links (user)`,
+  `CREATE INDEX IF NOT EXISTS users_email ON users (email)`,
 ];
 /** Columns that came after their table. SQLite can't add one only if it is missing, so a refusal means that it is there. */
 const ADDED = ["ALTER TABLE shares ADD COLUMN export INTEGER NOT NULL DEFAULT 0"];
 
 const ready = new WeakMap<Database, Promise<unknown>>();
-/** Makes the tables on first use, and what was added since. It looks for the newest column only: whatever is added next needs
+/** Makes the tables on first use, and what was added since. It looks for the newest table only: whatever is added next needs
  *  another question here. Nothing in SCHEMA changes what is there already. */
 export function prepareTables(db: Database): Promise<unknown> {
   let p = ready.get(db);
   if (!p) {
-    p = db.prepare("SELECT export FROM shares LIMIT 1").all().catch(async () => {
+    p = db.prepare("SELECT token FROM links LIMIT 1").all().catch(async () => {
       await db.batch(SCHEMA.map((s) => db.prepare(s)));
       for (const s of ADDED) await db.prepare(s).run().catch(() => {});
     });
@@ -113,6 +120,15 @@ export const LIMITS = {
   batch: 20,
   signupsPerAddress: 3,
   signupsPerDay: 200,
+  /** Emails: Resend's free plan sends 100 a day, 3,000 a month. New passwords have a share of their own, so that sign-ups can't use it up. */
+  confirmsPerDay: 60,
+  confirmsPerUser: 5,
+  confirmsPerAddress: 3,
+  confirmDays: 3,
+  resetsPerDay: 35,
+  resetsPerUser: 5,
+  resetsPerAddress: 10,
+  resetMinutes: 30,
   sessionDays: 60,
   trashDays: 30,
   eventDays: 90,

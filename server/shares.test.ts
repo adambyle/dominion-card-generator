@@ -106,7 +106,7 @@ describe("sharing by link", () => {
     const s = testServer(), ada = await testUser(s, "Ada");
     await save(ada, "one", { a: card("A") });
     const id = await link(ada, "one");
-    s.db.sql.exec("ALTER TABLE shares DROP COLUMN export; DROP TRIGGER shares_bare");
+    s.db.sql.exec("ALTER TABLE shares DROP COLUMN export; DROP TRIGGER shares_bare; DROP TABLE links");
     s.env.DB = { prepare: s.db.prepare, batch: s.db.batch }; // as after a deploy
     expect(await visit(s, id)).toMatchObject({ copy: true, export: false });
     expect((await ada.call("POST", "sets/one/link", { export: true })).export).toBe(true);
@@ -117,7 +117,7 @@ describe("sharing by link", () => {
   it("gets its table where the others are already", async () => {
     const s = testServer();
     await testUser(s, "Ada");
-    s.db.sql.exec("DROP TRIGGER shares_trash; DROP TRIGGER shares_gone; DROP TABLE shares; DELETE FROM settings WHERE key = 'shares'; UPDATE settings SET value = 0 WHERE key = 'signups'");
+    s.db.sql.exec("DROP TRIGGER shares_trash; DROP TRIGGER shares_gone; DROP TABLE shares; DROP TABLE links; DELETE FROM settings WHERE key = 'shares'; UPDATE settings SET value = 0 WHERE key = 'signups'");
     const db = { prepare: s.db.prepare, batch: s.db.batch }; // as after a deploy
     await prepareTables(db);
     expect(s.db.sql.prepare("SELECT * FROM shares").all()).toEqual([]);

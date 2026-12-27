@@ -10,6 +10,7 @@ How the server works is in [server.md](server.md), the statistics are in [teleme
 | [A](#a-database-and-pictures) | Database and place for pictures | **Done** |
 | [B](#b-usage-statistics) | Usage statistics | Counting is on; the weekly task is left |
 | [C](#c-accounts) | Accounts | **Done**; Google login can be added |
+| [E](#e-email) | Email addresses for forgotten passwords | To do |
 | [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
 
 **It starts on the free plan** (decided). Moving up is part D: a purchase and one variable, no code and no moving of data.
@@ -97,7 +98,7 @@ It is mixed into the stored form of every password and recovery code, so with an
   ```
 
   Whoever is still logged in can then choose *Set…* beside *Password* in the account window without the old password, and gets a new recovery code. Tell users not to log out before.
-  Who is logged out everywhere and has no Google login can't get in: there is no email to prove who they are. Their sets are still in the database, and in the browsers they were used in.
+  Who is logged out everywhere gets in with Google, or with a [confirmed email address](server.md#email). Without either they can't: nothing proves who they are. Their sets are still in the database, and in the browsers they were used in.
 - **Somebody else has it**: alone it opens nothing. With a copy of the database it allows guessing passwords, slowly. There is no way yet to change it without the steps above.
 
 ## D. Moving to the paid plan
@@ -125,3 +126,14 @@ what is over is billed by itself. At the ceilings below, storage adds about $0.7
 | The agent's access | Put a new value into `USAGE_KEY` and deploy |
 
 Never delete the database, the bucket or `SECRET` to turn something off.
+
+## E. Email
+
+Needs part C. Without it the app shows nothing about email. `adambyle.net` is at Cloudflare and receives email there (Email Routing); sending from a subdomain leaves that alone.
+
+1. [resend.com](https://resend.com): make an account, on the free plan (100 emails a day, 3,000 a month).
+2. Resend → **Domains** → **Add Domain** → `mail.adambyle.net`. Leave click and open tracking off: it would rewrite the links.
+3. Add the DNS records that Resend shows to the zone `adambyle.net` in Cloudflare, by its automatic setup or by hand, as *DNS only*. They all belong to names under `mail`; the existing `MX` and `TXT` records of `adambyle.net` itself stay as they are. Wait until Resend says *Verified*.
+4. Resend → **API Keys** → **Create API Key**, permission *Sending access*, only for this domain.
+5. Cloudflare → the Pages project `dominion-generator` → **Settings** → **Variables and Secrets**, for Production: the key as the **secret** `RESEND_KEY`, and the variable `MAIL_FROM` with `Dominion Card Generator <noreply@mail.adambyle.net>`.
+6. Deploy. *Check*: add your address in your account window, open the link on a phone, then try "Forgot your password?" in another browser. Look whether the emails land in spam.

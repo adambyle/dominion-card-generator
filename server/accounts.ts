@@ -2,6 +2,7 @@
 // treated as a password here: mixed with a salt and the server's secret, and never kept as it came.
 
 import { DAY, LIMITS } from "./db";
+import { mailOn, pendingOf, readAddress, tryConfirm } from "./mail";
 import { body, cookie, Fail, json, log, me, random, same, setCookie, sha256, sign, type Context, type User } from "./http";
 
 const SESSION = "__Host-session";
@@ -17,7 +18,7 @@ export function checkName(v: unknown): string {
   if (RESERVED.includes(name.toLowerCase())) throw new Fail(400, "name", "That username is reserved.");
   return name;
 }
-function checkKey(v: unknown): string {
+export function checkKey(v: unknown): string {
   if (!KEY.test(text(v))) throw new Fail(400, "bad", "That request can't be read.");
   return text(v);
 }
@@ -25,13 +26,13 @@ function checkKey(v: unknown): string {
 // --- limits ------------------------------------------------------------------------------------------
 
 /** Who is asking, without keeping the address itself. An IPv6 customer has a whole block, so the block counts. */
-async function address(c: Context): Promise<string> {
+export async function address(c: Context): Promise<string> {
   const ip = c.request.headers.get("cf-connecting-ip") ?? "";
   return (await sign(c, `ip:${ip.includes(":") ? ip.split(":").slice(0, 4).join(":") : ip}`)).slice(0, 24);
 }
 
 /** Counts something in a period, and says how often it has happened in it now. */
-async function count(c: Context, key: string, period: number): Promise<number> {
+export async function count(c: Context, key: string, period: number): Promise<number> {
   const r = await c.db.prepare(`INSERT INTO limits VALUES (?1, 1, ?2) ON CONFLICT (key) DO UPDATE SET
     count = CASE WHEN until < ?3 THEN 1 ELSE count + 1 END, until = CASE WHEN until < ?3 THEN ?2 ELSE until END RETURNING count`).bind(key, c.now + period, c.now).first<{ count: number }>();
   return r!.count;
@@ -144,7 +145,7 @@ export async function usage(c: Context, user: string): Promise<{ bytes: number; 
 
 /** What the app needs to know when it starts. */
 export async function about(c: Context): Promise<Response> {
-  const u = c.user, site = { turnstile: c.env.TURNSTILE_KEY ?? null, google: !!c.env.GOOGLE_ID };
+  const u = c.user, site = { turnstile: c.env.TURNSTILE_KEY ?? null, google: !!c.env.GOOGLE_ID, mail: mailOn(c) };
   if (!u) return json({ user: null, ...site });
   return json({ ...site, user: { id: u.id, name: u.name, email: u.email, google: !!u.google, password: !!u.pass, admin: u.role === "admin", quota: quotaOf(u), created: u.created } });
 }
@@ -152,28 +153,29 @@ export async function about(c: Context): Promise<Response> {
 export async function details(c: Context): Promise<Response> {
   const u = me(c);
   const { results } = await c.db.prepare("SELECT id, token, created, seen, device FROM sessions WHERE user = ? AND seen > ? ORDER BY seen DESC").bind(u.id, c.now - LIMITS.sessionDays * DAY).all<{ id: string; token: string; created: number; seen: number; device: string }>();
-  return json({ usage: await usage(c, u.id), quota: quotaOf(u), sessions: results.map(({ token, ...s }) => ({ ...s, current: token === c.token })) });
+  return json({ usage: await usage(c, u.id), quota: quotaOf(u), pending: await pendingOf(c, u.id), sessions: results.map(({ token, ...s }) => ({ ...s, current: token === c.token })) });
 }
 
 // --- what users do ------------------------------------------------------------------------------------
 
-/** Adds an account and logs in. The recovery code is told once. */
-export async function addUser(c: Context, name: string, more: { salt?: string; pass?: string; google?: string; email?: string | null }): Promise<string> {
+/** Adds an account and logs in. The recovery code is told once. `email` is a confirmed address; `confirm` is one that isn't yet, and
+ *  `mail` in the answer says whether the link to confirm it was sent. */
+export async function addUser(c: Context, name: string, more: { salt?: string; pass?: string; google?: string; email?: string | null; confirm?: string | null }): Promise<{ recovery: string; mail?: boolean }> {
   const id = random(12), { code, stored } = await newRecovery(c, id);
   const r = await c.db.prepare("INSERT INTO users (id, name, name_key, email, google, salt, pass, recovery, created, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
     .bind(id, name, name.toLowerCase(), more.email ?? null, more.google ?? null, more.salt ?? null, more.pass ?? null, stored, c.now, c.now).run();
   if (!r.meta.changes) throw new Fail(409, "taken", "That username is taken.");
   await log(c, "sign up", more.google ? "Google" : "", id);
   await startSession(c, id);
-  return code;
+  return { recovery: code, ...(more.confirm ? { mail: await tryConfirm(c, id, name, more.confirm) } : {}) };
 }
 
 export async function signUp(c: Context): Promise<Response> {
-  const b = await body(c, 10_000), name = checkName(b.name), key = checkKey(b.key);
+  const b = await body(c, 10_000), name = checkName(b.name), key = checkKey(b.key), email = mailOn(c) ? readAddress(b.email) : null;
   await checkHuman(c, b.human);
   if (await c.db.prepare("SELECT 1 FROM users WHERE name_key = ?").bind(name.toLowerCase()).first()) throw new Fail(409, "taken", "That username is taken.");
   await checkSignup(c);
-  return json({ recovery: await addUser(c, name, await passFields(c, key)) });
+  return json(await addUser(c, name, { ...(await passFields(c, key)), confirm: email }));
 }
 
 const byName = (c: Context, name: string) => c.db.prepare("SELECT * FROM users WHERE name_key = ?").bind(name).first<User>();
@@ -215,19 +217,20 @@ export async function recover(c: Context): Promise<Response> {
   return json({ recovery: await replacePassword(c, u, key, "recover") });
 }
 
-async function replacePassword(c: Context, u: User, key: string, what: string): Promise<string> {
+export async function replacePassword(c: Context, u: Pick<User, "id">, key: string, what: string, enter = true): Promise<string> {
   const { salt, pass } = await passFields(c, key), { code, stored } = await newRecovery(c, u.id);
   await c.db.batch([
     c.db.prepare("UPDATE users SET salt = ?, pass = ?, recovery = ? WHERE id = ?").bind(salt, pass, stored, u.id),
     c.db.prepare("DELETE FROM sessions WHERE user = ?").bind(u.id), // everywhere
+    c.db.prepare("DELETE FROM links WHERE user = ? AND what = 'reset'").bind(u.id),
   ]);
   await log(c, what, "", u.id);
-  await startSession(c, u.id);
+  if (enter) await startSession(c, u.id);
   return code;
 }
 
 /** Asks for the password again before what matters. An account with only Google has none; its session has to do. */
-async function confirm(c: Context, u: User, key: unknown): Promise<void> {
+export async function confirm(c: Context, u: User, key: unknown): Promise<void> {
   if (!u.pass) return;
   const slow = await slowDown(c, u.name.toLowerCase());
   if (await rightKey(c, u, checkKey(key))) return;
@@ -264,5 +267,5 @@ export async function removeUser(c: Context, id: string): Promise<void> {
     if (objects.length) await c.pictures.delete(objects.map((o) => o.key));
     if (!truncated) break;
   }
-  await c.db.batch([...["pictures", "cards", "sets"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
+  await c.db.batch([...["pictures", "cards", "sets"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), c.db.prepare("DELETE FROM links WHERE user = ?").bind(id), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
 }

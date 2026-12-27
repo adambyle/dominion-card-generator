@@ -4,6 +4,7 @@ import * as accounts from "./accounts";
 import * as admin from "./admin";
 import { prepareTables, type Env } from "./db";
 import * as google from "./google";
+import * as mail from "./mail";
 import { Fail, json, type Context } from "./http";
 import * as pictures from "./pictures";
 import * as sets from "./sets";
@@ -23,8 +24,16 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["DELETE", /^sessions\/([^/]+)$/, accounts.endSession],
   ["GET", /^google\/start$/, google.startGoogle],
   ["GET", /^google\/back$/, google.backFromGoogle],
+  ["GET", /^google\/new$/, google.newFromGoogle],
   ["POST", /^google\/signup$/, google.signUpWithGoogle],
   ["POST", /^google\/remove$/, google.unlinkGoogle],
+  ["POST", /^email$/, mail.changeEmail],
+  ["POST", /^email\/again$/, mail.confirmAgain],
+  ["POST", /^email\/remove$/, mail.removeEmail],
+  ["POST", /^email\/link$/, mail.readLink],
+  ["POST", /^email\/confirm$/, mail.confirmEmail],
+  ["POST", /^forgot$/, mail.forgot],
+  ["POST", /^reset$/, mail.reset],
   ["GET", /^sets$/, sets.listSets],
   ["GET", /^sets\/([^/]+)$/, sets.readSet],
   ["POST", /^sets\/([^/]+)$/, sets.saveSet],

@@ -2,6 +2,7 @@
 // it says is checked, but not its signature (OpenID Connect Core, 3.1.3.7).
 
 import { addUser, checkName, checkSignup, startSession } from "./accounts";
+import { mailOn, readAddress } from "./mail";
 import { body, cookie, Fail, json, log, me, random, same, setCookie, sign, type Context, type Raw } from "./http";
 
 const TRY = "__Host-google", NEW = "__Host-google-new";
@@ -37,12 +38,16 @@ export async function backFromGoogle(c: Context): Promise<Response> {
     return failed;
   }
   if (!["https://accounts.google.com", "accounts.google.com"].includes(String(t.iss)) || t.aud !== c.env.GOOGLE_ID || t.nonce !== nonce || !(Number(t.exp) * 1000 > c.now) || typeof t.sub !== "string" || !t.sub) return failed;
-  const email = t.email_verified === true && typeof t.email === "string" ? t.email.slice(0, 254) : null;
+  const email = t.email_verified === true && typeof t.email === "string" ? t.email.slice(0, 254).toLowerCase() : null;
   const known = await c.db.prepare("SELECT id, status FROM users WHERE google = ?").bind(t.sub).first<{ id: string; status: string }>();
   if (purpose === "link") {
     if (!c.user) return failed;
     if (known) return go(`/?google=${known.id === c.user.id ? "linked" : "taken"}`);
-    await c.db.prepare("UPDATE users SET google = ?, email = COALESCE(?, email) WHERE id = ?").bind(t.sub, email, c.user.id).run();
+    // it confirms the address as well, but never replaces another one
+    await c.db.batch([
+      c.db.prepare("UPDATE users SET google = ?, email = COALESCE(email, ?) WHERE id = ?").bind(t.sub, email, c.user.id),
+      c.db.prepare("DELETE FROM links WHERE user = ?1 AND what = 'confirm' AND email = (SELECT email FROM users WHERE id = ?1)").bind(c.user.id),
+    ]);
     await log(c, "add Google");
     return go("/?google=linked");
   }
@@ -57,17 +62,28 @@ export async function backFromGoogle(c: Context): Promise<Response> {
   return go("/?google=new");
 }
 
-export async function signUpWithGoogle(c: Context): Promise<Response> {
-  const b = await body(c, 1000), name = checkName(b.name), [said = "", signature = ""] = (cookie(c, NEW) ?? "").split(".");
+/** What Google said, from the cookie. */
+async function whoCame(c: Context): Promise<{ sub: string; email: string | null }> {
+  const [said = "", signature = ""] = (cookie(c, NEW) ?? "").split(".");
   if (!said || !same(await sign(c, `google:${said}`), signature)) throw new Fail(403, "again", "Continue with Google again.");
   const { sub, email, until } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(said.replace(/-/g, "+").replace(/_/g, "/")), (x) => x.charCodeAt(0)))) as { sub: string; email: string | null; until: number };
   if (until < c.now) throw new Fail(403, "again", "Continue with Google again.");
+  return { sub, email };
+}
+
+/** For the form of a new account. */
+export const newFromGoogle = async (c: Context): Promise<Response> => json({ email: (await whoCame(c)).email });
+
+export async function signUpWithGoogle(c: Context): Promise<Response> {
+  const b = await body(c, 1000), name = checkName(b.name), { sub, email } = await whoCame(c);
+  // the user can take the address out or give another; Google's own needs no confirming
+  const wanted = mailOn(c) ? readAddress(b.email) : email;
   if (await c.db.prepare("SELECT 1 FROM users WHERE google = ?").bind(sub).first()) throw new Fail(403, "again", "Continue with Google again.");
   if (await c.db.prepare("SELECT 1 FROM users WHERE name_key = ?").bind(name.toLowerCase()).first()) throw new Fail(409, "taken", "That username is taken.");
   await checkSignup(c);
-  const recovery = await addUser(c, name, { google: sub, email });
+  const made = await addUser(c, name, { google: sub, ...(wanted === email ? { email } : { confirm: wanted }) });
   setCookie(c, NEW, "", 0);
-  return json({ recovery });
+  return json(made);
 }
 
 export async function unlinkGoogle(c: Context): Promise<Response> {

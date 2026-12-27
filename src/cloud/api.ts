@@ -57,4 +57,4 @@ export interface CloudUser {
 }
 
 /** `off`: this copy of the app has no server. */
-export type About = { off: true } | { off?: undefined; user: CloudUser | null; turnstile: string | null; google: boolean };
+export type About = { off: true } | { off?: undefined; user: CloudUser | null; turnstile: string | null; google: boolean; mail: boolean };

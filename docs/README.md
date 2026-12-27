@@ -29,6 +29,7 @@ history is in git, and decisions and preferences are in Claude's memory.
   position of the text; ours is centered, which the user prefers to the print.
 - **Built, still a prototype**: the editor, with everything that was planned ([what comes next](editor.md#what-comes-next)).
 - **Live**: accounts and cloud storage since 2026-12-26 (UTC), without Google login ([server.md](server.md)), and usage statistics with their dashboard. The weekly task is left ([order of work](telemetry.md#order-of-work)).
+- **Built, not switched on**: email addresses for forgotten passwords ([server.md](server.md#email)); the steps are in [setup.md](setup.md#e-email).
 - **Published** at https://dominion-generator.pages.dev. `npm run build` makes a complete app in `dist/`: plain files that run from any folder of a
   static host. The host is Cloudflare Pages; every push to `master` puts it live: `.github/workflows/deploy.yml`
   runs `npm run deploy`, which checks, builds and uploads it (it also works by hand). The workflow needs the repository secrets `CLOUDFLARE_API_TOKEN` (permission: Cloudflare Pages, Edit) and `CLOUDFLARE_ACCOUNT_ID`. The `google-site-verification` tag in `index.html` proves ownership to Google Search Console; keep it.
