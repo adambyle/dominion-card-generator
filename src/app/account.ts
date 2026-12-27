@@ -146,7 +146,7 @@ const link = (text: string, on: () => void) => h("button", { className: "link", 
 const NAME: Field = { name: "name", label: "Username", autocomplete: "username" };
 const NEW: Field[] = [{ name: "password", label: "New password", type: "password", autocomplete: "new-password" }, { name: "again", label: "New password again", type: "password", autocomplete: "new-password" }];
 
-const EMAIL: Field = { name: "email", label: "Email (optional)", type: "email", autocomplete: "email", optional: true, hint: "Only used to let you back in if you forget your password." };
+const EMAIL: Field = { name: "email", label: "Email (optional)", type: "email", autocomplete: "email", optional: true, hint: "For a new password if you forget yours, and to tell you when someone shares a set with you." };
 interface Joined {
   recovery: string;
   mail?: boolean;
@@ -346,6 +346,13 @@ export async function showAccount(user: CloudUser): Promise<void> {
         await a.api.call("POST", "email/again");
         toast(`We sent another link to ${pending}`);
       }) }, "Send again"), removeEmail("Cancel")) : null,
+      mail && u.email ? h("label", { className: "line tick" }, "Email me when someone shares a set with me", h("input", { type: "checkbox", checked: u.notify, onchange: (e) => {
+        const on = (e.target as HTMLInputElement).checked;
+        guard(async () => {
+          await a.api.call("POST", "email/notify", { on });
+          await a.updated();
+        })();
+      } })) : null,
       a.about().google || u.google ? row("Google", u.google
         ? h("button", { onclick: guard(async () => {
           await a.api.call("POST", "google/remove");

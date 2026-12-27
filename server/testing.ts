@@ -107,3 +107,6 @@ export async function testUser(s: TestServer, name: string, ip?: string) {
   return { ...b, recovery: r.recovery };
 }
 export const keyOf = (password: string): string => createHash("sha256").update(password).digest("hex");
+
+/** Makes a database as it was before sets could be shared with people. */
+export const BEFORE_GRANTS = "DROP TRIGGER grants_trash; DROP TRIGGER grants_gone; DROP TRIGGER grants_bare; DROP TABLE grants; ALTER TABLE users DROP COLUMN notify";

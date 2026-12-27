@@ -2,7 +2,7 @@
 
 An account is optional. It keeps sets on a server so that they can be worked on from several computers. **Open
 since 2026-12-26 (UTC)**, on the free plan, with Google login and email since 2026-12-27 ([opening and closing](#opening-and-closing)). There are other people's data and passwords on it now.
-Sets can be [shared by link](sharing.md). What is planned on top (sharing with people, collaboration, costs) is in [accounts-and-sharing.md](accounts-and-sharing.md).
+Sets can be [shared](sharing.md) by link and with people. What is planned on top (collaboration, costs) is in [accounts-and-sharing.md](accounts-and-sharing.md).
 
 ## The idea
 
@@ -86,7 +86,7 @@ Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each, o
 | `server/google.ts` | "Continue with Google" |
 | `server/mail.ts`, `email.html`, `src/email/` | [Email addresses](#email): confirming one, a new password by email; the page their links open |
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
-| `server/shares.ts` | [Links to sets](sharing.md) |
+| `server/shares.ts` | [Sharing sets](sharing.md) |
 | `server/admin.ts`, `src/admin/main.ts`, `usage.ts` | The admin page; its [usage dashboard](telemetry.md#the-dashboard) |
 | `server/usage.ts` | [Usage statistics](telemetry.md): counting, the report, the connector. Works without accounts |
 | `server/db.ts` | Tables, and all limits (`LIMITS`; `CEILINGS` for all users together, by plan) |
@@ -135,7 +135,7 @@ card has the number of its last one.
 
 ## Email
 
-Always optional, and used for one thing: a new password when the old one is forgotten. Live since 2026-12-27. It needs `RESEND_KEY` and `MAIL_FROM` ([setup.md](setup.md#e-email)); without them the app shows no trace of it.
+Always optional, and used for two things: a new password when the old one is forgotten, and word that [somebody shared a set](sharing.md#with-people). Live since 2026-12-27. It needs `RESEND_KEY` and `MAIL_FROM` ([setup.md](setup.md#e-email)); without them the app shows no trace of it.
 [Resend](https://resend.com) sends the emails, from an address under `adambyle.net` (decided 2026-12-27; the app itself stays on `pages.dev`).
 
 - **"Email (optional)"** is in the sign-up form, also after Google, where Google's address is filled in and can be taken out. The account window adds, changes and removes it; adding and changing need the password, as whoever has the address can set a new one.
@@ -143,7 +143,7 @@ Always optional, and used for one thing: a new password when the old one is forg
 - **A new password**: "Forgot your password?" asks for the username or the address and sends a link that works once, for 30 minutes. The answer never tells whether there is such an account. An address may belong to several accounts, and then gets a link for each.
   A new password ends all sessions, changes the recovery code and logs nobody in. A link stops working when the password or the address changes.
 - **The links** open `email.html`, which works on phones. Their secret is behind the `#`, and only its hash is in the database. Opening one changes nothing until a button is pressed, as programs that check emails open links too.
-- **Limits** (`LIMITS`): 60 emails a day to confirm and 35 for passwords, within Resend's free 100 a day and 3,000 a month; the second share is its own, so that sign-ups can't use it up. Also by account, by address and by asker, and "Forgot your password?" always has Turnstile. When an email can't be sent, the new account is made all the same.
+- **Limits** (`LIMITS`): 40 emails a day to confirm, 30 for passwords and 25 about sharing, within Resend's free 100 a day and 3,000 a month. Each has a share of its own, so that none can use up the others'. Also by account, by address and by asker, and "Forgot your password?" always has Turnstile. When an email can't be sent, the new account is made all the same.
 
 ## Admin page
 
@@ -164,4 +164,4 @@ that they agree and that no text is lost; `STRESS=300 FROM=1000 npx vitest run s
 
 The owner's steps are in [setup.md](setup.md), in parts: the database first, then the usage statistics, accounts last. Accounts open when `SECRET` is set. Without it `/api/me` says `{"off":true}`, even with a database, and the app shows no trace of accounts: removing it and deploying closes them and deletes nothing. The same value must come back later. To stop only new accounts, use the switch on `/admin`.
 
-Not built: emails about sharing, deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.
+Not built: deleting accounts that are no longer used, a Content-Security-Policy for the app. A user's data is tidied when they use the app, so a deleted set of someone who never returns stays in the database.

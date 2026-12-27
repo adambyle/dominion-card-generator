@@ -1,4 +1,4 @@
-// The optional email address of an account: confirming it, and a new password by a link sent to it. An address is in `users`
+// The optional email address of an account: confirming it, a new password by a link sent to it, and word that a set was shared. An address is in `users`
 // only once it is confirmed; until then it is in `links`, with the link that confirms it. Resend sends the emails.
 
 import { address, checkHuman, checkKey, confirm, count, replacePassword } from "./accounts";
@@ -32,13 +32,16 @@ async function send(c: Context, to: string, subject: string, text: string): Prom
   throw new Fail(502, "mail", "The email couldn't be sent. Try again later.");
 }
 
-type What = "confirm" | "reset";
+type What = "confirm" | "reset" | "quiet";
 interface Link {
   user: string;
   what: What;
   email: string;
   until: number;
 }
+
+/** The app's address: while working on it that isn't the server's. Which ones may ask is checked in index.ts. */
+const home = (c: Context): string => c.request.headers.get("origin") ?? c.url.origin;
 
 /** Makes a link that works once. Its secret is behind the #, which browsers don't send along, and only its hash is kept. */
 async function makeLink(c: Context, user: string, what: What, email: string, lasts: number): Promise<string> {
@@ -47,8 +50,7 @@ async function makeLink(c: Context, user: string, what: What, email: string, las
     c.db.prepare("DELETE FROM links WHERE until < ?1 OR (?2 = 'confirm' AND user = ?3 AND what = 'confirm')").bind(c.now, what, user), // only the last address counts
     c.db.prepare("INSERT INTO links VALUES (?, ?, ?, ?, ?)").bind(await sha256(token), user, what, email, c.now + lasts),
   ]);
-  // the app's address: while working on it that isn't the server's. Which ones may ask is checked in index.ts
-  return `${c.request.headers.get("origin") ?? c.url.origin}/email.html#${token}`;
+  return `${home(c)}/email.html#${token}`;
 }
 
 const NO_REPLY = "This address doesn't read replies.";
@@ -130,7 +132,7 @@ export async function readLink(c: Context): Promise<Response> {
 export async function confirmEmail(c: Context): Promise<Response> {
   const l = await linkOf(c, (await body(c, 1000)).token);
   if (l.what !== "confirm") throw new Fail(400, "bad", "That request can't be read.");
-  await c.db.batch([c.db.prepare("UPDATE users SET email = ? WHERE id = ?").bind(l.email, l.user), c.db.prepare("DELETE FROM links WHERE user = ?").bind(l.user)]);
+  await c.db.batch([c.db.prepare("UPDATE users SET email = ?, notify = COALESCE(notify, 1) WHERE id = ?").bind(l.email, l.user), c.db.prepare("DELETE FROM links WHERE user = ?").bind(l.user)]);
   await log(c, "confirm email", "", l.user);
   return json({});
 }
@@ -167,4 +169,38 @@ export async function reset(c: Context): Promise<Response> {
   const recovery = await replacePassword(c, { id: l.user }, key, "reset by email", false);
   await c.db.prepare("DELETE FROM limits WHERE key = ?").bind(`login:${l.name.toLowerCase()}:${await address(c)}`).run(); // the guesses before
   return json({ recovery });
+}
+
+// --- word that a set was shared -------------------------------------------------------------------------------
+
+/** Tells a person that a set was shared with them (shares.ts), if they have a confirmed address and want to know. The email holds nothing
+ *  that the sender wrote but the username, so it can't be used to send messages. */
+export async function tellShared(c: Context, by: User, id: string, to: { user: string | null; email: string | null }): Promise<void> {
+  if (!mailOn(c)) return;
+  const u = await c.db.prepare("SELECT id, email FROM users WHERE (id = ?1 OR email = ?2) AND email IS NOT NULL AND status = 'active' AND notify = 1 LIMIT 1").bind(to.user, to.email).first<{ id: string; email: string }>();
+  if (!u || (await count(c, `notice:from:${by.id}`, DAY)) > LIMITS.noticesPerSender || (await count(c, `notice:to:${u.id}`, DAY)) > LIMITS.noticesPerUser || (await count(c, "notice", DAY)) > LIMITS.noticesPerDay) return;
+  const quiet = await makeLink(c, u.id, "quiet", u.email, LIMITS.noticeDays * DAY);
+  await send(c, u.email, `${by.name} shared a set of cards with you`, `${by.name} shared a set of Dominion cards with you on the Dominion Card Generator. To see it, open this link and log in:
+
+${home(c)}/share.html#${id}
+
+To get no more emails like this, open this link:
+
+${quiet}
+
+${NO_REPLY}`);
+}
+
+/** From the link in such an email, without logging in. It is for the address, whichever accounts have it. */
+export async function stopNotices(c: Context): Promise<Response> {
+  const l = await linkOf(c, (await body(c, 1000)).token);
+  if (l.what !== "quiet") throw new Fail(400, "bad", "That request can't be read.");
+  await c.db.prepare("UPDATE users SET notify = 0 WHERE email = ?").bind(l.email).run();
+  return json({});
+}
+
+export async function setNotices(c: Context): Promise<Response> {
+  const u = me(c), on = (await body(c, 1000)).on === true;
+  await c.db.prepare("UPDATE users SET notify = ? WHERE id = ?").bind(Number(on), u.id).run();
+  return json({});
 }

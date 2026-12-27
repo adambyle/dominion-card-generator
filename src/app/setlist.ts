@@ -6,6 +6,16 @@ import { h, iconButton, openMenu, showPage, type MenuItem } from "./ui";
 const count = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
 const day = (t: number) => new Date(t).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
 
+/** A set that somebody else shares with the user. */
+export interface SharedWithMe {
+  id: string;
+  name: string;
+  /** Its owner. */
+  by: string;
+  count: number;
+  modified: number;
+}
+
 export interface SetListActions {
   sets(): readonly SetRecord[];
   current(): string;
@@ -25,10 +35,16 @@ export interface SetListActions {
   /** Gets one of those and opens it. */
   fetch(id: string): void;
   removeElsewhere(id: string): Promise<void>;
+  /** What others share with the user. */
+  shared(): Promise<SharedWithMe[]>;
+  /** Opens one of those to look at, in a tab of its own. */
+  look(id: string): void;
+  /** Takes one out of the list. */
+  hide(id: string): Promise<void>;
 }
 
 export function showSets(act: SetListActions): void {
-  const list = h("div", { className: "set-list" });
+  const list = h("div", { className: "set-list" }), others = h("div", { className: "set-list" });
   const close = () => list.closest("dialog")!.close();
   let dragged = "";
   const draw = () => {
@@ -82,9 +98,14 @@ export function showSets(act: SetListActions): void {
       h("button", { className: "name", title: `Get ${s.name} and open it`, onclick: () => { close(); act.fetch(s.id); } }, h("strong", {}, s.name), h("span", { className: "used" }, `${count(s.count)}, changed ${day(s.modified)}`)),
       iconButton("more", `More for ${s.name}`, (b) => openMenu(b, "set", [{ id: "delete-set", label: "Delete set…", danger: true, on: () => void act.removeElsewhere(s.id).then(draw) }])))))));
   };
+  /** Comes a moment later, and not at all without a connection. */
+  const drawOthers = () => act.shared().then((sets) => others.replaceChildren(...(sets.length ? [h("section", {}, h("header", {}, h("h3", {}, "Shared with you")), h("ul", {}, ...sets.map((s) => h("li", {},
+    h("button", { className: "name", title: `Look at ${s.name} in a new tab`, onclick: () => act.look(s.id) }, h("strong", {}, s.name), h("span", { className: "used" }, `By ${s.by}, ${count(s.count)}, changed ${day(s.modified)}`)),
+    iconButton("close", `Take ${s.name} out of this list`, () => void act.hide(s.id).then(drawOthers))))))] : [])), () => {});
+  void drawOthers();
   draw();
   showPage("Your sets", [
-    list,
+    list, others,
     h("p", { className: "note" }, "To make a folder, choose Move to folder in a set’s menu. Then you can drag sets from one folder to another."),
     h("div", { className: "tools" },
       h("button", { onclick: () => { close(); act.add(); } }, "New set…"),

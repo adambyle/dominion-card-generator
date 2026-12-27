@@ -17,7 +17,7 @@ import { backKind as kindOfBack, DOMINION_BACKS, printScope, savePrint, type Bac
 import { Places, type Place } from "./app/places";
 import { PrintPage, StylePage, type PileRow, type StylePart } from "./app/setpage";
 import { inspectSet } from "./app/setpane";
-import { showSets, showTrash, trashName } from "./app/setlist";
+import { showSets, showTrash, trashName, type SharedWithMe } from "./app/setlist";
 import { showShare, type Allowed, type LinkSharing } from "./app/share";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
@@ -375,13 +375,15 @@ async function goOnWithout(setId: string, ids?: readonly string[]): Promise<bool
   return !lack.length || !!(await askChoice("Go on without all pictures?", `${picturesAre(lack.length)} in this browser. ${lack.length === 1 ? "Its place stays" : "Their places stay"} empty. The Cloud view of the set says how to get them here.`, [{ label: "Go on", value: "yes", primary: true }]));
 }
 
-/** The link to a set, for the Share window. */
+/** The address of a shared set. */
+const sharedAt = (link: string) => `${new URL(import.meta.env.DEV ? "share.html" : "share", location.href)}#${link}`;
+/** The link to a set and the people it is shared with, for the Share window. */
 function linkOf(id: string): LinkSharing {
   const path = `sets/${encodeURIComponent(id)}/link`;
-  const state = ({ link, ...allowed }: { link: string | null } & Allowed) => ({ address: link && `${new URL(import.meta.env.DEV ? "share.html" : "share", location.href)}#${link}`, ...allowed });
+  const state = ({ link, people, ...allowed }: { link: string | null; people: { id: string; who: string }[] } & Allowed) => ({ address: link && sharedAt(link), people: people.map((p) => ({ ...p, address: sharedAt(p.id) })), ...allowed });
   return {
     where: () => (!cloud.user ? "out" : cloud.has(id) ? "cloud" : "here"), noPictures: () => !!lib.set(id)?.noPictures,
-    logIn: () => showLogin("To share a set by link, log in or create an account.", () => run(shareSet(id))),
+    logIn: () => showLogin("To share a set online, log in or create an account.", () => run(shareSet(id))),
     keep: async () => {
       await keepSet(id);
       return cloud.has(id);
@@ -393,7 +395,16 @@ function linkOf(id: string): LinkSharing {
       await cloud.settle(id); // what was changed last, and all its pictures, are to be there when the link is opened
       return state(await cloud.api.call("POST", path, {}));
     },
-    allow: async (what) => state(await cloud.api.call("POST", path, what)),
+    add: async (who) => {
+      await flush();
+      await cloud.settle(id);
+      return state(await cloud.api.call("POST", `sets/${encodeURIComponent(id)}/people`, { who }));
+    },
+    remove: async (person) => {
+      await cloud.api.call("DELETE", `people/${person}`);
+      return state(await cloud.api.call("GET", path));
+    },
+    allow: async (what) => state(await cloud.api.call("POST", `sets/${encodeURIComponent(id)}/allow`, what)),
     end: () => cloud.api.call("DELETE", path),
   };
 }
@@ -1560,6 +1571,8 @@ function setItems(id: string, done?: () => void): MenuItem[] {
 
 const manageSets = () => showSets({
   inCloud: (id) => cloud.has(id), elsewhere: () => [...cloud.elsewhere].sort(byName), fetch: (id) => run(fetchSet(id)),
+  shared: async () => (cloud.user ? (await cloud.api.call<{ sets: SharedWithMe[] }>("GET", "shared/mine")).sets : []), look: (id) => void window.open(sharedAt(id), "_blank"),
+  hide: async (id) => void (await cloud.api.call("DELETE", `shared/${id}`)),
   removeElsewhere: async (id) => {
     const { name } = cloud.sets.find((s) => s.id === id)!;
     if (await askChoice(`Delete ${name}?`, `It is only in the cloud. For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }])) await cloud.removeThere(id).catch((e: unknown) => toast(errorText(e)));
@@ -1728,7 +1741,7 @@ async function setCloudPictures(id: string, on: boolean): Promise<void> {
   const { name } = lib.set(id)!;
   await flush();
   if (cloud.has(id)) {
-    if (on ? !(await smallerIsFine(id)) : !(await askChoice(`Take the pictures of ${name} out of the cloud?`, "They are deleted from the cloud and stay in this browser, and in others that have them already. If the set has a link, the link ends. A new picture only shows in the browser where you add it. If a browser loses its data, its pictures are gone, so save the set to a file now and then.", [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
+    if (on ? !(await smallerIsFine(id)) : !(await askChoice(`Take the pictures of ${name} out of the cloud?`, "They are deleted from the cloud and stay in this browser, and in others that have them already. If the set is shared by link or with people, that ends. A new picture only shows in the browser where you add it. If a browser loses its data, its pictures are gone, so save the set to a file now and then.", [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
     toast(on ? `Saving the pictures of ${name} to the cloud…` : `Taking the pictures of ${name} out of the cloud…`);
     await failing("cloud", cloud.setPictures(id, on));
     toast(on ? `The pictures of ${name} are in the cloud` : `The pictures of ${name} are only in your browsers now`);
@@ -1739,7 +1752,7 @@ async function setCloudPictures(id: string, on: boolean): Promise<void> {
 
 async function releaseSet(id: string): Promise<void> {
   const { name } = lib.set(id)!, away = (await lib.lacking(id)).length;
-  if (!(await askChoice(`Keep ${name} on this computer only?`, `It is deleted from the cloud and from your other computers, and stays in this browser. If it has a link, the link ends.${away ? ` ${picturesAre(away)} here: you would have to bring ${away === 1 ? "it" : "them"} over with a set file first.` : ""}`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
+  if (!(await askChoice(`Keep ${name} on this computer only?`, `It is deleted from the cloud and from your other computers, and stays in this browser. If it is shared by link or with people, that ends.${away ? ` ${picturesAre(away)} here: you would have to bring ${away === 1 ? "it" : "them"} over with a set file first.` : ""}`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
   await failing("cloud", cloud.release(id));
   count("cloud", "release-set");
   toast(`${name} is on this computer only`);

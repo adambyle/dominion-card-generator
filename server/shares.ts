@@ -1,8 +1,11 @@
-// Sharing a set by link. A link is a long random id, one for each set, and what it shows is the set as it is in the cloud at
-// that moment. Whoever has it can read that set and nothing else, without an account: every query starts from the link.
+// Sharing a set, to be seen but not changed. A link is a long random id, one for each set, and what it shows is the set as it is in
+// the cloud at that moment. Whoever has it can read that set and nothing else, without an account: every query starts from the link.
+// Sharing with a person makes a link too ("grants"), one for each, that only works for the account it is meant for.
 
-import { DAY } from "./db";
-import { body, Fail, json, me, random, type Context } from "./http";
+import { count } from "./accounts";
+import { DAY, LIMITS } from "./db";
+import { body, Fail, json, me, random, type Context, type User } from "./http";
+import { readAddress, tellShared } from "./mail";
 import { isOn } from "./sets";
 
 export const SHARING = {
@@ -14,7 +17,8 @@ export const SHARING = {
   pictures: 6,
 };
 
-const LINK = /^[0-9a-f]{32}$/;
+/** The link of a person begins with a p. */
+const LINK = /^p?[0-9a-f]{32}$/;
 const ended = () => new Fail(410, "ended", "This link doesn’t work any more, or isn’t complete.");
 const closed = () => new Fail(503, "closed", "Shared sets can’t be opened right now.");
 
@@ -26,24 +30,69 @@ interface ShareRow {
   export: number;
 }
 const rowOf = (c: Context, owner: string, set: string) => c.db.prepare("SELECT id, copy, export FROM shares WHERE owner = ? AND set_id = ?").bind(owner, set).first<ShareRow>();
-const told = (s: ShareRow | null) => json({ link: s?.id ?? null, copy: !!(s?.copy ?? 1), export: !!s?.export });
+interface PersonRow extends ShareRow {
+  who: string;
+}
+/** How the set is shared. What viewers are offered is the same for all of them. */
+async function told(c: Context, owner: string, set: string): Promise<Response> {
+  const s = await rowOf(c, owner, set);
+  const { results } = await c.db.prepare("SELECT g.id, g.copy, g.export, COALESCE(u.name, g.email) AS who FROM grants g LEFT JOIN users u ON u.id = g.user WHERE g.owner = ? AND g.set_id = ? ORDER BY g.created, who").bind(owner, set).all<PersonRow>();
+  const any = s ?? results[0];
+  return json({ link: s?.id ?? null, copy: !!(any?.copy ?? 1), export: !!any?.export, people: results.map(({ id, who }) => ({ id, who })) });
+}
+/** What viewers are offered so far, for something that is shared in another way as well: ?2 is the owner, ?3 the set. */
+const SO_FAR = (what: "copy" | "export", usual: number) => `(SELECT ${what} FROM shares WHERE owner = ?2 AND set_id = ?3), (SELECT ${what} FROM grants WHERE owner = ?2 AND set_id = ?3 LIMIT 1), ${usual}`;
+/** Only a set with its pictures can be shared: there would be little to see. */
+const CAN = "EXISTS (SELECT 1 FROM sets WHERE owner = ?2 AND id = ?3 AND deleted IS NULL AND json_extract(doc, '$.noPictures') IS NULL)";
+async function whyNot(c: Context, owner: string, set: string): Promise<Fail> {
+  const there = await c.db.prepare("SELECT 1 FROM sets WHERE owner = ? AND id = ? AND deleted IS NULL").bind(owner, set).first();
+  return there ? new Fail(409, "pictures", "Keep the pictures of the set in the cloud first.") : new Fail(410, "gone", "That set isn't in the cloud any more.");
+}
+const offers = (b: Record<string, unknown>) => [b.copy, b.export].map((v) => (typeof v === "boolean" ? Number(v) : null));
 
-export const readShare = async (c: Context, id: string): Promise<Response> => told(await rowOf(c, me(c).id, id));
+export const readShare = (c: Context, id: string): Promise<Response> => told(c, me(c).id, id);
 
 /** Makes the set's link; one that is there stays. `copy`: viewers are offered a copy of the set; `export`: they are offered to
- *  export and print it. What isn't said stays as it is. A set without its pictures gets no link: there would be little to see. */
+ *  export and print it. What isn't said stays as it is. */
 export async function makeShare(c: Context, id: string): Promise<Response> {
-  const u = me(c), b = await body(c, 1000), said = (v: unknown) => (typeof v === "boolean" ? Number(v) : null);
+  const u = me(c), [copy, save] = offers(await body(c, 1000));
   if (!(await isOn(c, "shares"))) throw new Fail(503, "closed", "Links can’t be made right now.");
-  await c.db.prepare(`INSERT INTO shares (id, owner, set_id, created, copy, export) SELECT ?1, ?2, ?3, ?4, COALESCE(?5, 1), COALESCE(?6, 0)
-    WHERE EXISTS (SELECT 1 FROM sets WHERE owner = ?2 AND id = ?3 AND deleted IS NULL AND json_extract(doc, '$.noPictures') IS NULL)
-    ON CONFLICT (owner, set_id) DO UPDATE SET copy = COALESCE(?5, copy), export = COALESCE(?6, export)`).bind(random(16), u.id, id, c.now, said(b.copy), said(b.export)).run();
-  const s = await rowOf(c, u.id, id);
-  if (!s) {
-    const there = await c.db.prepare("SELECT 1 FROM sets WHERE owner = ? AND id = ? AND deleted IS NULL").bind(u.id, id).first();
-    throw there ? new Fail(409, "pictures", "Keep the pictures of the set in the cloud first.") : new Fail(410, "gone", "That set isn't in the cloud any more.");
-  }
-  return told(s);
+  await c.db.prepare(`INSERT INTO shares (id, owner, set_id, created, copy, export) SELECT ?1, ?2, ?3, ?4, COALESCE(?5, ${SO_FAR("copy", 1)}), COALESCE(?6, ${SO_FAR("export", 0)}) WHERE ${CAN}
+    ON CONFLICT (owner, set_id) DO UPDATE SET copy = COALESCE(?5, copy), export = COALESCE(?6, export)`).bind(random(16), u.id, id, c.now, copy, save).run();
+  if (!(await rowOf(c, u.id, id))) throw await whyNot(c, u.id, id);
+  return told(c, u.id, id);
+}
+
+/** Changes what viewers are offered, by link and in person. */
+export async function allow(c: Context, id: string): Promise<Response> {
+  const u = me(c), said = offers(await body(c, 1000));
+  await c.db.batch(["shares", "grants"].map((t) => c.db.prepare(`UPDATE ${t} SET copy = COALESCE(?, copy), export = COALESCE(?, export) WHERE owner = ? AND set_id = ?`).bind(...said, u.id, id)));
+  return told(c, u.id, id);
+}
+
+/** Shares the set with a user, by name or by email address. For an address the answer doesn't tell whether somebody has it. */
+export async function addPerson(c: Context, id: string): Promise<Response> {
+  const u = me(c), b = await body(c, 1000), who = typeof b.who === "string" ? b.who.trim().toLowerCase() : "";
+  if (!(await isOn(c, "shares"))) throw new Fail(503, "closed", "Sets can’t be shared right now.");
+  if (!who) throw new Fail(400, "who", "Type a username or an email address.");
+  const email = who.includes("@") ? readAddress(who) : null;
+  if ((await count(c, `people:${u.id}`, DAY)) > LIMITS.peoplePerDay) throw new Fail(429, "slow", "That is a lot of people for one day. Try again tomorrow.");
+  const user = email ? null : ((await c.db.prepare("SELECT id FROM users WHERE name_key = ? AND status = 'active'").bind(who).first<{ id: string }>())?.id ?? null);
+  if (!email && !user) throw new Fail(404, "nobody", "There is no user with that name.");
+  if (user === u.id || (email && email === u.email)) throw new Fail(400, "self", "That is you.");
+  const n = await c.db.prepare("SELECT COUNT(*) AS n FROM grants WHERE owner = ? AND set_id = ?").bind(u.id, id).first<{ n: number }>();
+  if (n!.n >= LIMITS.people) throw new Fail(400, "many", `A set can be shared with ${LIMITS.people} people. For more, use a link.`);
+  const link = `p${random(16)}`;
+  const r = await c.db.prepare(`INSERT INTO grants (id, owner, set_id, created, user, email, copy, export) SELECT ?1, ?2, ?3, ?4, ?5, ?6, COALESCE(${SO_FAR("copy", 1)}), COALESCE(${SO_FAR("export", 0)}) WHERE ${CAN} ON CONFLICT DO NOTHING`)
+    .bind(link, u.id, id, c.now, user, email).run();
+  if (r.meta.changes) c.later(tellShared(c, u, link, { user, email }));
+  else if (!(await c.db.prepare("SELECT 1 FROM grants WHERE owner = ? AND set_id = ? AND (user = ? OR email = ?)").bind(u.id, id, user, email).first())) throw await whyNot(c, u.id, id);
+  return told(c, u.id, id);
+}
+
+export async function removePerson(c: Context, id: string): Promise<Response> {
+  await c.db.prepare("DELETE FROM grants WHERE id = ? AND owner = ?").bind(id, me(c).id).run();
+  return json({});
 }
 
 export async function endShare(c: Context, id: string): Promise<Response> {
@@ -51,28 +100,53 @@ export async function endShare(c: Context, id: string): Promise<Response> {
   return json({});
 }
 
+// --- for the person a set is shared with -----------------------------------------------------------------
+
+/** What is shared with the user, each set once. */
+export async function sharedWithMe(c: Context): Promise<Response> {
+  const u = me(c);
+  if (!(await isOn(c, "shares"))) return json({ sets: [] });
+  const { results } = await c.db.prepare(`SELECT MIN(h.id) AS id, json_extract(s.doc, '$.name') AS name, u.name AS by, s.count, s.modified FROM ${SEEN("grants")}
+    WHERE (h.user = ?1 OR h.email = ?2) AND h.hidden = 0 GROUP BY h.owner, h.set_id ORDER BY MAX(h.created) DESC`).bind(u.id, u.email).all();
+  return json({ sets: results });
+}
+
+/** Takes a set out of the user's list. What is there stays, so that sharing it again doesn't bring it back or send another email. */
+export async function hideShared(c: Context, id: string): Promise<Response> {
+  const u = me(c);
+  await c.db.prepare("UPDATE grants SET hidden = 1 WHERE (user = ?1 OR email = ?2) AND (owner, set_id) IN (SELECT owner, set_id FROM grants WHERE id = ?3)").bind(u.id, u.email, id).run();
+  return json({});
+}
+
 // --- for whoever has the link --------------------------------------------------------------------------
 
 /** The link comes in a header, so that it isn't in any log of addresses. */
-async function linkOf(c: Context): Promise<string> {
+async function linkOf(c: Context): Promise<{ link: string; table: Table }> {
   const link = c.request.headers.get("x-share") ?? "";
   if (!LINK.test(link)) throw ended();
-  return link;
+  if (!link.startsWith("p")) return { link, table: "shares" };
+  const g = await c.db.prepare("SELECT owner, user, email FROM grants WHERE id = ?").bind(link).first<{ owner: string; user: string | null; email: string | null }>();
+  if (!g) throw ended();
+  if (!c.user) throw new Fail(401, "login", "This set is shared with one person. Log in to see it.");
+  const mine = (u: User) => g.owner === u.id || g.user === u.id || (!!g.email && g.email === u.email);
+  if (!mine(c.user)) throw new Fail(403, "other", g.email ? `This set is shared with an email address that isn’t confirmed for your account, ${c.user.name}. You can add it in your account.` : `This set isn’t shared with your account, ${c.user.name}.`);
+  return { link, table: "grants" };
 }
 
+type Table = "shares" | "grants";
 /** The set behind the link ?1, if it may be seen. */
-const SEEN = "shares h JOIN sets s ON s.owner = h.owner AND s.id = h.set_id AND s.deleted IS NULL JOIN users u ON u.id = h.owner AND u.status = 'active'";
+const SEEN = (table: Table) => `${table} h JOIN sets s ON s.owner = h.owner AND s.id = h.set_id AND s.deleted IS NULL JOIN users u ON u.id = h.owner AND u.status = 'active'`;
 
 /** The set and its cards, in parts: `after` is the number of the last card that arrived. */
 export async function readShared(c: Context): Promise<Response> {
-  const link = await linkOf(c), after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0)), today = Math.floor(c.now / DAY);
+  const { link, table } = await linkOf(c), after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0)), today = Math.floor(c.now / DAY);
   if (!(await isOn(c, "shares"))) throw closed();
   const list = [
-    c.db.prepare(`SELECT s.doc, u.name, h.copy, h.export, h.day, h.used FROM ${SEEN} WHERE h.id = ?1`).bind(link),
-    c.db.prepare(`SELECT k.id, k.seq, k.doc FROM ${SEEN} JOIN cards k ON k.owner = h.owner AND k.set_id = h.set_id WHERE h.id = ?1 AND k.seq > ?2 AND k.doc IS NOT NULL ORDER BY k.seq LIMIT ?3`).bind(link, after, SHARING.page),
+    c.db.prepare(`SELECT s.doc, u.name, h.copy, h.export, h.day, h.used FROM ${SEEN(table)} WHERE h.id = ?1`).bind(link),
+    c.db.prepare(`SELECT k.id, k.seq, k.doc FROM ${SEEN(table)} JOIN cards k ON k.owner = h.owner AND k.set_id = h.set_id WHERE h.id = ?1 AND k.seq > ?2 AND k.doc IS NOT NULL ORDER BY k.seq LIMIT ?3`).bind(link, after, SHARING.page),
   ];
   // each opening counts as the requests that it leads to: a page for 100 cards, and pictures by six
-  if (!after) list.push(c.db.prepare(`UPDATE shares SET day = ?2, used = CASE WHEN day = ?2 THEN used ELSE 0 END + 1 + (SELECT count FROM sets WHERE owner = shares.owner AND id = set_id) / 5 WHERE id = ?1 AND NOT (day = ?2 AND used >= ?3)`).bind(link, today, SHARING.daily));
+  if (!after) list.push(c.db.prepare(`UPDATE ${table} SET day = ?2, used = CASE WHEN day = ?2 THEN used ELSE 0 END + 1 + (SELECT count FROM sets WHERE owner = ${table}.owner AND id = set_id) / 5 WHERE id = ?1 AND NOT (day = ?2 AND used >= ?3)`).bind(link, today, SHARING.daily));
   const [s, r] = await c.db.batch(list);
   const set = s!.results[0] as { doc: string; name: string; copy: number; export: number; day: number; used: number } | undefined, cards = r!.results as { id: string; seq: number; doc: string }[];
   if (!set) throw ended();
@@ -85,12 +159,12 @@ export async function readShared(c: Context): Promise<Response> {
 /** Several pictures of the set in one answer, as requests are what runs out first: a line of JSON that says what follows, then the
  *  pictures one after the other. `card` names the cards they are on, so that not all have to be looked through. */
 export async function sharedPictures(c: Context): Promise<Response> {
-  const link = await linkOf(c), q = c.url.searchParams, asked = [...new Set(q.getAll("picture"))], cards = q.getAll("card");
+  const { link, table } = await linkOf(c), q = c.url.searchParams, asked = [...new Set(q.getAll("picture"))], cards = q.getAll("card");
   if (!asked.length || asked.length > SHARING.pictures || cards.length > SHARING.pictures) throw new Fail(400, "bad", "That request can't be read.");
   if (!(await isOn(c, "shares"))) throw closed();
   const [s, p] = await c.db.batch([
-    c.db.prepare(`SELECT h.owner FROM ${SEEN} WHERE h.id = ?1`).bind(link),
-    c.db.prepare(`SELECT p.hash, p.type, p.bytes FROM ${SEEN} JOIN pictures p ON p.owner = h.owner AND p.hash IN (SELECT value FROM json_each(?2)) WHERE h.id = ?1 AND (p.hash IN (SELECT value FROM json_each(s.pics))
+    c.db.prepare(`SELECT h.owner FROM ${SEEN(table)} WHERE h.id = ?1`).bind(link),
+    c.db.prepare(`SELECT p.hash, p.type, p.bytes FROM ${SEEN(table)} JOIN pictures p ON p.owner = h.owner AND p.hash IN (SELECT value FROM json_each(?2)) WHERE h.id = ?1 AND (p.hash IN (SELECT value FROM json_each(s.pics))
       OR p.hash IN (SELECT x.value FROM cards k, json_each(k.pics) x WHERE k.owner = h.owner AND k.set_id = h.set_id AND k.id IN (SELECT value FROM json_each(?3))))`).bind(link, JSON.stringify(asked), JSON.stringify(cards)),
   ]);
   const owner = (s!.results[0] as { owner: string } | undefined)?.owner, rows = p!.results as { hash: string; type: string; bytes: number }[];

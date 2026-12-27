@@ -147,7 +147,7 @@ export async function usage(c: Context, user: string): Promise<{ bytes: number; 
 export async function about(c: Context): Promise<Response> {
   const u = c.user, site = { turnstile: c.env.TURNSTILE_KEY ?? null, google: !!c.env.GOOGLE_ID, mail: mailOn(c) };
   if (!u) return json({ user: null, ...site });
-  return json({ ...site, user: { id: u.id, name: u.name, email: u.email, google: !!u.google, password: !!u.pass, admin: u.role === "admin", quota: quotaOf(u), created: u.created } });
+  return json({ ...site, user: { id: u.id, name: u.name, email: u.email, notify: !!u.notify, google: !!u.google, password: !!u.pass, admin: u.role === "admin", quota: quotaOf(u), created: u.created } });
 }
 
 export async function details(c: Context): Promise<Response> {
@@ -162,8 +162,8 @@ export async function details(c: Context): Promise<Response> {
  *  `mail` in the answer says whether the link to confirm it was sent. */
 export async function addUser(c: Context, name: string, more: { salt?: string; pass?: string; google?: string; email?: string | null; confirm?: string | null }): Promise<{ recovery: string; mail?: boolean }> {
   const id = random(12), { code, stored } = await newRecovery(c, id);
-  const r = await c.db.prepare("INSERT INTO users (id, name, name_key, email, google, salt, pass, recovery, created, seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
-    .bind(id, name, name.toLowerCase(), more.email ?? null, more.google ?? null, more.salt ?? null, more.pass ?? null, stored, c.now, c.now).run();
+  const r = await c.db.prepare("INSERT INTO users (id, name, name_key, email, google, salt, pass, recovery, created, seen, notify) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING")
+    .bind(id, name, name.toLowerCase(), more.email ?? null, more.google ?? null, more.salt ?? null, more.pass ?? null, stored, c.now, c.now, more.email && mailOn(c) ? 1 : null).run();
   if (!r.meta.changes) throw new Fail(409, "taken", "That username is taken.");
   await log(c, "sign up", more.google ? "Google" : "", id);
   await startSession(c, id);
@@ -267,5 +267,5 @@ export async function removeUser(c: Context, id: string): Promise<void> {
     if (objects.length) await c.pictures.delete(objects.map((o) => o.key));
     if (!truncated) break;
   }
-  await c.db.batch([...["pictures", "cards", "sets"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), c.db.prepare("DELETE FROM links WHERE user = ?").bind(id), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
+  await c.db.batch([...["pictures", "cards", "sets"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), c.db.prepare("DELETE FROM links WHERE user = ?").bind(id), c.db.prepare("DELETE FROM grants WHERE user = ?").bind(id), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
 }

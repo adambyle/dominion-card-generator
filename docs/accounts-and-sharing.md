@@ -1,7 +1,7 @@
 # Proposal: accounts, cloud storage, sharing, collaboration, support
 
-**Built: the [Rules view](editor.md#rules), [accounts, cloud storage and the admin page](server.md)**, which are open, and **[sharing by link](sharing.md)**.
-The rest, sharing with people, collaboration and Support, is a proposal. When a part gets built, its description moves to the page of its area and leaves this one.
+**Built: the [Rules view](editor.md#rules), [accounts, cloud storage and the admin page](server.md)**, which are open, and **[sharing by link and with people](sharing.md)**.
+The rest, collaboration and Support, is a proposal. When a part gets built, its description moves to the page of its area and leaves this one.
 
 Prices and limits were read in Cloudflare's documentation on 2026-12-24 ([sources](#sources)). What is still
 unchecked is listed under [to check first](#to-check-first).
@@ -25,10 +25,8 @@ unchecked is listed under [to check first](#to-check-first).
 | 4 | Storage for each user | **Decided: 100 MB for everyone** |
 | 5 | Two people in the same text box at once | One types, the other sees it ([collaboration](#collaboration-a-later-phase)) |
 
-## Emails about sharing (not built)
+## Unused accounts (not built)
 
-Addresses, confirming them and new passwords are built: [server.md](server.md#email). Still to come, with [sharing with people](#sharing): an email when somebody shares a set with you. Only to confirmed addresses, with a way to turn it off in the email and
-in the account, and within what Resend's free plan leaves. The form's line "Only used to let you back in…" and the privacy page must change first, and people who gave their address before need to be asked.
 Accounts without a login for 24 months are deleted, only after a warning by email; without an address they stay.
 
 ## What sharing and collaboration add to the server
@@ -37,23 +35,15 @@ Accounts without a login for 24 months are deleted, only after a warning by emai
 |---|---|
 | Finding out who has an account | Emails are never confirmed as registered. Usernames can be found, since sharing by username needs that |
 | Using it as a file host | Pictures are served only inside a set, to someone who may see it |
-| Spam through invites | Only from verified accounts, 10 a day; no free text in the email; the recipient can block a sender |
+| Spam through sharing | Built: 10 emails a day from one user, 5 to one; no free text in them; only to confirmed addresses; a link in each to stop them |
 | Offensive or infringing sets | Built: the admin can suspend an account, or turn all links off. Not built, and not wanted for now (decided): "Report" on shared sets |
 
-Sharing with people needs a table of its own: `grants` with id, set, user or email, role (viewer or editor), state. Links have theirs (`shares`).
+People have the table `grants`; collaborators would need a role in it.
 Live rooms for collaboration need a small separate Worker: Pages can't define Durable Objects.
 
 ## Sharing
 
-**By link** is built: [sharing.md](sharing.md).
-
-Not built, in the order they would come:
-
-| | |
-|---|---|
-| **An end date** for a link | Until then it works until it is ended |
-| **People**, by username | The set appears under "Shared with me" in their list of sets. They can remove it and block the sender |
-| **People**, by email address | The same, for the account that has **verified** that address, now or later. The sharer isn't told whether there is one. It gets an [email](#emails-about-sharing-not-built) |
+**By link and with people**, to look at, is built: [sharing.md](sharing.md). Not built: **an end date** for a link, which until then works until it is ended, and **blocking a sender**; a person can take a set out of their list and turn the emails off.
 
 Whoever can see a card can take a picture of it, and ending a share doesn't take back copies already made.
 

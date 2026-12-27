@@ -15,6 +15,8 @@ export interface User {
   pass: string | null;
   salt: string | null;
   recovery: string | null;
+  /** Wants emails about sharing; null when never asked. */
+  notify: number | null;
   role: string;
   status: string;
   quota: number | null;

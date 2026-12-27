@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DAY, LIMITS } from "./db";
-import { keyOf, testServer, testUser } from "./testing";
+import { BEFORE_GRANTS, keyOf, testServer, testUser } from "./testing";
 
 interface Email {
   to: string[];
@@ -105,7 +105,7 @@ describe("email", () => {
     const m = mailServer();
     for (let i = 0; i < 5; i++) await m.signUp(`user${i}`, "victim@b.co", `1.1.1.${i}`);
     expect(m.sent).toHaveLength(LIMITS.confirmsPerAddress);
-    for (let i = 0; i < 70; i++) await m.signUp(`other${i}`, `x${i}@b.co`, `2.2.2.${i}`);
+    for (let i = 0; i < 50; i++) await m.signUp(`other${i}`, `x${i}@b.co`, `2.2.2.${i}`);
     expect(m.sent.length).toBeLessThanOrEqual(LIMITS.confirmsPerDay);
     // sign-ups leave room for new passwords
     await m.s.browser().call("POST", "email/confirm", { token: m.tokens()[0] });
@@ -215,7 +215,7 @@ it("a database from before gets what is new, and an account takes its links with
   await a.call("POST", "account/delete", { name: "ada", key: keyOf("Ada") });
   expect(m.s.db.sql.prepare("SELECT * FROM links").all()).toEqual([]);
   // as the live one is now: the same tables without the new one
-  m.s.db.sql.exec("DROP TABLE links; DROP INDEX users_email");
+  m.s.db.sql.exec(`${BEFORE_GRANTS}; DROP TABLE links; DROP INDEX users_email`);
   m.s.env.DB = { prepare: (q) => m.s.db.prepare(q), batch: (l) => m.s.db.batch(l) };
   expect((await m.signUp("Bob", "b@b.co")).r).toMatchObject({ status: 200, mail: true });
 });

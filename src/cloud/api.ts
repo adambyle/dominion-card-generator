@@ -50,6 +50,8 @@ export interface CloudUser {
   id: string;
   name: string;
   email: string | null;
+  /** Wants emails about sharing. */
+  notify: boolean;
   google: boolean;
   password: boolean;
   admin: boolean;

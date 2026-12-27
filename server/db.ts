@@ -50,7 +50,7 @@ export interface Env {
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, email TEXT, google TEXT UNIQUE, salt TEXT, pass TEXT,
-    recovery TEXT, role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active', quota INTEGER, created INTEGER NOT NULL, seen INTEGER NOT NULL, tidied INTEGER NOT NULL DEFAULT 0)`,
+    recovery TEXT, notify INTEGER, role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active', quota INTEGER, created INTEGER NOT NULL, seen INTEGER NOT NULL, tidied INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, id TEXT NOT NULL, user TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL, device TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user)`,
   // seq goes up with every change in the set; doc_seq is the one that changed the set's own doc. bytes and count include its cards.
@@ -80,17 +80,30 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS links (token TEXT PRIMARY KEY, user TEXT NOT NULL, what TEXT NOT NULL, email TEXT NOT NULL, until INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS links_user ON links (user)`,
   `CREATE INDEX IF NOT EXISTS users_email ON users (email)`,
+  // sets shared with one person (shares.ts), by account or by an address that some account has confirmed or will. They end with the set as links do
+  `CREATE TABLE IF NOT EXISTS grants (id TEXT PRIMARY KEY, owner TEXT NOT NULL, set_id TEXT NOT NULL, user TEXT, email TEXT, created INTEGER NOT NULL, copy INTEGER NOT NULL, export INTEGER NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0, day INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, UNIQUE (owner, set_id, user), UNIQUE (owner, set_id, email))`,
+  `CREATE INDEX IF NOT EXISTS grants_user ON grants (user)`,
+  `CREATE INDEX IF NOT EXISTS grants_email ON grants (email)`,
+  `CREATE TRIGGER IF NOT EXISTS grants_trash AFTER UPDATE OF deleted ON sets WHEN NEW.deleted IS NOT NULL BEGIN DELETE FROM grants WHERE owner = NEW.owner AND set_id = NEW.id; END`,
+  `CREATE TRIGGER IF NOT EXISTS grants_gone AFTER DELETE ON sets BEGIN DELETE FROM grants WHERE owner = OLD.owner AND set_id = OLD.id; END`,
+  `CREATE TRIGGER IF NOT EXISTS grants_bare AFTER UPDATE OF doc ON sets WHEN json_extract(NEW.doc, '$.noPictures') AND json_extract(OLD.doc, '$.noPictures') IS NULL
+    BEGIN DELETE FROM grants WHERE owner = NEW.owner AND set_id = NEW.id; END`,
 ];
 /** Columns that came after their table. SQLite can't add one only if it is missing, so a refusal means that it is there. */
-const ADDED = ["ALTER TABLE shares ADD COLUMN export INTEGER NOT NULL DEFAULT 0"];
+const ADDED = [
+  "ALTER TABLE shares ADD COLUMN export INTEGER NOT NULL DEFAULT 0",
+  // emails about sharing: 1 or 0; empty for who has never been told about them, and so gets none
+  "ALTER TABLE users ADD COLUMN notify INTEGER",
+];
 
 const ready = new WeakMap<Database, Promise<unknown>>();
-/** Makes the tables on first use, and what was added since. It looks for the newest table only: whatever is added next needs
+/** Makes the tables on first use, and what was added since. It looks for the newest parts only: whatever is added next needs
  *  another question here. Nothing in SCHEMA changes what is there already. */
 export function prepareTables(db: Database): Promise<unknown> {
   let p = ready.get(db);
   if (!p) {
-    p = db.prepare("SELECT token FROM links LIMIT 1").all().catch(async () => {
+    p = db.prepare("SELECT u.notify, g.id FROM users u LEFT JOIN grants g ON g.id = '' LIMIT 1").all().catch(async () => {
       await db.batch(SCHEMA.map((s) => db.prepare(s)));
       for (const s of ADDED) await db.prepare(s).run().catch(() => {});
     });
@@ -121,14 +134,22 @@ export const LIMITS = {
   signupsPerAddress: 3,
   signupsPerDay: 200,
   /** Emails: Resend's free plan sends 100 a day, 3,000 a month. New passwords have a share of their own, so that sign-ups can't use it up. */
-  confirmsPerDay: 60,
+  confirmsPerDay: 40,
   confirmsPerUser: 5,
   confirmsPerAddress: 3,
   confirmDays: 3,
-  resetsPerDay: 35,
+  resetsPerDay: 30,
   resetsPerUser: 5,
   resetsPerAddress: 10,
   resetMinutes: 30,
+  /** Emails that a set was shared: in all, from one user, to one user. */
+  noticesPerDay: 25,
+  noticesPerSender: 10,
+  noticesPerUser: 5,
+  noticeDays: 30,
+  /** Sharing with people: for one set, and tries a day, as a try tells whether a username exists. */
+  people: 50,
+  peoplePerDay: 50,
   sessionDays: 60,
   trashDays: 30,
   eventDays: 90,
