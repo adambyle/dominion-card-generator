@@ -200,7 +200,7 @@ set up and pays out to the user's own Stripe or PayPal account.
 |---|---|---|
 | 0 | Decisions above, and [to check first](#to-check-first) | Google login works on a test page |
 | 1 | Rules view | Built; needs no server |
-| 2 | [Accounts, cloud storage, admin page](server.md) | Open since 2026-12-26 (UTC); Google login is left ([setup.md](setup.md#c-accounts)) |
+| 2 | [Accounts, cloud storage, admin page](server.md) | Open since 2026-12-26 (UTC), with Google login ([setup.md](setup.md#c-accounts)) |
 | 3 | [Sharing by link](sharing.md) | Built. Not tried on an iPhone and an Android phone yet |
 | 4 | Collaboration | Its own session and branch |
 | any | [Usage statistics](telemetry.md) | Its own steps; starts once the database is there, before accounts open |

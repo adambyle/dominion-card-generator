@@ -9,8 +9,8 @@ How the server works is in [server.md](server.md), the statistics are in [teleme
 |---|---|---|
 | [A](#a-database-and-pictures) | Database and place for pictures | **Done** |
 | [B](#b-usage-statistics) | Usage statistics | Counting is on; the weekly task is left |
-| [C](#c-accounts) | Accounts | **Done**; Google login starts with the next deploy |
-| [E](#e-email) | Email addresses for forgotten passwords | Set up; starts with the next deploy, then the check in step 6 |
+| [C](#c-accounts) | Accounts | **Done**, with Google login |
+| [E](#e-email) | Email addresses for forgotten passwords | **Done**, except the check in step 6 |
 | [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
 
 **It starts on the free plan** (decided). Moving up is part D: a purchase and one variable, no code and no moving of data.
@@ -72,7 +72,7 @@ Always **Production**, never Preview: preview addresses are public, and would wr
 Needs part A.
 
 1. (Done) Turnstile, the check against bots: dashboard → **Turnstile** → **Add widget**, for the hostname `dominion-generator.pages.dev`, mode *Managed*. Save the site key as the variable `TURNSTILE_KEY` and the secret key as the secret `TURNSTILE_SECRET`. Without them nobody can sign up.
-2. (Done, waiting for a deploy) Google: Google Cloud console → an OAuth client of the kind *Web application*, with the redirect address `https://dominion-generator.pages.dev/api/google/back`. Save its id as the variable `GOOGLE_ID` and its secret as
+2. (Done) Google: Google Cloud console → an OAuth client of the kind *Web application*, with the redirect address `https://dominion-generator.pages.dev/api/google/back`. Save its id as the variable `GOOGLE_ID` and its secret as
    the secret `GOOGLE_SECRET`. Google accepts this `pages.dev` address (checked 2026-12-27).
 3. (Done) **This opens accounts.** Make a long random text with the command of B4, **keep a copy in the password manager**, and save it as the secret `SECRET`. It must never change: without it nobody can log in with a password again.
 4. (Done) Deploy. "Log in" appears at the top right. Sign up at once as `adambyle`, before anyone else can take the name.

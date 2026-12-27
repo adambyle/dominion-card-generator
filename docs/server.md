@@ -1,7 +1,7 @@
 # Accounts and the cloud
 
 An account is optional. It keeps sets on a server so that they can be worked on from several computers. **Open
-since 2026-12-26 (UTC)**, on the free plan and without Google login ([opening and closing](#opening-and-closing)). There are other people's data and passwords on it now.
+since 2026-12-26 (UTC)**, on the free plan, with Google login and email since 2026-12-27 ([opening and closing](#opening-and-closing)). There are other people's data and passwords on it now.
 Sets can be [shared by link](sharing.md). What is planned on top (sharing with people, collaboration, costs) is in [accounts-and-sharing.md](accounts-and-sharing.md).
 
 ## The idea
@@ -135,7 +135,7 @@ card has the number of its last one.
 
 ## Email
 
-Always optional, and used for one thing: a new password when the old one is forgotten. **Off on the live site** until `RESEND_KEY` and `MAIL_FROM` are set ([setup.md](setup.md#e-email)); without them the app shows no trace of it.
+Always optional, and used for one thing: a new password when the old one is forgotten. Live since 2026-12-27. It needs `RESEND_KEY` and `MAIL_FROM` ([setup.md](setup.md#e-email)); without them the app shows no trace of it.
 [Resend](https://resend.com) sends the emails, from an address under `adambyle.net` (decided 2026-12-27; the app itself stays on `pages.dev`).
 
 - **"Email (optional)"** is in the sign-up form, also after Google, where Google's address is filled in and can be taken out. The account window adds, changes and removes it; adding and changing need the password, as whoever has the address can set a new one.
