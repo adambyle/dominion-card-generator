@@ -123,7 +123,7 @@ const CEILINGS = {
 export const ceilings = (env: Env) => CEILINGS[env.PLAN?.trim().toLowerCase() === "paid" ? "paid" : "free"];
 
 export const LIMITS = {
-  quota: 100e6,
+  quota: 300e6,
   sets: 50,
   cards: 2000,
   picture: 5e6,

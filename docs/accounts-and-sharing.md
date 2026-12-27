@@ -22,7 +22,7 @@ unchecked is listed under [to check first](#to-check-first).
 | 1 | Free plan, or Workers Paid ($5 a month for the whole Cloudflare account)? | **Decided: Workers Paid**, bought on 2026-12-27, for the [processor time](server.md#processor-time) and [the rooms](#which-server) ([setup.md](setup.md#d-moving-to-the-paid-plan)) |
 | 2 | Which domain does email come from? | **Decided: a subdomain of `adambyle.net`**, sent by Resend ([server.md](server.md#email)) |
 | 3 | What is email for? | **Decided: getting back into an account, and telling people that something was shared with them** |
-| 4 | Storage for each user | **Decided: 100 MB for everyone** |
+| 4 | Storage for each user | **Decided: 300 MB for everyone** (100 MB until 2026-12-27) |
 | 5 | Two people in the same text box at once | One types, the other sees it ([collaboration](#collaboration-a-later-phase)) |
 
 ## What sharing and collaboration add to the server

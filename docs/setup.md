@@ -110,7 +110,7 @@ Until then the site goes on: what can't be saved to the cloud stays in the brows
 what is over is billed by itself. At the ceilings below, storage adds about $0.75 a month (40 GB in R2), if nothing else in the account uses the included amounts. Prices: [Workers and D1](https://developers.cloudflare.com/workers/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/).
 
 1. (Done) Dashboard → **Workers & Pages** → **Plans** → Workers Paid. The daily limits end, typically within minutes.
-2. Save the variable `PLAN` with the value `paid`, and deploy. Deploying is needed for the processor time too: what was uploaded on the free plan keeps its 10 ms. It raises the server's ceilings from 8 to 50 GB of pictures and from 450 MB to 5 GB of database (`CEILINGS` in `server/db.ts`). Never set it on the free plan: the database would then fail at 500 MB instead of saying that the cloud is full.
+2. (Done) Save the variable `PLAN` with the value `paid`, and deploy. Deploying is needed for the processor time too: what was uploaded on the free plan keeps its 10 ms. It raises the server's ceilings from 8 to 50 GB of pictures and from 450 MB to 5 GB of database (`CEILINGS` in `server/db.ts`). Never set it on the free plan: the database would then fail at 500 MB instead of saying that the cloud is full.
 3. Optional: **Billing** → **Spend limits** → a limit for Workers. When it is reached, *all* Workers of the account stop. It covers requests and processor time only; for storage, the ceilings are what stops the costs.
 4. *Check*: `/admin` shows the new limits.
 

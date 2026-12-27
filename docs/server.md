@@ -58,7 +58,7 @@ existing database too, at the first request after a deploy: `prepareTables` asks
 Without `DB`, `PICTURES` and `SECRET`, `/api/me` answers `{"off":true}` and the app hides everything about accounts.
 
 **The account is on Workers Paid** since 2026-12-27; the server was made to fit the free plan and still does: 100,000 requests and 100,000 written rows a day, 10 ms of processor time for each request, 500 MB for a database, 10 GB in R2. The daily ones are shared by
-everything in the Cloudflare account. R2 bills what is over instead of refusing it, so the server stops at 8 GB. With the variable `PLAN` = `paid` its ceilings are those for Workers Paid ([moving up](setup.md#d-moving-to-the-paid-plan)). Saves go in parts of up to 20 cards or 150 KB
+everything in the Cloudflare account. R2 bills what is over instead of refusing it, so the server stops at 8 GB. The variable `PLAN` = `paid`, which is set, makes its ceilings those for Workers Paid, 50 GB of pictures and 5 GB of database ([moving up](setup.md#d-moving-to-the-paid-plan)). Saves go in parts of up to 20 cards or 150 KB
 to stay within the 10 ms ([processor time](#processor-time)).
 
 ### Processor time
@@ -88,7 +88,8 @@ Rows for each action, counted with the real server code on Wrangler's local D1 (
 
 Reading grows with the number of sets, not of cards, except for the tidying: keep it so, as nothing that runs at each save may go through all cards of a user. **Written rows run out first.** Someone who edits for an hour or two
 makes around 100 saves, so some 300 written rows, and 100,000 a day are enough for about 300 such users in one day, less what the other apps of the account write.
-Pictures are the limit for accounts in all: 8 GB is 800 users with 10 MB each, or 80 who fill their 100 MB. After that uploads are refused for everyone, and text goes on.
+That is the free plan. Workers Paid includes 50 million written rows a month, enough for over 5,000 such users each day.
+Pictures are the limit for accounts in all: 50 GB is 5,000 users with 10 MB each, or 166 who fill their 300 MB. After that uploads are refused for everyone, and text goes on.
 
 ## Code
 
@@ -141,7 +142,7 @@ card has the number of its last one.
 - **Google**: redirect with PKCE, `state` and `nonce`. The account is tied to Google's id, never to the address: an existing account gets Google only from its own window.
 - **Sessions**: a random token in a `__Host-` cookie, only its hash in the database, 60 days from the last use. A new password ends all others.
 - Every change needs the site's own `Origin` and JSON or a picture as its type.
-- **Limits**: 100 MB for each user (`LIMITS` in `server/db.ts`; the admin page can change it for one user); 50 sets, 2,000 cards in each, 5 MB for a picture; 3 new accounts a day from one address and 200 in all. Failed logins slow down the next
+- **Limits**: 300 MB for each user (`LIMITS` in `server/db.ts`; the admin page can change it for one user); 50 sets, 2,000 cards in each, 5 MB for a picture; 3 new accounts a day from one address and 200 in all. Failed logins slow down the next
   ones, by name and address together, and never lock the owner out; after five, Turnstile asks too. Addresses are kept only as a keyed hash.
 - **When there is no room for a picture**, or it is refused for another reason, the texts are saved without it and it is tried again with the next sync. A save of texts is refused only when they alone are over the limit, and taking pictures or the set out of the cloud always works. Pictures that nothing shows any more go with the daily tidying, or after an hour when their room is needed.
 - **Pictures** are JPEG, PNG or WebP, checked by content, and only their owner gets them, or whoever has the [link](sharing.md) to a set that shows them, with `nosniff` and a sandbox policy.

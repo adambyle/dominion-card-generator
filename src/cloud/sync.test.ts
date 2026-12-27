@@ -301,7 +301,7 @@ describe("sets in the cloud", () => {
       expect(files().sort()).toEqual([art, icon].sort());
       await other.cloud.setPictures(id, false);
       expect(files()).toEqual([icon]);
-      expect(await other.cloud.storage(id)).toMatchObject({ pictures: [{ id: icon, bytes: 9 }], quota: 100e6 });
+      expect(await other.cloud.storage(id)).toMatchObject({ pictures: [{ id: icon, bytes: 9 }], quota: 300e6 });
       await one.cloud.sync();
       expect(one.lib.set(id)!.noPictures).toBe(true);
       for (const c of [one, other]) expect(await c.lib.lacking(id)).toEqual([]);
