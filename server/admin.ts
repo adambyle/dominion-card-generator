@@ -5,7 +5,7 @@ import { ceilings, DAY } from "./db";
 import { body, Fail, json, log, me, type Context, type User } from "./http";
 import { daysWith, report } from "./usage";
 
-function admin(c: Context): User {
+export function admin(c: Context): User {
   const u = me(c);
   if (u.role !== "admin") throw new Fail(403, "admin", "This page is for admins.");
   return u;

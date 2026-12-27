@@ -9,6 +9,7 @@ import { Fail, json, type Context } from "./http";
 import * as pictures from "./pictures";
 import * as sets from "./sets";
 import * as shares from "./shares";
+import { changeSupport, support, supportForAdmin } from "./support";
 import { usage } from "./usage";
 
 type Handler = (c: Context, id: string) => Promise<Response>;
@@ -61,6 +62,8 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["GET", /^admin\/users$/, admin.findUsers],
   ["POST", /^admin\/users\/([^/]+)$/, admin.changeUser],
   ["POST", /^admin\/settings$/, admin.changeSettings],
+  ["GET", /^admin\/support$/, supportForAdmin],
+  ["POST", /^admin\/support$/, changeSupport],
 ];
 
 export interface Options {
@@ -88,6 +91,8 @@ async function route(request: Request, env: Env, options: Options, headers: Head
   const url = new URL(request.url), path = url.pathname.replace(/^\/api\/?/, "");
   // it works while accounts are closed, and doesn't look at who is logged in
   if (/^usage(\/|$)/.test(path)) return usage(request, url, path.slice(6), env, options, headers);
+  // nor does this; the payment service calls it too, which has no origin
+  if (/^support(\/|$)/.test(path)) return support(request, path.slice(7), env, options);
   if (!env.DB || !env.PICTURES || !env.SECRET) {
     if (path === "me") return json({ off: true });
     throw new Fail(404, "off", "There are no accounts here.");

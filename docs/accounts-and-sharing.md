@@ -1,7 +1,7 @@
 # Proposal: accounts, cloud storage, sharing, collaboration, support
 
 **Built: the [Rules view](editor.md#rules), [accounts, cloud storage and the admin page](server.md)**, which are open, and **[sharing by link and with people](sharing.md)**.
-The rest, collaboration and Support, is a proposal. When a part gets built, its description moves to the page of its area and leaves this one.
+Support is built, and described here. Collaboration is a proposal. When a part gets built, its description moves to the page of its area and leaves this one.
 
 Prices and limits were read in Cloudflare's documentation on 2026-12-24 ([sources](#sources)). What is still
 unchecked is listed under [to check first](#to-check-first).
@@ -128,81 +128,60 @@ The room is a small Worker of its own, deployed by the same workflow *before* th
 
 ## Support (phase 5)
 
+**Built** (`server/support.ts`, `src/app/support.ts`); it shows once `SUPPORT_SECRET` and `SUPPORT_PAGE` are set ([setup.md](setup.md#f-contributions)).
+
 A link **Support** at the bottom left of the middle, with About, GitHub and Disclosure (`#links` in `index.html`). It opens a small window that says
-openly what the server costs this month and how much of it users have paid. It needs a server for the secrets, but no accounts: everyone sees the same numbers.
+openly what the server costs this month and how much of it users have paid. It needs a server, but no accounts: everyone sees the same numbers.
 
-### What the window says
-
-| State | Text (a draft) |
-|---|---|
-| Costs not covered | "The server costs $5.00 this month. $2.00 of that has been contributed. If you like the app, you can help with the rest." |
-| Covered | "The server costs $5.00 this month, and that is paid. No support is needed. Donations are still welcome and go only toward running the server." |
-| No costs | No window: the link isn't there |
-| Numbers can't be read, but the last known costs were above $0 | "The current numbers aren't available." No guess, no old number without its date |
-
-- Below: a bar of paid against cost, the costs line by line (plan, storage, domain), when the numbers were read, and one button, **Contribute**, to the payment service's own page. Card data never touches this site.
+- The window: a sentence with the cost and what was contributed (`supportText`), a bar, that the money goes only toward the server, which the owner's other projects use too, and one button, **Contribute**, to the owner's page at Buy Me a Coffee. Card data never touches this site.
 - It never opens by itself, and nothing in the app depends on having paid. No names of contributors are shown or stored.
-- **The link shows only while the period's costs are above $0** (decided). The phase is built in any case; on the free plan the link simply stays hidden until there are costs: Workers Paid, a domain, or R2
-  above 10 GB. The app asks `GET /api/support` once after it has started, and leaves the link out when the costs are 0, the numbers have never been read, or there is no answer. It is hidden in `index.html`, so it never
-  appears and vanishes again.
+- **The link shows only while the month's cost is above $0** (decided). The app asks `GET /api/support` once after it has started. The link is hidden in `index.html`, so it never appears and vanishes again. The window asks again when it is opened, and says so when there is no answer.
 
 ### Where the costs come from
 
-| Cost | Source |
-|---|---|
-| Usage above the free amounts | `GET /accounts/{account_id}/billable-usage`: a line for each service and day with `ServiceName`, `ContractedCost` and `BillingCurrency`. Without dates it covers the current billing period |
-| Fixed plans, such as Workers Paid | `GET /accounts/{account_id}/subscriptions`: `price`, `frequency`, `currency`. Billable usage leaves these out |
-| What was really charged, afterwards | `GET /accounts/{account_id}/billing/history` |
-| A domain bought elsewhere, tax | A list of yearly or monthly amounts in the server's settings |
+**By hand** (decided: $5 a month to start with): an amount on the admin page, which counts from the month it is set in. A fixed plan costs the same each month, so there is nothing to read. Cloudflare can send an email when use beyond the plan
+costs more than a chosen amount (**Billing** → budget alerts); then the amount is changed.
 
-- An API token with only **Billing Read**, for this one account, kept as a secret of the server. It can read all billing of the account, so its answers never reach the browser: the server sends sums only.
-- The usage endpoint has changed names and versions, and Cloudflare's own pages disagree on its status (v1 is called both generally available and alpha; v2, `/billable/usage`, is restricted). Read it in
-  one function that checks the shape of the answer, and treats anything unexpected as "not available".
-- **The account is shared** with the user's other apps, and the usage lines name the service, not the app. So the server needs a rule for this app's share: for each service all, none or a part, and a part of the
-  plan's price. The window says so ("half of the plan, which other projects use too").
-- Billing periods needn't start on the first of a month. The window shows the period's own dates, and contributions are counted for the same dates.
+Reading it automatically is possible only in part (Cloudflare's reference, read 2026-12-27; no answer for this account has been seen, as the connection used gets a 403):
+
+| Cost | Endpoint | |
+|---|---|---|
+| Use beyond the plan | `GET /accounts/{account_id}/billable-usage` | Lines with `ServiceName`, `BilledCost`, `BillingCurrency`. Called version 1, alpha. Leaves out the $5 |
+| The plan | `GET /accounts/{account_id}/subscriptions` | `price`, `frequency`, `current_period_end`. Whether Workers Paid is listed there isn't said |
+
+Both need a token that may read all billing of the account, and count the owner's other apps too. Not worth it for a number that seldom changes.
 
 ### Where the contributions come from
 
-| | Stripe payment link | Ko-fi | GitHub Sponsors |
-|---|---|---|---|
-| Any amount, once | Yes ("customer chooses price"); not monthly | Yes, also monthly | Yes, also monthly |
-| Needs an account to pay | No | No | A GitHub account |
-| Reading what came in | API: every balance entry has `amount`, `fee` and `net`; refunds are entries too | A message to the server for each payment (webhook); no public API to ask later | GraphQL API and webhooks |
-| Fee | 2.9% + $0.30 for US cards, not returned on a refund | The payment service's, and 5% on tips for new pages unless turned off | None from personal accounts |
+What arrives of $5 is worked out from the published US card fees (2.9% + $0.30).
 
-**Recommendation: Stripe**, because it is the only one of the three where the server can ask for the true total, after fees and refunds, instead of adding up messages that may get lost. Ko-fi is friendlier to
-set up and pays out to the user's own Stripe or PayPal account.
+| | Buy Me a Coffee | Ko-fi | GitHub Sponsors | Stripe alone |
+|---|---|---|---|---|
+| Made for this | Yes | Yes | Yes, for open source | Unclear: a tip must be for a service provided, a donation for a charitable purpose; money for a free app is neither for certain |
+| Payer needs an account | No | No | On GitHub | No |
+| Its own fee | 5%, and 0.5% for paying out | 5% on tips unless *Contributor* is turned off, then none | None from personal accounts | None |
+| Of $5 arrives | about $4.28 | about $4.55 | $5.00 | about $4.55 |
+| Tells the server | Signed message for each payment **and refund**, sent again up to 4 times within hours | Message for each payment, with a shared token. No word on refunds or repeats was found | Message for each payment; nothing said about repeats. The total can be asked for | Message, and the total can be asked for |
+| Owner needs a Stripe account | **Yes** | No: PayPal will do | **Yes** | **Yes** |
 
-- **Reading**: the server sums `net` over the period, only for payments of this payment link, so other income of the same Stripe account never counts. A restricted key that can only read.
-- A webhook only makes the number current at once: check `Stripe-Signature`, and ignore an event id seen before, as events may come twice. The sum from the API stays the truth.
-- **After fees**: contributions count as what arrives, and the window says so. $1 arrives as about $0.67, so the smallest amount should be $3.
-- **More than the costs**: the rest carries over to the next period, and "covered" includes it. The carried amount is shown. This is what makes "only for the server" true.
-- Another currency counts as what Stripe converts it to.
+**Decided: Buy Me a Coffee**, which pays out through the owner's Stripe account. Not Stripe directly: its rules allow a tip only for a good or service provided and a donation only for a charitable purpose, and it's doubtful that paying for a server is either.
+Whether that also matters for money that comes through Buy Me a Coffee isn't known. Ko-fi, paid into PayPal, is the only one of these that works without Stripe.
+Ko-fi's pages refuse automated reading, so its column is from search results; the others are from the services' own pages.
 
 ### On the server
 
-- `GET /api/support` answers `{ from, to, currency, costs: [{ label, amount }], paid, carried, read }`, amounts in cents.
-- A nightly job (the small Worker) reads both sources and stores one row for each period in D1: `support(period_start, period_end, costs JSON, paid, carried, read)`. A payment event
-  updates `paid`. Visitors only ever read that row, cached for 10 minutes, so no visitor can cause calls to the two services.
-- A closed period is read once more after Cloudflare's invoice, then stays as it is.
-- When a source fails, the last row stays with its date, and after 3 days the window says the numbers aren't available. The admin page shows the error.
-- Test with Stripe's test mode and a separate database.
+- `GET /api/support` answers `{ cost, paid, carried, link }` for the calendar month (UTC), in cents, or `{}` while the cost is 0 or the settings are missing. It is worked out from two small tables, `support_costs(month, amount)`, where a cost goes on until the next one, and `support`. No nightly job.
+- `POST /api/support/paid` takes the messages of Buy Me a Coffee ([fields](https://cdn.buymeacoffee.com/assets/integrations/bmc-webhooks-openapi.json)), signed with HMAC-SHA256 over the raw body. A payment goes by its `transaction_id`, as each message comes again if the answer was lost. `donation.refunded` takes the whole amount back.
+- **Everything genuine is answered with 204**, also what isn't counted: after ten failures in a row the service turns the webhook off. Test messages, other kinds (memberships, shop) and other currencies than USD are only noted in the log of the admin page.
+- **After fees** (`net`): the service's own fee is in the message; the card's (2.9% + $0.30) and the one for paying out (0.5%) are worked out from the published rates, so the window says "about".
+- **No names, addresses or messages of supporters are stored**, though the service sends them.
+- What is more than the cost carries over to the next month; what is missing isn't made up later.
+- The admin page has the monthly cost, the last 100 payments, and an entry for corrections, such as a lost dispute, for which there is no message.
 
-### Decisions for the user
+### To check
 
-1. Stripe, Ko-fi or GitHub Sponsors.
-2. This app's share of the Cloudflare account.
-3. The smallest amount, and whether earlier costs may be made up later (recommendation: no; each period stands alone apart from what carries over).
-
-### To check first
-
-- **Whether Stripe allows it.** Its rules want a donation to have a charitable purpose, and a tip to be for a service that was provided. Money for running a free app is neither for certain.
-  Ask Stripe before building; if not, Ko-fi or GitHub Sponsors.
-- What the usage and subscription endpoints really answer for this account. The Cloudflare connection used for this page was refused (403) for subscriptions, so no answer has been seen.
-- For Ko-fi: its help pages couldn't be opened. Unknown whether refunds are reported and lost messages sent again; the 5% comes from a search result's summary.
-- Contributions are income: tax, and what the payment page must say about the recipient.
-- Whether asking for money fits the *Disclosure*: the app uses the look of a game owned by others. The window must say that the money is for the server, not for the cards.
+- The terms of Buy Me a Coffee on projects that use someone else's game. They have to be read by a person: the page refuses automated reading.
+- Contributions may be taxable income.
 
 ## Order of work
 
@@ -240,6 +219,7 @@ Support: Cloudflare's [billable usage](https://developers.cloudflare.com/billing
 [API reference](https://developers.cloudflare.com/api/resources/billing/); Stripe's [customer chooses price](https://docs.stripe.com/payments/checkout/pay-what-you-want),
 [balance transactions](https://docs.stripe.com/api/balance_transactions/object), [webhooks](https://docs.stripe.com/webhooks), [keys](https://docs.stripe.com/keys), [prices](https://stripe.com/pricing) and
 [rules for tips and donations](https://support.stripe.com/questions/requirements-for-accepting-tips-or-donations); [fees of GitHub Sponsors](https://docs.github.com/en/billing/concepts/third-party-payments/github-sponsors);
-[fees of Ko-fi](https://help.ko-fi.com/hc/en-us/articles/360002506494-Does-Ko-fi-take-a-fee).
+Ko-fi's [beginner questions](https://help.ko-fi.com/hc/en-us/articles/29745501815709-Beginner-FAQs) (seen as a search result);
+Buy Me a Coffee's [fees](https://help.buymeacoffee.com/en/articles/8105744), [webhooks](https://help.buymeacoffee.com/en/articles/15743173-how-to-setup-and-use-buy-me-a-coffee-webhooks) and their [fields](https://cdn.buymeacoffee.com/assets/integrations/bmc-webhooks-openapi.json).
 Password rounds: OWASP's [Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
 Shared domains: the [Public Suffix List](https://publicsuffix.org/).

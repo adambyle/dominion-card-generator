@@ -23,6 +23,13 @@ interface Overview {
   database: number;
   limits: { pictures: number; database: number };
 }
+interface Money {
+  on: boolean;
+  cost: number;
+  paid: number;
+  carried: number;
+  payments: { time: number; amount: number; gross: number | null; note: string; refunded: number }[];
+}
 interface UserRow {
   id: string;
   name: string;
@@ -44,6 +51,33 @@ const table = (head: string[], rows: (Node | string)[][], numbers: number[] = []
 
 function fail(e: unknown): void {
   alert(e instanceof Error ? e.message : String(e));
+}
+
+/** What the server costs and what was contributed (server/support.ts), in US cents. */
+async function drawMoney(into: HTMLElement): Promise<void> {
+  const m = await api.call<Money>("GET", "admin/support"), usd = (n: number) => `${n < 0 ? "−" : ""}$${(Math.abs(n) / 100).toFixed(2)}`;
+  const change = (what: object) => void api.call("POST", "admin/support", what).catch(fail).then(() => drawMoney(into)).catch(fail);
+  const ask = (text: string, value: string): number | null => {
+    const v = prompt(text, value);
+    if (!v?.trim()) return null;
+    const n = Math.round(Number(v) * 100);
+    if (!Number.isNaN(n)) return n;
+    fail("That isn’t a number.");
+    return null;
+  };
+  into.replaceChildren(
+    h("p", {}, `This month costs ${usd(m.cost)}. Contributed: ${usd(m.paid)}, and ${usd(m.carried)} left from earlier months.`),
+    h("p", { className: "muted" }, m.on ? "Amounts are after fees. Users see the Support link while the cost is above $0." : "Users don’t see the Support link yet: SUPPORT_SECRET and SUPPORT_PAGE aren’t set."),
+    h("div", { className: "find" },
+      h("button", { onclick: () => {
+        const cost = ask("Cost for each month from this one on, in dollars. 0 hides the Support link.", String(m.cost / 100));
+        if (cost !== null) change({ cost });
+      } }, "Monthly cost…"),
+      h("button", { onclick: () => {
+        const correction = ask("Add to this month’s contributions, in dollars. With a minus sign it is taken off.", "");
+        if (correction) change({ correction, note: prompt("What for?") ?? "" });
+      } }, "Correct…")),
+    m.payments.length ? table(["Time", "Paid", "After fees", ""], m.payments.map((p) => [new Date(p.time).toLocaleString(), p.gross === null ? "" : usd(p.gross), usd(p.refunded ? 0 : p.amount), p.refunded ? "Refunded" : p.gross === null ? `Correction${p.note ? `: ${p.note}` : ""}` : ""]), [1, 2]) : h("p", { className: "muted" }, "No contributions yet."));
 }
 
 let used: HTMLElement | undefined;
@@ -68,6 +102,7 @@ async function draw(): Promise<void> {
   search.setAttribute("aria-label", "Find a user");
   search.addEventListener("change", find);
   idle.addEventListener("change", find);
+  const money = h("div", {});
   used ??= usagePart(api); // kept when a switch draws the rest again
   main.replaceChildren(
     used, h("h2", {}, "Storage and accounts"),
@@ -75,6 +110,7 @@ async function draw(): Promise<void> {
       fact("Accounts", String(o.users.n), `${o.users.active ?? 0} used in 30 days, ${o.users.suspended ?? 0} suspended`), fact("Sets", String(o.sets.n), `${o.sets.cards} cards`)),
     h("p", { className: "muted" }, "At these limits the server refuses new pictures and cards. Requests and database rows of today are in Cloudflare’s dashboard."),
     h("h2", {}, "Switches"), setting("signups", "New accounts can be made"), setting("uploads", "New sets and pictures can be uploaded"), setting("shares", "Sets can be shared, by link and with people"), setting("usage", "Usage is counted"),
+    h("h2", {}, "Costs and contributions"), money,
     h("h2", {}, "New accounts in the last 30 days"),
     h("div", { className: "days" }, ...days.map(({ d, n }) => {
       const bar = h("i", { title: `${day(d * DAY + DAY / 2)}: ${n}` });
@@ -84,7 +120,7 @@ async function draw(): Promise<void> {
     h("p", { className: "muted" }, `${days.reduce((a, x) => a + x.n, 0)} in all, at most ${Math.max(...days.map((x) => x.n))} a day`),
     h("h2", {}, "Users"), h("div", { className: "find" }, search, idle), users,
     h("h2", {}, "Log"), table(["Time", "User", "What", "Detail"], o.events.map((e) => [new Date(e.time).toLocaleString(), e.name ?? "", e.what, e.detail])));
-  await drawUsers(users, "", "0");
+  await Promise.all([drawUsers(users, "", "0"), drawMoney(money)]);
 }
 
 async function drawUsers(into: HTMLElement, q: string, idle: string): Promise<void> {

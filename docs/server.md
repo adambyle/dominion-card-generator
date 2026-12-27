@@ -102,6 +102,7 @@ Pictures are the limit for accounts in all: 50 GB is 5,000 users with 10 MB each
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
 | `server/shares.ts` | [Sharing sets](sharing.md) |
 | `server/admin.ts`, `src/admin/main.ts`, `usage.ts` | The admin page; its [usage dashboard](telemetry.md#the-dashboard) |
+| `server/support.ts`, `src/app/support.ts` | [Costs and contributions](accounts-and-sharing.md#support-phase-5). Works without accounts |
 | `server/usage.ts` | [Usage statistics](telemetry.md): counting, the report, the connector. Works without accounts |
 | `server/db.ts` | Tables, and all limits (`LIMITS`; `CEILINGS` for all users together, by plan) |
 | `server/testing.ts` | Stand-ins for D1 and R2 for the tests |
@@ -161,7 +162,7 @@ Always optional, and used for two things: a new password when the old one is for
 
 ## Admin page
 
-`/admin`: the [usage dashboard](telemetry.md#the-dashboard), storage and database against their limits, accounts, sets, sign-ups by day, users (last use, to a day; a filter for those not used for 30 days up to a year; limit, log out, suspend, delete), switches for new accounts, uploads, links to sets and counting usage, and the log (90 days). It can't open sets. Requests and written rows of the day are
+`/admin`: the [usage dashboard](telemetry.md#the-dashboard), storage and database against their limits, accounts, sets, sign-ups by day, users (last use, to a day; a filter for those not used for 30 days up to a year; limit, log out, suspend, delete), switches for new accounts, uploads, links to sets and counting usage, costs and contributions, and the log (90 days). It can't open sets. Requests and written rows of the day are
 in Cloudflare's dashboard. The role is given in the database:
 
 ```

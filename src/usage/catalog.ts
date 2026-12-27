@@ -22,7 +22,7 @@ const COMMANDS = [
   "adjust-color", "keep-color", "cancel-color", "delete-color", "use-defaults",
   // the window
   "zoom-fit", "zoom-to", "zoom-in", "zoom-out", "panes", "switch-view", "view-rules", "view-style", "view-print", "view-cloud", "search", "all-preferences-on",
-  "getting-started", "how-to", "export-guide", "print-guide", "report-problem", "disclosure",
+  "getting-started", "how-to", "export-guide", "print-guide", "report-problem", "disclosure", "support",
 ] as const;
 
 /** The menus, by where they open. */
@@ -74,7 +74,7 @@ export const CATALOG = {
   own: { value: ["color", "symbol", "icon", "back", "type-color"] },
   art: { value: ["drop", "paste", "file", "link"] },
   file: { value: ["open-set", "open-card", "import-old", "save-set"] },
-  help: { value: ["start", "guide", "export-guide", "print-guide", "disclosure"] },
+  help: { value: ["start", "guide", "export-guide", "print-guide", "disclosure", "support", "contribute"] },
   preference: { value: ["symbols", "quotes", "rules", "large", "overpay", "shadow", "missing", "types", "wording"], more: ["on", "off"] },
   /** The open set at the first edit. */
   set: { value: ["cards", "landscapes", "with-art", "own-colors", "type-colors", "own-symbols", "own-icons", "own-backs", "linked", "with-rules", "moved-by-hand", "own-sizes"], more: RANGES },

@@ -20,7 +20,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [sharing.md](sharing.md) | Sharing a set by link or with people: the server, the page for viewers, copying, limits |
 | [setup.md](setup.md) | **For the owner**: setting up the database, statistics and accounts, step by step |
 | [telemetry.md](telemetry.md) | Usage statistics: what is counted, the cookie, the report, and how Claude reads them |
-| [accounts-and-sharing.md](accounts-and-sharing.md) | **Proposal**: collaboration, and a Support window for the server's costs |
+| [accounts-and-sharing.md](accounts-and-sharing.md) | The Support window (costs of the server, contributions), and the **proposal** for collaboration |
 
 ## Status
 

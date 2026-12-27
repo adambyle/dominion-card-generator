@@ -3,6 +3,7 @@
 
 import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadShadowFrame, loadSymbols } from "./assets/browser";
 import { showDisclosure } from "./app/about";
+import { offerSupport, showSupport } from "./app/support";
 import { backFromGoogle, setAccountActions, showAccount, showLogin } from "./app/account";
 import { ControlPane } from "./app/controls";
 import { download, fileName, pickFiles, pickImage, remember, saveSetFile } from "./app/files";
@@ -2554,6 +2555,8 @@ async function init(): Promise<void> {
   $("zoom").addEventListener("click", () => zoomMenu($("zoom")));
   $("account").addEventListener("click", showAccountNow);
   click("disclosure", "disclosure", showDisclosure);
+  click("support", "support", () => run(showSupport(cloud.api)));
+  void offerSupport($("support"), makeApi());
   click("copy", "copy-image", () => run(copyImage()));
   click("share", "share-set", () => run(shareSet()));
   click("export", "export", () => run(exportShown()));

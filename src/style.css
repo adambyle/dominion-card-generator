@@ -353,7 +353,9 @@ body.overview #toolbar { display: none; }
 .set-page meter { margin-bottom: 12px; }
 /* how full the storage is */
 meter { appearance: none; display: block; width: 100%; height: 10px; border: 0; background: color-mix(in srgb, var(--text) 15%, transparent); }
-meter::-webkit-meter-inner-element { display: block; }
+meter::-webkit-meter-inner-element { display: block; height: 100%; }
+/* Chrome moves the filled part up by half its height */
+meter::-webkit-meter-bar, meter::-webkit-meter-optimum-value, meter::-webkit-meter-suboptimum-value { position: static; height: 100%; margin: 0; transform: none; translate: none; }
 meter::-webkit-meter-bar { height: 100%; border: 0; border-radius: 0; background: none; }
 meter::-webkit-meter-optimum-value { background: var(--select); }
 meter:-moz-meter-optimum::-moz-meter-bar { border-radius: 0; background: var(--select); }
@@ -645,6 +647,11 @@ body.rules #start { display: none; } /* there is no room beside the card */
 #links :is(a, button):hover { color: var(--text); text-decoration: underline; }
 .about { width: min(480px, calc(100vw - 32px)); }
 .about p + p { margin-top: 12px; }
+.support meter { margin: 12px 0; }
+.support .muted { color: var(--muted); }
+.support .buttons .primary { border-color: var(--line); background: none; color: inherit; } /* Contribute is the button that stands out */
+.support a.button { display: block; padding: 8px; background: #1a6fd0; color: #fff; text-align: center; text-decoration: none; }
+.support a.button:hover { background: #155db0; }
 .help { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
 .help ul { display: grid; gap: 8px; margin: 0; padding-left: 18px; }
 .help h3 { margin: 18px 0 8px; font-size: 13px; }

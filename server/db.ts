@@ -40,6 +40,9 @@ export interface Env {
   PLAN?: string;
   /** Other addresses the app may call from: the dev server. */
   ORIGINS?: string;
+  /** Contributions (support.ts): the signing secret of Buy Me a Coffee's webhook, and the address of the page there. Without both there is no Support window. */
+  SUPPORT_SECRET?: string;
+  SUPPORT_PAGE?: string;
   /** Usage statistics (usage.ts): where counts go, and what reads them back. */
   USAGE?: { writeDataPoint(point: { indexes: string[]; blobs: string[]; doubles: number[] }): void };
   ACCOUNT_ID?: string;
@@ -89,6 +92,10 @@ const SCHEMA = [
   `CREATE TRIGGER IF NOT EXISTS grants_gone AFTER DELETE ON sets BEGIN DELETE FROM grants WHERE owner = OLD.owner AND set_id = OLD.id; END`,
   `CREATE TRIGGER IF NOT EXISTS grants_bare AFTER UPDATE OF doc ON sets WHEN json_extract(NEW.doc, '$.noPictures') AND json_extract(OLD.doc, '$.noPictures') IS NULL
     BEGIN DELETE FROM grants WHERE owner = NEW.owner AND set_id = NEW.id; END`,
+  // costs and contributions in US cents (support.ts). A cost goes on until the next one. amount is after fees; a correction has no gross
+  `CREATE TABLE IF NOT EXISTS support_costs (month INTEGER PRIMARY KEY, amount INTEGER NOT NULL)`,
+  `INSERT OR IGNORE INTO support_costs VALUES (202612, 500)`,
+  `CREATE TABLE IF NOT EXISTS support (id TEXT PRIMARY KEY, time INTEGER NOT NULL, amount INTEGER NOT NULL, gross INTEGER, note TEXT NOT NULL, refunded INTEGER NOT NULL DEFAULT 0)`,
 ];
 /** Columns that came after their table. SQLite can't add one only if it is missing, so a refusal means that it is there. */
 const ADDED = [
@@ -103,7 +110,7 @@ const ready = new WeakMap<Database, Promise<unknown>>();
 export function prepareTables(db: Database): Promise<unknown> {
   let p = ready.get(db);
   if (!p) {
-    p = db.prepare("SELECT u.notify, g.id FROM users u LEFT JOIN grants g ON g.id = '' LIMIT 1").all().catch(async () => {
+    p = db.prepare("SELECT u.notify, g.id, p.id FROM users u LEFT JOIN grants g ON g.id = '' LEFT JOIN support p ON p.id = '' LIMIT 1").all().catch(async () => {
       await db.batch(SCHEMA.map((s) => db.prepare(s)));
       for (const s of ADDED) await db.prepare(s).run().catch(() => {});
     });

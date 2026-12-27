@@ -11,6 +11,7 @@ How the server works is in [server.md](server.md), the statistics are in [teleme
 | [B](#b-usage-statistics) | Usage statistics | Counting is on; the weekly task is left |
 | [C](#c-accounts) | Accounts | **Done**, with Google login |
 | [E](#e-email) | Email addresses for forgotten passwords | **Done**, except the check in step 6 |
+| [F](#f-contributions) | The Support window | To do |
 | [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
 
 **It started on the free plan**, and the account moved to Workers Paid on 2026-12-27 (part D): a purchase and one variable, no code and no moving of data.
@@ -137,3 +138,14 @@ Needs part C. Without it the app shows nothing about email. `adambyle.net` is at
 4. Resend → **API Keys** → **Create API Key**, permission *Sending access*, only for this domain.
 5. Cloudflare → the Pages project `dominion-generator` → **Settings** → **Variables and Secrets**, for Production: the key as the **secret** `RESEND_KEY`, and the variable `MAIL_FROM` with `Dominion Card Generator <noreply@mail.adambyle.net>`.
 6. Deploy. *Check*: add your address in your account window, open the link on a phone, then try "Forgot your password?" in another browser. Look whether the emails land in spam.
+
+## F. Contributions
+
+Needs part A. Without both settings below the app shows no Support link. How it works: [accounts-and-sharing.md](accounts-and-sharing.md#support-phase-5).
+
+1. (Done) [buymeacoffee.com](https://buymeacoffee.com): a page, with payouts connected. Its currency has to be **US dollars**: others aren't counted. One-time support only; leave memberships off, as they aren't counted either.
+2. Its dashboard → **Integrations** → **Webhooks** → a new webhook to `https://dominion-generator.pages.dev/api/support/paid`, for the events `donation.created` and `donation.refunded`. Copy the signing secret from the webhook's own page.
+3. Cloudflare → `dominion-generator` → **Settings** → **Variables and Secrets**, for Production: the signing secret as the **secret** `SUPPORT_SECRET`, and the address of the page, with `https://`, as the variable `SUPPORT_PAGE`.
+4. Deploy. The link **Support** appears at the bottom left.
+5. *Check*: send a test event from the webhook's page. The log on `/admin` shows "support: test message arrived"; the amount doesn't change.
+6. The cost is $5 a month from December 2026. `/admin` → **Monthly cost…** changes it; 0 hides the link.
