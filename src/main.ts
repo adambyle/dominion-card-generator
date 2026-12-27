@@ -381,7 +381,7 @@ const sharedAt = (link: string) => `${new URL(import.meta.env.DEV ? "share.html"
 /** The link to a set and the people it is shared with, for the Share window. */
 function linkOf(id: string): LinkSharing {
   const path = `sets/${encodeURIComponent(id)}/link`;
-  const state = ({ link, people, ...allowed }: { link: string | null; people: { id: string; who: string }[] } & Allowed) => ({ address: link && sharedAt(link), people: people.map((p) => ({ ...p, address: sharedAt(p.id) })), ...allowed });
+  const state = ({ link, people, ...allowed }: { link: string | null; people: { id: string; who: string; edit: boolean }[] } & Allowed) => ({ address: link && sharedAt(link), people: people.map((p) => ({ ...p, address: sharedAt(p.id) })), ...allowed });
   return {
     where: () => (!cloud.user ? "out" : cloud.has(id) ? "cloud" : "here"), noPictures: () => !!lib.set(id)?.noPictures,
     logIn: () => showLogin("To share a set online, log in or create an account.", () => run(shareSet(id))),
@@ -396,13 +396,21 @@ function linkOf(id: string): LinkSharing {
       await cloud.settle(id); // what was changed last, and all its pictures, are to be there when the link is opened
       return state(await cloud.api.call("POST", path, {}));
     },
-    add: async (who) => {
+    add: async (who, edit) => {
       await flush();
       await cloud.settle(id);
-      return state(await cloud.api.call("POST", `sets/${encodeURIComponent(id)}/people`, { who }));
+      const now = state(await cloud.api.call("POST", `sets/${encodeURIComponent(id)}/people`, { who, edit }));
+      void cloud.look(); // whether others edit it
+      return now;
+    },
+    letEdit: async (person, edit) => {
+      await cloud.api.call("POST", `people/${person}`, { edit });
+      void cloud.look();
+      return state(await cloud.api.call("GET", path));
     },
     remove: async (person) => {
       await cloud.api.call("DELETE", `people/${person}`);
+      void cloud.look();
       return state(await cloud.api.call("GET", path));
     },
     allow: async (what) => state(await cloud.api.call("POST", `sets/${encodeURIComponent(id)}/allow`, what)),
@@ -417,7 +425,7 @@ async function shareSet(setId = setOf()): Promise<void> {
   if (!docs.length) return toast("There are no cards to share");
   if (!(await goOnWithout(setId))) return;
   showShare({
-    ...(cloudOn() ? { link: linkOf(setId) } : {}),
+    ...(cloudOn() && !cloud.ownerOf(setId) ? { link: linkOf(setId) } : {}),
     name: lib.set(setId)!.name, lands: docs.map((d) => shapeOf(d) === "landscape"),
     draw: (i) => draw(docs[i]!, looks), encode: png, copy: copyPicture, more: () => run(exportSet(setId)),
   });
@@ -1178,7 +1186,7 @@ function quickSearch(): void {
     cmd("rename-set", "Rename set…", () => run(renameSet(cur))),
     cmd("duplicate-set", "Duplicate set", () => run(duplicateSet(cur)), undefined, "copy"),
     cmd("file-set", "Move set to folder…", () => run(fileSet(cur)), undefined, "group organize"),
-    cmd("delete-set", "Delete set…", () => run(deleteSet(cur)), undefined, "remove"),
+    cloud.ownerOf(cur) ? cmd("leave-set", "Leave set…", () => run(leaveSet(cur)), undefined, "remove delete") : cmd("delete-set", "Delete set…", () => run(deleteSet(cur)), undefined, "remove"),
     cmd("share-set", "Share set…", () => run(shareSet()), undefined, "gallery galleries images copy clipboard discord reddit social post"),
     cmd("export", "Export set…", () => run(exportSet()), undefined, "all images png svg pdf vector zip download json text git editable single"),
     cmd("check-set", "Check all cards", () => run(startCheck()), undefined, "problems wording missing"),
@@ -1531,7 +1539,7 @@ function setMenu(at: HTMLElement): void {
   const cur = setOf(), seen = JSON.parse(localStorage.getItem(PREF_FOLDERS) ?? "[]") as string[];
   openMenu(at, "sets", [
     ...byFolder(lib.sets).flatMap(({ folder, sets }): MenuItem[] => {
-      const items = sets.map((s): MenuItem => ({ id: "open-set" as const, label: s.name, checked: s.id === cur, ...(cloud.has(s.id) ? { hint: "Cloud" } : {}), on: () => { if (s.id !== cur) run(openFirst(s.id)); } }));
+      const items = sets.map((s): MenuItem => ({ id: "open-set" as const, label: s.name, checked: s.id === cur, ...(cloud.has(s.id) ? { hint: ownerHint(cloud.ownerOf(s.id)) ?? "Cloud" } : {}), on: () => { if (s.id !== cur) run(openFirst(s.id)); } }));
       if (!folder) return items;
       return [{
         folder, items, open: seen.includes(folder) || sets.some((s) => s.id === cur), fold: (open) => {
@@ -1540,24 +1548,25 @@ function setMenu(at: HTMLElement): void {
         },
       }];
     }),
-    ...(cloud.elsewhere.length ? [{ heading: "In the cloud, not in this browser" }, ...[...cloud.elsewhere].sort(byName).map((s): MenuItem => ({ id: "fetch-set" as const, label: s.name, on: () => run(fetchSet(s.id)) }))] : []),
+    ...(cloud.elsewhere.length ? [{ heading: "In the cloud, not in this browser" }, ...[...cloud.elsewhere].sort(byName).map((s): MenuItem => ({ id: "fetch-set" as const, label: s.name, hint: ownerHint(s.by), on: () => run(fetchSet(s.via ?? s.id)) }))] : []),
     "line",
     { id: "new-set", label: "New set…", on: () => run(newSet()) },
     { id: "manage-sets", label: "Manage sets and folders…", on: manageSets },
   ]);
 }
+const ownerHint = (by?: string) => (by ? `By ${by}` : undefined);
 /** The folders that are open in the menu of sets. */
 const PREF_FOLDERS = "dcg.folders";
 
 /** Everything that can be done with a set, the same in every menu. `done`: for the list of sets, runs after each. */
 function setItems(id: string, done?: () => void): MenuItem[] {
-  const cur = id === setOf() && !done;
+  const cur = id === setOf() && !done, theirs = cloud.ownerOf(id);
   const act = (f: () => Promise<unknown>) => () => run(f().then(done));
   return [
     { id: "rename-set", label: "Rename set…", on: act(() => renameSet(id)) },
     { id: "duplicate-set", label: "Duplicate set", on: act(() => duplicateSet(id)) },
     { id: "file-set", label: "Move set to folder…", on: act(() => fileSet(id)) },
-    ...(!cloudOn() ? [] : cloud.has(id) ? [{ id: "release-set" as const, label: "Keep on this computer only…", disabled: !cloud.user, on: act(() => releaseSet(id)) }] : [{ id: "keep-set" as const, label: "Keep in the cloud", on: act(() => keepSet(id)) }]),
+    ...(!cloudOn() || theirs ? [] : cloud.has(id) ? [{ id: "release-set" as const, label: "Keep on this computer only…", disabled: !cloud.user, on: act(() => releaseSet(id)) }] : [{ id: "keep-set" as const, label: "Keep in the cloud", on: act(() => keepSet(id)) }]),
     "line",
     ...(cur ? [sortItem(), { id: "check-set", label: "Check all cards", on: () => run(startCheck()) }, "line",
       { id: "view-style", label: "Set icon…", on: () => openStyle("icon") }, { id: "view-style", label: "Colors of types…", on: () => openStyle("types") }, { id: "view-style", label: "Symbols…", on: () => openStyle("symbols") }, "line"] satisfies MenuItem[] : []),
@@ -1566,14 +1575,17 @@ function setItems(id: string, done?: () => void): MenuItem[] {
     { id: "share-set", label: "Share set…", on: act(() => shareSet(id)) },
     { id: "export", label: "Export set…", on: act(() => exportSet(id)) },
     "line",
-    { id: "delete-set", label: "Delete set…", danger: true, on: act(() => deleteSet(id)) },
+    theirs ? { id: "leave-set", label: "Leave set…", danger: true, disabled: !cloud.user, on: act(() => leaveSet(id)) } : { id: "delete-set", label: "Delete set…", danger: true, on: act(() => deleteSet(id)) },
   ];
 }
 
 const manageSets = () => showSets({
-  inCloud: (id) => cloud.has(id), elsewhere: () => [...cloud.elsewhere].sort(byName), fetch: (id) => run(fetchSet(id)),
+  inCloud: (id) => cloud.has(id), owner: (id) => cloud.ownerOf(id), elsewhere: () => [...cloud.elsewhere].sort(byName).map((s) => ({ ...s, id: s.via ?? s.id })), fetch: (id) => run(fetchSet(id)),
   shared: async () => (cloud.user ? (await cloud.api.call<{ sets: SharedWithMe[] }>("GET", "shared/mine")).sets : []), look: (id) => void window.open(sharedAt(id), "_blank"),
-  hide: async (id) => void (await cloud.api.call("DELETE", `shared/${id}`)),
+  hide: async (id) => {
+    await cloud.api.call("DELETE", `shared/${id}`);
+    await cloud.look();
+  },
   removeElsewhere: async (id) => {
     const { name } = cloud.sets.find((s) => s.id === id)!;
     if (await askChoice(`Delete ${name}?`, `It is only in the cloud. For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }])) await cloud.removeThere(id).catch((e: unknown) => toast(errorText(e)));
@@ -1637,7 +1649,7 @@ async function newSet(): Promise<void> {
 
 async function deleteSet(id: string): Promise<void> {
   const { name } = lib.set(id)!, n = lib.cardsOf(id).length;
-  if (!(await askChoice(`Delete ${name}?`, `${n === 1 ? "Its card goes" : `Its ${n} cards go`} with it${cloud.has(id) ? ", here and in the cloud, and a link to it ends" : ""}. For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }]))) return;
+  if (!(await askChoice(`Delete ${name}?`, `${n === 1 ? "Its card goes" : `Its ${n} cards go`} with it${cloud.has(id) ? ", here and in the cloud, and a link to it ends" : ""}.${await whoLoses(id)} For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }]))) return;
   await flush();
   if (!lib.set(id)) return; // deleted in another tab meanwhile
   if (id === setOf()) await openFirst((lib.sets.find((s) => s.id !== id) ?? (await lib.addSet("My cards"))).id);
@@ -1669,6 +1681,10 @@ function makeCloud(): void {
       toast(ids.length === 1 ? `${one ? cardName(one.doc) : "A card"} was also changed on another computer. Your change is among its versions.` : `${ids.length} cards were also changed on another computer. Your changes are among their versions.`);
     },
     removed: (name) => toast(`${name} was deleted from the cloud on another computer. It is in File → Recently deleted.`),
+    ended: (name, by, copy) => {
+      if (copy) toast(`You can’t edit ${name} by ${by} any more. What you changed last is in a set of your own.`, { label: "Open it", on: () => run(openFirst(copy.id)) });
+      else toast(`You can’t edit ${name} by ${by} any more.`, { label: "OK", on: () => {} });
+    },
     pictures: () => {
       channel?.postMessage("pictures");
       picturesCame();
@@ -1742,7 +1758,7 @@ async function setCloudPictures(id: string, on: boolean): Promise<void> {
   const { name } = lib.set(id)!;
   await flush();
   if (cloud.has(id)) {
-    if (on ? !(await smallerIsFine(id)) : !(await askChoice(`Take the pictures of ${name} out of the cloud?`, "They are deleted from the cloud and stay in this browser, and in others that have them already. If the set is shared by link or with people, that ends. A new picture only shows in the browser where you add it. If a browser loses its data, its pictures are gone, so save the set to a file now and then.", [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
+    if (on ? !(await smallerIsFine(id)) : !(await askChoice(`Take the pictures of ${name} out of the cloud?`, `They are deleted from the cloud and stay in this browser, and in others that have them already. If the set is shared by link or with people, that ends.${await whoLoses(id)} A new picture only shows in the browser where you add it. If a browser loses its data, its pictures are gone, so save the set to a file now and then.`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
     toast(on ? `Saving the pictures of ${name} to the cloud…` : `Taking the pictures of ${name} out of the cloud…`);
     await failing("cloud", cloud.setPictures(id, on));
     toast(on ? `The pictures of ${name} are in the cloud` : `The pictures of ${name} are only in your browsers now`);
@@ -1753,16 +1769,43 @@ async function setCloudPictures(id: string, on: boolean): Promise<void> {
 
 async function releaseSet(id: string): Promise<void> {
   const { name } = lib.set(id)!, away = (await lib.lacking(id)).length;
-  if (!(await askChoice(`Keep ${name} on this computer only?`, `It is deleted from the cloud and from your other computers, and stays in this browser. If it is shared by link or with people, that ends.${away ? ` ${picturesAre(away)} here: you would have to bring ${away === 1 ? "it" : "them"} over with a set file first.` : ""}`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
+  if (!(await askChoice(`Keep ${name} on this computer only?`, `It is deleted from the cloud and from your other computers, and stays in this browser. If it is shared by link or with people, that ends.${await whoLoses(id)}${away ? ` ${picturesAre(away)} here: you would have to bring ${away === 1 ? "it" : "them"} over with a set file first.` : ""}`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
   await failing("cloud", cloud.release(id));
   count("cloud", "release-set");
   toast(`${name} is on this computer only`);
 }
 
-async function fetchSet(id: string): Promise<void> {
-  toast(`Getting ${cloud.sets.find((s) => s.id === id)?.name ?? "the set"} from the cloud…`);
-  await failing("cloud", cloud.download(id));
-  await openFirst(id);
+/** Names those who can edit a set and won't be able to when it leaves the cloud. */
+async function whoLoses(id: string): Promise<string> {
+  if (!cloud.user || cloud.ownerOf(id) || !cloud.together(id)) return "";
+  const r = await cloud.api.call<{ people: { who: string; edit: boolean }[] }>("GET", `sets/${encodeURIComponent(id)}/link`).catch(() => null);
+  const names = r?.people.filter((p) => p.edit).map((p) => p.who) ?? [];
+  return names.length ? ` ${new Intl.ListFormat("en").format(names)} can’t edit it any more then.` : "";
+}
+
+/** Gives up editing a set of another user. */
+async function leaveSet(id: string): Promise<void> {
+  const { name } = lib.set(id)!, by = cloud.ownerOf(id)!;
+  if (!(await askChoice(`Leave ${name}?`, `You can’t edit it any more, until ${by} shares it with you again. The set stays as it is.`, [{ label: "Leave set", value: "yes", danger: true }]))) return;
+  await flush();
+  await failing("cloud", cloud.quit(id));
+  count("cloud", "leave-set");
+  if (!lib.set(id)) toast(`You left ${name}`);
+}
+
+/** Opens a set that somebody lets the user edit, from its page (src/share/main.ts). */
+async function openShared(via: string): Promise<void> {
+  if (!cloud.user) return showLogin("To edit this set, log in.", () => run(openShared(via)));
+  const id = lib.sets.find((s) => cloud.viaOf(s.id) === via)?.id;
+  if (id) await openFirst(id);
+  else await fetchSet(via);
+  count("cloud", "open-shared");
+}
+
+/** `which`: its id, or the grant that lets the user edit another's set. */
+async function fetchSet(which: string): Promise<void> {
+  toast(`Getting ${cloud.elsewhere.find((s) => (s.via ?? s.id) === which)?.name ?? "the set"} from the cloud…`);
+  await openFirst(await failing("cloud", cloud.download(which)));
   document.querySelector(".toast")?.remove();
 }
 
@@ -1771,7 +1814,7 @@ async function downloadAll(): Promise<void> {
   const there = cloud.sets.filter((s) => !s.deleted);
   if (!there.length) throw new Error("There are no sets in the cloud.");
   toast("Getting your sets…");
-  for (const s of cloud.elsewhere) await cloud.download(s.id);
+  for (const s of cloud.elsewhere) if (!s.via) await cloud.download(s.id);
   const names = uniqueNames(there.map((s) => fileName(s.name, "Set")), SET_FILE_EXT);
   const files: NamedFile[] = [];
   for (const [i, s] of there.entries()) if (lib.set(s.id)) files.push({ name: names[i]!, blob: await writeSetFile(lib, s.id) });
@@ -2013,7 +2056,7 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
     const { name } = lib.set(id) ?? there!, synced = !!there || cloud.has(id);
     // pictures that stayed in another browser: the file may be there to bring them
     const lack = there ? [] : await lib.lacking(id, true), art = lack.length ? (await make({})).read.art : new Map<string, Blob>(), bring = lack.filter((p) => art.has(p));
-    const pick = await askChoice(there ? `${name} is in your cloud` : `${name} is already in your library`, `You can replace it with the version in this file${synced ? ", here and on all your computers" : ""}, or keep both.${bring.length ? ` Or only add ${bring.length === 1 ? "a picture that is" : `${bring.length} pictures that are`} missing here, and leave the cards as they are.` : ""}`, [
+    const pick = await askChoice(there ? `${name} is in your cloud` : `${name} is already in your library`, `You can replace it with the version in this file${there?.by || cloud.together(id) ? ", here and for everybody who edits the set" : synced ? ", here and on all your computers" : ""}, or keep both.${bring.length ? ` Or only add ${bring.length === 1 ? "a picture that is" : `${bring.length} pictures that are`} missing here, and leave the cards as they are.` : ""}`, [
       ...(bring.length ? [{ label: "Add pictures", value: "pictures", primary: true }] : []), { label: "Replace", value: "replace" }, { label: "Keep both", value: "copy", primary: !bring.length },
     ]);
     if (!pick) return false;
@@ -2026,7 +2069,7 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
       return true;
     }
     copy = pick === "copy";
-    if (there && !copy) await failing("cloud", cloud.download(id)); // then it is replaced as any other
+    if (there && !copy) await failing("cloud", cloud.download(there.via ?? id)); // then it is replaced as any other
     if (!copy) old = await lib.bundle(id);
   }
   const { read, missing } = await make({ asCopy: copy, ...(old ? { old: lib } : {}) });
@@ -2110,7 +2153,7 @@ async function lookUpCloud(key: string, set: SetRecord): Promise<void> {
   for (const p of setPictures(set)) if (!uses.has(p)) add(p, "Set icon");
   const own = new Set(uses.keys()); // the cards show those too
   for (const c of lib.cardsOf(set.id)) for (const p of picturesOf(c.doc)) if (!own.has(p)) add(p, cardName(c.doc), c.id);
-  const storage = cloud.user && cloud.has(set.id) ? await cloud.storage(set.id).catch(() => null) : null;
+  const storage = cloud.user && cloud.has(set.id) && !cloud.ownerOf(set.id) ? await cloud.storage(set.id).catch(() => null) : null;
   const there = new Map(storage?.pictures.map((p) => [p.id, p.bytes]));
   const pictures: PictureRow[] = [];
   for (const [id, { names, card }] of uses) {
@@ -2120,7 +2163,7 @@ async function lookUpCloud(key: string, set: SetRecord): Promise<void> {
   if (cloudAsked !== key) return; // it has changed since
   cloudFacts = { key, setId: set.id, pictures, storage };
   refresh();
-  if (!storage && cloud.user && cloud.has(set.id)) setTimeout(() => { // no answer: it asks again while it is on show
+  if (!storage && cloud.user && cloud.has(set.id) && !cloud.ownerOf(set.id)) setTimeout(() => { // no answer: it asks again while it is on show
     if (cloudAsked !== key) return;
     cloudAsked = "";
     refresh();
@@ -2136,10 +2179,10 @@ function showCloudPage(set: SetRecord, cards: CardRecord[]): void {
   }
   const facts = cloudFacts?.setId === set.id ? cloudFacts : null;
   cloudPage.show({
-    name: set.name, state: !inCloud ? "local" : cloud.user ? "cloud" : "login", loggedIn: !!cloud.user, saved: saveText(set.id).text.replace("…", ""), withPictures: !set.noPictures,
+    name: set.name, ...(cloud.ownerOf(set.id) ? { owner: cloud.ownerOf(set.id) } : {}), state: !inCloud ? "local" : cloud.user ? "cloud" : "login", loggedIn: !!cloud.user, saved: saveText(set.id).text.replace("…", ""), withPictures: !set.noPictures,
     pictures: facts?.pictures ?? null, storage: inCloud ? facts?.storage ?? null : null,
   }, {
-    picture: pictureUrl, keep: () => run(keepSet(set.id)), release: () => run(releaseSet(set.id)), logIn: () => showLogin(), setPictures: (on) => run(setCloudPictures(set.id, on)),
+    picture: pictureUrl, keep: () => run(keepSet(set.id)), release: () => run(releaseSet(set.id)), leave: () => run(leaveSet(set.id)), logIn: () => showLogin(), setPictures: (on) => run(setCloudPictures(set.id, on)),
     openFile: () => run(openFiles()), openCard: (id) => run(editCard(id)),
   });
 }
@@ -2591,6 +2634,10 @@ async function init(): Promise<void> {
     if (document.hidden) void flush().then(() => cloud.hurry());
   });
   window.addEventListener("focus", catchUp);
+  // until sets are edited live: what others change comes after some seconds
+  setInterval(() => {
+    if (!document.hidden && !detached && openId && cloud.together(setOf())) void cloud.look();
+  }, 4000);
   window.addEventListener("online", () => {
     caughtUp = 0;
     catchUp();
@@ -2606,7 +2653,8 @@ async function init(): Promise<void> {
   viewport.layout();
   if (!wasStarted()) startWindow.open();
   const google = new URLSearchParams(location.search).get("google");
-  if (google) history.replaceState(null, "", location.pathname);
+  const shared = /^#edit=(p[0-9a-f]{32})$/.exec(location.hash)?.[1];
+  if (google || shared) history.replaceState(null, "", location.pathname);
   places = new Places({
     now: () => (detached || !lib.card(openId) ? null : { view: overview.isOpen ? overview.tab : rulesOpen ? "rules" : "card", card: openId, set: setOf() }),
     go: goTo,
@@ -2617,6 +2665,7 @@ async function init(): Promise<void> {
   window.addEventListener("popstate", (e) => run(places!.follow(e.state)));
   run(cloud.start().then(() => {
     if (google && cloudOn()) backFromGoogle(google);
+    if (shared && cloudOn()) run(openShared(shared));
   }));
   if (missing.length) toast(`Missing fonts in fonts/: ${missing.join(", ")}`);
   if (innerWidth < 600) toast("This app is made for a computer: it needs a larger screen, a mouse and a keyboard.", { label: "OK", on: () => {} });

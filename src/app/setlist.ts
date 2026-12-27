@@ -30,8 +30,10 @@ export interface SetListActions {
   add(): void;
   deleted(): void;
   inCloud(id: string): boolean;
-  /** Sets of the user's account that aren't in this browser. */
-  elsewhere(): { id: string; name: string; count: number; modified: number }[];
+  /** The owner of a set that the user may edit but that isn't theirs. */
+  owner(id: string): string | undefined;
+  /** Sets that aren't in this browser: those of the user's account, and those of others that they may edit. */
+  elsewhere(): { id: string; name: string; count: number; modified: number; by?: string }[];
   /** Gets one of those and opens it. */
   fetch(id: string): void;
   removeElsewhere(id: string): Promise<void>;
@@ -54,7 +56,7 @@ export function showSets(act: SetListActions): void {
       const rows = g.sets.map((s) => {
         const { cards, changed } = act.about(s.id);
         const name = h("button", { className: "name", title: `Open ${s.name}`, onclick: () => { close(); act.open(s.id); } }, h("strong", {}, s.name),
-          h("span", { className: "used" }, `${count(cards)}, changed ${day(changed)}${act.inCloud(s.id) ? ", in the cloud" : ""}`));
+          h("span", { className: "used" }, `${count(cards)}, changed ${day(changed)}${act.owner(s.id) ? `, by ${act.owner(s.id)}` : act.inCloud(s.id) ? ", in the cloud" : ""}`));
         if (s.id === act.current()) name.setAttribute("aria-current", "true");
         const row = h("li", { draggable: true }, name, iconButton("more", `More for ${s.name}`, (b) => openMenu(b, "set", act.menu(s.id, draw))));
         row.addEventListener("contextmenu", (e) => {
@@ -95,8 +97,8 @@ export function showSets(act: SetListActions): void {
     }));
     const more = act.elsewhere();
     if (more.length) list.append(h("section", {}, h("header", {}, h("h3", {}, "In the cloud, not in this browser")), h("ul", {}, ...more.map((s) => h("li", {},
-      h("button", { className: "name", title: `Get ${s.name} and open it`, onclick: () => { close(); act.fetch(s.id); } }, h("strong", {}, s.name), h("span", { className: "used" }, `${count(s.count)}, changed ${day(s.modified)}`)),
-      iconButton("more", `More for ${s.name}`, (b) => openMenu(b, "set", [{ id: "delete-set", label: "Delete set…", danger: true, on: () => void act.removeElsewhere(s.id).then(draw) }])))))));
+      h("button", { className: "name", title: `Get ${s.name} and open it`, onclick: () => { close(); act.fetch(s.id); } }, h("strong", {}, s.name), h("span", { className: "used" }, `${count(s.count)}, changed ${day(s.modified)}${s.by ? `, by ${s.by}` : ""}`)),
+      iconButton("more", `More for ${s.name}`, (b) => openMenu(b, "set", [s.by ? { id: "leave-set", label: "Leave set…", danger: true, on: () => void act.hide(s.id).then(draw) } : { id: "delete-set", label: "Delete set…", danger: true, on: () => void act.removeElsewhere(s.id).then(draw) }])))))));
   };
   /** Comes a moment later, and not at all without a connection. */
   const drawOthers = () => act.shared().then((sets) => others.replaceChildren(...(sets.length ? [h("section", {}, h("header", {}, h("h3", {}, "Shared with you")), h("ul", {}, ...sets.map((s) => h("li", {},
@@ -124,10 +126,10 @@ export interface TrashActions {
 }
 
 /** "Moonlit Court", "Village", "3 cards"; and what more there is to say about it. */
-export function trashName({ bundle: { sets, cards }, from }: TrashRecord): [name: string, detail: string] {
+export function trashName({ bundle: { sets, cards }, from, by }: TrashRecord): [name: string, detail: string] {
   if (sets.length) return [sets[0]!.name, `Set, ${count(cards.length)}`];
-  const names = cards.map((c) => cardName(c.doc));
-  return cards.length === 1 ? [names[0]!, `Card from ${from.name}`] : [count(cards.length), `From ${from.name}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}`];
+  const names = cards.map((c) => cardName(c.doc)), who = by ? `, deleted by ${by}` : "";
+  return cards.length === 1 ? [names[0]!, `Card from ${from.name}${who}`] : [count(cards.length), `From ${from.name}${who}: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}`];
 }
 
 export async function showTrash(act: TrashActions): Promise<void> {

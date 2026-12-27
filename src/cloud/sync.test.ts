@@ -20,13 +20,13 @@ async function computer(b: Pick<Browser, "fetch">, shrink: (b: Blob) => Promise<
   const inner = memoryStore(), store: typeof inner = { all: async (n) => structuredClone(await inner.all(n)) as never, get: inner.get, has: inner.has, write: async (w) => inner.write({ ...w, put: w.put?.map(([n, r]) => [n, n === "blobs" ? r : structuredClone(r)]) }) };
   const lib = new Library(store);
   await lib.load();
-  const told = { conflicts: [] as string[], removed: [] as string[], calls: 0, pictures: 0 };
+  const told = { conflicts: [] as string[], removed: [] as string[], ended: [] as string[], calls: 0, pictures: 0 };
   const real = makeApi((p, i) => {
     told.calls++;
     return down ? Promise.reject(new TypeError("no network")) : b.fetch(p, i);
   });
   const api: Api = { ...real };
-  const cloud = new Cloud(lib, api, { fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: (c) => told.conflicts.push(...c), removed: (n) => told.removed.push(n), pictures: () => told.pictures++, shrink });
+  const cloud = new Cloud(lib, api, { fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: (c) => told.conflicts.push(...c), removed: (n) => told.removed.push(n), ended: (n, by, copy) => told.ended.push(`${n} by ${by}${copy ? `, kept as ${copy.name}` : ""}`), pictures: () => told.pictures++, shrink });
   await cloud.start();
   const names = (id: string) => lib.cardsOf(id).map((c) => cardName(c.doc)).join(" ");
   const find = (id: string, title: string) => lib.cardsOf(id).find((c) => cardName(c.doc) === title)!.id;

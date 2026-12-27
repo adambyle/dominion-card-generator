@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { newDoc } from "../src/editor/model";
 import { readShared } from "../src/share/load";
-import { DAY, LIMITS } from "./db";
-import { keyOf, testServer, testUser } from "./testing";
+import { DAY, LIMITS, prepareTables } from "./db";
+import { BEFORE_EDITORS, keyOf, testServer, testUser } from "./testing";
 
 type User = Pick<Awaited<ReturnType<typeof testUser>>, "fetch" | "call">;
 type State = { link: string | null; copy: boolean; export: boolean; people: { id: string; who: string }[]; code?: string };
@@ -43,7 +44,7 @@ describe("sharing with people", () => {
     const { s, ada, bob, eve } = await start();
     await save(ada, "two");
     const { people } = await share(ada, " BOB ");
-    expect(people).toEqual([{ id: expect.stringMatching(/^p[0-9a-f]{32}$/), who: "Bob" }]);
+    expect(people).toEqual([{ id: expect.stringMatching(/^p[0-9a-f]{32}$/), who: "Bob", edit: false }]);
     const id = people[0]!.id;
     expect((await visit(bob, id)).set.name).toBe("The one");
     expect((await visit(bob, id)).by).toBe("Ada");
@@ -225,4 +226,103 @@ it("Google leads back to the shared set", async () => {
   s.db.sql.exec("UPDATE users SET google = '7' WHERE name = 'Eve'");
   expect(await come(`/api/google/start?share=${id}`)).toBe(`/share.html#${id}`);
   expect(await come("/api/google/start?share=//evil.test")).toBe("/?google=in");
+});
+
+describe("people who may edit", () => {
+  const edit = (u: User, who: string, set = "one") => u.call<State & { people: { id: string; edit: boolean }[] }>("POST", `sets/${set}/people`, { who, edit: true });
+  const card = (n = 1) => ({ doc: newDoc(), created: n, modified: n });
+  const listed = async (u: User) => (await u.call<{ shared: { id: string; via: string; by: string; name: string; closed: number }[] | null }>("GET", "sets")).shared;
+
+  it("read and save the set by their grant, and it stays the owner's", async () => {
+    const { s, ada, bob, eve } = await start();
+    const { people } = await edit(ada, "bob"), via = people[0]!.id;
+    expect(people[0]!.edit).toBe(true);
+    expect(await listed(bob)).toMatchObject([{ id: "one", via, by: "Ada", name: "The one" }]);
+    expect(await mine(bob)).toEqual([]); // it is among their sets instead
+    expect(await listed(eve)).toEqual([]);
+    expect((await bob.call("GET", `sets/${via}`)).status).toBe(200);
+    expect((await eve.call("GET", `sets/${via}`)).code).toBe("ended");
+    expect((await eve.call("POST", `sets/${via}`, { cards: [{ id: "a", base: 9, doc: null }] })).code).toBe("ended");
+    expect((await bob.call("GET", "sets/one")).code).toBe("gone"); // by its own id it is only the owner's
+    expect((await bob.call("POST", `sets/${via}`, { cards: [{ id: "b", base: 0, doc: card() }, { id: "a", base: 9, doc: null }] })).status).toBe(200);
+    expect(s.db.sql.prepare("SELECT owner, id, doc IS NULL AS gone FROM cards ORDER BY id").all()).toEqual([{ owner: expect.any(String), id: "a", gone: 1 }, { owner: expect.any(String), id: "b", gone: 0 }]);
+    expect(s.db.sql.prepare("SELECT COUNT(DISTINCT owner) AS n FROM cards").get()).toEqual({ n: 1 });
+    // the owner is told who deleted a card
+    const seen = await ada.call<{ cards: { id: string; by?: string }[] }>("GET", "sets/one?after=0");
+    expect(seen.cards.map((c) => [c.id, c.by])).toEqual(expect.arrayContaining([["a", "Bob"], ["b", undefined]]));
+  });
+
+  it("can't delete or share it, or take its pictures away", async () => {
+    const { ada, bob } = await start(), via = (await edit(ada, "bob")).people[0]!.id;
+    for (const path of [via, "one"]) {
+      await bob.call("DELETE", `sets/${path}`);
+      expect((await bob.call("POST", `sets/${path}/link`, {})).status).not.toBe(200);
+      expect((await bob.call("POST", `sets/${path}/people`, { who: "eve" })).status).not.toBe(200);
+      expect((await bob.call("GET", `sets/${path}/storage`)).status).not.toBe(200);
+    }
+    await bob.call("POST", `people/${via}`, { edit: false });
+    expect((await bob.call("POST", `sets/${via}`, { set: { base: 1e9, doc: { name: "X", created: 1, order: [], noPictures: true } }, cards: [] })).status).toBe(400);
+    expect((await bob.call("GET", `sets/${via}`)).status).toBe(200);
+  });
+
+  it("send pictures to the owner's storage, and get only those of the set", async () => {
+    const { s, ada, bob } = await start(), via = (await edit(ada, "bob")).people[0]!.id;
+    const png = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n]), hash = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+    const put = (u: User, b: Uint8Array, set = "") => u.fetch(`/api/pictures/${hash(b)}${set}`, { method: "PUT", headers: { "content-type": "image/png" }, body: b as BodyInit });
+    const get = async (b: Uint8Array) => (await bob.fetch(`/api/pictures/${hash(b)}?set=${via}`)).status;
+    expect((await put(ada, png(1))).status).toBe(200);
+    expect((await put(bob, png(2), `?set=${via}`)).status).toBe(200);
+    expect(s.db.sql.prepare("SELECT COUNT(DISTINCT owner) AS n FROM pictures").get()).toEqual({ n: 1 });
+    expect(await get(png(1))).toBe(404); // of another set
+    expect(await get(png(2))).toBe(404);
+    await bob.call("POST", `sets/${via}`, { cards: [{ id: "b", base: 0, doc: { ...card(), doc: { ...newDoc(), art: { id: hash(png(2)) } } } }] });
+    expect(await get(png(2))).toBe(200);
+    s.db.sql.exec("UPDATE users SET quota = 1 WHERE name = 'Ada'");
+    const full = await put(bob, png(3), `?set=${via}`);
+    expect(((await full.json()) as { message: string }).message).toMatch(/owner/);
+  });
+
+  it("lose it when the owner says so, and keep it while sharing rests", async () => {
+    const { s, ada, bob } = await start(), via = (await edit(ada, "bob")).people[0]!.id;
+    const code = async () => (await bob.call("GET", `sets/${via}`)).code;
+    s.db.sql.exec("UPDATE settings SET value = 0 WHERE key = 'shares'");
+    expect([await code(), await listed(bob)]).toEqual(["closed", null]);
+    s.db.sql.exec("UPDATE settings SET value = 1 WHERE key = 'shares'; UPDATE users SET status = 'suspended' WHERE name = 'Ada'");
+    expect([await code(), (await listed(bob))![0]!.closed]).toEqual(["closed", 1]);
+    s.db.sql.exec("UPDATE users SET status = 'active'");
+    await ada.call("POST", `people/${via}`, { edit: false });
+    expect([await code(), await listed(bob), (await mine(bob)).length]).toEqual(["ended", [], 1]);
+    await edit(ada, "bob"); // sharing it again lets them edit
+    expect(await code()).toBe(undefined);
+    await ada.call("DELETE", "sets/one");
+    expect([await code(), await listed(bob)]).toEqual(["ended", []]);
+  });
+
+  it("can give it up", async () => {
+    const { ada, bob } = await start(), via = (await edit(ada, "bob")).people[0]!.id;
+    await bob.call("DELETE", `shared/${via}`);
+    expect((await ada.call<State>("GET", "sets/one/link")).people).toEqual([]);
+  });
+
+  it("are up to ten for a set", async () => {
+    const { s, ada } = await start();
+    for (let i = 0; i < LIMITS.editors; i++) {
+      await testUser(s, `User${i}`, `9.9.9.${i}`);
+      expect((await edit(ada, `user${i}`)).status).toBe(200);
+    }
+    expect((await edit(ada, "bob")).code).toBe("many");
+    const { people } = await share(ada, "bob"), id = people.find((p) => p.who === "Bob")!.id;
+    expect((await ada.call("POST", `people/${id}`, { edit: true })).code).toBe("many");
+    expect((await ada.call("POST", `people/${people.find((p) => p.who === "User1")!.id}`, { edit: true })).status).toBe(200); // may already
+  });
+
+  it("get the columns in a database that is older", async () => {
+    const s = testServer();
+    await testUser(s, "Ada");
+    s.db.sql.exec(BEFORE_EDITORS);
+    const db = { ...s.db };
+    await prepareTables(db);
+    expect(s.db.sql.prepare("SELECT edit FROM grants").all()).toEqual([]);
+    expect(s.db.sql.prepare("SELECT editor FROM cards").all()).toEqual([]);
+  });
 });

@@ -53,7 +53,7 @@ Counted during the visit, each with how often:
 | `command` | Every item of every menu, by a fixed name: `new-card`, `start-from-real`, `duplicate-card`, `move-card`, `delete-card`, `sort-set`, `check-set`…, with the menu it was in: `file`, `edit`, `insert`, `card`, `set`, `help`, the right-click menus of a part, a card and a set, the strip beside the card; or `pane`, `key`, `button`, `search` |
 | `by` | How a command was started: `menu`, `right-click`, `key`, `button`, `search` |
 | `menu` | Each menu that was opened, also when nothing was chosen in it |
-| `share` | `open`; `copy-gallery` with the tiling (`2x4`); `copy-card`; `make-link`, `copy-link`, `end-link`; `copy-set`, by a viewer; `add-person`, `remove-person`; `to-export` |
+| `share` | `open`; `copy-gallery` with the tiling (`2x4`); `copy-card`; `make-link`, `copy-link`, `end-link`; `copy-set`, by a viewer; `add-person`, `add-editor`, `remove-person`; `to-export` |
 | `export` | `png`, `svg`, `pdf`, `single`, `editable`, each for `card`, `cards` or `set`. Viewers of a shared set count here too, and under `print` |
 | `print` | `sheets` or `service`; paper; one copy or as in a game; backs |
 | `setting` | Which setting of the panes was changed, and to what if the app offers a list: `shape` `landscape`, `color` `night`, `scroll` `study`. Something of the user's own is `own`, a number only `changed`, automatic again `auto` |
@@ -65,7 +65,7 @@ Counted during the visit, each with how often:
 | `preference` | Which one, `on` or `off` |
 | `set` | Once in a visit, for the set that is open when the first edit is made, each as a range (0, 1, 2–10, 11–25, 26–50, more): `cards`, `landscapes`, `with-art`, `own-colors`, `type-colors`, `own-symbols`, `own-icons`, `own-backs`, `linked`, `with-rules`, `moved-by-hand`, `own-sizes` |
 | `library` | Once in a visit, as ranges: `sets`, `folders`, `cards` in all |
-| `cloud` | `signup`, `login`, `keep-set`, `release-set`, `conflict`, `quota-full`, `pictures-on`, `pictures-off` |
+| `cloud` | `signup`, `login`, `keep-set`, `release-set`, `open-shared`, `leave-set`, `conflict`, `quota-full`, `pictures-on`, `pictures-off` |
 | `error` | Where: `draw`, `export`, `copy`, `save`, `open-file`, `cloud`. Never the message, which can hold a file's or a card's name |
 | `first` | `edit`, any change to a card, and `finish`, an export, share, print or saved file: once each, with the time since the start of the visit as a range |
 

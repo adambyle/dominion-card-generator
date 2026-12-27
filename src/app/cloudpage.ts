@@ -18,6 +18,8 @@ export interface PictureRow {
 
 export interface CloudPageState {
   name: string;
+  /** Its owner, when that is another user. */
+  owner?: string;
   /** Not in the cloud; there; or there, but nobody is logged in here. */
   state: "local" | "cloud" | "login";
   loggedIn: boolean;
@@ -34,6 +36,8 @@ export interface CloudPageActions {
   picture(id: string): string;
   keep(): void;
   release(): void;
+  /** Gives up editing another user's set. */
+  leave(): void;
   logIn(): void;
   setPictures(on: boolean): void;
   openFile(): void;
@@ -75,13 +79,13 @@ export class CloudPage {
     this.act = act;
     const { pictures, storage } = s, away = pictures?.filter((p) => !p.here).length ?? 0;
     if (this.drawn !== (this.drawn = JSON.stringify([s, away]))) {
-      this.title.textContent = s.state === "local" ? `${s.name} is only in this browser` : `${s.name} is in the cloud`;
+      this.title.textContent = s.state === "local" ? `${s.name} is only in this browser` : s.owner ? `${s.name} belongs to ${s.owner}` : `${s.name} is in the cloud`;
       this.about.textContent = s.state === "local" ? `In the cloud you can work on it from any computer, and get it back if this browser loses its data.${s.loggedIn ? "" : " That needs an account, which is free."}`
-        : s.state === "login" ? "Log in to save your changes there." : `${s.saved}. A change here arrives on your other computers when you open the set there.`;
+        : s.state === "login" ? "Log in to save your changes there." : s.owner ? `${s.saved}. You can edit it, and what you change arrives with everybody who works on it. Sharing or deleting the set is up to ${s.owner}.` : `${s.saved}. A change here arrives on your other computers when you open the set there.`;
       const b = (label: string, on: () => void, primary = false) => h("button", { className: primary ? "primary" : "", onclick: on }, label);
-      this.buttons.replaceChildren(s.state === "local" ? b("Keep in the cloud", () => this.act.keep(), true) : s.state === "login" ? b("Log in", () => this.act.logIn(), true) : b("Keep on this computer only…", () => this.act.release()));
+      this.buttons.replaceChildren(s.state === "local" ? b("Keep in the cloud", () => this.act.keep(), true) : s.state === "login" ? b("Log in", () => this.act.logIn(), true) : s.owner ? b("Leave set…", () => this.act.leave()) : b("Keep on this computer only…", () => this.act.release()));
       this.box.checked = s.withPictures;
-      this.box.disabled = s.state === "login";
+      this.box.disabled = s.state === "login" || !!s.owner;
       this.note.textContent = s.withPictures ? "Art, icons, symbols and backs come along to every computer."
         : "Only the cards are in the cloud. A picture stays in the browser where you add it; on your other computers its place is empty, and the card remembers it.";
       this.lacking.hidden = !away;
@@ -93,7 +97,8 @@ export class CloudPage {
         const there = storage.pictures.reduce((n, p) => n + p.bytes, 0);
         [this.meter.max, this.meter.high, this.meter.value] = [storage.quota, storage.quota * 0.9, storage.usage.bytes];
         this.sizes.textContent = `This set takes ${sizeText(storage.cards + there)} of the cloud${there ? `: ${sizeText(storage.cards)} for its cards and ${sizeText(there)} for ${count(storage.pictures.length)}` : ""}. All your sets together take ${sizeText(storage.usage.bytes)} of ${sizeText(storage.quota)}.`;
-      } else if (s.state === "cloud") this.sizes.textContent = pictures ? "The server doesn’t say right now what is in the cloud. This is what the set shows:" : "";
+      } else if (s.owner) this.sizes.textContent = pictures ? `Its pictures take ${sizeText(sum)} in this browser. In the cloud the set counts as storage of ${s.owner}.` : "";
+      else if (s.state === "cloud") this.sizes.textContent = pictures ? "The server doesn’t say right now what is in the cloud. This is what the set shows:" : "";
       else this.sizes.textContent = pictures ? `Its pictures take ${sizeText(sum)} in this browser.` : "";
       this.storage.hidden = !pictures;
     }

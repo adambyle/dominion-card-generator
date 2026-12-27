@@ -48,6 +48,7 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["DELETE", /^sets\/([^/]+)\/link$/, shares.endShare],
   ["POST", /^sets\/([^/]+)\/allow$/, shares.allow],
   ["POST", /^sets\/([^/]+)\/people$/, shares.addPerson],
+  ["POST", /^people\/([^/]+)$/, shares.changePerson],
   ["DELETE", /^people\/([^/]+)$/, shares.removePerson],
   ["GET", /^shared$/, shares.readShared],
   ["GET", /^shared\/mine$/, shares.sharedWithMe],

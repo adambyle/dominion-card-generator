@@ -108,7 +108,9 @@ export async function testUser(s: TestServer, name: string, ip?: string) {
 }
 export const keyOf = (password: string): string => createHash("sha256").update(password).digest("hex");
 
+/** Makes a database as it was before people could be let edit a set. */
+export const BEFORE_EDITORS = "ALTER TABLE grants DROP COLUMN edit; ALTER TABLE cards DROP COLUMN editor";
 /** Makes a database as it was before contributions. */
-export const BEFORE_SUPPORT = "DROP TABLE support; DROP TABLE support_costs";
+export const BEFORE_SUPPORT = `${BEFORE_EDITORS}; DROP TABLE support; DROP TABLE support_costs`;
 /** Makes a database as it was before sets could be shared with people. */
 export const BEFORE_GRANTS = `${BEFORE_SUPPORT}; DROP TRIGGER grants_trash; DROP TRIGGER grants_gone; DROP TRIGGER grants_bare; DROP TABLE grants; ALTER TABLE users DROP COLUMN notify`;

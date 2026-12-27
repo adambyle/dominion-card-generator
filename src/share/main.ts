@@ -205,7 +205,7 @@ function show(shared: SharedSet, artist: Artist): void {
 
 /** What the owner allows. It makes sense where the editor and a printer are: not on a phone. */
 function offers(shared: SharedSet, artist: Artist): HTMLElement | null {
-  if (!shared.copy && !shared.export) return null;
+  if (!shared.edit && !shared.copy && !shared.export) return null;
   const said = h("p", { className: "muted" }), button = h("button", { onclick: () => void copy() }, "Copy to my sets");
   said.setAttribute("role", "status");
   const saves: HTMLButtonElement[] = [];
@@ -242,9 +242,11 @@ function offers(shared: SharedSet, artist: Artist): HTMLElement | null {
       said.textContent = e instanceof CloudError ? e.message : "The set couldn’t be saved in this browser.";
     }
   };
-  const what = [shared.copy ? "copy the set and change it" : "", shared.export ? "export or print the cards" : ""].filter(Boolean).join(", or to ");
+  // the editor finds the set by the same id (`openShared` in src/main.ts)
+  const edit = shared.edit ? h("button", { onclick: () => (location.href = `./#edit=${location.hash.slice(1, 34)}`) }, "Edit this set") : null;
+  const what = [shared.edit ? "edit the set" : "", shared.copy ? "copy the set and change it" : "", shared.export ? "export or print the cards" : ""].filter(Boolean).join(", or to ");
   return h("div", { className: "offers" },
-    h("div", { className: "computer" }, shared.copy ? button : null, ...(shared.export ? [save("export", "Export…"), save("print", "Print…")] : []), said),
+    h("div", { className: "computer" }, edit, shared.copy ? button : null, ...(shared.export ? [save("export", "Export…"), save("print", "Print…")] : []), said),
     h("p", { className: "phone muted" }, `Open this link on a computer to ${what}.`));
 }
 

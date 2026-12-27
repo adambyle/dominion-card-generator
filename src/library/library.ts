@@ -137,6 +137,8 @@ export interface TrashRecord {
   bundle: Bundle;
   /** The set, or the one the cards were in. */
   from: SetRecord;
+  /** Another user who deleted them. */
+  by?: string;
 }
 
 /** How long deleted things can be brought back. */

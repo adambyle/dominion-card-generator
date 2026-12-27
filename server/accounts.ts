@@ -130,7 +130,7 @@ export async function readSession(c: Context): Promise<void> {
   }
 }
 
-export const quotaOf = (u: User): number => u.quota ?? LIMITS.quota;
+export const quotaOf = (u: Pick<User, "quota">): number => u.quota ?? LIMITS.quota;
 
 export async function usage(c: Context, user: string): Promise<{ bytes: number; deleted: number; pictures: number }> {
   const [p, s, d] = await c.db.batch([

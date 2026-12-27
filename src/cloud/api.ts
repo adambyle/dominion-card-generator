@@ -12,8 +12,9 @@ export type Fetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 export interface Api {
   call<T = unknown>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T>;
-  getPicture(id: string): Promise<Blob | null>;
-  putPicture(id: string, blob: Blob): Promise<void>;
+  /** `via`: for a set of another user, the grant that lets this one edit it. */
+  getPicture(id: string, via?: string): Promise<Blob | null>;
+  putPicture(id: string, blob: Blob, via?: string): Promise<void>;
 }
 
 /** A connection that hangs would keep all tabs from saving. What was sent may have arrived all the same (`sending` in sync.ts). */
@@ -27,6 +28,7 @@ export function makeApi(send: Fetch = (path, init) => fetch(path, init)): Api {
     const e = (await r.json().catch(() => null)) as { code?: string; message?: string } | null;
     throw new CloudError(e?.code ?? "error", e?.message ?? "The server doesn't answer as it should. Try again later.");
   };
+  const picture = (id: string, via?: string) => `pictures/${id}${via ? `?set=${via}` : ""}`;
   return {
     call: async <T>(method: string, path: string, body?: unknown) => {
       const r = await go(path, { method, ...(method === "GET" ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) }) });
@@ -34,15 +36,15 @@ export function makeApi(send: Fetch = (path, init) => fetch(path, init)): Api {
         throw new CloudError("error", "The server doesn't answer as it should. Try again later.");
       })) as T;
     },
-    getPicture: async (id) => {
+    getPicture: async (id, via) => {
       try {
-        return await (await go(`pictures/${id}`, {})).blob();
+        return await (await go(picture(id, via), {})).blob();
       } catch (e) {
         if (e instanceof CloudError && e.code === "gone") return null;
         throw e;
       }
     },
-    putPicture: async (id, blob) => void (await go(`pictures/${id}`, { method: "PUT", headers: { "content-type": blob.type || "image/png" }, body: blob })),
+    putPicture: async (id, blob, via) => void (await go(picture(id, via), { method: "PUT", headers: { "content-type": blob.type || "image/png" }, body: blob })),
   };
 }
 

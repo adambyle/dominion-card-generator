@@ -25,8 +25,10 @@ export interface LinkSharing {
   read(): Promise<LinkState>;
   /** Makes the link, once everything is saved. */
   make(): Promise<LinkState>;
-  /** Shares the set with a user, by name or email address, once everything is saved. */
-  add(who: string): Promise<LinkState>;
+  /** Shares the set with a user, by name or email address, once everything is saved: to look at, or to edit. */
+  add(who: string, edit: boolean): Promise<LinkState>;
+  /** Says whether a person may edit it. */
+  letEdit(person: string, edit: boolean): Promise<LinkState>;
   remove(person: string): Promise<LinkState>;
   /** Changes what viewers are offered. */
   allow(what: Partial<Allowed>): Promise<LinkState>;
@@ -45,7 +47,7 @@ export interface LinkState extends Allowed {
   /** Null when the set has no link. */
   address: string | null;
   /** The people it is shared with, each with a link that works for them alone. */
-  people: { id: string; who: string; address: string }[];
+  people: { id: string; who: string; edit: boolean; address: string }[];
 }
 
 export interface Shared {
@@ -214,7 +216,7 @@ export function showShare(set: Shared): void {
   const view = h("div", { className: "preview" }, picture, wait);
   const options = h("fieldset", {},
     link ? kind("link", "Link", "Anyone who has it can look at all the cards and their rules, on a phone too, without an account.") : null,
-    link ? kind("people", "People", "Only those you name can look at it, by username or email address. They have to log in.") : null,
+    link ? kind("people", "People", "Only those you name, by username or email address. They look at it, or edit it with you. They have to log in.") : null,
     kind("gallery", `Gallery images${link ? "" : " (recommended)"}`, `The cards side by side, several in each image.${both ? " Landscapes get images of their own." : ""}`), tiles,
     kind("cards", "Card images", "Each card by itself, at full size."));
 
@@ -263,7 +265,13 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
   who.setAttribute("aria-label", "Username or email");
   who.setAttribute("autocomplete", "off");
   who.setAttribute("autocapitalize", "off");
-  const asking = h("div", { className: "address" }, who), people = h("ul", { className: "people" });
+  const rights = (edit: boolean, label: string, on?: (edit: boolean) => void) => {
+    const s = h("select", { onchange: () => on?.(s.value === "edit") }, new Option("Can view", "view", false, !edit), new Option("Can edit", "edit", false, edit));
+    s.setAttribute("aria-label", label);
+    return s;
+  };
+  const right = rights(false, "What they can do");
+  const asking = h("div", { className: "address" }, who, right), people = h("ul", { className: "people" });
   const allowing = (what: keyof Allowed, text: string) => {
     const tick = h("input", { type: "checkbox", onchange: () => void doing(async () => (now = await link.allow({ [what]: tick.checked }))) });
     return { what, tick, row: h("label", { className: "allow" }, tick, text) };
@@ -278,9 +286,14 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     const list = now?.people ?? [], ready = where === "cloud" && !!now && !bare;
     row.hidden = mode !== "link" || !address;
     asking.hidden = mode !== "people" || !ready;
-    who.disabled = busy;
+    who.disabled = right.disabled = busy;
     people.hidden = mode !== "people" || !list.length;
     people.replaceChildren(...list.map((p) => h("li", {}, h("span", {}, p.who),
+      Object.assign(rights(p.edit, `What ${p.who} can do`, (edit) => void doing(async () => {
+        now = await link.letEdit(p.id, edit);
+        if (edit) tell("share", "add-editor");
+        note = edit ? `${p.who} can edit the set now, and finds it in the menu of sets.` : `${p.who} can only look at the set now.`;
+      })), { disabled: busy }),
       h("button", { disabled: busy, title: `Copy the link for ${p.who}`, onclick: () => void doing(() => copy(p.address, `Copied. The link works only for ${p.who}.`)) }, "Copy link"),
       h("button", { disabled: busy, title: `Stop sharing with ${p.who}`, onclick: () => void doing(async () => {
         now = await link.remove(p.id);
@@ -296,7 +309,7 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     end.disabled = busy;
     button.disabled = busy || (where === "cloud" && !now);
     button.textContent = where === "out" ? "Log in…" : where === "here" ? "Keep the set in the cloud" : mode === "link" && address ? "Copy link" : bare ? "Keep its pictures in the cloud" : mode === "people" ? "Share" : busy && now ? "Making the link…" : "Make a link";
-    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to be shared this way." : bare ? `The pictures of this set aren’t in the cloud${address ? ", so viewers see the cards without art." : ". To share it this way, they have to be."}` : mode === "people" ? "They find it in the menu of sets under Manage sets and folders, and see it as it is now, with your username." : address ? "It always shows the set as it is now, with your username, and works until you end it." : "");
+    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to be shared this way." : bare ? `The pictures of this set aren’t in the cloud${address ? ", so viewers see the cards without art." : ". To share it this way, they have to be."}` : mode === "people" ? "They find it in the menu of sets, or under Manage sets and folders if they can only view it. Those who can edit it can change and delete its cards, but not share or delete the set." : address ? "It always shows the set as it is now, with your username, and works until you end it." : "");
   };
   const doing = async (f: () => Promise<unknown>): Promise<void> => {
     if (busy) return;
@@ -347,11 +360,12 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
         else if (shown() === "people") {
           const name = who.value.trim();
           if (!name) throw new Error("Type a username or an email address.");
-          now = await link.add(name);
+          const edit = right.value === "edit";
+          now = await link.add(name, edit);
           who.value = "";
           // for an address, whether somebody has it isn't told
           note = name.includes("@") ? `Shared with ${name}. It works once they have confirmed this address in an account. You can send them the link.` : `Shared with ${now.people.find((p) => p.who.toLowerCase() === name.toLowerCase())?.who ?? name}.`;
-          tell("share", "add-person");
+          tell("share", edit ? "add-editor" : "add-person");
           finish();
         }
         else {

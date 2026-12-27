@@ -48,7 +48,7 @@ async function play(seed: number): Promise<void> {
       if (net.bad && roll() < 0.12) throw new TypeError("the answer is lost");
       return r;
     });
-    const cloud = new Cloud(lib, api, { fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: () => {}, removed: () => {}, pictures: () => {}, shrink: async () => null });
+    const cloud = new Cloud(lib, api, { fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: () => {}, removed: () => {}, ended: () => {}, pictures: () => {}, shrink: async () => null });
     await cloud.start();
     return { lib, cloud };
   }));

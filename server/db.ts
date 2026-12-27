@@ -60,8 +60,8 @@ const SCHEMA = [
   // op marks the last save, so that the parts of a save can tell that it goes ahead (sets.ts)
   `CREATE TABLE IF NOT EXISTS sets (owner TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL, seq INTEGER NOT NULL, doc_seq INTEGER NOT NULL, bytes INTEGER NOT NULL, count INTEGER NOT NULL,
     pics TEXT NOT NULL, modified INTEGER NOT NULL, deleted INTEGER, op TEXT NOT NULL, PRIMARY KEY (owner, id))`,
-  // a deleted card stays as an empty row, so that other computers notice
-  `CREATE TABLE IF NOT EXISTS cards (owner TEXT NOT NULL, set_id TEXT NOT NULL, id TEXT NOT NULL, doc TEXT, seq INTEGER NOT NULL, bytes INTEGER NOT NULL, pics TEXT NOT NULL, PRIMARY KEY (owner, set_id, id))`,
+  // a deleted card stays as an empty row, so that other computers notice. editor: who changed it last, if that wasn't the owner
+  `CREATE TABLE IF NOT EXISTS cards (owner TEXT NOT NULL, set_id TEXT NOT NULL, id TEXT NOT NULL, doc TEXT, seq INTEGER NOT NULL, bytes INTEGER NOT NULL, pics TEXT NOT NULL, editor TEXT, PRIMARY KEY (owner, set_id, id))`,
   `CREATE INDEX IF NOT EXISTS cards_seq ON cards (owner, set_id, seq)`,
   `CREATE TABLE IF NOT EXISTS pictures (owner TEXT NOT NULL, hash TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (owner, hash))`,
   `CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, user TEXT, what TEXT NOT NULL, detail TEXT NOT NULL)`,
@@ -83,9 +83,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS links (token TEXT PRIMARY KEY, user TEXT NOT NULL, what TEXT NOT NULL, email TEXT NOT NULL, until INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS links_user ON links (user)`,
   `CREATE INDEX IF NOT EXISTS users_email ON users (email)`,
-  // sets shared with one person (shares.ts), by account or by an address that some account has confirmed or will. They end with the set as links do
+  // sets shared with one person (shares.ts), by account or by an address that some account has confirmed or will. edit: they may change it. They end with the set as links do
   `CREATE TABLE IF NOT EXISTS grants (id TEXT PRIMARY KEY, owner TEXT NOT NULL, set_id TEXT NOT NULL, user TEXT, email TEXT, created INTEGER NOT NULL, copy INTEGER NOT NULL, export INTEGER NOT NULL,
-    hidden INTEGER NOT NULL DEFAULT 0, day INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, UNIQUE (owner, set_id, user), UNIQUE (owner, set_id, email))`,
+    hidden INTEGER NOT NULL DEFAULT 0, day INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0, edit INTEGER NOT NULL DEFAULT 0, UNIQUE (owner, set_id, user), UNIQUE (owner, set_id, email))`,
   `CREATE INDEX IF NOT EXISTS grants_user ON grants (user)`,
   `CREATE INDEX IF NOT EXISTS grants_email ON grants (email)`,
   `CREATE TRIGGER IF NOT EXISTS grants_trash AFTER UPDATE OF deleted ON sets WHEN NEW.deleted IS NOT NULL BEGIN DELETE FROM grants WHERE owner = NEW.owner AND set_id = NEW.id; END`,
@@ -102,6 +102,8 @@ const ADDED = [
   "ALTER TABLE shares ADD COLUMN export INTEGER NOT NULL DEFAULT 0",
   // emails about sharing: 1 or 0; empty for who has never been told about them, and so gets none
   "ALTER TABLE users ADD COLUMN notify INTEGER",
+  "ALTER TABLE grants ADD COLUMN edit INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE cards ADD COLUMN editor TEXT",
 ];
 
 const ready = new WeakMap<Database, Promise<unknown>>();
@@ -110,7 +112,7 @@ const ready = new WeakMap<Database, Promise<unknown>>();
 export function prepareTables(db: Database): Promise<unknown> {
   let p = ready.get(db);
   if (!p) {
-    p = db.prepare("SELECT u.notify, g.id, p.id FROM users u LEFT JOIN grants g ON g.id = '' LEFT JOIN support p ON p.id = '' LIMIT 1").all().catch(async () => {
+    p = db.prepare("SELECT u.notify, g.edit, p.id, k.editor FROM users u LEFT JOIN grants g ON g.id = '' LEFT JOIN support p ON p.id = '' LEFT JOIN cards k ON k.owner = '' LIMIT 1").all().catch(async () => {
       await db.batch(SCHEMA.map((s) => db.prepare(s)));
       for (const s of ADDED) await db.prepare(s).run().catch(() => {});
     });
@@ -156,6 +158,8 @@ export const LIMITS = {
   noticeDays: 30,
   /** Sharing with people: for one set, and tries a day, as a try tells whether a username exists. */
   people: 50,
+  /** Of them, who may change it. */
+  editors: 10,
   peoplePerDay: 50,
   sessionDays: 60,
   trashDays: 30,

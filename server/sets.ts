@@ -1,11 +1,12 @@
 // Sets and cards. Each has a number, the set's `seq` at its last change, and a save says which number it started from:
 // what somebody else has changed since isn't overwritten. A save is one transaction that only goes ahead if the set
 // hasn't changed since it was looked at, so two saves at once can't mix.
+// Somebody who may edit another user's set (shares.ts) names it by the id of their grant. It stays the owner's in every way.
 
 import { cleanCloudCard, cleanCloudSet, isId, picturesIn } from "../src/cloud/records";
 import { quotaOf, usage } from "./accounts";
 import { ceilings, DAY, LIMITS, type Statement } from "./db";
-import { body, Fail, isRaw, json, me, random, type Context } from "./http";
+import { body, Fail, isRaw, json, me, random, type Context, type User } from "./http";
 
 interface SetRow {
   id: string;
@@ -26,25 +27,52 @@ interface CardRow {
 const gone = () => new Fail(410, "gone", "That set isn't in the cloud any more.");
 export const isOn = async (c: Context, key: string): Promise<boolean> => !!(await c.db.prepare("SELECT value FROM settings WHERE key = ?").bind(key).first<{ value: number }>())?.value;
 
+const GRANT = /^p[0-9a-f]{32}$/;
+/** Where a set is, whose room it takes, and whether that is the user. */
+export interface Place {
+  owner: string;
+  set: string;
+  quota: number;
+  own: boolean;
+}
+/** Finds a set of the user, or the one that a grant lets them edit. */
+export async function placeOf(c: Context, id: string): Promise<Place> {
+  const u = me(c);
+  if (!GRANT.test(id)) return { owner: u.id, set: id, quota: quotaOf(u), own: true };
+  const g = await c.db.prepare("SELECT g.set_id, o.id, o.quota, o.status FROM grants g JOIN users o ON o.id = g.owner WHERE g.id = ?1 AND g.edit = 1 AND (g.user = ?2 OR g.email = ?3)").bind(id, u.id, u.email).first<Pick<User, "id" | "quota" | "status"> & { set_id: string }>();
+  if (!g) throw new Fail(410, "ended", "You can’t edit this set any more.");
+  // that may pass: nobody's copy is to go for it
+  if (g.status !== "active" || !(await isOn(c, "shares"))) throw new Fail(503, "closed", "Shared sets can’t be edited right now. What you change is still saved in this browser.");
+  return { owner: g.id, set: g.set_id, quota: quotaOf(g), own: false };
+}
+
+/** The user's sets, with how many others may edit each; and those of others that the user may edit, null while nobody can tell. */
 export async function listSets(c: Context): Promise<Response> {
   const u = me(c);
-  const { results } = await c.db.prepare("SELECT id, json_extract(doc, '$.name') AS name, seq, bytes, count, modified, deleted FROM sets WHERE owner = ?").bind(u.id).all();
+  const what = "s.id, json_extract(s.doc, '$.name') AS name, s.seq, s.bytes, s.count, s.modified, s.deleted";
+  const [own, shared, on] = await c.db.batch([
+    c.db.prepare(`SELECT ${what}, (SELECT COUNT(*) FROM grants g WHERE g.owner = s.owner AND g.set_id = s.id AND g.edit = 1) AS editors FROM sets s WHERE s.owner = ?`).bind(u.id),
+    c.db.prepare(`SELECT ${what}, MIN(g.id) AS via, o.name AS by, o.status <> 'active' AS closed FROM grants g JOIN sets s ON s.owner = g.owner AND s.id = g.set_id AND s.deleted IS NULL JOIN users o ON o.id = g.owner
+      WHERE g.edit = 1 AND (g.user = ?1 OR g.email = ?2) GROUP BY g.owner, g.set_id`).bind(u.id, u.email),
+    c.db.prepare("SELECT value FROM settings WHERE key = 'shares'"),
+  ]);
   if (u.tidied < c.now - DAY) c.later(tidy(c, u.id));
-  return json({ sets: results });
+  return json({ sets: own!.results, shared: on!.results[0]?.value ? shared!.results : null });
 }
 
 const PAGE = 100;
 /** What changed in a set after a number, in parts. */
 export async function readSet(c: Context, id: string): Promise<Response> {
-  const u = me(c), after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0));
+  const p = await placeOf(c, id), after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0));
   const [s, r] = await c.db.batch([
-    c.db.prepare("SELECT doc, seq, doc_seq, deleted FROM sets WHERE owner = ? AND id = ?").bind(u.id, id),
-    c.db.prepare("SELECT id, seq, doc FROM cards WHERE owner = ? AND set_id = ? AND seq > ? ORDER BY seq LIMIT ?").bind(u.id, id, after, PAGE),
+    c.db.prepare("SELECT doc, seq, doc_seq, deleted FROM sets WHERE owner = ? AND id = ?").bind(p.owner, p.set),
+    // for a deleted card, also who else deleted it
+    c.db.prepare("SELECT id, seq, doc, CASE WHEN doc IS NULL THEN (SELECT name FROM users WHERE id = cards.editor) END AS by FROM cards WHERE owner = ? AND set_id = ? AND seq > ? ORDER BY seq LIMIT ?").bind(p.owner, p.set, after, PAGE),
   ]);
-  const set = s!.results[0] as unknown as SetRow | undefined, cards = r!.results as unknown as CardRow[];
+  const set = s!.results[0] as unknown as SetRow | undefined, cards = r!.results as unknown as (CardRow & { by: string | null })[];
   if (!set || set.deleted) throw gone();
   // the documents are JSON already: they go out as they are
-  const parts = cards.map((x) => `{"id":${JSON.stringify(x.id)},"seq":${x.seq},"doc":${x.doc ?? "null"}}`);
+  const parts = cards.map((x) => `{"id":${JSON.stringify(x.id)},"seq":${x.seq},"doc":${x.doc ?? "null"}${x.by ? `,"by":${JSON.stringify(x.by)}` : ""}}`);
   return new Response(`{"seq":${set.seq},"more":${cards.length === PAGE},"set":${set.doc_seq > after ? `{"seq":${set.doc_seq},"doc":${set.doc}}` : "null"},"cards":[${parts.join(",")}]}`, { headers: { "content-type": "application/json" } });
 }
 
@@ -64,7 +92,7 @@ function store(doc: unknown): string {
 /** Saves a set's document and up to `LIMITS.batch` of its cards (null = deleted). What was changed by somebody else
  *  since its `base` is left alone and reported: the app then gets the changes and decides. */
 export async function saveSet(c: Context, id: string): Promise<Response> {
-  const u = me(c), b = await body(c, LIMITS.body);
+  const u = me(c), p = await placeOf(c, id), b = await body(c, LIMITS.body);
   if (!isId(id)) throw new Fail(400, "bad", "That request can't be read.");
   const cards: Incoming[] = (Array.isArray(b.cards) ? b.cards : []).flatMap((x: unknown) => {
     if (!isRaw(x) || !isId(x.id)) return [];
@@ -74,20 +102,22 @@ export async function saveSet(c: Context, id: string): Promise<Response> {
   });
   if (cards.length > LIMITS.batch || new Set(cards.map((x) => x.id)).size < cards.length) throw new Fail(400, "bad", "That request can't be read.");
   const doc = isRaw(b.set) ? cleanCloudSet(b.set.doc) : null;
+  // whether its pictures are in the cloud is for the owner to say, and ends the sharing
+  if (!p.own && doc?.noPictures) throw new Fail(400, "bad", "That request can't be read.");
   const sent = isRaw(b.set) && doc ? { base: base(b.set.base), doc: store(doc) } : null;
   const revived = { seq: -1 };
   for (let attempt = 0; attempt < 4; attempt++) {
-    const done = await trySave(c, u.id, quotaOf(u), id, sent, cards, b.create === true, revived);
+    const done = await trySave(c, p, p.own ? null : u.id, sent, cards, p.own && b.create === true, revived);
     if (done) {
       if (done.was === revived.seq) done.was = 0; // nothing of it is worth knowing: it was all deleted
-      if (doc?.noPictures && done.set !== null) await dropPictures(c, u.id, id);
+      if (doc?.noPictures && done.set !== null) await dropPictures(c, p.owner, p.set);
       return json(done);
     }
   }
   throw new Fail(503, "busy", "The set is being changed by many at once. Try again.");
 }
 
-async function trySave(c: Context, owner: string, quota: number, id: string, sent: { base: number; doc: string } | null, cards: Incoming[], create: boolean, revived: { seq: number }): Promise<{ was: number; set: number | null } | null> {
+async function trySave(c: Context, { owner, set: id, quota, own }: Place, editor: string | null, sent: { base: number; doc: string } | null, cards: Incoming[], create: boolean, revived: { seq: number }): Promise<{ was: number; set: number | null } | null> {
   const [s, r] = await c.db.batch([
     c.db.prepare("SELECT doc, seq, doc_seq, bytes, count, deleted FROM sets WHERE owner = ? AND id = ?").bind(owner, id),
     c.db.prepare("SELECT id, doc, seq, bytes FROM cards WHERE owner = ? AND set_id = ? AND id IN (SELECT value FROM json_each(?))").bind(owner, id, JSON.stringify(cards.map((x) => x.id))),
@@ -139,7 +169,7 @@ async function trySave(c: Context, owner: string, quota: number, id: string, sen
   const bare = (d: string | undefined) => !!d && (JSON.parse(d) as { noPictures?: true }).noPictures === true;
   if (bytes > 0 && !(sent && setSeq !== null && bare(sent.doc) && !bare(set?.doc))) {
     if ((s!.meta.size_after ?? 0) > ceilings(c.env).database) throw new Fail(507, "ceiling", "The cloud is full. What you make is still saved in this browser.");
-    if ((await usage(c, owner)).bytes + bytes > quota) throw full();
+    if ((await usage(c, owner)).bytes + bytes > quota) throw full(own);
   }
 
   const op = random(8), docSeq = setSeq ?? set?.doc_seq ?? 0, pics = JSON.stringify(picturesIn(doc));
@@ -149,14 +179,14 @@ async function trySave(c: Context, owner: string, quota: number, id: string, sen
       // looks again: several new sets at once may each have found room, and the account may be gone by now
       : c.db.prepare(`INSERT INTO sets (doc, seq, doc_seq, bytes, count, pics, modified, op, owner, id) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
         WHERE (SELECT COUNT(*) FROM sets WHERE owner = ?9 AND deleted IS NULL) < ?11 AND EXISTS (SELECT 1 FROM users WHERE id = ?9 AND status = 'active') ON CONFLICT DO NOTHING`).bind(doc, seq, docSeq, bytes, count, pics, c.now, op, owner, id, LIMITS.sets),
-    ...write.map(({ x, seq: n }) => c.db.prepare(`INSERT INTO cards (owner, set_id, id, doc, seq, bytes, pics) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM sets WHERE owner = ?1 AND id = ?2 AND op = ?8)
-      ON CONFLICT (owner, set_id, id) DO UPDATE SET doc = excluded.doc, seq = excluded.seq, bytes = excluded.bytes, pics = excluded.pics`).bind(owner, id, x.id, x.doc, n, x.doc?.length ?? 0, JSON.stringify(picturesIn(x.doc ?? "")), op)),
+    ...write.map(({ x, seq: n }) => c.db.prepare(`INSERT INTO cards (owner, set_id, id, doc, seq, bytes, pics, editor) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9 WHERE EXISTS (SELECT 1 FROM sets WHERE owner = ?1 AND id = ?2 AND op = ?8)
+      ON CONFLICT (owner, set_id, id) DO UPDATE SET doc = excluded.doc, seq = excluded.seq, bytes = excluded.bytes, pics = excluded.pics, editor = excluded.editor`).bind(owner, id, x.id, x.doc, n, x.doc?.length ?? 0, JSON.stringify(picturesIn(x.doc ?? "")), op, editor)),
   ];
   const [first] = await c.db.batch(list);
   return first!.meta.changes ? answer : null;
 }
 
-export const full = () => new Fail(413, "full", "Your cloud storage is full. Everything is still saved in this browser.");
+export const full = (own: boolean) => new Fail(413, "full", own ? "Your cloud storage is full. Everything is still saved in this browser." : "The cloud storage of the set’s owner is full. What you change is still saved in this browser.");
 
 /** Brings back a deleted set as an empty one: what is sent next fills it. The old cards count as deleted, with new
  *  numbers, so that other computers notice. */
@@ -183,7 +213,7 @@ export async function restoreSet(c: Context, id: string): Promise<Response> {
 
 /** The pictures of a set (?1 the owner, ?2 the set), and those that keep a picture in the cloud: all sets but the ones whose
  *  pictures stay in the browser. Deleted sets count, as they can come back. */
-const OF_SET = `SELECT p.value FROM cards, json_each(cards.pics) p WHERE cards.owner = ?1 AND cards.set_id = ?2 UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1 AND sets.id = ?2`;
+export const OF_SET = `SELECT p.value FROM cards, json_each(cards.pics) p WHERE cards.owner = ?1 AND cards.set_id = ?2 UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1 AND sets.id = ?2`;
 const IN_USE = `SELECT p.value FROM cards, json_each(cards.pics) p WHERE cards.owner = ?1 AND cards.set_id NOT IN (SELECT id FROM sets WHERE owner = ?1 AND json_extract(doc, '$.noPictures'))
   UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1 AND json_extract(sets.doc, '$.noPictures') IS NULL`;
 

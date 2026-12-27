@@ -1,7 +1,7 @@
 # Sharing
 
 A set in the cloud can have one link: whoever has it sees all cards and their rules, without an account. Or it is shared
-[with people](#with-people), who have to log in. Nobody but the owner can change anything. What else sharing may become is in [accounts-and-sharing.md](accounts-and-sharing.md#sharing).
+[with people](#with-people), who have to log in, and who can be let [edit it](#people-who-can-edit). What else sharing may become is in [accounts-and-sharing.md](accounts-and-sharing.md#sharing).
 
 ## For the user
 
@@ -20,11 +20,24 @@ A set in the cloud can have one link: whoever has it sees all cards and their ru
 
 - The Share window has **People** beside *Link*. The owner types a username or an email address; the list below has *Copy link* and *Remove* for each person. Everything a link needs, this needs too, and it ends in the same ways. A set can have both.
 - **By username**: the account has to exist, and the window says when it doesn't. **By email address**: it works for the account that has [confirmed](server.md#email) that address, now or later. The owner isn't told whether there is one.
+- Each person *can view* or *can edit*, chosen when they are added or later in the list. What follows is about viewing.
 - The person finds the set in the menu of sets → *Manage sets and folders*, under **Shared with you**, and can take it out of that list; sharing it again doesn't bring it back. It opens the same page as a link, in a new tab.
 - Each person has a link of their own, `/share#p<id>`. It works only for them: the page asks for the login, with Google too, and others are told that it isn't theirs.
 - What viewers may do (the two ticks) is one choice for the whole set, for the link and for everybody.
 - **An email** tells the person, if they have a confirmed address and want such emails. It names the owner but not the set, so that nothing the sender wrote is in it. It has a link to stop these emails, without logging in; the account window has a tick.
   Addresses that no account has confirmed never get one. Somebody who gave their address before there were such emails (`users.notify` is empty) gets them only after ticking it.
+
+## People who can edit
+
+- The set is among their own sets, with *By* and the owner's name, and opens in the normal editor. Until this browser has it, it stands under *In the cloud, not in this browser*. The page of their link has **Edit this set**.
+- They can change everything in the set: its cards, name, colors, icons and symbols. **Only the owner** shares it, deletes it, or says whether its pictures are in the cloud. All of it counts as the owner's storage, also pictures that others add. Folders are each person's own.
+- While such a set is open, the app looks every 4 seconds whether others changed something, and saves after 2 seconds without a change. When two change the same card before that, both changes stay: the later one to save becomes a version ([server.md](server.md)).
+- **A card that others delete** goes to the owner's *Recently deleted*, with who deleted it. It gets there as the owner's browser last had it, so a browser that never had the card has nothing to bring back.
+- **When it ends** (the owner removes the person or lets them only view, deletes the set, takes it or its pictures out of the cloud), the set leaves their browser with a message. If something wasn't saved yet, that stays as a set of their own, *(my copy)*. Before
+  the owner takes a set or its pictures out of the cloud or deletes it, the question names who can't edit it any more.
+- **Leave set** (Set menu) gives it up. The owner sees that the person is gone, and can add them again.
+- While sharing is turned off on `/admin`, or the owner is suspended, nothing arrives and nothing leaves their browser either: it goes on afterwards.
+- A set that was opened from the same file before has the same id. One that is only in the browser becomes a copy with new ids; for one in the user's own cloud, the app says to duplicate it and delete the original.
 
 ## The page
 
@@ -43,17 +56,18 @@ A set in the cloud can have one link: whoever has it sees all cards and their ru
 |---|---|
 | `GET`, `POST`, `DELETE sets/:id/link` | For the owner: the link, making it or changing what viewers may do (`copy`, `export`), ending it. Without the set's pictures it answers 409, `pictures` |
 | `POST sets/:id/allow` | What viewers may do, for the link and all people |
-| `POST sets/:id/people`, `DELETE people/:id` | Shares with a user (`who`), and stops it |
-| `GET shared/mine`, `DELETE shared/:id` | For the person: what is shared with them; takes a set out of their list |
+| `POST sets/:id/people`, `POST` and `DELETE people/:id` | Shares with a user (`who`, `edit`), changes whether they may edit, and stops it |
+| `GET shared/mine`, `DELETE shared/:id` | For the person: what is shared with them to look at; takes a set out of their list. For one they may edit, that ends it |
+| `sets/:id`, `pictures…?set=` | Reading and saving, as for one's own sets ([server.md](server.md)), with the id of the grant (`p…`) for the set. `GET sets` lists these sets under `shared` |
 | `GET shared?after=` | The set, its owner's username, what to offer (`copy`, `export`), and its cards, 100 at a time |
 | `GET shared/pictures?picture=…&card=…` | Up to six pictures in one answer: a line of JSON with their sizes, then one after the other. Only pictures of this set |
 
 - The table `shares` holds the id, 128 random bits. It isn't hidden in the database: the sets it leads to are in there too.
-- The table `grants` has a row for each person: the account, or the address, and the id of their link. Every request with such a link looks at who is logged in.
+- The table `grants` has a row for each person: the account, or the address, the id of their link, and whether they may edit (`edit`). Every request with such a link looks at who is logged in.
 - For each of the two tables, three triggers delete the link with its set, and when the set's pictures leave the cloud, so nothing else has to think of it. A suspended account's links don't work while it is suspended.
 - The setting `shares`, a switch on `/admin`, turns all links off, and making new ones.
 
-**Limits.** 50 people for a set, and 50 tries a day to add somebody, as each tells whether a username exists. 10 emails a day from one user, 5 to one, 25 in all (`LIMITS`).
+**Limits.** 50 people for a set, of whom 10 may edit, and 50 tries a day to add somebody, as each tells whether a username exists. 10 emails a day from one user, 5 to one, 25 in all (`LIMITS`).
 
 Everybody's saving needs the same 100,000 requests a day, so pictures come by six and the browser keeps them for a week. Opening a set of 30 cards with art costs about 6 requests, and one written row. Each opening counts
 as 1 and a fifth of the number of cards; at 20,000 a day (`SHARING`) the link rests until midnight UTC. That is some 2,800 openings for 30 cards, or 950 for 100. Each person's link has a limit of its own. It counts openings, so it doesn't stop somebody who sends requests by hand.
@@ -62,6 +76,8 @@ as 1 and a fifth of the number of cards; at 20,000 a day (`SHARING`) the link re
 
 | File | |
 |---|---|
+| `server/sets.ts` | `placeOf`: whose set a request is about, and whether the user may edit it |
+| `src/cloud/sync.ts` | Keeps the sets of others in step too: `via` is the grant, `by` the owner |
 | `server/shares.ts` | What the routes do, limits. The table is in `server/db.ts` |
 | `src/share/load.ts` | Getting a shared set and its pictures |
 | `src/share/draw.ts` | Drawing its cards |

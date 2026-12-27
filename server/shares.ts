@@ -1,6 +1,7 @@
-// Sharing a set, to be seen but not changed. A link is a long random id, one for each set, and what it shows is the set as it is in
+// Sharing a set. A link is a long random id, one for each set, and what it shows is the set as it is in
 // the cloud at that moment. Whoever has it can read that set and nothing else, without an account: every query starts from the link.
-// Sharing with a person makes a link too ("grants"), one for each, that only works for the account it is meant for.
+// Sharing with a person makes a link too ("grants"), one for each, that only works for the account it is meant for. Such a person
+// may also be let edit the set: then the id of the grant stands for the set wherever sets and pictures are read and saved (sets.ts).
 
 import { count } from "./accounts";
 import { DAY, LIMITS } from "./db";
@@ -32,13 +33,14 @@ interface ShareRow {
 const rowOf = (c: Context, owner: string, set: string) => c.db.prepare("SELECT id, copy, export FROM shares WHERE owner = ? AND set_id = ?").bind(owner, set).first<ShareRow>();
 interface PersonRow extends ShareRow {
   who: string;
+  edit: number;
 }
 /** How the set is shared. What viewers are offered is the same for all of them. */
 async function told(c: Context, owner: string, set: string): Promise<Response> {
   const s = await rowOf(c, owner, set);
-  const { results } = await c.db.prepare("SELECT g.id, g.copy, g.export, COALESCE(u.name, g.email) AS who FROM grants g LEFT JOIN users u ON u.id = g.user WHERE g.owner = ? AND g.set_id = ? ORDER BY g.created, who").bind(owner, set).all<PersonRow>();
+  const { results } = await c.db.prepare("SELECT g.id, g.copy, g.export, g.edit, COALESCE(u.name, g.email) AS who FROM grants g LEFT JOIN users u ON u.id = g.user WHERE g.owner = ? AND g.set_id = ? ORDER BY g.created, who").bind(owner, set).all<PersonRow>();
   const any = s ?? results[0];
-  return json({ link: s?.id ?? null, copy: !!(any?.copy ?? 1), export: !!any?.export, people: results.map(({ id, who }) => ({ id, who })) });
+  return json({ link: s?.id ?? null, copy: !!(any?.copy ?? 1), export: !!any?.export, people: results.map(({ id, who, edit }) => ({ id, who, edit: !!edit })) });
 }
 /** What viewers are offered so far, for something that is shared in another way as well: ?2 is the owner, ?3 the set. */
 const SO_FAR = (what: "copy" | "export", usual: number) => `(SELECT ${what} FROM shares WHERE owner = ?2 AND set_id = ?3), (SELECT ${what} FROM grants WHERE owner = ?2 AND set_id = ?3 LIMIT 1), ${usual}`;
@@ -70,9 +72,11 @@ export async function allow(c: Context, id: string): Promise<Response> {
   return told(c, u.id, id);
 }
 
-/** Shares the set with a user, by name or by email address. For an address the answer doesn't tell whether somebody has it. */
+const editorsFull = () => new Fail(400, "many", `Up to ${LIMITS.editors} people can edit a set.`);
+
+/** Shares the set with a user, by name or by email address, to look at or with `edit` to change. For an address the answer doesn't tell whether somebody has it. */
 export async function addPerson(c: Context, id: string): Promise<Response> {
-  const u = me(c), b = await body(c, 1000), who = typeof b.who === "string" ? b.who.trim().toLowerCase() : "";
+  const u = me(c), b = await body(c, 1000), who = typeof b.who === "string" ? b.who.trim().toLowerCase() : "", edit = b.edit === true;
   if (!(await isOn(c, "shares"))) throw new Fail(503, "closed", "Sets can’t be shared right now.");
   if (!who) throw new Fail(400, "who", "Type a username or an email address.");
   const email = who.includes("@") ? readAddress(who) : null;
@@ -80,14 +84,34 @@ export async function addPerson(c: Context, id: string): Promise<Response> {
   const user = email ? null : ((await c.db.prepare("SELECT id FROM users WHERE name_key = ? AND status = 'active'").bind(who).first<{ id: string }>())?.id ?? null);
   if (!email && !user) throw new Fail(404, "nobody", "There is no user with that name.");
   if (user === u.id || (email && email === u.email)) throw new Fail(400, "self", "That is you.");
-  const n = await c.db.prepare("SELECT COUNT(*) AS n FROM grants WHERE owner = ? AND set_id = ?").bind(u.id, id).first<{ n: number }>();
+  const n = await c.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(edit), 0) AS editors FROM grants WHERE owner = ? AND set_id = ?").bind(u.id, id).first<{ n: number; editors: number }>();
   if (n!.n >= LIMITS.people) throw new Fail(400, "many", `A set can be shared with ${LIMITS.people} people. For more, use a link.`);
+  if (edit && n!.editors >= LIMITS.editors) throw editorsFull();
   const link = `p${random(16)}`;
-  const r = await c.db.prepare(`INSERT INTO grants (id, owner, set_id, created, user, email, copy, export) SELECT ?1, ?2, ?3, ?4, ?5, ?6, COALESCE(${SO_FAR("copy", 1)}), COALESCE(${SO_FAR("export", 0)}) WHERE ${CAN} ON CONFLICT DO NOTHING`)
-    .bind(link, u.id, id, c.now, user, email).run();
+  const r = await c.db.prepare(`INSERT INTO grants (id, owner, set_id, created, user, email, edit, copy, export) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, COALESCE(${SO_FAR("copy", 1)}), COALESCE(${SO_FAR("export", 0)}) WHERE ${CAN} ON CONFLICT DO NOTHING`)
+    .bind(link, u.id, id, c.now, user, email, Number(edit)).run();
   if (r.meta.changes) c.later(tellShared(c, u, link, { user, email }));
-  else if (!(await c.db.prepare("SELECT 1 FROM grants WHERE owner = ? AND set_id = ? AND (user = ? OR email = ?)").bind(u.id, id, user, email).first())) throw await whyNot(c, u.id, id);
+  else {
+    const there = await c.db.prepare("SELECT id FROM grants WHERE owner = ? AND set_id = ? AND (user = ? OR email = ?)").bind(u.id, id, user, email).first<{ id: string }>();
+    if (!there) throw await whyNot(c, u.id, id);
+    if (edit) await letEdit(c, there.id, true);
+  }
   return told(c, u.id, id);
+}
+
+/** Says whether a person may change the set. Who took it out of their list sees it again when they may. */
+async function letEdit(c: Context, id: string, edit: boolean): Promise<void> {
+  const owner = me(c).id;
+  const r = await c.db.prepare(`UPDATE grants SET edit = ?1, hidden = CASE ?1 WHEN 1 THEN 0 ELSE hidden END WHERE id = ?2 AND owner = ?3
+    AND (?1 = 0 OR edit = 1 OR (SELECT COUNT(*) FROM grants g WHERE g.owner = grants.owner AND g.set_id = grants.set_id AND g.edit = 1) < ?4)`).bind(Number(edit), id, owner, LIMITS.editors).run();
+  if (!r.meta.changes && (await c.db.prepare("SELECT 1 FROM grants WHERE id = ? AND owner = ?").bind(id, owner).first())) throw editorsFull();
+}
+
+export async function changePerson(c: Context, id: string): Promise<Response> {
+  const { edit } = await body(c, 1000);
+  if (typeof edit !== "boolean") throw new Fail(400, "bad", "That request can't be read.");
+  await letEdit(c, id, edit);
+  return json({});
 }
 
 export async function removePerson(c: Context, id: string): Promise<Response> {
@@ -102,19 +126,21 @@ export async function endShare(c: Context, id: string): Promise<Response> {
 
 // --- for the person a set is shared with -----------------------------------------------------------------
 
-/** What is shared with the user, each set once. */
+/** What is shared with the user to look at, each set once. What they may edit is with their sets (sets.ts). */
 export async function sharedWithMe(c: Context): Promise<Response> {
   const u = me(c);
   if (!(await isOn(c, "shares"))) return json({ sets: [] });
   const { results } = await c.db.prepare(`SELECT MIN(h.id) AS id, json_extract(s.doc, '$.name') AS name, u.name AS by, s.count, s.modified FROM ${SEEN("grants")}
-    WHERE (h.user = ?1 OR h.email = ?2) AND h.hidden = 0 GROUP BY h.owner, h.set_id ORDER BY MAX(h.created) DESC`).bind(u.id, u.email).all();
+    WHERE (h.user = ?1 OR h.email = ?2) AND h.hidden = 0 GROUP BY h.owner, h.set_id HAVING MAX(h.edit) = 0 ORDER BY MAX(h.created) DESC`).bind(u.id, u.email).all();
   return json({ sets: results });
 }
 
-/** Takes a set out of the user's list. What is there stays, so that sharing it again doesn't bring it back or send another email. */
+/** Takes a set out of the user's list. What is there stays, so that sharing it again doesn't bring it back or send another email.
+ *  Who could edit it gives that up: the owner sees that they are gone. */
 export async function hideShared(c: Context, id: string): Promise<Response> {
   const u = me(c);
-  await c.db.prepare("UPDATE grants SET hidden = 1 WHERE (user = ?1 OR email = ?2) AND (owner, set_id) IN (SELECT owner, set_id FROM grants WHERE id = ?3)").bind(u.id, u.email, id).run();
+  const which = "(user = ?1 OR email = ?2) AND (owner, set_id) IN (SELECT owner, set_id FROM grants WHERE id = ?3)";
+  await c.db.batch([`UPDATE grants SET hidden = 1 WHERE edit = 0 AND ${which}`, `DELETE FROM grants WHERE edit = 1 AND ${which}`].map((q) => c.db.prepare(q).bind(u.id, u.email, id)));
   return json({});
 }
 
@@ -142,18 +168,18 @@ export async function readShared(c: Context): Promise<Response> {
   const { link, table } = await linkOf(c), after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0)), today = Math.floor(c.now / DAY);
   if (!(await isOn(c, "shares"))) throw closed();
   const list = [
-    c.db.prepare(`SELECT s.doc, u.name, h.copy, h.export, h.day, h.used FROM ${SEEN(table)} WHERE h.id = ?1`).bind(link),
+    c.db.prepare(`SELECT s.doc, u.name, h.copy, h.export, h.day, h.used, ${table === "grants" ? "h.edit" : "0"} AS edit, h.owner FROM ${SEEN(table)} WHERE h.id = ?1`).bind(link),
     c.db.prepare(`SELECT k.id, k.seq, k.doc FROM ${SEEN(table)} JOIN cards k ON k.owner = h.owner AND k.set_id = h.set_id WHERE h.id = ?1 AND k.seq > ?2 AND k.doc IS NOT NULL ORDER BY k.seq LIMIT ?3`).bind(link, after, SHARING.page),
   ];
   // each opening counts as the requests that it leads to: a page for 100 cards, and pictures by six
   if (!after) list.push(c.db.prepare(`UPDATE ${table} SET day = ?2, used = CASE WHEN day = ?2 THEN used ELSE 0 END + 1 + (SELECT count FROM sets WHERE owner = ${table}.owner AND id = set_id) / 5 WHERE id = ?1 AND NOT (day = ?2 AND used >= ?3)`).bind(link, today, SHARING.daily));
   const [s, r] = await c.db.batch(list);
-  const set = s!.results[0] as { doc: string; name: string; copy: number; export: number; day: number; used: number } | undefined, cards = r!.results as { id: string; seq: number; doc: string }[];
+  const set = s!.results[0] as { doc: string; name: string; copy: number; export: number; day: number; used: number; edit: number; owner: string } | undefined, cards = r!.results as { id: string; seq: number; doc: string }[];
   if (!set) throw ended();
   if (!after && set.day === today && set.used >= SHARING.daily) throw new Fail(429, "busy", "This link was opened too often today. Try again tomorrow.");
   // the documents are JSON already: they go out as they are
   const parts = cards.map((x) => `{"id":${JSON.stringify(x.id)},"seq":${x.seq},"doc":${x.doc}}`);
-  return new Response(`{"more":${cards.length === SHARING.page},"by":${JSON.stringify(set.name)},"copy":${!!set.copy},"export":${!!set.export},"set":${after ? "null" : set.doc},"cards":[${parts.join(",")}]}`, { headers: { "content-type": "application/json" } });
+  return new Response(`{"more":${cards.length === SHARING.page},"by":${JSON.stringify(set.name)},"copy":${!!set.copy},"export":${!!set.export},"edit":${!!set.edit && set.owner !== c.user?.id},"set":${after ? "null" : set.doc},"cards":[${parts.join(",")}]}`, { headers: { "content-type": "application/json" } });
 }
 
 /** Several pictures of the set in one answer, as requests are what runs out first: a line of JSON that says what follows, then the

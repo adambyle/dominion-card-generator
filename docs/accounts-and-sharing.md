@@ -1,7 +1,7 @@
 # Proposal: accounts, cloud storage, sharing, collaboration, support
 
 **Built: the [Rules view](editor.md#rules), [accounts, cloud storage and the admin page](server.md)**, which are open, and **[sharing by link and with people](sharing.md)**.
-Support is built, and described here. Collaboration is a proposal. When a part gets built, its description moves to the page of its area and leaves this one.
+Support is built, and described here. Of collaboration, the right to edit is built ([sharing.md](sharing.md#people-who-can-edit)); the rest is decided, and described here. When a part gets built, its description moves to the page of its area and leaves this one.
 
 Prices and limits were read in Cloudflare's documentation on 2026-12-24 ([sources](#sources)). What is still
 unchecked is listed under [to check first](#to-check-first).
@@ -34,7 +34,6 @@ unchecked is listed under [to check first](#to-check-first).
 | Spam through sharing | Built: 10 emails a day from one user, 5 to one; no free text in them; only to confirmed addresses; a link in each to stop them |
 | Offensive or infringing sets | Built: the admin can suspend an account, or turn all links off. Not built, and not wanted for now (decided): "Report" on shared sets |
 
-People have the table `grants`; collaborators would need a role in it.
 Live rooms for collaboration need a small separate Worker: Pages can't define Durable Objects.
 
 ## Sharing
@@ -50,7 +49,19 @@ shared and duplicated with the card without work of its own; the shared view onl
 
 ## Collaboration (a later phase)
 
-The owner invites by username or email. The other person accepts, and the set appears in their list with its owner's name.
+The owner lets people edit a set in the Share window; nobody has to accept. That much is built, with the normal saving: changes arrive after some seconds. It is built in this order, and each part can be tried by itself:
+
+1. **The right to edit**: built, see [sharing.md](sharing.md#people-who-can-edit).
+2. **Undo of one's own changes only**, and element ids that are unique everywhere.
+3. **Live editing**: the live server takes over the saving of these sets.
+4. **Presence**: the initials of who is there in the top bar, each in a color, with "Collaborating live"; colored cursors and selections; who is on which card; an outline in their color around a chosen part that isn't text.
+
+Decided:
+
+- **One person at a time types in a line or field** (title, types, cost, each paragraph), not in a card. The others see the text and the cursor live. It is free again after a few seconds without typing.
+- **A set that others can edit always saves through the live server**, with no sign of it while one is alone in it. All other sets never use it.
+- **Undo** takes back only one's own changes. **Without a connection** editing goes on, and what was changed is sent later; for the same thing, what reaches the server last counts.
+- Up to 10 people can edit a set.
 
 | | Owner | Collaborator | Viewer |
 |---|---|---|---|
@@ -80,14 +91,14 @@ catches up from its last number and sends what is waiting; the ids stop anything
 |---|---|
 | Different cards, or different properties of one card | Both stay |
 | The same property | The later one, for everyone |
-| The same text box | The first to type holds it; others see who, and the text as it changes. Free again after a few seconds without typing |
-| One edits a card, another deletes it | It is deleted, and is in the set's trash with the last change in it |
+| The same line or field | The first to type holds it; others see who, and the text as it changes. Free again after a few seconds without typing |
+| One edits a card, another deletes it | It is deleted, and is in the owner's *Recently deleted* with the last change in it |
 | Two reorder cards | Each move is one operation ("after card 7"), applied in order |
 | Access is ended | The room closes that connection; unsent changes are refused |
 | The owner's storage is full | Text goes on, pictures are refused, with the reason |
 
 The alternative is a CRDT library such as Yjs, which merges two people's letters in one text box. It would be the app's first runtime
-dependency and a second form of every document. Holding a text box is enough for cards with three lines of text. If that proves wrong, only the text
+dependency and a second form of every document. Holding a line is enough for cards with three lines of text. If that proves wrong, only the text
 boxes would need to change.
 
 ### What it changes in the app
@@ -99,10 +110,10 @@ boxes would need to change.
 - **Order** (`pos`) is rewritten for neighbors when cards move. The room does that instead.
 - **Two cards at once** (Heirloom and its card, two sides): one operation may touch several cards, all or nothing.
 
-### What the earlier phases prepare
+### What is there already
 
-One row for each card, numbered changes, markers for deleted cards, an operation id on every save, `role` in `grants`,
-unique element ids. With these, collaboration adds a room and an undo; it doesn't replace the storage.
+One row for each card, numbered changes, markers for deleted cards, an operation id on every save, and who may edit (`grants.edit`).
+With these, collaboration adds a room and an undo; it doesn't replace the storage.
 
 ### Which server
 

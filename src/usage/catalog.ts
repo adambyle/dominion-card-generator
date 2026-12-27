@@ -8,7 +8,7 @@ const COMMANDS = [
   "make-heirloom", "make-study", "make-ally", "make-artifact", "make-prophecy", "make-state", "make-traveller", "make-split-pile", "make-other-side", "link-card", "unlink-card",
   "restore-version", "version-to-card", "rename-version", "delete-version",
   // sets and files
-  "new-set", "open-set", "fetch-set", "manage-sets", "rename-set", "duplicate-set", "file-set", "keep-set", "release-set", "sort-set", "check-set", "delete-set",
+  "new-set", "open-set", "fetch-set", "manage-sets", "rename-set", "duplicate-set", "file-set", "keep-set", "release-set", "sort-set", "check-set", "delete-set", "leave-set",
   "rename-folder", "remove-folder", "open-file", "import-old", "save-set", "save-set-as", "share-set", "export", "print", "recently-deleted",
   // editing
   "undo", "redo", "cut", "copy", "paste", "select-text", "select-all", "bold", "italic", "list", "move-up", "move-down", "delete-text",
@@ -63,7 +63,7 @@ export const CATALOG = {
   command: { value: COMMANDS, more: [...MENUS, "pane", "key", "button", "search"] },
   by: { value: ["menu", "right-click", "key", "button", "search"] },
   menu: { value: MENUS },
-  share: { value: ["open", "copy-gallery", "copy-card", "make-link", "copy-link", "end-link", "copy-set", "add-person", "remove-person", "to-export"], more: TILINGS },
+  share: { value: ["open", "copy-gallery", "copy-card", "make-link", "copy-link", "end-link", "copy-set", "add-person", "add-editor", "remove-person", "to-export"], more: TILINGS },
   export: { value: ["png", "svg", "pdf", "single", "editable"], more: ["card", "cards", "set"] },
   print: { value: ["sheets", "service", "paper", "copies", "backs", "randomizers"], more: ["letter", "a4", "game", "one", "both", "after", "none", "yes", "no"] },
   setting: { value: SETTINGS, more: CHOICES },
@@ -79,7 +79,7 @@ export const CATALOG = {
   /** The open set at the first edit. */
   set: { value: ["cards", "landscapes", "with-art", "own-colors", "type-colors", "own-symbols", "own-icons", "own-backs", "linked", "with-rules", "moved-by-hand", "own-sizes"], more: RANGES },
   library: { value: ["sets", "folders", "cards"], more: RANGES },
-  cloud: { value: ["signup", "login", "keep-set", "release-set", "conflict", "quota-full", "pictures-on", "pictures-off"] },
+  cloud: { value: ["signup", "login", "keep-set", "release-set", "open-shared", "leave-set", "conflict", "quota-full", "pictures-on", "pictures-off"] },
   error: { value: ["draw", "export", "copy", "save", "open-file", "cloud", "other"] },
   /** Once in a visit: how long until then. `finish`: an export, a copied image, a print or a saved file. */
   first: { value: ["edit", "finish"], more: ["under-1m", "1-5m", "5-20m", "longer"] },
