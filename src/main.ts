@@ -39,7 +39,9 @@ import { makeApi } from "./cloud/api";
 import { needsShrinking, shrinkPicture } from "./cloud/picture";
 import { picturesIn } from "./cloud/records";
 import { Cloud, type SetStorage } from "./cloud/sync";
-import { Editor, recordIn, type EditorHost, type History, type SymbolChoice } from "./editor/editor";
+import { changesOf } from "./editor/changes";
+import { Editor, type EditorHost, type SymbolChoice } from "./editor/editor";
+import { addOutside, recordIn, type History } from "./editor/history";
 import { cardTypes, colorsShown, colorTypes, isShadow, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shadowPlace, shadowText, shapeOf, shownTypes, toCardDoc, type EditorDoc, type SetStyle } from "./editor/model";
 import { wordingHints } from "./editor/wording";
 import { checkCard } from "./library/check";
@@ -1669,7 +1671,7 @@ function makeCloud(): void {
       await flush();
       await syncTabs();
     },
-    applied: async (label = "Change from another computer") => {
+    applied: async (label) => {
       channel?.postMessage("changed");
       await syncTabs(label);
     },
@@ -2457,8 +2459,9 @@ async function openLibrary(): Promise<void> {
 }
 
 let syncing: Promise<void> | null = null, syncAgain = false;
-/** Shows what somebody else wrote to the library: another tab, or the cloud. `label`: the undo step in the open card. */
-function syncTabs(label = "Change in another tab"): Promise<void> {
+/** Shows what somebody else wrote to the library: another tab, or the cloud. Undo leaves that alone, unless the app itself did it:
+ *  then `label` is the undo step in the open card. */
+function syncTabs(label?: string): Promise<void> {
   if (detached || !openId) return Promise.resolve();
   syncAgain = true;
   // more has changed since it began: it goes round once more
@@ -2474,17 +2477,21 @@ function syncTabs(label = "Change in another tab"): Promise<void> {
   })());
 }
 
-async function syncOnce(label: string): Promise<void> {
-  const id = openId, card = lib.card(id), before = JSON.stringify(card?.doc);
+async function syncOnce(label?: string): Promise<void> {
+  const id = openId, card = lib.card(id), before = new Map([...histories.keys(), id].map((x) => [x, lib.card(x)?.doc]));
   await lib.load();
+  for (const [x, doc] of before) {
+    const now = x === openId ? undefined : lib.card(x)?.doc, h = histories.get(x);
+    if (doc && now && h && !label) addOutside(h, changesOf(doc, now));
+  }
   if (openId !== id) return refresh(); // another card was opened meanwhile
-  const edited = !!card && before !== JSON.stringify(editor.doc); // also what was typed meanwhile
   const now = lib.card(openId);
   if (!now) {
     openId = "";
     await openFirst((lib.sets[0] ?? (await lib.addSet("My cards"))).id);
-  } else if (!edited && JSON.stringify(now.doc) !== JSON.stringify(editor.doc)) {
-    editor.replace(label, now.doc);
+  } else if (card && before.get(id) && JSON.stringify(before.get(id)) !== JSON.stringify(now.doc)) {
+    if (label && JSON.stringify(before.get(id)) === JSON.stringify(editor.doc)) editor.replace(label, now.doc);
+    else editor.outside(before.get(id)!, now.doc);
   }
   await loadVersions();
   void render(); // the set's colors may have changed

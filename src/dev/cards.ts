@@ -1,7 +1,7 @@
 // Dev-only: real cards from the randomizer's card data (served at /dev/cards.json) and their wiki
 // scans (research/ref, listed at /dev/scans.json). Shared by the compare tools and the dashboard.
 
-import { newDoc, noteIds, type EditorDoc } from "../editor/model";
+import { newDoc, type EditorDoc } from "../editor/model";
 import { cleanText, type RealCard } from "../library/realcards";
 import { LANDSCAPE_LAYOUT } from "../render/landscape";
 import type { TitleStyle } from "./titles";
@@ -28,9 +28,7 @@ export async function loadCardData(): Promise<{ byFile: Map<string, RealCard>; s
 export async function savedDoc(name: string): Promise<EditorDoc | null> {
   const r = await fetch(`/dev/card?name=${encodeURIComponent(name)}`);
   if (!r.ok) return null;
-  const doc = { ...newDoc(), ...((await r.json()) as EditorDoc) };
-  noteIds(doc);
-  return doc;
+  return { ...newDoc(), ...((await r.json()) as EditorDoc) };
 }
 
 export async function saveDoc(name: string, doc: EditorDoc | null): Promise<void> {

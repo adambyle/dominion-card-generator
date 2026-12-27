@@ -5,6 +5,8 @@
 // card offers symbols, bold and italic; everything else is in the properties pane (src/app/).
 
 import { ASSET_BASE } from "../assets/paths";
+import { applyChanges, arrangeLike, changesOf, placeAfter } from "./changes";
+import { addOutside, differs, docOf, newHistory, type History, type Snapshot, type Target } from "./history";
 import { pref } from "./prefs";
 import { additions, wordsIn, type Shortcut } from "./shortcuts";
 import { SYMBOLS, symbolTitle } from "./symbols";
@@ -20,7 +22,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, noteIds, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 ownSymbolsOf,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
@@ -35,8 +37,6 @@ export interface SymbolChoice {
   name: string;
   src: string;
 }
-
-export type Target = { kind: "field"; id: FieldId } | { kind: "el"; id: number };
 
 /** A handle of a part's outline: corners change its size, sides its width. */
 type Edge = "nw" | "ne" | "sw" | "se" | "n" | "s" | "w" | "e";
@@ -125,33 +125,6 @@ export interface EditorHost {
 const settle = (el: TextElement): void => {
   if (el.kind === "value" || pref("large")) settleKind(el);
 };
-
-interface Snapshot {
-  doc: string;
-  focus: Target | null;
-  caret: Pos;
-  selected: number | null;
-  /** The change made right after this state (undo) or leading to it (redo). */
-  label: string;
-  /** When that change was made. */
-  time: number;
-}
-
-/** A card's undo and redo steps. */
-export interface History {
-  opened: number;
-  undo: Snapshot[];
-  redo: Snapshot[];
-}
-
-/** Adds a step to a card that isn't open; `before` is its document before the change. */
-export function recordIn(history: History = newHistory(), label: string, before: EditorDoc): History {
-  history.undo.push({ doc: JSON.stringify(before), focus: null, caret: { i: 0 }, selected: null, label, time: Date.now() });
-  history.redo = [];
-  return history;
-}
-
-const newHistory = (): History => ({ opened: Date.now(), undo: [], redo: [] });
 
 export interface Steps {
   opened: number;
@@ -339,7 +312,6 @@ export class Editor {
 
   /** Shows a document, leaving the undo steps alone. */
   load(doc: EditorDoc): void {
-    noteIds(doc);
     if (doc.cornerLeft.length || doc.cornerRight.length) settleCorners(doc);
     this.doc = doc;
     this.focus = null;
@@ -385,6 +357,30 @@ export class Editor {
     });
   }
 
+  /** Takes over what was changed elsewhere: `after` was `before`. What was done here since stays, and undo leaves the change alone.
+   *  Whoever is typing goes on at the same letters. */
+  outside(before: EditorDoc, after: EditorDoc): void {
+    const changes = changesOf(before, after);
+    if (changes.length) {
+      const { st } = this, was = st && [...st.nodes];
+      applyChanges(this.doc, changes);
+      addOutside(this.history, changes);
+      if (this.focus && !this.nodesOf(this.focus)) {
+        [this.focus, this.st] = [null, null]; // the paragraph is gone
+        this.host.input.blur();
+      } else if (st && was) {
+        const { i, inner } = st.caret, now = placeAfter(was, st.nodes, i);
+        st.caret = inner !== undefined && st.nodes[now]?.t === "s" ? { i: now, inner: Math.min(inner, (st.nodes[now] as SymNode).v.length) } : { i: now };
+        if (st.anchor !== null) st.anchor = placeAfter(was, st.nodes, st.anchor);
+      }
+      if (this.selected !== null && !this.el(this.selected)) this.selected = null;
+      if (this.drag && "id" in this.drag && typeof this.drag.id === "number" && !this.el(this.drag.id)) this.drag = null;
+    }
+    // what is the same is to be the same as text too, or it would count as changed here
+    if (!changesOf(this.doc, after).length) arrangeLike(this.doc, after);
+    if (changes.length) this.changed();
+  }
+
   /** Replaces the whole document as one undo step (restoring a version). */
   replace(label: string, doc: EditorDoc): void {
     this.record(label);
@@ -417,7 +413,8 @@ export class Editor {
     }
     const next = this.snapshot(label, now);
     // the step before changed nothing (a click that added an empty paragraph): forget it
-    if (undo[undo.length - 1]?.doc === next.doc) undo.pop();
+    const before = undo.at(-1);
+    if (before && !differs(this.history, before, this.doc)) undo.pop();
     undo.push(next);
     if (undo.length > 200) undo.shift();
     this.history.redo = [];
@@ -431,11 +428,11 @@ export class Editor {
   }
 
   private snapshot(label: string, time: number): Snapshot {
-    return { doc: JSON.stringify(this.doc), focus: this.focus, caret: this.st?.caret ?? { i: 0 }, selected: this.selected, label, time };
+    return { doc: JSON.stringify(this.doc), seen: this.history.outside.length, focus: this.focus, caret: this.st?.caret ?? { i: 0 }, selected: this.selected, label, time };
   }
 
   private restore(s: Snapshot): void {
-    this.doc = JSON.parse(s.doc) as EditorDoc;
+    this.doc = docOf(this.history, s);
     this.selected = s.selected;
     this.focus = null;
     this.st = null;
@@ -451,9 +448,8 @@ export class Editor {
   }
 
   private step(from: Snapshot[], to: Snapshot[]): void {
-    const now = JSON.stringify(this.doc);
     let s = from.pop();
-    while (s && s.doc === now) s = from.pop(); // steps that changed nothing
+    while (s && !differs(this.history, s, this.doc)) s = from.pop(); // steps that changed nothing, or what somebody else has changed since
     if (!s) return this.draw();
     to.push(this.snapshot(s.label, s.time));
     this.restore(s);

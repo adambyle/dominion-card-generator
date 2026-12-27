@@ -351,7 +351,8 @@ A card that is the back of another is printed with that one. The [size of a card
   one set. Tabs that show the same library follow each other. A set can also be kept [in the cloud](server.md).
 - **Versions** are named copies of a card. Restoring one first keeps the current state as "Before …" if no
   version has it, because undo steps last only until the page is closed.
-- **Undo** covers every change to a card, art included; the history shows when each was made. Each card keeps its own steps. Outside the card there is [another way](#deleting-and-undoing). The empty card made when a set's last card goes is taken away again by
+- **Undo** covers every change to a card, art included; the history shows when each was made. Each card keeps its own steps. **Only what was done in this window is a step**: what comes from other people, tabs or computers
+  goes into the open card without one, and undo leaves it alone, also where it is about the same line. Outside the card there is [another way](#deleting-and-undoing). The empty card made when a set's last card goes is taken away again by
   that undo, unless something was put on it.
 ### Deleting and undoing
 
@@ -397,6 +398,8 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/editor/edit.ts` | Editing operations and typing rules per kind of field; pure, tested |
 | `src/editor/stops.ts` | Caret positions from `RenderInfo`, including rotated text |
 | `src/editor/editor.ts` | Pointer, keyboard, selection, outlines, undo steps, symbol strip |
+| `src/editor/history.ts` | The undo steps: each a state of the card, with what came from elsewhere since then put on top; pure, tested |
+| `src/editor/changes.ts` | What differs between two states of a card, as small changes to make to another state of it; pure, tested |
 | `src/editor/snap.ts` | What a dragged part snaps to; pure, tested |
 | `src/editor/wording.ts` | Wording suggestions; pure, tested on all real cards |
 | `src/editor/prefs.ts`, `src/app/preferences.ts` | What the user turned off; the Preferences menu |
@@ -432,6 +435,7 @@ A card that is the back of another is printed with that one. The [size of a card
   character went.
 - A change from outside the editor goes through `editor.change(label, edit, merge)`, which makes it one undo
   step with that label. Changes with the same `merge` key in quick succession (a drag) are one step.
+- What somebody else changed goes through `editor.outside(before, after)`. It is taken over property by property, a line or paragraph as a whole; the caret stays at its letters, and what was changed here meanwhile stays.
 - All cards draws the cards that are in view, one at a time, apart from the open card (`paint()` in `main.ts`), and
   again only when their document changes, or what the set decides about it (`lookOf`).
 - A new property: add an optional field to `EditorDoc`, keep it in `clean.ts` and `cardfile.ts`, use it in `toCardDoc()`, and

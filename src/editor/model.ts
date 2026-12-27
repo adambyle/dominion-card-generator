@@ -137,14 +137,8 @@ export const SET_ICONS: [key: string, name: string][] = [
 
 export const TYPE_SEP = " - ";
 
-let nextId = 1;
-export function newId(): number {
-  return nextId++;
-}
-/** Keeps fresh ids above the ones in a loaded document. */
-export function noteIds(doc: EditorDoc): void {
-  for (const e of doc.elements) nextId = Math.max(nextId, e.id + 1);
-}
+/** An id for a paragraph that nobody else makes: two people may add one to the same card at once. */
+export const newId = (): number => Math.floor(Math.random() * 2 ** 48);
 
 export function chars(text: string): CharNode[] {
   return [...text].map((c) => ({ t: "c", c }));

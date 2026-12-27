@@ -52,7 +52,7 @@ shared and duplicated with the card without work of its own; the shared view onl
 The owner lets people edit a set in the Share window; nobody has to accept. That much is built, with the normal saving: changes arrive after some seconds. It is built in this order, and each part can be tried by itself:
 
 1. **The right to edit**: built, see [sharing.md](sharing.md#people-who-can-edit).
-2. **Undo of one's own changes only**, and element ids that are unique everywhere.
+2. **Undo of one's own changes only**, and element ids that are unique everywhere: built, see [editor.md](editor.md).
 3. **Live editing**: the live server takes over the saving of these sets.
 4. **Presence**: the initials of who is there in the top bar, each in a color, with "Collaborating live"; colored cursors and selections; who is on which card; an outline in their color around a chosen part that isn't text.
 
@@ -103,9 +103,8 @@ boxes would need to change.
 
 ### What it changes in the app
 
-- **Undo** restores a snapshot of the whole card today (`src/editor/editor.ts`), which would undo other people's work. It has to
-  undo one's own operations. This is the largest piece.
-- **Element ids** are counted in each browser (`newId()` in `src/editor/model.ts`), so two people would create the same id. They must be unique.
+- **Undo** and **element ids** are ready: undo takes back only one's own changes, and ids are random numbers. The changes of a card (`src/editor/changes.ts`) are what the
+  live server's operations are made of.
 - **Lists of the set** (icons, colors, symbols) are written whole. They need an operation for each entry.
 - **Order** (`pos`) is rewritten for neighbors when cards move. The room does that instead.
 - **Two cards at once** (Heirloom and its card, two sides): one operation may touch several cards, all or nothing.
