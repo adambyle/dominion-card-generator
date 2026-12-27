@@ -2,7 +2,7 @@
 
 An account is optional. It keeps sets on a server so that they can be worked on from several computers. **Open
 since 2026-12-26 (UTC)**, on the free plan, with Google login and email since 2026-12-27 ([opening and closing](#opening-and-closing)). There are other people's data and passwords on it now.
-Sets can be [shared](sharing.md) by link and with people. What is planned on top (collaboration, costs) is in [accounts-and-sharing.md](accounts-and-sharing.md).
+Sets can be [shared](sharing.md) by link and with people. Sets that others edit are saved [live](live.md). What is planned on top is in [accounts-and-sharing.md](accounts-and-sharing.md).
 
 ## The idea
 
@@ -51,6 +51,7 @@ and pictures take, the account's use against its limit, and every picture by siz
 | Cloudflare Pages | The app, `/privacy`, `/share` and `/admin` |
 | Pages Functions (`functions/api/[[path]].ts`, which calls `server/index.ts`) | The server, under `/api/*` of the same address. `_routes.json`, written by `vite.config.ts`, keeps all other files off the request limit |
 | D1 (SQLite), binding `DB` | Accounts, sets, cards. Sets and cards are JSON documents, one in each row |
+| Worker `dominion-generator-rooms`, binding `ROOMS` | [Live editing](live.md) of sets that others can edit. Without it they save as all others |
 | R2, binding `PICTURES` | Pictures, under the user's id and the picture's SHA-256 |
 
 The server has no dependencies. It makes its tables on first use (`server/db.ts`); a **changed** table needs its `ALTER TABLE` in `ADDED`, which runs after `SCHEMA` and may fail where it is done already. A **new** table is made in the
@@ -101,12 +102,14 @@ Pictures are the limit for accounts in all: 50 GB is 5,000 users with 10 MB each
 | `server/mail.ts`, `email.html`, `src/email/` | [Email addresses](#email): confirming one, a new password by email; the page their links open |
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
 | `server/shares.ts` | [Sharing sets](sharing.md) |
+| `server/rooms.ts`, `room.ts`, `rooms/` | [Live editing](live.md): the way to a set's room, the room, and its Worker |
 | `server/admin.ts`, `src/admin/main.ts`, `usage.ts` | The admin page; its [usage dashboard](telemetry.md#the-dashboard) |
 | `server/support.ts`, `src/app/support.ts` | [Costs and contributions](accounts-and-sharing.md#support-phase-5). Works without accounts |
 | `server/usage.ts` | [Usage statistics](telemetry.md): counting, the report, the connector. Works without accounts |
 | `server/db.ts` | Tables, and all limits (`LIMITS`; `CEILINGS` for all users together, by plan) |
 | `server/testing.ts` | Stand-ins for D1 and R2 for the tests |
 | `src/cloud/sync.ts` | Syncing, in the browser |
+| `src/cloud/live.ts`, `ops.ts` | [Live editing](live.md), in the browser; the operations, for both sides |
 | `src/cloud/records.ts` | What a set and a card are in the cloud: one definition for app and server, on top of `src/library/clean.ts` |
 | `src/cloud/password.ts`, `api.ts` | The browser's part of keeping a password; calls to the server |
 | `src/app/account.ts` | The windows |
@@ -115,7 +118,7 @@ Pictures are the limit for accounts in all: 50 GB is 5,000 users with 10 MB each
 ## Syncing
 
 A set's document holds the order of its cards, so moving a card changes only that. Every set has a number, `seq`, that goes up with each change, and every
-card has the number of its last one.
+card has the number of its last one. Sets that others may edit save through [the live server](live.md) instead.
 
 - For each cloud set the browser keeps a record (store `cloud`) of the numbers and a sum of the content as they were when it last met the server. **What differs from it was
   changed here.** Nothing else is noted down, so a closed window or a lost connection costs nothing.
@@ -171,7 +174,7 @@ npx wrangler@4 d1 execute <database> --remote --command "UPDATE users SET role =
 
 ## Working on it
 
-`npm run server` ("server" in `.claude/launch.json`) runs the server on port 8788 with a local database and bucket in `.wrangler/`; the dev server sends `/api` there. It uses Turnstile's public test keys, and Google is off. Emails aren't sent but shown on its console (`RESEND_KEY=log`).
+`npm run server` ("server" in `.claude/launch.json`) runs the server on port 8788 with a local database and bucket in `.wrangler/`, and `npm run rooms` the [rooms](live.md#running-it) of sets that others can edit; the dev server sends `/api` there. It uses Turnstile's public test keys, and Google is off. Emails aren't sent but shown on its console (`RESEND_KEY=log`).
 The tests run the real server code against SQLite in memory: `server/server.test.ts` for the server, `src/cloud/sync.test.ts` for two computers and one account, `latency.test.ts` for lost requests, lost answers and slow ones. `stress.test.ts` lets three computers change, move and delete cards at random over a bad connection and checks
 that they agree and that no text is lost; `STRESS=300 FROM=1000 npx vitest run src/cloud/stress.test.ts` runs more rounds.
 

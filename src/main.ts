@@ -536,14 +536,17 @@ function scheduleSave(): void {
   if (detached || !openId) return;
   const saved = lib.card(openId);
   if (saved && JSON.stringify(saved.doc) !== JSON.stringify(editor.doc)) saveState = "saving";
-  clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => void flush(), 400);
+  // others see it as it is typed
+  const live = !!saved && cloud.isLive(saved.setId);
+  if (!live) clearTimeout(saveTimer);
+  if (!live || !saveTimer) saveTimer = window.setTimeout(() => void flush(), live ? 120 : 400);
   refresh();
 }
 
 /** Saves the open card now, and the color being adjusted. */
 async function flush(): Promise<void> {
   clearTimeout(saveTimer);
+  saveTimer = 0;
   saveColor();
   if (detached || !openId) return;
   try {
@@ -1675,6 +1678,11 @@ function makeCloud(): void {
       channel?.postMessage("changed");
       await syncTabs(label);
     },
+    came: async (w) => {
+      await showCloud(() => lib.receive(w));
+      channel?.postMessage("changed");
+    },
+    held: typingHere,
     changed: refresh,
     conflicts: (ids) => {
       count("cloud", "conflict");
@@ -1724,6 +1732,14 @@ function makeCloud(): void {
     },
     downloadAll,
   });
+}
+
+let toldAt = 0;
+/** One person at a time types in a line. */
+function typingHere(who: string): void {
+  if (Date.now() - toldAt < 3000) return;
+  toldAt = Date.now();
+  toast(`${who} is typing here.`);
 }
 
 let caughtUp = 0;
@@ -2439,7 +2455,7 @@ async function openLibrary(): Promise<void> {
   makeCloud();
   await lib.load();
   // the same library in another tab: show what it saved
-  channel?.addEventListener("message", (e) => run(e.data === "account" ? cloud.enter().then(() => cloud.sync()) : e.data === "pictures" ? Promise.resolve(picturesCame()) : syncTabs()));
+  channel?.addEventListener("message", (e) => run(e.data === "account" ? cloud.enter().then(() => cloud.sync()) : e.data === "pictures" ? Promise.resolve(picturesCame()) : syncTabs().then(() => cloud.reread())));
   if (!lib.sets.length) {
     const set = await lib.addSet("My cards");
     let doc: EditorDoc | null = null;
@@ -2477,14 +2493,31 @@ function syncTabs(label?: string): Promise<void> {
   })());
 }
 
+let showing: Promise<unknown> = Promise.resolve();
+/** Changes the library by `read`, and shows what is different then in the open card. One after the other. */
+function showCloud(read: () => Promise<void>, label?: string): Promise<boolean> {
+  const p = showing.then(() => showChange(read, label));
+  showing = p.catch(() => {});
+  return p;
+}
+
 async function syncOnce(label?: string): Promise<void> {
+  if (!(await showCloud(() => lib.load(), label))) return;
+  await loadVersions();
+}
+
+/** False when another card was opened meanwhile. */
+async function showChange(read: () => Promise<void>, label?: string): Promise<boolean> {
   const id = openId, card = lib.card(id), before = new Map([...histories.keys(), id].map((x) => [x, lib.card(x)?.doc]));
-  await lib.load();
+  await read();
   for (const [x, doc] of before) {
     const now = x === openId ? undefined : lib.card(x)?.doc, h = histories.get(x);
     if (doc && now && h && !label) addOutside(h, changesOf(doc, now));
   }
-  if (openId !== id) return refresh(); // another card was opened meanwhile
+  if (openId !== id) {
+    refresh();
+    return false;
+  }
   const now = lib.card(openId);
   if (!now) {
     openId = "";
@@ -2493,8 +2526,8 @@ async function syncOnce(label?: string): Promise<void> {
     if (label && JSON.stringify(before.get(id)) === JSON.stringify(editor.doc)) editor.replace(label, now.doc);
     else editor.outside(before.get(id)!, now.doc);
   }
-  await loadVersions();
   void render(); // the set's colors may have changed
+  return true;
 }
 
 /** What the checks look for has changed. */
@@ -2529,6 +2562,7 @@ async function init(): Promise<void> {
     onChange: () => void render(),
     onState: refresh,
     onStep,
+    typist: (part) => cloud.typist(openId, part), taken: typingHere,
     pickArt,
     pasteArt,
     hasArt: () => !!(devArt ?? editor.doc.art), artAway: () => !devArt && !!awayArt && editor.doc.art?.id === awayArt,
@@ -2641,9 +2675,9 @@ async function init(): Promise<void> {
     if (document.hidden) void flush().then(() => cloud.hurry());
   });
   window.addEventListener("focus", catchUp);
-  // until sets are edited live: what others change comes after some seconds
+  // where sets can't be edited live, what others change comes after some seconds
   setInterval(() => {
-    if (!document.hidden && !detached && openId && cloud.together(setOf())) void cloud.look();
+    if (!document.hidden && !detached && openId && cloud.together(setOf()) && !cloud.isLive(setOf())) void cloud.look();
   }, 4000);
   window.addEventListener("online", () => {
     caughtUp = 0;

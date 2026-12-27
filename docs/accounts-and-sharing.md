@@ -1,7 +1,7 @@
 # Proposal: accounts, cloud storage, sharing, collaboration, support
 
 **Built: the [Rules view](editor.md#rules), [accounts, cloud storage and the admin page](server.md)**, which are open, and **[sharing by link and with people](sharing.md)**.
-Support is built, and described here. Of collaboration, the right to edit is built ([sharing.md](sharing.md#people-who-can-edit)); the rest is decided, and described here. When a part gets built, its description moves to the page of its area and leaves this one.
+Support is built, and described here. Of collaboration, [the right to edit](sharing.md#people-who-can-edit) and [live editing](live.md) are built; the rest is decided, and described here. When a part gets built, its description moves to the page of its area and leaves this one.
 
 Prices and limits were read in Cloudflare's documentation on 2026-12-24 ([sources](#sources)). What is still
 unchecked is listed under [to check first](#to-check-first).
@@ -19,7 +19,7 @@ unchecked is listed under [to check first](#to-check-first).
 
 | | Question | Recommendation |
 |---|---|---|
-| 1 | Free plan, or Workers Paid ($5 a month for the whole Cloudflare account)? | **Decided: Workers Paid**, bought on 2026-12-27, for the [processor time](server.md#processor-time) and [the rooms](#which-server) ([setup.md](setup.md#d-moving-to-the-paid-plan)) |
+| 1 | Free plan, or Workers Paid ($5 a month for the whole Cloudflare account)? | **Decided: Workers Paid**, bought on 2026-12-27, for the [processor time](server.md#processor-time) and [the rooms](live.md) ([setup.md](setup.md#d-moving-to-the-paid-plan)) |
 | 2 | Which domain does email come from? | **Decided: a subdomain of `adambyle.net`**, sent by Resend ([server.md](server.md#email)) |
 | 3 | What is email for? | **Decided: getting back into an account, and telling people that something was shared with them** |
 | 4 | Storage for each user | **Decided: 300 MB for everyone** (100 MB until 2026-12-27) |
@@ -34,8 +34,6 @@ unchecked is listed under [to check first](#to-check-first).
 | Spam through sharing | Built: 10 emails a day from one user, 5 to one; no free text in them; only to confirmed addresses; a link in each to stop them |
 | Offensive or infringing sets | Built: the admin can suspend an account, or turn all links off. Not built, and not wanted for now (decided): "Report" on shared sets |
 
-Live rooms for collaboration need a small separate Worker: Pages can't define Durable Objects.
-
 ## Sharing
 
 **By link and with people**, to look at, is built: [sharing.md](sharing.md). Decided against: an end date for a link, which works until it is ended, and blocking a sender; a person can take a set out of their list and turn the emails off. Unused accounts are not deleted either; the [admin page](server.md) finds them.
@@ -49,11 +47,11 @@ shared and duplicated with the card without work of its own; the shared view onl
 
 ## Collaboration (a later phase)
 
-The owner lets people edit a set in the Share window; nobody has to accept. That much is built, with the normal saving: changes arrive after some seconds. It is built in this order, and each part can be tried by itself:
+The owner lets people edit a set in the Share window; nobody has to accept. It is built in this order, and each part can be tried by itself:
 
 1. **The right to edit**: built, see [sharing.md](sharing.md#people-who-can-edit).
 2. **Undo of one's own changes only**, and element ids that are unique everywhere: built, see [editor.md](editor.md).
-3. **Live editing**: the live server takes over the saving of these sets.
+3. **Live editing**: built, see [live.md](live.md). Not live on the site yet.
 4. **Presence**: the initials of who is there in the top bar, each in a color, with "Collaborating live"; colored cursors and selections; who is on which card; an outline in their color around a chosen part that isn't text.
 
 Decided:
@@ -71,70 +69,7 @@ Decided:
 | Share, invite, end access; delete the set | yes | no | no |
 | Pays with storage | yes | no | no |
 
-### One place decides the order
-
-Each set being worked on has a **room**: one Durable Object, which everyone in the set is connected to by WebSocket.
-
-1. A change is made on screen at once and sent as a small operation with its own id: "card 12, element 3, size, 41".
-2. The room checks the person's right and the value, gives the operation the set's next number, and sends it to everyone.
-3. Each browser applies operations in that order. Its own unconfirmed ones are put back on top, so typing doesn't jump.
-4. The room writes each operation to **its own storage before it confirms it**, and brings the changed cards to D1 every few seconds. An alarm does that, which is run again when it fails.
-   Rooms are stopped without notice, for updates of Cloudflare's own too, so nothing may exist only in a room's memory.
-5. Each browser keeps its operations in IndexedDB until they are confirmed, and sends them again after a lost connection.
-
-So an operation is always in at least one lasting place: the browser that made it, the room, or D1.
-
-While a room is open, it is the only way to write to that set, for the owner too. After a lost connection, the browser
-catches up from its last number and sends what is waiting; the ids stop anything from being applied twice.
-
-| At the same time | Result |
-|---|---|
-| Different cards, or different properties of one card | Both stay |
-| The same property | The later one, for everyone |
-| The same line or field | The first to type holds it; others see who, and the text as it changes. Free again after a few seconds without typing |
-| One edits a card, another deletes it | It is deleted, and is in the owner's *Recently deleted* with the last change in it |
-| Two reorder cards | Each move is one operation ("after card 7"), applied in order |
-| Access is ended | The room closes that connection; unsent changes are refused |
-| The owner's storage is full | Text goes on, pictures are refused, with the reason |
-
-The alternative is a CRDT library such as Yjs, which merges two people's letters in one text box. It would be the app's first runtime
-dependency and a second form of every document. Holding a line is enough for cards with three lines of text. If that proves wrong, only the text
-boxes would need to change.
-
-### What it changes in the app
-
-- **Undo** and **element ids** are ready: undo takes back only one's own changes, and ids are random numbers. The changes of a card (`src/editor/changes.ts`) are what the
-  live server's operations are made of.
-- **Lists of the set** (icons, colors, symbols) are written whole. They need an operation for each entry.
-- **Order** (`pos`) is rewritten for neighbors when cards move. The room does that instead.
-- **Two cards at once** (Heirloom and its card, two sides): one operation may touch several cards, all or nothing.
-
-### What is there already
-
-One row for each card, numbered changes, markers for deleted cards, an operation id on every save, and who may edit (`grants.edit`).
-With these, collaboration adds a room and an undo; it doesn't replace the storage.
-
-### Which server
-
-**Durable Objects on Workers Paid**, $5 a month for the whole Cloudflare account. The plan is bought; the rooms aren't built.
-
-| | Durable Objects | A small rented server | A service for live documents |
-|---|---|---|---|
-| Fits what is there | Same account, logins, database | Needs its own way to D1 and to the logins | A second copy of every document, with another company |
-| When it fails | Cloudflare starts the room again, with its storage | One machine: down until somebody looks | Theirs to repair |
-| Upkeep | None | Updates, certificates, backups | None |
-
-The free plan would run it, but a daily limit is a hard stop: when it is reached, by any app of the account, rooms fail until midnight UTC. On the paid plan more use costs more instead.
-
-| | Free | Workers Paid includes | Then |
-|---|---|---|---|
-| Requests (20 incoming messages count as one, outgoing are free) | 100,000 a day | 1 million a month | $0.15 a million |
-| Time a room is awake, at 128 MB | 13,000 GB-s a day, about 28 hours | 400,000 GB-s a month, about 880 hours | $12.50 a million GB-s |
-
-An estimate: a person who edits without a break sends about 2 operations a second, 360 requests an hour. Even if the room never slept, the paid plan includes some 880 hours of rooms and 2,700 hours of people a month.
-Rooms have to use the WebSocket Hibernation API: an idle room is then free, and connections survive most deployments. While something is dragged, a browser sends at most about 5 operations a second.
-
-The room is a small Worker of its own, deployed by the same workflow *before* the app, which is bound to it. For a moment new and old versions meet, so each has to understand the other's messages.
+The rooms, what they do and what they cost: [live.md](live.md). Decided against: a CRDT library such as Yjs, which merges two people's letters in one text box, but would be the app's first runtime dependency and a second form of every document. Holding a line is enough for cards with three lines of text.
 
 ## Support (phase 5)
 

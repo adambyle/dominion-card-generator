@@ -23,10 +23,18 @@ export interface Bucket {
   list(options: { prefix: string; limit?: number }): Promise<{ objects: { key: string }[]; truncated: boolean }>;
 }
 
+/** Durable Objects: one room for each set that is edited live (room.ts). */
+export interface Rooms {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(url: string, init?: { headers?: Record<string, string> }): Promise<Response> };
+}
+
 /** Bindings and settings of the Pages project (docs/server.md). Without DB, PICTURES and SECRET there are no accounts. */
 export interface Env {
   DB?: Database;
   PICTURES?: Bucket;
+  /** Without it, sets that others can edit are saved as all others are. */
+  ROOMS?: Rooms;
   /** Goes into every stored password and signature, and is never in the database. */
   SECRET?: string;
   TURNSTILE_KEY?: string;

@@ -6,6 +6,7 @@
 import { cleanCloudCard, cleanCloudSet, isId, picturesIn } from "../src/cloud/records";
 import { quotaOf, usage } from "./accounts";
 import { ceilings, DAY, LIMITS, type Statement } from "./db";
+import { isLive, tellRoom } from "./rooms";
 import { body, Fail, isRaw, json, me, random, type Context, type User } from "./http";
 
 interface SetRow {
@@ -57,7 +58,8 @@ export async function listSets(c: Context): Promise<Response> {
     c.db.prepare("SELECT value FROM settings WHERE key = 'shares'"),
   ]);
   if (u.tidied < c.now - DAY) c.later(tidy(c, u.id));
-  return json({ sets: own!.results, shared: on!.results[0]?.value ? shared!.results : null });
+  const sharing = !!on!.results[0]?.value, rooms = !!c.env.ROOMS && sharing;
+  return json({ sets: own!.results.map((s) => ({ ...s, live: rooms && !s.deleted && !!s.editors })), shared: sharing ? shared!.results.map((s) => ({ ...s, live: rooms && !s.closed })) : null });
 }
 
 const PAGE = 100;
@@ -105,12 +107,17 @@ export async function saveSet(c: Context, id: string): Promise<Response> {
   // whether its pictures are in the cloud is for the owner to say, and ends the sharing
   if (!p.own && doc?.noPictures) throw new Fail(400, "bad", "That request can't be read.");
   const sent = isRaw(b.set) && doc ? { base: base(b.set.base), doc: store(doc) } : null;
+  // what is edited live is saved by its room alone. Taking the pictures out ends that
+  const live = await isLive(c, p.owner, p.set), ends = p.own && !!doc?.noPictures;
+  if (live && !ends) throw new Fail(409, "live", "This set is edited together now. Reload the page to go on.");
+  if (live) await tellRoom(c, p.owner, p.set, "flush");
   const revived = { seq: -1 };
   for (let attempt = 0; attempt < 4; attempt++) {
     const done = await trySave(c, p, p.own ? null : u.id, sent, cards, p.own && b.create === true, revived);
     if (done) {
       if (done.was === revived.seq) done.was = 0; // nothing of it is worth knowing: it was all deleted
       if (doc?.noPictures && done.set !== null) await dropPictures(c, p.owner, p.set);
+      if (live) await tellRoom(c, p.owner, p.set, "check");
       return json(done);
     }
   }
@@ -198,7 +205,10 @@ async function empty(c: Context, owner: string, id: string, seq: number): Promis
 }
 
 export async function deleteSet(c: Context, id: string): Promise<Response> {
-  await c.db.prepare("UPDATE sets SET deleted = ? WHERE owner = ? AND id = ? AND deleted IS NULL").bind(c.now, me(c).id, id).run();
+  const owner = me(c).id, live = await isLive(c, owner, id);
+  if (live) await tellRoom(c, owner, id, "flush"); // it can be brought back with all that is in it
+  await c.db.prepare("UPDATE sets SET deleted = ? WHERE owner = ? AND id = ? AND deleted IS NULL").bind(c.now, owner, id).run();
+  if (live) await tellRoom(c, owner, id, "check");
   return json({});
 }
 

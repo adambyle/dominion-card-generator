@@ -1,0 +1,13 @@
+// The Worker with the rooms (index.ts). `npm run deploy` publishes it before the app, which is bound to it as ROOMS.
+{
+  "name": "dominion-generator-rooms",
+  "main": "index.ts",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "vars": { "PLAN": "paid" }, // as the app has it: the ceilings of server/db.ts
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "d1_databases": [{ "binding": "DB", "database_name": "dominion-generator", "database_id": "4be311ec-462a-4160-aa66-705f6de01a2f", "preview_database_id": "DB" }]
+}

@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "server": "npx wrangler@4 pages dev server --port 8788 --compatibility-date 2026-10-01 --d1 DB --r2 PICTURES -b SECRET=dev -b SUPPORT_SECRET=dev -b SUPPORT_PAGE=https://buymeacoffee.com -b RESEND_KEY=log -b MAIL_FROM=dev -b ORIGINS=http://localhost:5180 -b TURNSTILE_KEY=1x00000000000000000000AA -b TURNSTILE_SECRET=1x0000000000000000000000000000000AA",
+    "server": "npx wrangler@4 pages dev server --port 8788 --compatibility-date 2026-10-01 --d1 DB --r2 PICTURES --do ROOMS=Room@dominion-generator-rooms --persist-to .wrangler/state -b SECRET=dev -b SUPPORT_SECRET=dev -b SUPPORT_PAGE=https://buymeacoffee.com -b RESEND_KEY=log -b MAIL_FROM=dev -b ORIGINS=http://localhost:5180 -b TURNSTILE_KEY=1x00000000000000000000AA -b TURNSTILE_SECRET=1x0000000000000000000000000000000AA",
+    "rooms": "npx wrangler@4 dev -c rooms/wrangler.jsonc --port 8789 --persist-to .wrangler/state",
     "build": "vite build",
     "preview": "vite preview --port 5181 --strictPort",
-    "deploy": "npm run typecheck && npm test && npm run build && npx wrangler@4 pages deploy dist --project-name=dominion-generator --branch=master",
+    "deploy": "npm run typecheck && npm test && npm run build && npx wrangler@4 deploy -c rooms/wrangler.jsonc && npx wrangler@4 pages deploy dist --project-name=dominion-generator --branch=master",
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },

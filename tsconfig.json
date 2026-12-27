@@ -14,5 +14,5 @@
     "noUnusedLocals": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "server", "functions", "vite.config.ts"]
+  "include": ["src", "server", "rooms", "functions", "vite.config.ts"]
 }

@@ -12,6 +12,7 @@ How the server works is in [server.md](server.md), the statistics are in [teleme
 | [C](#c-accounts) | Accounts | **Done**, with Google login |
 | [E](#e-email) | Email addresses for forgotten passwords | **Done**, except the check in step 6 |
 | [F](#f-contributions) | The Support window | **Done** |
+| [G](#g-live-editing) | Live editing of sets that others can edit | **Not done**; needs part D |
 | [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
 
 **It started on the free plan**, and the account moved to Workers Paid on 2026-12-27 (part D): a purchase and one variable, no code and no moving of data.
@@ -149,3 +150,14 @@ Needs part A. Without both settings below the app shows no Support link. How it 
 4. Deploy. The link **Support** appears at the bottom left.
 5. *Check*: send a test event from the webhook's page. The log on `/admin` shows "support: test message arrived"; the amount doesn't change.
 6. The cost is $5 a month from December 2026. `/admin` → **Monthly cost…** changes it; 0 hides the link.
+
+## G. Live editing
+
+How it works: [live.md](live.md). Until step 3 is done, sets that others can edit save as all others, and changes arrive after some seconds.
+
+1. **Let the deployment publish Workers**: dashboard → **My Profile** → **API Tokens** → the token that GitHub uses (`CLOUDFLARE_API_TOKEN`) → **Edit** → add **Account – Workers Scripts – Edit**. The token itself stays the same. Without it the next deployment stops before the app is published.
+2. Deploy: push to `master`. *Check*: **Workers & Pages** lists `dominion-generator-rooms`.
+3. *Binding* of the kind **Durable Object** on `dominion-generator`, name `ROOMS`, namespace `dominion-generator-rooms` / `Room`. Then deploy again.
+4. *Check*: with a second account, open a set that both can edit in two browsers. What one types shows in the other within a second.
+
+**Turning it off**: remove the binding and deploy. Everything is in the database a few seconds after the last change; wait a minute with nobody editing.

@@ -111,6 +111,9 @@ export interface EditorHost {
   onState(): void;
   /** A change began, with the name of its undo step. `part`: what was changed on the card itself, once each time it is entered. */
   onStep(step: string, part: Target | PartId | "art" | null): void;
+  /** Somebody else who is typing in a line or paragraph right now. */
+  typist(part: FieldId | number): string | null;
+  taken(who: string): void;
   /** Art: open the file picker, or take what was pasted (an image or a link to one). */
   pickArt(): void;
   pasteArt(data: DataTransfer): boolean;
@@ -605,6 +608,7 @@ export class Editor {
   }
 
   addSymbol(sym: Sym): void {
+    if (this.blocked()) return;
     if (!this.takes(sym)) return;
     if (!this.st) this.addText("end");
     this.symbol(sym);
@@ -1307,6 +1311,7 @@ export class Editor {
           this.setFocus(null);
           return;
         }
+        if (this.blocked()) return;
         if (e.shiftKey) {
           this.recordText("type");
           insertText(st, "\n", rules);
@@ -1322,6 +1327,7 @@ export class Editor {
       case "Backspace":
       case "Delete": {
         e.preventDefault();
+        if (this.blocked()) return;
         this.recordText("delete");
         const back = e.key === "Backspace";
         if (mod && !selection(st)) moveH(st, back ? -1 : 1, true, true, rules);
@@ -1411,10 +1417,17 @@ export class Editor {
     const input = this.host.input;
     const text = input.value;
     input.value = "";
-    if (!text || !this.st || !this.focus) return;
+    if (!text || !this.st || !this.focus || this.blocked()) return;
     this.recordText("type");
     insertText(this.st, this.focus.kind === "field" ? text.replace(/\n/g, " ") : text, this.rulesOf(this.focus));
     this.afterEdit();
+  }
+
+  /** Whether somebody else is typing in the active part: one person at a time does. */
+  private blocked(): boolean {
+    const who = this.focus && this.host.typist(this.focus.id);
+    if (who) this.host.taken(who);
+    return !!who;
   }
 
   /** After any content change: dividers from "---", symbols that become a large value or stop being one. */
@@ -1569,6 +1582,7 @@ export class Editor {
   }
 
   style(key: "b" | "i"): void {
+    if (this.blocked()) return;
     const st = this.styleTarget();
     if (!st) return;
     this.record(key === "b" ? "Bold" : "Italic");
@@ -1625,7 +1639,7 @@ export class Editor {
     const nodes = st.nodes.slice(sel[0], sel[1]).map((n) => ({ ...n }));
     const text = textOf(nodes);
     this.clip = { text, nodes };
-    if (cut) {
+    if (cut && !this.blocked()) {
       this.record("Cut");
       deleteSelection(st);
       this.afterEdit();
@@ -1646,7 +1660,7 @@ export class Editor {
   /** Puts text at the caret. */
   pasteText(text: string): void {
     const st = this.st, t = this.focus;
-    if (!st || !t || !text) return;
+    if (!st || !t || !text || this.blocked()) return;
     this.record("Paste");
     const rules = this.rulesOf(t);
     if (this.clip && this.clip.text === text && rules === "para") insertNodes(st, this.clip.nodes);

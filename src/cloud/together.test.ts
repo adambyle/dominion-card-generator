@@ -18,7 +18,7 @@ async function computer(b: Browser, name: string) {
   const lib = new Library(store), told = { ended: [] as string[], removed: [] as string[] };
   await lib.load();
   const cloud = new Cloud(lib, makeApi((p, i) => (down === name ? Promise.reject(new TypeError("no network")) : b.fetch(p, i))), {
-    fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: () => {}, removed: (n) => told.removed.push(n), pictures: () => {}, shrink: async () => null,
+    came: (w) => lib.receive(w), held: () => {}, fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: () => {}, removed: (n) => told.removed.push(n), pictures: () => {}, shrink: async () => null,
     ended: (n, by, copy) => told.ended.push(`${n} by ${by}${copy ? `, kept as ${copy.name}` : ""}`),
   });
   await cloud.start();

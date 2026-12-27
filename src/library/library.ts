@@ -202,6 +202,19 @@ export class Library {
     this.cards = new Map(cards.map((c) => [c.id, c]));
   }
 
+  /** Takes in what came from the cloud. It doesn't count as a change made here. */
+  async receive(w: Write): Promise<void> {
+    for (const [s, r] of w.put ?? []) {
+      if (s === "cards") this.cards.set(r.id, r as CardRecord);
+      if (s === "sets") this.sets = [...this.sets.filter((x) => x.id !== r.id), r as SetRecord].sort((a, b) => a.created - b.created);
+    }
+    for (const [s, id] of w.del ?? []) {
+      if (s === "cards") this.cards.delete(id);
+      if (s === "sets") this.sets = this.sets.filter((x) => x.id !== id);
+    }
+    await this.store.write(w);
+  }
+
   private async write(w: Write): Promise<void> {
     await this.store.write(w);
     this.onWrite();

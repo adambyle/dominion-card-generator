@@ -1,0 +1,360 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testServer, testUser, type TestServer, type TestSocket } from "../../server/testing";
+import { chars, newDoc, newElement, plain, type EditorDoc } from "../editor/model";
+import { memoryStore, type Store } from "../library/db";
+import { cardName, Library } from "../library/library";
+import { makeApi } from "./api";
+import type { LiveSocket, LiveTools } from "./live";
+import { Cloud } from "./sync";
+
+// Sets that are edited live: two users, each with a computer, and the room between them.
+
+const para = (id: number, text: string) => ({ ...newElement("para", chars(text)), id });
+const doc = (title: string, more: Partial<EditorDoc> = {}): EditorDoc => ({ ...newDoc(), title: chars(title), elements: [para(1, "one"), para(2, "two")], ...more });
+const png = (n: number) => new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n])], { type: "image/png" });
+type Browser = Awaited<ReturnType<typeof testUser>>;
+let s: TestServer, rooms: ReturnType<TestServer["live"]>, down: Set<string>, stop: (() => void)[];
+
+/** The store gives copies, as IndexedDB does. */
+const storeOf = (): Store => {
+  const inner = memoryStore();
+  return { ...inner, all: async (n) => structuredClone(await inner.all(n)) as never, get: async (n, id) => (n === "blobs" ? inner.get(n, id) : structuredClone(await inner.get(n, id))) as never, write: async (w) => inner.write({ ...w, put: w.put?.map(([n, r]) => [n, n === "blobs" ? r : structuredClone(r)]) }) };
+};
+
+async function computer(b: Browser, name: string, store = storeOf()) {
+  let cloud: Cloud;
+  const lib = new Library(store, () => cloud.noticed()), told = { ended: [] as string[], held: [] as string[], conflicts: 0, removed: [] as string[] };
+  await lib.load();
+  const held = new Map<string, Promise<unknown>>();
+  const tools: LiveTools = {
+    hold: (key, signal, f) => {
+      const p = (held.get(key) ?? Promise.resolve()).then(() => (signal.aborted ? undefined : f()));
+      held.set(key, p);
+      return p;
+    },
+    connect: (path) => {
+      let inner: TestSocket | null = null, closed = false;
+      const o: LiveSocket = { onopen: null, onmessage: null, onclose: null, send: (d) => inner!.send(d), close: () => {
+        closed = true;
+        inner?.close();
+      } };
+      void (down.has(name) ? Promise.reject(new Error("no network")) : b.fetch(`/api/${path}`, { headers: { upgrade: "websocket" } })).then((r) => {
+        if (r.status !== 101) throw new Error(String(r.status));
+        inner = (r as unknown as { webSocket: TestSocket }).webSocket;
+        if (closed) return inner.close();
+        inner.onmessage = (e) => o.onmessage?.(e);
+        inner.onclose = (e) => o.onclose?.(e);
+        o.onopen?.();
+      }).catch(() => o.onclose?.({ code: 1006 }));
+      return o;
+    },
+  };
+  let last: Promise<unknown> = Promise.resolve();
+  const lock = <T>(f: () => Promise<T>): Promise<T> => {
+    const p = last.then(f);
+    last = p.catch(() => {});
+    return p;
+  };
+  cloud = new Cloud(lib, makeApi((p, i) => (down.has(name) ? Promise.reject(new TypeError("no network")) : b.fetch(p, i))), {
+    fresh: async () => {}, applied: async () => {}, came: (w) => lib.receive(w), held: (w) => told.held.push(w), changed: () => {}, conflicts: () => told.conflicts++, removed: (n) => told.removed.push(n), pictures: () => {}, shrink: async () => null,
+    ended: (n, by, copy) => told.ended.push(`${n} by ${by}${copy ? `, kept as ${copy.name}` : ""}`),
+  }, lock, tools);
+  // without copies in the hooks, the library is read again after what the cloud writes past it
+  Object.assign((cloud as unknown as { hooks: object }).hooks, { applied: () => lib.load() });
+  await cloud.start();
+  const quit = () => (cloud as unknown as { forget(): void }).forget();
+  stop.push(quit);
+  const find = (id: string, title: string) => lib.cardsOf(id).find((c) => cardName(c.doc) === title)!;
+  const change = (id: string, f: (d: EditorDoc) => void) => {
+    const d = structuredClone(lib.card(id)!.doc);
+    f(d);
+    return lib.saveDoc(id, d);
+  };
+  return { lib, cloud, told, store, quit, change, find, names: (id: string) => lib.cardsOf(id).map((c) => cardName(c.doc)).join(" "), text: (id: string) => lib.card(id)!.doc.elements.map((e) => plain(e.nodes)).join(" ") };
+}
+type Computer = Awaited<ReturnType<typeof computer>>;
+
+const until = (f: () => boolean) => vi.waitFor(() => {
+  if (!f()) throw new Error("not yet");
+}, { timeout: 5000, interval: 5 });
+/** Until everybody has everything. */
+const calm = (id: string, ...all: Computer[]) => until(() => all.every((c) => c.cloud.stateOf(id) === "saved") && new Set(all.map((c) => state(c, id))).size === 1);
+const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v);
+const state = (c: Computer, id: string): string => {
+  const { created: _, modified: __, ...set } = c.lib.set(id)!;
+  return JSON.stringify(sorted([set, c.lib.cardsOf(id).map((x) => [x.id, x.doc, x.link, x.reverse])]));
+};
+
+/** Ada's set with the cards A, B and C, which Bob has open too. */
+async function start() {
+  const a = await testUser(s, "Ada", "1.1.1.1"), b = await testUser(s, "Bob", "2.2.2.2"), ada = await computer(a, "ada"), bob = await computer(b, "bob");
+  const { id } = await ada.lib.addSet("Court");
+  for (const t of ["A", "B", "C"]) await ada.lib.addCard(id, doc(t));
+  await ada.cloud.keep(id);
+  const via = (await a.call<{ people: { id: string }[] }>("POST", `sets/${id}/people`, { who: "bob", edit: true })).people[0]!.id;
+  await ada.cloud.look();
+  await bob.cloud.sync();
+  await bob.cloud.download(via);
+  await calm(id, ada, bob);
+  await until(() => rooms.rooms.size === 1 && [...rooms.rooms.values()][0]!.sockets.size === 2);
+  return { a, b, ada, bob, id, via, card: (t: string) => ada.find(id, t).id };
+}
+const inDatabase = (id: string) => (s.db.sql.prepare("SELECT doc FROM cards WHERE set_id = ? AND doc IS NOT NULL").all(id) as { doc: string }[]).map((r) => cardName((JSON.parse(r.doc) as { doc: EditorDoc }).doc)).sort().join(" ");
+
+beforeEach(() => {
+  s = testServer();
+  rooms = s.live();
+  down = new Set();
+  stop = [];
+});
+afterEach(() => stop.forEach((f) => f()));
+
+describe("a set that is edited live", () => {
+  it("brings every kind of change to the others, and to the database soon after", async () => {
+    const { ada, bob, id, card } = await start();
+    await bob.change(card("A"), (d) => (d.title = chars("Alpha")));
+    await until(() => ada.names(id) === "Alpha B C");
+    await ada.lib.addCard(id, doc("D"));
+    await ada.lib.updateSet(id, { name: "High Court", counts: { standard: 12 }, colors: [{ id: "k1", name: "Red", look: { texture: "action", banner: "#ff0000" } }] });
+    await ada.lib.moveCards([card("C")], id, 0);
+    await calm(id, ada, bob);
+    expect([bob.names(id), bob.lib.set(id)!.name, bob.lib.set(id)!.counts, bob.lib.set(id)!.colors?.length]).toEqual(["C Alpha B D", "High Court", { standard: 12 }, 1]);
+    expect(inDatabase(id)).toBe("A B C");
+    await rooms.ring();
+    expect(inDatabase(id)).toBe("Alpha B C D");
+    const row = s.db.sql.prepare("SELECT s.bytes, s.count, LENGTH(s.doc) + (SELECT SUM(bytes) FROM cards WHERE set_id = s.id) AS sum, (SELECT COUNT(DISTINCT seq) FROM cards WHERE set_id = s.id) AS seqs FROM sets s WHERE id = ?").get(id);
+    expect(row).toMatchObject({ count: 4, seqs: 4, bytes: row!.sum });
+  });
+
+  it("keeps what both do to one card at once, and the last word for the same thing", async () => {
+    const { ada, bob, id, card } = await start();
+    await Promise.all([ada.change(card("A"), (d) => (d.elements[0]!.nodes = chars("ada"))), bob.change(card("A"), (d) => {
+      d.elements[1]!.nodes = chars("bob");
+      d.elements.push(para(3, "three"));
+    }), ada.change(card("B"), (d) => (d.icon = "x")), bob.change(card("B"), (d) => (d.icon = "y"))]);
+    await calm(id, ada, bob);
+    expect(ada.text(card("A"))).toBe("ada bob three");
+    expect(["x", "y"]).toContain(ada.lib.card(card("B"))!.doc.icon);
+    expect([ada.told.conflicts, bob.told.conflicts]).toEqual([0, 0]);
+  });
+
+  it("holds a line for whoever types in it first", async () => {
+    const { ada, bob, id, card } = await start();
+    await ada.change(card("A"), (d) => (d.elements[0]!.nodes = chars("ada types")));
+    await until(() => bob.text(card("A")) === "ada types two");
+    expect([bob.cloud.typist(card("A"), 1), bob.cloud.typist(card("A"), 2), ada.cloud.typist(card("A"), 1)]).toEqual(["Ada", null, null]);
+    // as if both had begun at the same moment
+    await bob.change(card("A"), (d) => {
+      d.elements[0]!.nodes = chars("bob types");
+      d.elements[1]!.nodes = chars("deux");
+    });
+    await calm(id, ada, bob);
+    expect([ada.text(card("A")), bob.told.held]).toEqual(["ada types deux", ["Ada"]]);
+  });
+
+  it("takes back what is typed in a held line, also right after connecting, without calling it another computer's", async () => {
+    const { b, ada, bob, id, card } = await start();
+    bob.quit();
+    const again = await computer(b, "bob", bob.store);
+    await until(() => again.cloud.isLive(id));
+    await calm(id, ada, again);
+    await ada.change(card("A"), (d) => (d.elements[0]!.nodes = chars("ada types")));
+    await until(() => again.text(card("A")) === "ada types two");
+    await again.change(card("A"), (d) => (d.elements[0]!.nodes = chars("bob types")));
+    await until(() => again.told.held.length === 1);
+    await calm(id, ada, again);
+    expect([again.text(card("A")), again.told.held, again.told.conflicts]).toEqual(["ada types two", ["Ada"], 0]);
+  });
+
+  it("says that nothing is saved while the room can't be reached, though the rest of the server answers", async () => {
+    const { bob, id, card } = await start();
+    const { ROOMS } = s.env;
+    s.env.ROOMS = { ...ROOMS!, get: () => ({ fetch: () => Promise.reject(new Error("no room")) }) } as typeof ROOMS;
+    rooms.cut();
+    await bob.change(card("A"), (d) => (d.title = chars("Alpha")));
+    await vi.waitFor(() => expect(bob.cloud.problem?.code).toBe("offline"), 8000);
+    await bob.cloud.sync();
+    expect([bob.cloud.stateOf(id), bob.cloud.problem?.code]).toEqual(["waiting", "offline"]);
+    s.env.ROOMS = ROOMS;
+    await bob.cloud.sync();
+    await vi.waitFor(() => expect([bob.cloud.stateOf(id), bob.cloud.problem]).toEqual(["saved", null]), 8000);
+  });
+
+  it("goes on without a connection, and evens out when it is back", async () => {
+    const { ada, bob, id, card } = await start();
+    down.add("bob");
+    rooms.cut();
+    await bob.change(card("A"), (d) => (d.elements[0]!.nodes = chars("bob")));
+    await bob.lib.addCard(id, doc("Bobs"));
+    await ada.change(card("A"), (d) => (d.title = chars("Alpha")));
+    await ada.lib.moveCards([card("C")], id, 0);
+    await ada.lib.updateSet(id, { name: "New" });
+    await bob.lib.updateSet(id, { counts: { victory: 8 } });
+    await until(() => ada.cloud.stateOf(id) === "saved");
+    expect([bob.cloud.stateOf(id), bob.names(id)]).toEqual(["waiting", "A B C Bobs"]);
+    down.clear();
+    await bob.cloud.sync();
+    await calm(id, ada, bob);
+    expect([ada.names(id), ada.text(card("Alpha")), ada.lib.set(id)]).toMatchObject(["C Bobs Alpha B", "bob two", { name: "New", counts: { victory: 8 } }]);
+    expect(bob.told.conflicts).toBe(0);
+  });
+
+  it("goes on where it was after the window was closed without a connection", async () => {
+    const { b, ada, bob, id, card } = await start();
+    down.add("bob");
+    rooms.cut();
+    await bob.change(card("A"), (d) => (d.elements[0]!.nodes = chars("bob")));
+    await until(() => bob.cloud.stateOf(id) === "waiting");
+    bob.quit();
+    await ada.change(card("A"), (d) => (d.title = chars("Alpha")));
+    await until(() => ada.cloud.stateOf(id) === "saved");
+    down.clear();
+    const again = await computer(b, "bob", bob.store);
+    await calm(id, ada, again);
+    expect([ada.names(id), ada.text(card("Alpha")), again.lib.cardsOf(id).length]).toEqual(["Alpha B C", "bob two", 3]);
+  });
+
+  it("loses nothing when the room is stopped, or the database doesn't answer", async () => {
+    const { ada, bob, id, card } = await start();
+    await ada.change(card("A"), (d) => (d.title = chars("Alpha")));
+    await calm(id, ada, bob);
+    rooms.restart();
+    await bob.change(card("B"), (d) => (d.title = chars("Beta")));
+    await calm(id, ada, bob);
+    const batch = s.db.batch;
+    let lost = 0;
+    s.db.batch = async (list) => { // it is written, but the answer is lost
+      const r = await batch(list);
+      if (lost++ < 1) throw new Error("no answer");
+      return r;
+    };
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    await rooms.ring();
+    s.db.batch = batch;
+    await ada.change(card("C"), (d) => (d.title = chars("Gamma")));
+    await calm(id, ada, bob);
+    await rooms.ring();
+    expect(inDatabase(id)).toBe("Alpha Beta Gamma");
+    const row = s.db.sql.prepare("SELECT s.bytes, s.count, LENGTH(s.doc) + (SELECT SUM(bytes) FROM cards WHERE set_id = s.id) AS sum FROM sets s WHERE id = ?").get(id);
+    expect(row).toMatchObject({ count: 3, bytes: row!.sum });
+  });
+
+  it("empties the room when all have left, and begins from the database again", async () => {
+    const { a, b, ada, bob, id, card } = await start();
+    await ada.change(card("A"), (d) => (d.title = chars("Alpha")));
+    await calm(id, ada, bob);
+    ada.quit();
+    bob.quit();
+    await until(() => [...rooms.rooms.values()][0]!.sockets.size === 0);
+    await rooms.ring();
+    await rooms.ring();
+    expect([...rooms.rooms.values()][0]!.storage.prepare("SELECT COUNT(*) AS n FROM sqlite_master").get()).toEqual({ n: 0 });
+    const [ada2, bob2] = [await computer(a, "ada", ada.store), await computer(b, "bob", bob.store)];
+    await bob2.change(card("B"), (d) => (d.title = chars("Beta")));
+    await calm(id, ada2, bob2);
+    expect(ada2.names(id)).toBe("Alpha Beta C");
+  });
+
+  it("puts a card that somebody else deletes among the owner's deleted ones, with the last change in it", async () => {
+    const { ada, bob, id, card } = await start();
+    await ada.change(card("B"), (d) => (d.title = chars("Beta")));
+    await calm(id, ada, bob);
+    await bob.lib.deleteCards([card("Beta")]);
+    await until(() => ada.names(id) === "A C");
+    expect((await ada.lib.trash()).map((t) => [t.by, cardName(t.bundle.cards[0]!.doc)])).toEqual([["Bob", "Beta"]]);
+    await calm(id, ada, bob);
+  });
+
+  it("sends pictures after the card, both ways", async () => {
+    const { ada, bob, id, card } = await start();
+    const art = await bob.lib.addArt(png(1));
+    await bob.change(card("A"), (d) => (d.art = { id: art }));
+    await until(() => ada.lib.card(card("A"))!.doc.art?.id === art);
+    await vi.waitFor(async () => expect(await ada.lib.hasArt(art)).toBe(true), { timeout: 5000 });
+    await calm(id, ada, bob);
+  });
+
+  it("moves cards to another set of the cloud and back", async () => {
+    const { ada, bob, id, card } = await start();
+    const other = await ada.lib.addSet("Other"), a = card("A");
+    await ada.cloud.keep(other.id);
+    await ada.lib.moveCards([a], other.id);
+    await until(() => bob.names(id) === "B C");
+    await ada.cloud.sync(false);
+    expect(inDatabase(other.id)).toBe("A");
+    await ada.lib.moveCards([a], id);
+    await ada.cloud.sync(false);
+    await calm(id, ada, bob);
+    expect([bob.names(id), inDatabase(other.id), ada.names(other.id)]).toEqual(["B C A", "", ""]);
+  });
+
+  it("is saved as all others again when nobody else may edit it, and leaves who may not", async () => {
+    const { a, ada, bob, id, via, card } = await start();
+    await bob.change(card("A"), (d) => (d.title = chars("Alpha")));
+    await calm(id, ada, bob);
+    await a.call("DELETE", `people/${via}`);
+    expect(inDatabase(id)).toBe("Alpha B C"); // brought there first
+    await until(() => bob.told.ended.length === 1 && !bob.lib.set(id) && !ada.cloud.isLive(id));
+    expect(bob.told.ended).toEqual(["Court by Ada"]);
+    await ada.change(card("B"), (d) => (d.title = chars("Beta")));
+    await ada.cloud.sync(false);
+    expect([ada.cloud.stateOf(id), inDatabase(id)]).toEqual(["saved", "Alpha Beta C"]);
+  });
+
+  it("takes in what was saved past the room", async () => {
+    const { ada, bob, id, card } = await start();
+    const seq = (s.db.sql.prepare("SELECT seq FROM sets WHERE id = ?").get(id) as { seq: number }).seq, b = ada.lib.card(card("B"))!;
+    s.db.sql.prepare("UPDATE cards SET doc = ?, seq = ? WHERE id = ?").run(JSON.stringify({ doc: doc("Past"), created: 1, modified: 1 }), seq + 1, b.id);
+    s.db.sql.prepare("UPDATE sets SET seq = ?, op = 'other' WHERE id = ?").run(seq + 1, id);
+    await bob.change(card("A"), (d) => (d.title = chars("Alpha")));
+    await calm(id, ada, bob);
+    await rooms.ring();
+    await until(() => ada.names(id) === "Alpha Past C");
+    await calm(id, ada, bob);
+    expect(inDatabase(id)).toBe("Alpha C Past");
+  });
+
+  it("takes no harm from messages that make no sense", async () => {
+    const { b, id, via, ada, card } = await start();
+    const ws = ((await b.fetch(`/api/sets/${via}/live`, { headers: { upgrade: "websocket" } })) as unknown as { webSocket: TestSocket }).webSocket, got: { t: string; code?: string }[] = [];
+    ws.onmessage = (e) => got.push(JSON.parse(e.data) as { t: string });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    ws.send(JSON.stringify({ t: "hello", client: "x", after: 0, want: [] }));
+    const op = (...ops: unknown[]) => ws.send(JSON.stringify({ t: "op", n: 1, ops }));
+    op({ do: "prop", path: ["__proto__", "bad"], value: 1 });
+    op({ do: "prop", path: ["noPictures"], value: true });
+    op({ do: "set", doc: { name: "x", order: [] } });
+    op({ do: "card", id: "x", card: { doc: 5 } });
+    op({ do: "edit", id: card("A"), changes: [{ do: "add" }], modified: 1 });
+    ws.send(`{"t":"op","n":1,"ops":[{"do":"edit","id":"${card("A")}","modified":1,"changes":[{"do":"set","path":["__proto__","bad"],"value":1}]}]}`);
+    await until(() => got.length >= 7);
+    expect(got.map((g) => g.code ?? g.t)).toEqual(["news", "bad", "bad", "bad", "bad", "bad", "op"]);
+    expect([({} as { bad?: number }).bad, ada.names(id)]).toEqual([undefined, "A B C"]);
+    vi.restoreAllMocks();
+    // nor may somebody else come in, or another site
+    const eve = await testUser(s, "Eve", "3.3.3.3"), up = { upgrade: "websocket" };
+    expect((await eve.fetch(`/api/sets/${via}/live`, { headers: up })).status).toBe(410);
+    expect((await b.fetch(`/api/sets/${via}/live`, { headers: { ...up, origin: "https://evil.test" } })).status).toBe(403);
+  });
+
+  it.each([11, 12, 13, 14])("ends the same for all, whatever happens in between (%i)", async (first) => {
+    const { ada, bob, id } = await start();
+    let seed = first;
+    const rnd = (n: number) => (seed = (seed * 16807) % 2147483647) % n;
+    for (let i = 0; i < 120; i++) {
+      const c = rnd(2) ? ada : bob, cards = c.lib.cardsOf(id), x = cards[rnd(cards.length || 1)];
+      await [
+        () => x && c.change(x.id, (d) => (d.title = chars(`T${i}`))), () => x && c.change(x.id, (d) => d.elements.splice(rnd(d.elements.length + 1), 0, para(100 + i, `p${i}`))),
+        () => x && c.change(x.id, (d) => d.elements.splice(rnd(d.elements.length || 1), 1)), () => x && c.change(x.id, (d) => d.elements.reverse()),
+        () => x && c.change(x.id, (d) => (d.layout = { portrait: { parts: { title: { dx: rnd(9) + 1 } } } })), () => c.lib.addCard(id, doc(`N${i}`)), () => cards.length > 2 && c.lib.deleteCards([x!.id]),
+        () => x && c.lib.moveCards([x.id], id, rnd(cards.length)), () => c.lib.updateSet(id, { name: `S${i}`, counts: { standard: rnd(9), types: { [`X${rnd(3)}`]: rnd(5) } } }), () => cards.length > 1 && c.lib.link(cards[0]!.id, cards[1]!.id),
+        () => rooms.restart(), () => rooms.cut(), () => rooms.ring(), () => new Promise((ok) => setTimeout(ok, rnd(40))),
+      ][rnd(14)]!();
+    }
+    await ada.cloud.sync();
+    await bob.cloud.sync();
+    await calm(id, ada, bob);
+    await rooms.ring();
+    expect(inDatabase(id)).toBe(ada.names(id).split(" ").sort().join(" "));
+  }, 30_000);
+});

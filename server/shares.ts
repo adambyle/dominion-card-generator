@@ -7,6 +7,7 @@ import { count } from "./accounts";
 import { DAY, LIMITS } from "./db";
 import { body, Fail, json, me, random, type Context, type User } from "./http";
 import { readAddress, tellShared } from "./mail";
+import { checkRoomOf, tellRoom } from "./rooms";
 import { isOn } from "./sets";
 
 export const SHARING = {
@@ -111,11 +112,13 @@ export async function changePerson(c: Context, id: string): Promise<Response> {
   const { edit } = await body(c, 1000);
   if (typeof edit !== "boolean") throw new Fail(400, "bad", "That request can't be read.");
   await letEdit(c, id, edit);
+  if (!edit) await checkRoomOf(c, id);
   return json({});
 }
 
 export async function removePerson(c: Context, id: string): Promise<Response> {
-  await c.db.prepare("DELETE FROM grants WHERE id = ? AND owner = ?").bind(id, me(c).id).run();
+  const { results } = await c.db.prepare("DELETE FROM grants WHERE id = ? AND owner = ? RETURNING owner, set_id, edit").bind(id, me(c).id).all<{ owner: string; set_id: string; edit: number }>();
+  for (const g of results) if (g.edit) await tellRoom(c, g.owner, g.set_id, "check");
   return json({});
 }
 
@@ -140,7 +143,8 @@ export async function sharedWithMe(c: Context): Promise<Response> {
 export async function hideShared(c: Context, id: string): Promise<Response> {
   const u = me(c);
   const which = "(user = ?1 OR email = ?2) AND (owner, set_id) IN (SELECT owner, set_id FROM grants WHERE id = ?3)";
-  await c.db.batch([`UPDATE grants SET hidden = 1 WHERE edit = 0 AND ${which}`, `DELETE FROM grants WHERE edit = 1 AND ${which}`].map((q) => c.db.prepare(q).bind(u.id, u.email, id)));
+  const [, gone] = await c.db.batch([`UPDATE grants SET hidden = 1 WHERE edit = 0 AND ${which}`, `DELETE FROM grants WHERE edit = 1 AND ${which} RETURNING owner, set_id`].map((q) => c.db.prepare(q).bind(u.id, u.email, id)));
+  for (const g of gone!.results as { owner: string; set_id: string }[]) await tellRoom(c, g.owner, g.set_id, "check");
   return json({});
 }
 

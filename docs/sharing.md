@@ -31,7 +31,7 @@ A set in the cloud can have one link: whoever has it sees all cards and their ru
 
 - The set is among their own sets, with *By* and the owner's name, and opens in the normal editor. Until this browser has it, it stands under *In the cloud, not in this browser*. The page of their link has **Edit this set**.
 - They can change everything in the set: its cards, name, colors, icons and symbols. **Only the owner** shares it, deletes it, or says whether its pictures are in the cloud. All of it counts as the owner's storage, also pictures that others add. Folders are each person's own.
-- While such a set is open, the app looks every 4 seconds whether others changed something, and saves after 2 seconds without a change. When two change the same card before that, both changes stay: the later one to save becomes a version ([server.md](server.md)).
+- What others change shows almost at once, and one person at a time types in a line: [live.md](live.md).
 - **A card that others delete** goes to the owner's *Recently deleted*, with who deleted it. It gets there as the owner's browser last had it, so a browser that never had the card has nothing to bring back.
 - **When it ends** (the owner removes the person or lets them only view, deletes the set, takes it or its pictures out of the cloud), the set leaves their browser with a message. If something wasn't saved yet, that stays as a set of their own, *(my copy)*. Before
   the owner takes a set or its pictures out of the cloud or deletes it, the question names who can't edit it any more.

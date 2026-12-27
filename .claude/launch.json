@@ -14,6 +14,12 @@
       "port": 8788
     },
     {
+      "name": "rooms",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "rooms"],
+      "port": 8789
+    },
+    {
       "name": "built",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "preview"],

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Bucket, Database, Env, Result, Statement } from "./db";
 import { handle } from "./index";
+import { RoomOfSet, type RoomSocket } from "./room";
 
 type Value = string | number | null;
 
@@ -54,6 +55,100 @@ export function memoryBucket(): Bucket & { files: Map<string, ArrayBuffer> } {
   };
 }
 
+/** A connection as the browser sees it. Messages arrive in order, a moment later. */
+export interface TestSocket {
+  onmessage: ((e: { data: string }) => void) | null;
+  onclose: ((e: { code: number }) => void) | null;
+  onopen: (() => void) | null;
+  send(data: string): void;
+  close(): void;
+}
+
+/** Stands in for the Worker with the rooms. */
+export function memoryRooms(env: () => Env, now: () => number) {
+  interface Own {
+    room: RoomOfSet;
+    sockets: Set<RoomSocket>;
+    storage: DatabaseSync;
+    alarm: number | null;
+    start(): void;
+  }
+  const rooms = new Map<string, Own>();
+  const make = (): Own => {
+    const sockets = new Set<RoomSocket>(), o = { sockets, storage: new DatabaseSync(":memory:"), alarm: null } as unknown as Own;
+    const state = {
+      storage: {
+        sql: { exec: (q: string, ...v: Value[]) => {
+          const rows = o.storage.prepare(q).all(...v).map((r) => ({ ...r })) as Record<string, unknown>[];
+          return { toArray: () => rows };
+        } },
+        transactionSync: <T>(f: () => T): T => {
+          o.storage.exec("BEGIN");
+          try {
+            const r = f();
+            o.storage.exec("COMMIT");
+            return r;
+          } catch (e) {
+            o.storage.exec("ROLLBACK");
+            throw e;
+          }
+        },
+        getAlarm: async () => o.alarm, setAlarm: async (t: number) => void (o.alarm = t), deleteAlarm: async () => void (o.alarm = null),
+        deleteAll: async () => {
+          o.storage.close();
+          o.storage = new DatabaseSync(":memory:");
+        },
+      },
+      acceptWebSocket: (ws: RoomSocket) => void sockets.add(ws), getWebSockets: () => [...sockets], setWebSocketAutoResponse: () => {},
+    };
+    o.start = () => {
+      o.room = new RoomOfSet(state, env(), { now, connect: () => {
+        let open = true, note: unknown = null, inbox: Promise<unknown> = Promise.resolve();
+        const close = (code: number) => {
+          if (!open) return;
+          open = false;
+          sockets.delete(server);
+          void o.room.left(server);
+          setTimeout(() => browser.onclose?.({ code }));
+        };
+        const browser: TestSocket = { onmessage: null, onclose: null, onopen: null, close: () => close(1000), send: (data) => {
+          if (!open) throw new Error("closed");
+          inbox = inbox.then(() => new Promise((ok) => setTimeout(ok))).then(() => (open ? o.room.message(server, data) : undefined));
+        } };
+        const server: RoomSocket = {
+          send: (data) => {
+            if (!open) throw new Error("closed");
+            setTimeout(() => browser.onmessage?.({ data }));
+          },
+          close: (code = 1000) => close(code), serializeAttachment: (v) => (note = structuredClone(v)), deserializeAttachment: () => structuredClone(note),
+        };
+        setTimeout(() => browser.onopen?.());
+        return { socket: server, answer: { status: 101, webSocket: browser } as unknown as Response };
+      } });
+    };
+    o.start();
+    return o;
+  };
+  return {
+    rooms,
+    binding: { idFromName: (n: string) => n, get: (id: unknown) => {
+      const name = id as string, o = rooms.get(name) ?? rooms.set(name, make()).get(name)!;
+      return { fetch: (url: string, init?: { headers?: Record<string, string> }) => o.room.fetch({ url, headers: new Headers(init?.headers) }) };
+    } },
+    /** Rings all alarms that are set. */
+    ring: async () => {
+      for (const o of rooms.values()) if (o.alarm !== null) {
+        o.alarm = null;
+        await o.room.alarm();
+      }
+    },
+    /** Stops the rooms as Cloudflare may: what is only in memory is lost. */
+    restart: () => rooms.forEach((o) => o.start()),
+    /** Cuts all connections. */
+    cut: () => rooms.forEach((o) => [...o.sockets].forEach((ws) => ws.close(1006))),
+  };
+}
+
 export const SITE = "https://cards.test";
 
 export interface TestServer {
@@ -61,6 +156,8 @@ export interface TestServer {
   db: ReturnType<typeof memoryDatabase>;
   files: Map<string, ArrayBuffer>;
   now: number;
+  /** Sets that several may edit are edited live from then on. */
+  live(): ReturnType<typeof memoryRooms>;
   /** Another browser. */
   browser(ip?: string): { fetch(path: string, init?: RequestInit): Promise<Response>; call<T = Record<string, unknown>>(method: string, path: string, body?: unknown): Promise<T & { status: number; code?: string }>; cookies: Map<string, string> };
 }
@@ -69,6 +166,11 @@ export function testServer(outside: typeof fetch = async () => Response.json({ s
   const db = memoryDatabase(), bucket = memoryBucket();
   const s: TestServer = {
     env: { DB: db, PICTURES: bucket, SECRET: "test", TURNSTILE_SECRET: "x", TURNSTILE_KEY: "x", GOOGLE_ID: "id", GOOGLE_SECRET: "x" }, db, files: bucket.files, now: Date.UTC(2026, 11, 25),
+    live() {
+      const rooms = memoryRooms(() => s.env, () => s.now);
+      s.env = { ...s.env, ROOMS: rooms.binding };
+      return rooms;
+    },
     browser(ip = "1.2.3.4") {
       const cookies = new Map<string, string>();
       const send = async (path: string, init: RequestInit = {}): Promise<Response> => {
@@ -81,6 +183,7 @@ export function testServer(outside: typeof fetch = async () => Response.json({ s
         const request = { method: init.method ?? "GET", url: SITE + path, headers, text: () => new Response(init.body).text(), arrayBuffer: () => new Response(init.body).arrayBuffer() } as Request;
         const r = await handle(request, s.env, { now: s.now, fetch: outside, later: (p) => waiting.push(p) });
         await Promise.all(waiting);
+        if (r.status === 101) return r;
         for (const c of r.headers.getSetCookie()) {
           const [, k, v, age] = /^([^=]+)=([^;]*);.*Max-Age=(\d+)/.exec(c)!;
           if (age === "0") cookies.delete(k!);

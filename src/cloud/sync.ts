@@ -3,15 +3,18 @@
 // differs from that was changed here, and what has a higher number on the server was changed elsewhere. So nothing has
 // to be noted when something changes, and a closed window or a lost connection costs nothing.
 // A set of another user that this one may edit works the same, but its record says which grant leads to it (`via`).
+// While several people may edit a set, it is saved by its connection to a room instead (live.ts).
 
 import { cleanSetParts, SET_PARTS } from "../library/clean";
 import type { Write } from "../library/db";
 import { renew, type CardRecord, type Library, type SetRecord, type TrashRecord, type VersionRecord } from "../library/library";
 import { CloudError, type About, type Api, type CloudUser } from "./api";
+import { browserTools, LiveSet, type Base, type LiveHost, type LiveTools } from "./live";
+import { applyToSet, diffSet, mergeCard, mergeOrder } from "./ops";
 import { cleanCloudCard, cleanCloudSet, picturesIn, type CloudCard, type CloudSet } from "./records";
 
 /** What the server had of a set. */
-interface Known {
+export interface Known {
   id: string;
   user: string;
   /** For a set of another user: the grant that lets this one edit it, and the owner's name. */
@@ -30,10 +33,14 @@ interface Known {
   sending?: { cards: Record<string, string[]>; sets: { parts: Record<string, string>; order: string }[] };
   /** Cards that were deleted elsewhere, and when that was seen. */
   orphans?: Record<string, number>;
+  /** It is edited live. What the server has of the set's own document, and of the cards that differ from it here. */
+  live?: true;
+  set?: CloudSet;
+  bases?: Record<string, CloudCard>;
 }
 
 /** What changed in a set on the server; a card without a document is deleted, `by` somebody other than its owner if it says so. */
-interface News {
+export interface News {
   after: number;
   set: { seq: number; doc: CloudSet } | null;
   cards: Map<string, { seq: number; doc: unknown; by?: string }>;
@@ -55,6 +62,8 @@ export interface CloudEntry {
   by?: string;
   /** It can't be reached right now. */
   closed?: number;
+  /** It is edited live. */
+  live?: boolean;
 }
 
 /** What a set takes up, in bytes, and the account as a whole. */
@@ -80,6 +89,10 @@ export interface CloudHooks {
   ended(name: string, by: string, copy: SetRecord | null): void;
   /** Pictures arrived for cards that are here already. */
   pictures(): void;
+  /** Puts what others changed in the library (`Library.receive`) and on show. It is quicker than `applied`. */
+  came(w: Write): Promise<void>;
+  /** Somebody else is typing where the user began to at the same moment. */
+  held(who: string): void;
   /** A smaller picture for the cloud, or null when it is fine as it is. */
   shrink(blob: Blob): Promise<Blob | null>;
 }
@@ -195,7 +208,11 @@ export class Cloud {
   /** What was read of a set and isn't in the library yet, by set. A card that comes in one set and leaves another was moved. */
   private arriving = new Map<string, Promise<News>>();
 
-  constructor(private readonly lib: Library, readonly api: Api, private readonly hooks: CloudHooks, private readonly lock: Lock = makeLock()) {}
+  /** Connections to the sets that are edited live. */
+  private live = new Map<string, LiveSet>();
+  private turn: Promise<unknown> = Promise.resolve();
+
+  constructor(private readonly lib: Library, readonly api: Api, private readonly hooks: CloudHooks, private readonly lock: Lock = makeLock(), private readonly tools: LiveTools | null = "WebSocket" in globalThis && "location" in globalThis ? browserTools() : null) {}
 
   get user(): CloudUser | null {
     return this.about && !this.about.off ? this.about.user : null;
@@ -212,7 +229,7 @@ export class Cloud {
   stateOf(id: string): SetState {
     if (!this.has(id)) return "local";
     if (!this.user) return this.about || this.changedHere(id) ? "login" : "saved";
-    if (this.changedHere(id)) return this.busy ? "saving" : "waiting";
+    if (this.changedHere(id)) return this.busy || this.live.get(id)?.on ? "saving" : "waiting";
     return "saved";
   }
 
@@ -235,6 +252,15 @@ export class Cloud {
   /** Whether others edit the set too. */
   together(id: string): boolean {
     return this.has(id) && (!!this.known.get(id)!.via || !!this.sets.find((s) => s.id === id)?.editors);
+  }
+
+  /** Whether what others change arrives by itself. */
+  isLive(id: string): boolean {
+    return this.has(id) && !!this.known.get(id)!.live;
+  }
+  /** Who is typing in a line of a card, if somebody else is. */
+  typist(card: string, part: string | number): string | null {
+    return this.live.get(this.lib.card(card)?.setId ?? "")?.typist(card, part) ?? null;
   }
 
   /** What the server lists for a set: null if it isn't there, undefined if that isn't known. */
@@ -293,7 +319,8 @@ export class Cloud {
 
   /** The library was written to. */
   noticed(): void {
-    const changed = this.user ? [...this.known.keys()].filter((id) => this.has(id) && this.changedHere(id)) : [];
+    for (const l of this.live.values()) l.scan();
+    const changed = this.user ? [...this.known.keys()].filter((id) => this.has(id) && !this.known.get(id)!.live && this.changedHere(id)) : [];
     if (!changed.length) return;
     const now = Date.now(), wait = changed.some((id) => this.together(id)) ? WAIT_TOGETHER : WAIT;
     this.since ||= now;
@@ -314,6 +341,7 @@ export class Cloud {
       return; // the next save or `sync` says why
     }
     const news = [...this.known.values()].some((k) => {
+      if (k.live && this.entryOf(k)?.live) return false;
       const s = this.has(k.id) ? this.entryOf(k) : undefined;
       return s === null || (!!s && (!!s.deleted || s.seq > k.seq));
     });
@@ -349,7 +377,7 @@ export class Cloud {
     // everything is read before anything is sent: a card that left one set may be in another
     for (const k of ask ? [...this.known.values()] : []) {
       const entry = this.entryOf(k);
-      if (this.has(k.id) && this.lib.set(k.id) && entry && !entry.deleted && entry.seq > k.seq) await this.pull(k).catch((e: unknown) => {
+      if (this.has(k.id) && this.lib.set(k.id) && entry && !entry.deleted && !k.live && entry.seq > k.seq) await this.pull(k).catch((e: unknown) => {
         if (!(e instanceof CloudError) || ["offline", "login"].includes(e.code)) throw e; // else it fails again below
       });
     }
@@ -358,7 +386,8 @@ export class Cloud {
       const left = () => this.goneCards(k, this.lib.cardsOf(k.id)).filter((id) => this.known.has(this.lib.card(id)?.setId ?? ""));
       if (!this.has(k.id) || !this.lib.set(k.id)) continue;
       try {
-        for (let i = 0; i < 3 && left().length; i++) if (await this.push(k, false, left())) await this.pull(k);
+        if (k.live && left().length) await this.settleLive(k);
+        else for (let i = 0; i < 3 && left().length; i++) if (await this.push(k, false, left())) await this.pull(k);
       } catch (e) {
         if (!(e instanceof CloudError) || ["offline", "login"].includes(e.code)) throw e; // else it fails again below
       }
@@ -398,9 +427,11 @@ export class Cloud {
       const r = await this.lock(async () => {
         await this.load();
         this.arriving.clear();
-        return f();
+        const done = await f();
+        await this.mark(); // a set may have come that is
+        return done;
       });
-      this.problem = null;
+      this.problem = [...this.live.values()].map((l) => l.down).find((e) => e) ?? null;
       this.errors = 0;
       return r;
     } catch (e) {
@@ -412,6 +443,8 @@ export class Cloud {
       throw p;
     } finally {
       this.busy--;
+      this.tend();
+      for (const l of this.live.values()) l.scan(); // a card may wait to leave another set
       this.hooks.changed();
     }
   }
@@ -419,16 +452,104 @@ export class Cloud {
   /** Runs something that takes sets out of the library and puts them back, such as opening a file in place of a set,
    *  while nothing is synced: in between the set would count as deleted, everywhere. */
   async still<T>(f: () => Promise<T>): Promise<T> {
-    return this.lock(f);
+    return this.lock(() => this.alone(f));
   }
 
   private async load(): Promise<void> {
-    this.known = new Map((await this.lib.store.all<Known>("cloud")).map((k) => [k.id, k]));
+    // what this tab is connected to, only it knows
+    this.known = new Map((await this.lib.store.all<Known>("cloud")).map((k) => [k.id, this.live.get(k.id)?.holds ? this.known.get(k.id) ?? k : k]));
+  }
+  /** Another tab wrote to the library: what it noted, and what it changed in a set that this tab is connected to. */
+  async reread(): Promise<void> {
+    if (!this.live.size) return;
+    await this.load();
+    this.noticed();
+    this.hooks.changed();
   }
 
   private async list(): Promise<void> {
     const r = await this.api.call<{ sets: CloudEntry[]; shared?: CloudEntry[] | null }>("GET", "sets");
     [this.sets, this.shared] = [r.sets, r.shared ?? null];
+    await this.mark();
+    this.tend();
+  }
+
+  // --- sets that are edited live -------------------------------------------------------------------
+
+  /** Notes which sets the server says are edited live. */
+  private async mark(): Promise<void> {
+    for (const k of this.known.values()) {
+      const entry = this.has(k.id) ? this.entryOf(k) : undefined;
+      if (entry === undefined || !!entry?.live === !!k.live) continue;
+      if (entry?.live) k.live = true;
+      else this.endLive(k);
+      await this.lib.store.write({ put: [["cloud", k]] });
+    }
+  }
+  private endLive(k: Known): void {
+    delete k.live;
+    delete k.bases;
+    delete k.set;
+    this.live.get(k.id)?.stop();
+    this.live.delete(k.id);
+  }
+  /** Connects to what is edited live, and to nothing else. */
+  private tend(): void {
+    if (!this.tools) return;
+    const wanted = (id: string) => !!this.user && this.isLive(id) && !!this.known.get(id)!.setSeq && !!this.lib.set(id);
+    for (const [id, l] of this.live) if (l.over || !wanted(id)) {
+      l.stop();
+      this.live.delete(id);
+    }
+    for (const id of this.known.keys()) {
+      if (!wanted(id)) continue;
+      if (this.live.has(id)) this.live.get(id)!.wake();
+      else this.live.set(id, new LiveSet(id, this.hostOf(id), this.tools));
+    }
+  }
+  private async settleLive(k: Known): Promise<void> {
+    await this.live.get(k.id)?.settled(() => this.textsChanged(k.id));
+  }
+  private async alone<T>(f: () => Promise<T>): Promise<T> {
+    const p = this.turn.then(f);
+    this.turn = p.catch(() => {});
+    return p;
+  }
+  private hostOf(id: string): LiveHost {
+    const known = () => this.known.get(id)!;
+    return {
+      lib: this.lib, known, path: () => this.path(known()), alone: (f) => this.alone(f), cardSum, cloudCard, cloudSet: (s) => cloudSet(s, []), partSums,
+      reread: async () => {
+        await this.hooks.fresh();
+        const k = (await this.lib.store.get<Known>("cloud", id)) ?? this.known.get(id);
+        if (k) this.known.set(id, k);
+      },
+      pull: (news, base, late) => this.take(known(), news, { base, late }),
+      write: async (w) => {
+        if (!this.known.has(id)) return; // it was let go of meanwhile
+        if (w.put?.some(([s]) => s !== "cloud")) await this.hooks.came(w);
+        else await this.lib.store.write(w);
+      },
+      elsewhere: (card) => [...this.known.values()].some((k) => k.id !== id && this.has(k.id) && (k.cards[card]?.[1] ?? GONE) !== GONE),
+      left: () => this.live.forEach((l) => l.scan()),
+      unsent: (pictures) => pictures.filter((p) => !this.sentOf(known()).has(p)),
+      shrink: (cards) => this.shrink(known(), cards),
+      sendPictures: () => this.syncPictures(known(), false),
+      getPictures: () => this.getPictures(known()),
+      keepVersion: async (c) => {
+        await this.lib.store.write({ put: [["versions", { id: crypto.randomUUID(), cardId: c.id, name: CONFLICT_NAME, time: Date.now(), doc: c.doc } as VersionRecord]] });
+        this.hooks.conflicts([c.id]);
+      },
+      held: (who) => this.hooks.held(who),
+      changed: () => this.hooks.changed(),
+      failed: (e) => {
+        if (e) this.problem = e;
+        if (e && e.code !== "offline") this.later(RETRY_LATE, true);
+        else if (!e && this.problem?.code === "offline") this.problem = null;
+        this.hooks.changed();
+      },
+      ask: () => void this.sync(),
+    };
   }
 
   // --- what the user does --------------------------------------------------------------------------
@@ -502,6 +623,8 @@ export class Cloud {
       const entry = this.sets.find((s) => s.id === id) ?? null;
       await (on ? this.syncSet(id, entry) : this.gather(id, entry));
       if (!this.has(id) || !this.lib.set(id)) throw new CloudError("gone", "That set isn't in the cloud any more.");
+      const k = this.known.get(id)!;
+      if (!on && k.live) this.endLive(k); // it ends the sharing
       await this.lib.updateSet(id, { noPictures: on ? undefined : true });
       await this.syncSet(id, undefined);
       await this.list();
@@ -609,6 +732,7 @@ export class Cloud {
     this.offers.clear();
     if (!this.user) [this.sets, this.shared] = [[], null];
     await this.load();
+    this.tend();
     this.hooks.changed();
   }
 
@@ -634,6 +758,8 @@ export class Cloud {
 
   /** The account was deleted: its sets here are this browser's own now. Those of others go. */
   async orphan(): Promise<void> {
+    this.live.forEach((l) => l.stop());
+    this.live.clear();
     for (const k of [...this.known.values()]) if (this.has(k.id) && k.via) await this.forgetSet(k.id);
     await this.lib.store.write({ del: [...this.known.keys()].filter((id) => this.has(id)).map((id) => ["cloud", id]) });
     await this.load();
@@ -646,6 +772,8 @@ export class Cloud {
     [this.sets, this.shared, this.since] = [[], null, 0];
     this.sent.clear();
     this.offers.clear();
+    this.live.forEach((l) => l.stop());
+    this.live.clear();
     clearTimeout(this.timer);
   }
 
@@ -656,14 +784,26 @@ export class Cloud {
     const k = this.known.get(id)!;
     if (!fresh && k.setSeq && !this.lib.set(id)) return this.deleteThere(k);
     if (!fresh && entry !== undefined && (!entry || entry.deleted)) return k.via ? this.endHere(k) : this.deleteHere(id);
+    if (k.live && k.setSeq && !fresh) {
+      this.tend();
+      await this.settleLive(k);
+      return void (await this.syncPictures(k, !!entry));
+    }
     let ask = fresh ? entry !== undefined : !!entry && entry.seq > k.seq;
     for (let i = 0; i < 6; i++) {
       try {
         if (ask) await this.pull(k);
-        if (!(await this.push(k, fresh && !entry && entry !== null))) return await this.syncPictures(k, fresh || !!entry);
+        if (!(await this.push(k, fresh && !entry && entry !== null))) return void (await this.syncPictures(k, fresh || !!entry));
       } catch (e) {
         if (!fresh && k.via && e instanceof CloudError && ["gone", "ended"].includes(e.code)) return this.endHere(k);
         if (!fresh && e instanceof CloudError && e.code === "gone") return this.deleteHere(id);
+        if (e instanceof CloudError && e.code === "live" && this.tools) { // it was shared a moment ago
+          k.live = true;
+          await this.lib.store.write({ put: [["cloud", k]] });
+          this.tend();
+          await this.settleLive(k);
+          return void (await this.syncPictures(k, true));
+        }
         throw e;
       }
       ask = true;
@@ -699,6 +839,7 @@ export class Cloud {
 
   /** Reads what changed on the server. */
   private read(k: Known): Promise<News> {
+    if (k.live && this.live.get(k.id)?.on) return Promise.resolve({ after: k.seq, set: null, cards: new Map() }); // it has all there is
     let p = this.arriving.get(k.id);
     if (!p) {
       p = this.readAll(k);
@@ -728,7 +869,7 @@ export class Cloud {
 
   /** Gets what changed on the server. */
   private async pull(k: Known): Promise<void> {
-    const { lib } = this, { after, set, cards } = await this.read(k);
+    const { lib } = this, news = await this.read(k), { set, cards } = news;
     // the pictures first: no card is shown without its art if the cloud has it
     const wanted: string[] = [], bare = set ? !!set.doc.noPictures : !!lib.set(k.id)?.noPictures;
     for (const p of picturesIn(JSON.stringify([set, ...cards.values()]))) {
@@ -741,6 +882,14 @@ export class Cloud {
       if (blob) await lib.addArt(blob);
     });
 
+    await Promise.all([...this.live.values()].map((l) => l.quiet()));
+    await this.alone(() => this.take(k, news));
+  }
+
+  /** Brings what changed on the server into the library. `live`: for a set that is edited live, what the server had before; then what
+   *  was changed on both sides is put together. `late`: it was missed for a while. */
+  private async take(k: Known, { after, set, cards }: News, live?: { base: Base; late: boolean }): Promise<void> {
+    const { lib } = this;
     await this.hooks.fresh();
     /** Another set in the cloud that a card is in here, though it comes in this one. */
     const otherSet = (id: string): Known | undefined => {
@@ -762,7 +911,8 @@ export class Cloud {
       const known = k.cards[id], there = lib.card(id), here = there?.setId === k.id ? there : undefined;
       const edited = here && known?.[1] !== cardSum(here);
       if (doc === null) {
-        if (here && (edited || sending?.cards[id]?.includes(GONE))) k.cards[id] = [seq, GONE]; // it goes there again, unless it turns up in another set
+        live?.base.cards.delete(id);
+        if (here && (!live || live.late) && (edited || sending?.cards[id]?.includes(GONE))) k.cards[id] = [seq, GONE]; // it goes there again, unless it turns up in another set
         else {
           delete k.cards[id];
           if (!here) continue;
@@ -776,6 +926,17 @@ export class Cloud {
       const card = cleanCloudCard(doc);
       if (!card) continue;
       const own = !!sending?.cards[id]?.includes(sumOf(plainCard(card)));
+      if (live) {
+        const was = live.base.cards.get(id) ?? (seq === known?.[0] ? card : undefined);
+        live.base.cards.set(id, card);
+        if (here && was) {
+          const next: CardRecord = { id, setId: k.id, pos: here.pos, ...mergeCard(id, was, cloudCard(here), card) };
+          k.cards[id] = [seq, sameCard(cloudCard(next), card) ? cardSum(next) : "-"];
+          result.set(id, next);
+          changed.add(id);
+          continue;
+        }
+      }
       if (here && sameCard(cloudCard(here), card)) {
         k.cards[id] = [seq, cardSum(here)];
         continue;
@@ -854,7 +1015,17 @@ export class Cloud {
       del.push(...theirs.map((v): ["versions", string] => ["versions", v.id]));
     }
     const newOrder = !!set && set.doc.order.join() !== k.order.join() && !sending?.sets.some((x) => x.order === set.doc.order.join());
-    if (set) {
+    const wasSet = live && (live.base.set ?? (set?.seq === k.setSeq ? set.doc : null)), mineNow = local && cloudSet(local, wasOrder);
+    if (live && set) live.base.set = { ...set.doc, order: [...set.doc.order] };
+    if (set && live && wasSet && mineNow) {
+      const next = structuredClone(set.doc);
+      // the server's state as it was may have moved on already (live.ts): then what was noted last counts
+      for (const op of diffSet(k.set ? { ...k.set, order: [] } : wasSet, mineNow)) applyToSet(next, op);
+      const { order: _, noPictures: __, ...theirs } = next, bare = { ...local! };
+      for (const p of SET_PARTS) delete bare[p];
+      put.push(["sets", { ...bare, ...theirs }]);
+      [k.setSeq, k.parts] = [set.seq, partSums(set.doc)];
+    } else if (set) {
       const { order, ...theirs } = set.doc, sums = partSums(set.doc);
       // what was sent from here and not answered is no change from elsewhere
       const was = (p: string): string => (sending?.sets.some((x) => x.parts[p] === sums[p]) ? sums[p]! : wasPart(k, p));
@@ -868,8 +1039,9 @@ export class Cloud {
       put.push(["sets", next]);
       [k.setSeq, k.parts, k.order] = [set.seq, sums, order];
     }
-    const ids = new Set(result.keys());
-    (reordered && !newOrder ? arrangeBy(wasOrder, k.order.map((id) => twins.get(id) ?? id), ids) : arrangeBy(k.order.map((id) => twins.get(id) ?? id), wasOrder, ids)).forEach((id, i) => {
+    const ids = new Set(result.keys()), theirOrder = live && set && wasSet ? mergeOrder(k.order, wasOrder, set.doc.order) : null;
+    if (theirOrder) k.order = set!.doc.order;
+    (theirOrder ? arrangeBy(theirOrder.map((id) => twins.get(id) ?? id), wasOrder, ids) : reordered && !newOrder ? arrangeBy(wasOrder, k.order.map((id) => twins.get(id) ?? id), ids) : arrangeBy(k.order.map((id) => twins.get(id) ?? id), wasOrder, ids)).forEach((id, i) => {
       const c = result.get(id)!;
       if (c.pos === i + 1 && !changed.has(id)) return;
       put.push(["cards", { ...c, pos: i + 1 } as CardRecord]);
@@ -956,33 +1128,39 @@ export class Cloud {
 
   /** Evens out the pictures of a set beyond those of the cards just saved: with `ask` gets what is missing here, and sends
    *  what this browser has and the cloud should. */
-  private async syncPictures(k: Known, ask: boolean): Promise<void> {
+  private async syncPictures(k: Known, ask: boolean): Promise<boolean> {
     const { lib } = this, set = lib.set(k.id);
-    if (!set) return;
+    if (!set) return false;
     if (set.noPictures) {
       this.offers.delete(k.id);
-      if (k.filled === false) return;
+      if (k.filled === false) return false;
       k.filled = false;
       this.sent.clear(); // they are gone from there, also for other sets that show them later
-      return lib.store.write({ put: [["cloud", k]] });
+      await lib.store.write({ put: [["cloud", k]] });
+      return false;
     }
     if (ask) await this.getPictures(k); // first: they come even when there is no room for what is sent
     const offers = k.filled === false ? picturesIn(JSON.stringify([cloudSet(set, []), lib.cardsOf(k.id).map((c) => c.doc)])) : [...(this.offers.get(k.id) ?? [])];
     const send: string[] = [];
     for (const p of offers) if (!this.sentOf(k).has(p) && (await lib.hasArt(p))) send.push(p);
+    let sent = false;
     if (send.length) {
       const missing = new Set(await this.missing(k, send));
       if (missing.size) this.sent.clear(); // as in `push`
       await inTurn(send, 2, async (p) => {
         const blob = missing.has(p) && (await lib.art(p));
-        if (blob) await this.api.putPicture(p, blob, k.via);
+        if (blob) {
+          await this.api.putPicture(p, blob, k.via);
+          sent = true;
+        }
         this.sentOf(k).add(p);
       });
     }
     this.offers.delete(k.id);
-    if (k.filled !== false) return;
+    if (k.filled !== false) return sent;
     delete k.filled;
     await lib.store.write({ put: [["cloud", k]] });
+    return sent;
   }
 
   /** Gets the pictures of a set that are missing here and that the cloud has. */

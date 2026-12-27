@@ -7,6 +7,7 @@ import * as google from "./google";
 import * as mail from "./mail";
 import { Fail, json, type Context } from "./http";
 import * as pictures from "./pictures";
+import { joinRoom } from "./rooms";
 import * as sets from "./sets";
 import * as shares from "./shares";
 import { changeSupport, support, supportForAdmin } from "./support";
@@ -43,6 +44,7 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["DELETE", /^sets\/([^/]+)$/, sets.deleteSet],
   ["POST", /^sets\/([^/]+)\/restore$/, sets.restoreSet],
   ["GET", /^sets\/([^/]+)\/storage$/, sets.storageOf],
+  ["GET", /^sets\/([^/]+)\/live$/, joinRoom],
   ["GET", /^sets\/([^/]+)\/link$/, shares.readShare],
   ["POST", /^sets\/([^/]+)\/link$/, shares.makeShare],
   ["DELETE", /^sets\/([^/]+)\/link$/, shares.endShare],
@@ -82,6 +84,7 @@ export async function handle(request: Request, env: Env, options: Options = {}):
     if (!(e instanceof Fail)) console.error(e);
     answer = e instanceof Fail ? json({ code: e.code, message: e.message, ...e.more }, e.status) : json({ code: "error", message: "Something went wrong on the server. Try again later." }, 500);
   }
+  if (answer.status === 101) return answer; // a connection, which can't be packed anew
   for (const [k, v] of answer.headers) headers.set(k, v);
   headers.set("x-content-type-options", "nosniff");
   if (!headers.has("cache-control")) headers.set("cache-control", "no-store");
@@ -100,12 +103,13 @@ async function route(request: Request, env: Env, options: Options, headers: Head
   }
   const found = ROUTES.find(([method, p]) => method === request.method && p.test(path));
   if (!found) throw new Fail(404, "gone", "There is nothing here.");
-  if (request.method !== "GET") {
+  const live = request.headers.get("upgrade") === "websocket"; // browsers let any site open one, with the cookies
+  if (request.method !== "GET" || live) {
     // another site can't act for a user: browsers say where a request comes from, and only let forms send other types
     const from = request.headers.get("origin");
     if (from !== url.origin && !(from && env.ORIGINS?.split(" ").includes(from))) throw new Fail(403, "origin", "That came from another site.");
     const type = request.headers.get("content-type") ?? "";
-    if (request.method !== "DELETE" && !type.startsWith("application/json") && !type.startsWith("image/")) throw new Fail(415, "bad", "That request can't be read.");
+    if (!live && request.method !== "DELETE" && !type.startsWith("application/json") && !type.startsWith("image/")) throw new Fail(415, "bad", "That request can't be read.");
   }
   await prepareTables(env.DB);
   const c: Context = {
