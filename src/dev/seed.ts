@@ -145,6 +145,10 @@ export async function seed(lib: Library): Promise<void> {
   mention(allied, "ally", "Guild of Lamplighters");
   await lib.saveDoc(envoy.id, allied);
   await lib.link((await lib.addCard(moon, guild, envoy.id)).id, envoy.id);
+  // a split pile
+  const tent = await add(moon, { title: "Lamplit Tent", types: "Action - Dusk", coin: 3, art: ["#c98f5a", "#4a3a5e"], text: "+1 Card\n+2 Actions" });
+  const camp = await add(moon, { title: "Sleeping Camp", types: "Victory - Dusk", coin: 5, art: ["#3f4a7a", "#2a3a33"], text: "{vp:2}" });
+  await lib.link(camp.id, tent.id);
   await add(moon, { title: "Midnight Feast", types: "Event", coin: 3, art: ["#33406b", "#4d3a2a"], text: "Gain a card costing up to {cost:4}." });
   await add(moon, { title: "Observatory", types: "Landmark", art: ["#2a2f55", "#30344a"], text: "When scoring, 1 {vp} per differently named Night card you have." });
 

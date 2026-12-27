@@ -467,6 +467,11 @@ meter:-moz-meter-sub-optimum::-moz-meter-bar { border-radius: 0; background: var
 #toolbar .rule { width: 20px; height: 3px; background: currentColor; }
 #toolbar .sep { height: 1px; margin: 3px 4px; background: var(--line); }
 
+/* above the card while its art is selected */
+#art-hint { position: fixed; z-index: 5; margin: 0; padding: 0 8px; visibility: hidden; background: var(--panel); font-size: 12px; line-height: 20px; white-space: nowrap; pointer-events: none; }
+#art-hint.show { visibility: visible; }
+body.overview #art-hint { display: none; }
+
 /* --- menus, dialogs, messages --- */
 .menu { position: fixed; z-index: 20; min-width: 200px; max-width: 320px; max-height: calc(100vh - 16px); padding: 4px; overflow-y: auto; border: 1px solid var(--line); background: var(--raised); box-shadow: var(--float); }
 .menu button { display: flex; align-items: center; width: 100%; padding: 0 10px 0 4px; border: 0; background: none; text-align: left; }

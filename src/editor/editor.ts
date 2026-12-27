@@ -99,6 +99,8 @@ export interface EditorHost {
   input: HTMLTextAreaElement;
   caret: HTMLElement;
   toolbar: HTMLElement;
+  /** Says how to move and zoom the art while it is selected. */
+  artHint: HTMLElement;
   /** The part of the window the card is shown in; the toolbar stays inside it. */
   stage: HTMLElement;
   /** Opens the window with all of the set's own symbols. */
@@ -1699,6 +1701,7 @@ export class Editor {
     this.drawBoxes();
     this.placeCaret();
     this.updateToolbar();
+    this.placeArtHint();
     this.host.onState();
   }
 
@@ -1922,6 +1925,17 @@ export class Editor {
     bar.style.left = `${Math.round(x)}px`;
     bar.style.top = `${Math.round(y)}px`;
     bar.classList.add("show");
+  }
+
+  /** Above the card, so that it covers nothing of it; inside the view when the card is larger. */
+  private placeArtHint(): void {
+    const el = this.host.artHint, on = this.artActive && !!this.info?.picture;
+    el.classList.toggle("show", on);
+    if (!on) return;
+    const card = this.host.canvas.getBoundingClientRect(), stage = this.host.stage.getBoundingClientRect();
+    const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+    el.style.left = `${Math.round(clamp((card.left + card.right - el.offsetWidth) / 2, stage.left + 4, stage.right - el.offsetWidth - 4))}px`;
+    el.style.top = `${Math.round(Math.max(card.top - el.offsetHeight - 4, stage.top + 4))}px`;
   }
 
   private buildToolbar(k: string): void {

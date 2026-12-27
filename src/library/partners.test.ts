@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardTypes, chars, elementsFromMarkup, newDoc, plain, scrollOf, type EditorDoc } from "../editor/model";
-import { mention, partnerOf, scrollName } from "./partners";
+import { mention, partnerOf, relations, scrollName } from "./partners";
 
 const card = (types: string, more: Partial<EditorDoc> = {}): EditorDoc => ({ ...newDoc(), types: chars(types), ...more });
 
@@ -59,5 +59,25 @@ describe("linked cards", () => {
     expect(from.elements.map((e) => (e.kind === "rule" ? "---" : plain(e.nodes)))).toEqual(["+1 Card", "---", "When you discard this from play, you may exchange it for a Squire."]);
     mention(second, "traveller", "Captain");
     expect(second.elements.map((e) => plain(e.nodes))).toEqual(["When you discard this from play, you may exchange it for a Captain.", "(This is not in the Supply.)"]);
+  });
+});
+
+describe("what linked cards are to each other", () => {
+  type Rec = { id: string; link?: string; reverse?: string; doc: EditorDoc };
+  const rec = (id: string, types: string, more: Partial<Rec> = {}): Rec => ({ id, link: "l", doc: { ...newDoc(), types: chars(types) }, ...more });
+  const said = (cards: Rec[]) => cards.map((c) => relations(c, cards).map((r) => `${r.what} ${r.cards.map((x) => x.id).join()}`).join("; "));
+  it("names piles, lines and what a card brings along", () => {
+    expect(said([rec("a", "Action"), rec("b", "Victory")])).toEqual(["Split pile with b", "Split pile with a"]);
+    expect(said([rec("page", "Action - Traveller"), rec("hero", "Action - Traveller"), rec("champion", "Action - Duration")])).toEqual(["Traveller line with hero,champion", "Traveller line with page,champion", "Traveller line with page,hero"]);
+    expect(said([rec("tracker", "Action - Fate"), rec("pouch", "Treasure - Heirloom")])).toEqual(["Heirloom pouch", "Linked with tracker"]);
+    expect(said([rec("a", "Action", { reverse: "b" }), rec("b", "Action")])).toEqual(["Other side b", "Other side a"]);
+  });
+  it("keeps the Liaisons of an Ally apart", () => {
+    expect(said([rec("one", "Action - Liaison"), rec("two", "Action - Liaison"), rec("guild", "Ally")])).toEqual(["Linked with two; Ally guild", "Linked with one; Ally guild", "Linked with one,two"]);
+  });
+  it("says nothing of a card that stands alone", () => {
+    expect(relations(rec("a", "Action"), [rec("a", "Action")])).toEqual([]);
+    const { link: _, ...alone } = rec("a", "Action");
+    expect(relations(alone, [alone, rec("b", "Action")])).toEqual([]);
   });
 });

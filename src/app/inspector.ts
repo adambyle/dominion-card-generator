@@ -456,7 +456,7 @@ function artSection(editor: Editor, act: PaneActions): Section {
           ...(has ? [{ does: "remove-art" as const, label: "Remove", title: "Remove the art", danger: true, on: () => editor.change("Remove art", (d: EditorDoc) => delete d.art) }] : []),
         ],
       },
-      { id: "art-note", type: "note", text: has ? "Drag the art to move it, and turn the wheel to zoom." : "You can also drop an image anywhere, or paste one." },
+      ...(has ? [] : [{ id: "art-note", type: "note" as const, text: "You can also drop an image anywhere, or paste one." }]),
     ],
   };
 }

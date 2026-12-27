@@ -14,6 +14,7 @@ import { face } from "./app/faces";
 import { askPrint } from "./app/print";
 import { saveImages } from "./app/images";
 import { backKind as kindOfBack, DOMINION_BACKS, printScope, savePrint, type BackKind } from "./app/sides";
+import { Places, type Place } from "./app/places";
 import { PrintPage, StylePage, type PileRow, type StylePart } from "./app/setpage";
 import { inspectSet } from "./app/setpane";
 import { showSets, showTrash, trashName } from "./app/setlist";
@@ -94,6 +95,7 @@ let sidebar: Sidebar;
 let pane: ControlPane;
 let overview: Overview;
 let views: Views;
+let places: Places | null = null;
 let rules: RulesPage;
 /** The rules about the open card are beside it. */
 let rulesOpen = false;
@@ -1004,6 +1006,7 @@ async function openCard(id: string): Promise<void> {
   localStorage.setItem(PREF_OPEN, id);
   cloud.hurry();
   await loadVersions();
+  places?.note();
 }
 
 async function loadVersions(): Promise<void> {
@@ -1402,6 +1405,7 @@ async function openOverview(tab: Tab = "cards"): Promise<void> {
   overview.show(setOf(), lib.cardsOf(setOf()));
   overview.focus();
   refresh();
+  places?.note();
 }
 
 /** Shows a view of the set. */
@@ -1429,6 +1433,7 @@ function closeOverview(): void {
   overview.close();
   document.body.classList.remove("overview");
   refresh();
+  places?.note();
 }
 
 function showRules(on: boolean): void {
@@ -1436,6 +1441,23 @@ function showRules(on: boolean): void {
   $("rules").hidden = !on;
   document.body.classList.toggle("rules", on);
   makeStartRoom();
+  places?.note();
+}
+
+/** Back or forward to a card or view. False if it is gone. */
+async function goTo({ view, card, set }: Place): Promise<boolean> {
+  const ofSet = view !== "card" && view !== "rules";
+  const id = !ofSet || lib.card(card)?.setId === set ? card : lib.cardsOf(set)[0]?.id;
+  if (!id || !lib.card(id)) return false;
+  dismissMenu();
+  if (!ofSet || setOf() !== set) await openCard(id);
+  if (ofSet) await showTab(view === "cloud" && !cloudOn() ? "cards" : view);
+  else {
+    showRules(view === "rules");
+    closeOverview();
+    refresh();
+  }
+  return true;
 }
 
 /** Another view in the strip above. Back at the card, the one selected among all cards opens. */
@@ -2438,6 +2460,7 @@ async function init(): Promise<void> {
     input: $<HTMLTextAreaElement>("input"),
     caret: $("caret"),
     toolbar: $("toolbar"),
+    artHint: $("art-hint"),
     stage,
     onChange: () => void render(),
     onState: refresh,
@@ -2492,6 +2515,7 @@ async function init(): Promise<void> {
     onTab: () => {
       endTuning();
       refresh();
+      places?.note();
     },
   });
 
@@ -2567,6 +2591,14 @@ async function init(): Promise<void> {
   if (!wasStarted()) startWindow.open();
   const google = new URLSearchParams(location.search).get("google");
   if (google) history.replaceState(null, "", location.pathname);
+  places = new Places({
+    now: () => (detached || !lib.card(openId) ? null : { view: overview.isOpen ? overview.tab : rulesOpen ? "rules" : "card", card: openId, set: setOf() }),
+    go: goTo,
+    exists: ({ view, card, set }) => (view === "card" || view === "rules" ? !!lib.card(card) : !!lib.set(set)),
+    blocked: () => !!document.querySelector("dialog:modal"),
+  });
+  places.start();
+  window.addEventListener("popstate", (e) => run(places!.follow(e.state)));
   run(cloud.start().then(() => {
     if (google && cloudOn()) backFromGoogle(google);
   }));

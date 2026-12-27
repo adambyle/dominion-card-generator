@@ -1,8 +1,8 @@
 // Cards that belong with another one: what a new one starts with, and what the first gets for it.
 
-import { cardTypes, chars, costNodes, elementsFromMarkup, newElement, plain, SCROLL_START, scrollOf, setScrollKind, shownTypes, TYPE_SEP, type EditorDoc } from "../editor/model";
+import { cardTypes, chars, costNodes, elementsFromMarkup, newElement, plain, SCROLL_START, scrollOf, setScrollKind, shapeOf, shownTypes, TYPE_SEP, type EditorDoc } from "../editor/model";
 import type { ScrollKind } from "../render/card";
-import { notInSupply } from "./sheet";
+import { apart, inKingdom, notInSupply, type Linked } from "./sheet";
 import { costOf } from "./stats";
 
 /** "reverse": the other side of a double-sided card. */
@@ -69,4 +69,28 @@ export function mention(doc: EditorDoc, kind: Partner, name: string): void {
     const line = at > 0 && !doc.elements.some((e) => e.kind === "rule") ? [newElement("rule")] : [];
     doc.elements.splice(at, 0, ...line, ...elementsFromMarkup(`When you discard this from play, you may exchange it for ${an} ${curly(name)}.`));
   }
+}
+
+/** What another card of its group is to a card, in words that its name follows: "Heirloom", "Split pile with". */
+export function relationOf(card: Linked, other: Linked, group: readonly Linked[]): string {
+  if (card.reverse === other.id || other.reverse === card.id) return "Other side";
+  const has = (x: Linked, type: string) => cardTypes(x.doc).includes(type), backs = new Set(group.map((x) => x.reverse));
+  if (shapeOf(other.doc) === "landscape") return shownTypes(other.doc)[0] ?? "Linked with";
+  for (const type of ["Heirloom", "Study"]) if (has(other, type)) return type;
+  const both = (is: (x: Linked) => boolean) => is(card) && is(other);
+  if (!both((x) => shapeOf(x.doc) === "portrait" && !backs.has(x.id) && !has(x, "Heirloom") && !has(x, "Study"))) return "Linked with";
+  // the last of a line is no Traveller itself (Champion, Teacher)
+  if (group.some((x) => has(x, "Traveller"))) return "Traveller line with";
+  return both((x) => inKingdom(x.doc)) && !apart(group) ? "Split pile with" : "Linked with";
+}
+
+/** The other cards that a card is linked with, by what they are to it, in the order of the set. */
+export function relations<T extends Linked>(card: T, all: readonly T[]): { what: string; cards: T[] }[] {
+  const group = card.link ? all.filter((x) => x.link === card.link) : [], out = new Map<string, T[]>();
+  for (const x of group) {
+    if (x.id === card.id) continue;
+    const what = relationOf(card, x, group);
+    out.set(what, [...(out.get(what) ?? []), x]);
+  }
+  return [...out].map(([what, cards]) => ({ what, cards }));
 }

@@ -8,6 +8,7 @@ import { autoBold, shapeOf } from "../editor/model";
 import { ruleLines } from "../editor/rules";
 import { openStore } from "../library/db";
 import { cardName, Library } from "../library/library";
+import { relations } from "../library/partners";
 import { drawScaled } from "../render/scale";
 import { copyShared } from "./copy";
 import { makeArtist, type Artist } from "./draw";
@@ -29,6 +30,8 @@ function show(shared: SharedSet, artist: Artist): void {
   // landscapes come after the others, and the arrows go through the cards as they are on the page
   const cards = [...shared.cards].sort((a, b) => Number(shapeOf(a.doc) === "landscape") - Number(shapeOf(b.doc) === "landscape"));
   const small = new Map<number, string>(), seen = new Set<number>(), failed = new Set<number>();
+  /** What each card is linked with, by its place on the page. */
+  const linked = cards.map((c) => relations(c, shared.cards).map(({ what, cards: list }) => ({ what, at: list.map((x) => cards.indexOf(x)) })));
   /** The open card, and its picture once it is drawn. */
   let open = -1, large = "", drawing = false, over = false;
 
@@ -45,7 +48,8 @@ function show(shared: SharedSet, artist: Artist): void {
     drawing = true;
     for (let i: number | undefined; !over; ) {
       const big = open >= 0 && !large;
-      i = big ? open : [...seen].filter((x) => !small.has(x) && !failed.has(x)).sort((a, b) => a - b)[0];
+      const waiting = (list: Iterable<number>) => [...list].filter((x) => !small.has(x) && !failed.has(x)).sort((a, b) => a - b)[0];
+      i = big ? open : waiting(open >= 0 ? linked[open]!.flatMap((r) => r.at) : []) ?? waiting(seen);
       if (i === undefined) break;
       try {
         const full = await artist.card(cards[i]!.doc);
@@ -60,6 +64,7 @@ function show(shared: SharedSet, artist: Artist): void {
           small.set(i, URL.createObjectURL(await jpeg(c)));
           c.width = 0;
           img.append(h("img", { src: small.get(i)!, alt: "", draggable: false }));
+          thumbs.get(i)?.append(h("img", { src: small.get(i)!, alt: "", draggable: false }));
         }
         full.width = 0; // gives its memory back at once
       } catch (e) {
@@ -75,6 +80,12 @@ function show(shared: SharedSet, artist: Artist): void {
     history.pushState({ card: i }, "");
     openCard(i);
   } }, h("span", {}, cardName(c.doc))));
+  // a line leads from a card to the next one it is linked with, and the words below say what they are to each other
+  const cells = tiles.map((t, i) => {
+    const text = linked[i]!.map(({ what, at }) => `${what}${what.endsWith("with") ? "" : ":"} ${at.map((x) => cardName(cards[x]!.doc)).join(", ")}`).join("; ");
+    const next = !!cards[i + 1] && isWide(i) === isWide(i + 1) && linked[i]!.some((r) => r.at.includes(i + 1));
+    return h("div", { className: next ? "cell link-next" : "cell" }, t, text ? h("p", { className: "links muted", title: text }, text) : null);
+  });
   const look = new IntersectionObserver((list) => {
     for (const x of list) {
       const i = tiles.indexOf(x.target as HTMLButtonElement);
@@ -88,7 +99,20 @@ function show(shared: SharedSet, artist: Artist): void {
   }, { rootMargin: "400px" });
 
   // --- one card, large ---
-  const picture = h("img", { className: "card" }), rules = h("div", { className: "rules" }), place = h("output"), side = h("div", { className: "open" }, h("div", { className: "picture" }, picture), rules);
+  const picture = h("img", { className: "card" }), rules = h("div", { className: "rules" }), links = h("div", { className: "linked" }), about = h("div", { className: "about" }, rules, links);
+  const place = h("output"), side = h("div", { className: "open" }, h("div", { className: "picture" }, picture), about);
+  /** The small pictures of the cards linked with the open one. */
+  const thumbs = new Map<number, HTMLElement>();
+  const showLinks = (i: number): void => {
+    thumbs.clear();
+    links.hidden = !linked[i]!.length;
+    links.replaceChildren(...linked[i]!.map(({ what, at }) => h("section", {}, h("h2", {}, what), h("div", { className: "row" }, ...at.map((x) => {
+      const pic = h("span", { className: isWide(x) ? "thumb wide" : "thumb" }, small.has(x) ? h("img", { src: small.get(x)!, alt: "", draggable: false }) : null);
+      thumbs.set(x, pic);
+      failed.delete(x);
+      return h("button", { onclick: () => step(x - open) }, pic, h("span", {}, cardName(cards[x]!.doc)));
+    })))));
+  };
   const button = (name: string, title: string, face: "close" | "down", on: () => void) => {
     const b = h("button", { className: name, title, onclick: on }, icon(face));
     b.setAttribute("aria-label", title);
@@ -141,6 +165,8 @@ function show(shared: SharedSet, artist: Artist): void {
     rules.hidden = !nodes.length;
     rules.replaceChildren();
     if (nodes.length) void showRules(i);
+    showLinks(i);
+    about.hidden = rules.hidden && links.hidden;
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
     void draw();
@@ -166,7 +192,7 @@ function show(shared: SharedSet, artist: Artist): void {
   window.addEventListener("popstate", follow);
 
   const n = cards.length, group = (wide: boolean) => {
-    const list = tiles.filter((_, i) => isWide(i) === wide);
+    const list = cells.filter((_, i) => isWide(i) === wide);
     return list.length ? h("div", { className: wide ? "cards wide" : "cards" }, ...list) : null;
   };
   main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, `${n === 1 ? "1 card" : `${n} cards`} by ${shared.by}`), n ? offers(shared, artist) : null), ...[group(false), group(true)].filter((x) => x !== null), dialog);

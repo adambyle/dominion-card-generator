@@ -35,6 +35,12 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Look** (`src/style.css`): square panes, menus and windows; 2 px corners on buttons and fields; thin rules between things, not boxes around them (`--line`).
   Buttons are filled and have no border (`--button`), and are as wide as their label; fields have a border (`--edge`); containers have neither. One shadow, only for what floats (`--float`); controls 28 px high; tabs with a line under the current one. Only the cards themselves are round.
 
+### Back and forward
+
+The side buttons of a mouse, Alt+← and → and the browser's own buttons go back and forward between the cards and views that were open (`src/app/places.ts`). Each is an entry of the browser's history, so
+going back doesn't leave the page while there is somewhere to go. A view of the set counts once, whichever card is open. Cards deleted meanwhile are passed over, and while a window is open nothing moves.
+Whatever opens a card or view in a new way must end in `places.note()`; `openCard`, `showRules`, `openOverview` and `closeOverview` do.
+
 ## Menus
 
 - **File** (`fileMenu`) has everything that makes, opens, saves, shares and exports: new card or set, start from a real card, open files,
@@ -188,6 +194,7 @@ How many of each card there are, and what is on the back.
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Ctrl+K | quick search: cards, commands, real cards |
 | Ctrl+G | all cards of the set, and back |
+| Alt+← / →, side buttons of the mouse | [back and forward](#back-and-forward) between cards and views |
 | Ctrl+Shift+C, Ctrl+Shift+E | copy the image, export |
 | Ctrl+P | print |
 | Ctrl+S, Ctrl+Shift+S, Ctrl+O | save the set to its file, to a new file, open a set or card file |
@@ -218,7 +225,7 @@ in the properties pane. The place and size are kept separately for portrait and 
   middles of other parts, with a guide line. Alt turns it off.
 - **Paragraphs, large values and lines** have a size (or length) in % of the automatic one.
 - **Art**: click it, then drag to move and turn the wheel to zoom. It always fills its window, so this is
-  also how it is cropped.
+  also how it is cropped. While it is selected, a line above the card says so (`placeArtHint`).
 - **Shape**: automatic by the types, or forced. A landscape whose types have no landscape frame gets a
   *Frame* choice.
 - **Own set icons**: *Custom icon → Add an icon…* takes any image, SVG included (its size is written out first, as browsers disagree about drawings with only a `viewBox`). Margins are trimmed, and
@@ -399,6 +406,7 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/app/inspector.ts` | What the properties pane shows, as data |
 | `src/app/controls.ts` | Draws those controls and updates them in place |
 | `src/app/overview.ts` | The views of the set: which is on show, and the pictures, selection and dragging of the cards |
+| `src/app/places.ts` | [Back and forward](#back-and-forward); tested |
 | `src/app/views.ts` | The strip above the middle that switches between the views |
 | `src/app/rulespage.ts`, `src/editor/rules.ts` | The Rules view; what typing does to a card's rules |
 | `src/app/setlist.ts` | The windows *Your sets* and *Recently deleted* |

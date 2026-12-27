@@ -21,6 +21,8 @@ anything. What else sharing may become is in [accounts-and-sharing.md](accounts-
 `share.html`, served as `/share#<id>`. The part after `#` isn't sent when the page is requested, and the page sends it to the server in the header `x-share`, so it stays out of logs of addresses. Search engines are told to leave the page out.
 
 - Portraits first, then landscapes: on a phone two portraits to a row and one landscape. An open card takes the whole width, with its rules below it; on a wide window they are beside it.
+- **Linked cards**: below a card in the list stands what it is linked with, "Split pile with …", "Traveller line with …", "Heirloom: …", "Ally: …", and a line leads to the next card if that is one of them. An open card shows them as small
+  pictures under its rules, to go to with a click. The words come from the cards' types and links (`relations` in `src/library/partners.ts`), as a link itself doesn't say what it is for.
 - Swiping, buttons and the arrow keys go to the next card; the browser's back button and Esc close it. Pinching zooms, and then a swipe moves the picture.
 - It draws the cards itself with the editor's code (`src/render/`), one at a time and only near what is in view. It loads none of the editor's own code, but the fonts (4.4 MB, then kept for a week), frames and symbols.
 - Nothing on it reports a set (decided). The owner of the site can turn all links off on `/admin`, or suspend an account.

@@ -81,8 +81,11 @@ export function copiesInGame(doc: EditorDoc, partners = 1, counts: Counts = {}):
   return share(standard);
 }
 
+/** What the links of a card say about it. */
+export type Linked = Pick<CardRecord, "id" | "doc" | "link" | "reverse">;
+
 /** Whether these linked cards are Liaisons with the same Ally, or Omens with the same Prophecy: each has a pile of its own. */
-const apart = (group: readonly CardRecord[]): boolean => [["Ally", "Liaison"], ["Prophecy", "Omen"]].some(([land, kind]) =>
+export const apart = (group: readonly Linked[]): boolean => [["Ally", "Liaison"], ["Prophecy", "Omen"]].some(([land, kind]) =>
   group.some((x) => cardTypes(x.doc).includes(land!)) && group.filter((x) => cardTypes(x.doc).includes(kind!) && !group.some((y) => y.reverse === x.id)).length > 1);
 
 /** The copies of a card by its type and the cards it is linked with: the later cards of a Traveller line come in
@@ -104,12 +107,14 @@ export function usualCopies(c: CardRecord, all: readonly CardRecord[], counts?: 
 /** Types of cards that are not in a Kingdom pile. */
 const NOT_KINGDOM = ["Heirloom", "Shelter", "Reward", "Prize", "Loot", "Spirit", "Zombie", "Ruins", "Curse"];
 
+/** Whether a card is in a Kingdom pile by its own look; later Travellers are, as they lead to the first of their line. */
+export const inKingdom = (doc: EditorDoc): boolean => shapeOf(doc) === "portrait" && !cardTypes(doc).some((t) => NOT_KINGDOM.includes(t)) && (!notInSupply(doc) || cardTypes(doc).includes("Traveller"));
+
 /** The Kingdom piles that these cards are from, each by its first card: a split pile or a Traveller line is one pile.
  *  That card is on the pile's randomizer. */
 export function kingdomPiles(cards: readonly CardRecord[], all: readonly CardRecord[]): CardRecord[] {
   const backs = new Set(all.map((x) => x.reverse));
-  const inPile = (x: CardRecord) => !backs.has(x.id) && shapeOf(x.doc) === "portrait" && !cardTypes(x.doc).some((t) => NOT_KINGDOM.includes(t))
-    && (!notInSupply(x.doc) || cardTypes(x.doc).includes("Traveller")); // those lead to the first of their line
+  const inPile = (x: CardRecord) => !backs.has(x.id) && inKingdom(x.doc);
   return [...new Set(cards.filter(inPile).map((c) => (c.link && !apart(all.filter((x) => x.link === c.link)) && all.find((x) => x.link === c.link && inPile(x))) || c))];
 }
 

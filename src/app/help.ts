@@ -27,6 +27,7 @@ const KEYS: [string, string][] = [
   ["Esc", "stop editing"],
   ["Ctrl+K", "search cards and commands"],
   ["Ctrl+G", "all cards of the set, and back"],
+  ["Alt+← and →, mouse side buttons", "back and forward between cards and views"],
   ["Ctrl+Shift+C, Ctrl+Shift+E", "copy the image, export"],
   ["Ctrl+P", "print"],
   ["Ctrl+S, Ctrl+O", "save the set to a file, open a set or card file"],
