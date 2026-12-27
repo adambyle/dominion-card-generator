@@ -213,8 +213,6 @@ Test deployments must use a separate database and bucket, never the real ones: p
 
 ## To check first
 
-- Whether Google accepts a `pages.dev` address for its login. The address is on the public list of shared domains, which
-  speaks for it, but only trying it settles it. If not: a domain of its own for the login, or no Google.
 - That a login and a save stay under 10 ms of processor time on the real free plan.
 - Which plan the Cloudflare account has, and how much of the daily limits the other apps use.
 

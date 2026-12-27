@@ -9,8 +9,8 @@ How the server works is in [server.md](server.md), the statistics are in [teleme
 |---|---|---|
 | [A](#a-database-and-pictures) | Database and place for pictures | **Done** |
 | [B](#b-usage-statistics) | Usage statistics | Counting is on; the weekly task is left |
-| [C](#c-accounts) | Accounts | **Done**; Google login can be added |
-| [E](#e-email) | Email addresses for forgotten passwords | To do |
+| [C](#c-accounts) | Accounts | **Done**; Google login starts with the next deploy |
+| [E](#e-email) | Email addresses for forgotten passwords | Set up; starts with the next deploy, then the check in step 6 |
 | [D](#d-moving-to-the-paid-plan) | More room, paid by use | When a free limit gets close |
 
 **It starts on the free plan** (decided). Moving up is part D: a purchase and one variable, no code and no moving of data.
@@ -72,8 +72,8 @@ Always **Production**, never Preview: preview addresses are public, and would wr
 Needs part A.
 
 1. (Done) Turnstile, the check against bots: dashboard → **Turnstile** → **Add widget**, for the hostname `dominion-generator.pages.dev`, mode *Managed*. Save the site key as the variable `TURNSTILE_KEY` and the secret key as the secret `TURNSTILE_SECRET`. Without them nobody can sign up.
-2. Google (optional, can come later): Google Cloud console → an OAuth client of the kind *Web application*, with the redirect address `https://dominion-generator.pages.dev/api/google/back`. Save its id as the variable `GOOGLE_ID` and its secret as
-   the secret `GOOGLE_SECRET`. Whether Google accepts a `pages.dev` address isn't known yet.
+2. (Done, waiting for a deploy) Google: Google Cloud console → an OAuth client of the kind *Web application*, with the redirect address `https://dominion-generator.pages.dev/api/google/back`. Save its id as the variable `GOOGLE_ID` and its secret as
+   the secret `GOOGLE_SECRET`. Google accepts this `pages.dev` address (checked 2026-12-27).
 3. (Done) **This opens accounts.** Make a long random text with the command of B4, **keep a copy in the password manager**, and save it as the secret `SECRET`. It must never change: without it nobody can log in with a password again.
 4. (Done) Deploy. "Log in" appears at the top right. Sign up at once as `adambyle`, before anyone else can take the name.
 5. (Done) Make yourself the admin, once you are logged in as `adambyle` (the command goes by the name, whoever has it):
@@ -131,7 +131,7 @@ Never delete the database, the bucket or `SECRET` to turn something off.
 
 Needs part C. Without it the app shows nothing about email. `adambyle.net` is at Cloudflare and receives email there (Email Routing); sending from a subdomain leaves that alone.
 
-1. [resend.com](https://resend.com): make an account, on the free plan (100 emails a day, 3,000 a month).
+1. (Done, like steps 2 to 5) [resend.com](https://resend.com): make an account, on the free plan (100 emails a day, 3,000 a month).
 2. Resend → **Domains** → **Add Domain** → `mail.adambyle.net`. Leave click and open tracking off: it would rewrite the links.
 3. Add the DNS records that Resend shows to the zone `adambyle.net` in Cloudflare, by its automatic setup or by hand, as *DNS only*. They all belong to names under `mail`; the existing `MX` and `TXT` records of `adambyle.net` itself stay as they are. Wait until Resend says *Verified*.
 4. Resend → **API Keys** → **Create API Key**, permission *Sending access*, only for this domain.
