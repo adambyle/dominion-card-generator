@@ -9,7 +9,7 @@ import { agentOf } from "./agents";
 import { Fail, me, type Context, type Raw } from "./http";
 import { seeCards, SEE } from "./drawing";
 import { aboutSet, addCards, deleteCards, EDIT_LIMITS, editCards, editSet, listVersions, moveCards, open, restoreVersion, type Agent } from "./edit";
-import { checkCards, findRealCards, FOUND, lookUpRules, readSkill } from "./knowledge";
+import { checkCards, findRealCards, FOUND, lookUpRules, readSkill, RULED } from "./knowledge";
 import { answerMcp, type Tool } from "./rpc";
 
 const HOUR = 3_600_000;
@@ -50,7 +50,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "look_up_rules", title: "Look up the rules", annotations: { title: "Look up the rules", ...READS },
-    description: "The rules of Dominion in full: turns, setup, costs, every type and mechanic with its official rules, tricky interactions and rulings (such as the stop moving rule), errata. Use it before you answer a question about rules or design a card with an unusual interaction, rather than your memory. Without anything it lists the pages.",
+    description: "The rules of Dominion in full: turns, setup, costs, every type and mechanic with its official rules, tricky interactions (such as the stop moving rule), errata, and with words also the rulings on single cards. Use it before you answer a question about rules or design a card with an unusual interaction, rather than your memory. Without anything it lists the pages.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       words: { ...TEXTS, description: 'Places with all of these, e.g. ["throne room", "duration"]' }, pages: { ...TEXTS, description: "Whole pages by their names, e.g. Stop moving rule; with words, only these are searched" },
     } },
@@ -61,6 +61,7 @@ const TOOLS: Tool[] = [
     inputSchema: { type: "object", additionalProperties: false, properties: {
       names: { ...TEXTS, description: "Exact names" }, words: { ...TEXTS, description: 'Each of these is in the name or text, e.g. ["trash", "from your hand", "+$2"]' }, types: { ...TEXTS, description: "The card has all of these, e.g. Action, Attack, Event" },
       sets: { ...TEXTS, description: "Names of expansions, e.g. Seaside" }, cost: { type: "integer", description: "Exact cost in coins" },
+      rulings: { type: "boolean", description: `Also the official questions and answers about each card, and other rulings; then up to ${RULED} cards are told` },
     } },
   },
   {

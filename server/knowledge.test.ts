@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { newDoc } from "../src/editor/model";
 import { readText } from "../src/library/cardtext";
-import { FOUND, PAGE, RULE_PAGES, RULES_FOUND, SECTIONS } from "./knowledge";
+import { CARD_RULINGS, FOUND, PAGE, RULED, RULE_PAGES, RULES_FOUND, SECTIONS } from "./knowledge";
 import { testAgent, testServer, testUser } from "./testing";
 
 const names = (r: Record<string, any>) => r.cards.map((c: { title: string }) => c.title);
@@ -103,6 +103,24 @@ describe("the rules", () => {
     expect(both.rules.some((r: Record<string, string>) => /stays? in play/.test(r.text!))).toBe(true);
     expect((await claude("look_up_rules", { words: ["blockchain"] })).found).toBe(0);
     expect((await claude("look_up_rules", { pages: ["Chess"] })).failed).toContain("Stop moving rule");
+  });
+
+  it("have the rulings on single cards", async () => {
+    const { claude } = await agent();
+    const { cards, credit } = await claude("find_real_cards", { names: ["Throne Room", "Way of the Mouse"], rulings: true });
+    expect(cards[0].rulings).toContain("you do not play one Action card four times");
+    expect(cards[1].rulings).toContain("Official FAQ");
+    expect(credit).toMatch(/NonCommercial-ShareAlike/);
+    expect((await claude("find_real_cards", { names: ["Throne Room"] })).cards[0]).not.toHaveProperty("rulings");
+    expect((await claude("find_real_cards", { types: ["Attack"], rulings: true })).cards).toHaveLength(RULED);
+    const found = await claude("look_up_rules", { words: ["throne room a throne room"] });
+    expect(found.rules.map((r: Record<string, string>) => r.where)).toContain("Rulings on Throne Room");
+    const names = new Set((JSON.parse(readFileSync("assets/cards.json", "utf8")) as { cards: { name: string }[] }).cards.map((c) => c.name.toLowerCase().replace(/’/g, "'")));
+    expect(CARD_RULINGS.size).toBeGreaterThan(770);
+    for (const [name, text] of CARD_RULINGS) {
+      expect(names.has(name), name).toBe(true);
+      expect(text, name).not.toMatch(/https?:|dominionstrategy\.com|<\/?[a-z]+>|\{\{/);
+    }
   });
 
   it("fit in answers, and link nowhere", () => {

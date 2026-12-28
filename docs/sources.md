@@ -31,7 +31,10 @@ Attribution-NonCommercial-ShareAlike, so its authors and that license are named 
 ## The rules pages
 
 `server/skill/rules.txt` has 118 pages of the wiki as of 27 December 2026, on the same terms and under the same license as the guide above: its category of rules with the errata of all years, and the pages of types and mechanics that the rules name. Left out: strategy, trivia, translations, galleries, rules that no longer hold, and lists of cards, which
-`find_real_cards` answers. No word of the rest was changed. The pages of single cards, with their official questions and answers, aren't in it.
+`find_real_cards` answers. No word of the rest was changed. 
+
+`server/skill/rulings.txt` has the FAQ sections of the pages of single cards, taken the same day on the same terms: the official answers and other clarifications, without those that no longer hold, and only for the cards in `assets/cards.json`. In bulk, the wiki's API gives the source of 50 pages at once (`action=query&prop=revisions`) and renders many sections at once
+(`action=parse`); its Cargo tables have card data, but no rulings.
 
 ## Scans: the Dominion Strategy Wiki
 

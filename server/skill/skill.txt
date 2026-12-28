@@ -136,7 +136,9 @@ The app lays cards out by itself as real ones are: sizes, spacing, line breaks, 
 
 look_up_rules has the rules pages of the Dominion Strategy Wiki: turns and phases, setup, piles, costs, each type and mechanic with its official rules, the interactions, and the errata of all years. Look for words, or read whole pages by name. Card names within them that find_real_cards doesn't have are from first editions, and "Lose track rule" is the old form of "Stop moving rule".
 
-What is particular to one card may not be there. Then reason from the rules and from the text of the card, and say that you did.
+Each real card has its official questions and answers too: find_real_cards with "rulings": true, for up to 10 cards at once, and look_up_rules finds words in them. When you design a card, read the rulings on the real cards that are most like it: they show what players will ask, and good answers belong in the "rules" of the user's card. Arcana's cards have none yet.
+
+If neither answers a question, reason from the rules and from the text of the card, and say that you did.
 
 ## The Fan Card Creation Guide
 

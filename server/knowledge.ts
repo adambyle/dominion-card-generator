@@ -12,10 +12,13 @@ import { EDIT_LIMITS, open } from "./edit";
 import { Fail, type Context, type Raw } from "./http";
 import { looked } from "./looked";
 import GUIDE from "./skill/guide.txt";
+import RULINGS from "./skill/rulings.txt";
 import RULES from "./skill/rules.txt";
 import SKILL from "./skill/skill.txt";
 
 export const FOUND = 40;
+/** Cards with their rulings in one answer. */
+export const RULED = 10;
 /** Characters of the guide or the rules in one answer: agents take only so much at once. */
 export const PAGE = 60_000;
 
@@ -42,6 +45,12 @@ function wordsOf(rec: Real): string {
   return w;
 }
 
+/** The official questions and answers about real cards, and what is known about them besides, by the names of the cards. */
+export const CARD_RULINGS: ReadonlyMap<string, string> = new Map(RULINGS.split(/^(?=## )/m).slice(1).map((part) => {
+  const end = part.indexOf("\n");
+  return [flat(part.slice(3, end).trim()), part.slice(end + 1).trim()];
+}));
+
 export async function findRealCards(args: Raw): Promise<unknown> {
   const names = strings(args.names), has = strings(args.words, 10), types = strings(args.types, 10), sets = strings(args.sets, 30);
   const cost = typeof args.cost === "number" ? args.cost : undefined;
@@ -52,7 +61,9 @@ export async function findRealCards(args: Raw): Promise<unknown> {
     (!names.length || names.includes(flat(r.name))) && has.every((w) => wordsOf(r).includes(w)) && types.every((t) => r.types.some((x) => flat(x) === t))
     && (!sets.length || sets.includes(r.set) || sets.includes(flat(REAL.sets[r.set] ?? ""))) && (cost === undefined || (r.cost?.coin === cost && !r.cost.potion && !r.cost.debt)));
   const missing = names.filter((n) => !REAL.cards.some((r) => flat(r.name) === n));
-  return { found: found.length, cards: await Promise.all(found.slice(0, FOUND).map(told)), ...(found.length > FOUND ? { note: `Only the first ${FOUND}. Look for something narrower.` } : {}), ...(missing.length ? { missing } : {}) };
+  const most = args.rulings === true ? RULED : FOUND, shown = found.slice(0, most), cards = await Promise.all(shown.map(told));
+  if (args.rulings === true) shown.forEach((r, i) => (cards[i]!.rulings = CARD_RULINGS.get(flat(r.name)) ?? "None are known."));
+  return { found: found.length, cards, ...(args.rulings === true ? { credit: RULES_CREDIT } : {}), ...(found.length > most ? { note: `Only the first ${most}. Look for something narrower.` } : {}), ...(missing.length ? { missing } : {}) };
 }
 
 export async function checkCards(c: Context, args: Raw): Promise<unknown> {
@@ -110,7 +121,7 @@ export function readSkill(args: Raw): unknown {
 
 /** The rules by their pages. */
 export const RULE_PAGES: ReadonlyMap<string, string> = new Map(RULES.split(/^(?=## )/m).slice(1).map((part) => [/^## (.*)/.exec(part)![1]!.trim(), part.trim()]));
-const RULES_CREDIT = "Rules pages of the Dominion Strategy Wiki, by its authors, December 2026, with official rules by Donald X. Vaccarino and Rio Grande Games. License: Creative Commons Attribution-NonCommercial-ShareAlike.";
+const RULES_CREDIT = "Rules and rulings from the Dominion Strategy Wiki, by its authors, December 2026, with official rules by Donald X. Vaccarino and Rio Grande Games. License: Creative Commons Attribution-NonCommercial-ShareAlike.";
 /** Characters of what a search finds. */
 export const RULES_FOUND = 20_000;
 
@@ -125,6 +136,12 @@ const PARTS = [...RULE_PAGES].flatMap(([page, text]) => {
   });
 }).filter((p) => p.body);
 
+const RULED_CARDS: typeof PARTS = REAL.cards.flatMap((r) => {
+  const body = CARD_RULINGS.get(flat(r.name));
+  // some cards have a page among the rules, with the same text
+  return body && !RULE_PAGES.has(r.name) ? [{ page: r.name, where: `Rulings on ${r.name}`, title: flat(r.name), body, flat: flat(body) }] : [];
+});
+
 /** Pages of the rules, or the places that have all of the words: first where the heading has them, then where they are said most densely. */
 export function lookUpRules(args: Raw): unknown {
   const pages = strings(args.pages, 20), words = strings(args.words, 10);
@@ -138,13 +155,14 @@ export function lookUpRules(args: Raw): unknown {
     }
   }
   const score = (p: (typeof PARTS)[number]) => words.reduce((n, w) => n + (p.title.includes(w) ? 100 : 0) + (1000 * (p.flat.split(w).length - 1)) / (p.flat.length + 500), 0);
-  const found = PARTS.filter((p) => (!pages.length || pages.includes(flat(p.page))) && words.every((w) => p.title.includes(w) || p.flat.includes(w))).map((p) => ({ p, n: score(p) })).sort((a, b) => b.n - a.n);
-  const out: Raw[] = [];
+  const found = [...PARTS, ...RULED_CARDS].filter((p) => (!pages.length || pages.includes(flat(p.page))) && words.every((w) => p.title.includes(w) || p.flat.includes(w))).map((p) => ({ p, n: score(p) })).sort((a, b) => b.n - a.n);
+  const out: Raw[] = [], told = new Set<string>();
   let size = 0;
   for (const { p } of found) {
     if (out.length && size + p.body.length > RULES_FOUND) continue;
     out.push({ where: p.where, text: p.body });
+    told.add(p.page);
     size += p.body.length;
   }
-  return { credit: RULES_CREDIT, found: found.length, rules: out, ...(out.length < found.length ? { note: "Not all of it: look for more words, or read the pages.", alsoOn: [...new Set(found.map(({ p }) => p.page))].filter((t) => !out.some((o) => (o.where as string).split(" › ")[0] === t)).slice(0, 30) } : {}) };
+  return { credit: RULES_CREDIT, found: found.length, rules: out, ...(out.length < found.length ? { note: "Not all of it: look for more words, or read the pages, or cards with their rulings (find_real_cards).", alsoOn: [...new Set(found.map(({ p }) => p.page))].filter((t) => !told.has(t)).slice(0, 30) } : {}) };
 }
