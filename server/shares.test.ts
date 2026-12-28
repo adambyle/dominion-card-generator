@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { newDoc, ownIconKey } from "../src/editor/model";
 import { readShared } from "../src/share/load";
@@ -6,6 +7,7 @@ import { copyShared } from "../src/share/copy";
 import { memoryStore } from "../src/library/db";
 import { Library } from "../src/library/library";
 import { DAY, prepareTables } from "./db";
+import { sharePage } from "./preview";
 import { SHARING } from "./shares";
 import { BEFORE_GRANTS, keyOf, testAgent, testServer, testUser, type TestServer } from "./testing";
 
@@ -49,6 +51,32 @@ describe("sharing by link", () => {
     expect((await visit(s, id)).cards.map((c) => c.id)).toEqual(["b"]);
   });
 
+  it("names the set in what chats show of its link", async () => {
+    const s = testServer(), ada = await testUser(s, "Ada"), page = readFileSync("share.html", "utf8");
+    await testUser(s, "Bob", "2.2.2.2");
+    await save(ada, "one", { a: card("A"), b: card("B") }, { name: `Cats & "Dogs" <b> $& $1` });
+    await save(ada, "two", { a: card("A") });
+    const get = async (id: string) => (await sharePage(s.env, id, async () => new Response(page, { headers: { etag: "x" } }))).text();
+    const id = await link(ada, "one"), html = await get(id);
+    expect(html).toContain('<meta property="og:title" content="Cats &amp; &quot;Dogs&quot; &lt;b&gt; $&amp; $1" />');
+    expect(html).toContain('<meta property="og:description" content="2 custom Dominion cards, shared by Ada" />');
+    expect(html.length).toBeGreaterThan(page.length - 100);
+    expect(await get(await link(ada, "two"))).toContain('content="1 custom Dominion card, shared by Ada"');
+    // a person's link tells nothing, nor does one that doesn't work
+    await ada.call("POST", "sets/one/people", { who: "bob" });
+    const own = (s.db.sql.prepare("SELECT id FROM grants").get() as { id: string }).id;
+    for (const other of [own, "0".repeat(32), "", "x' OR 1"]) expect(await get(other)).toBe(page);
+    s.db.sql.exec("UPDATE settings SET value = 0 WHERE key = 'shares'");
+    expect(await get(id)).toBe(page);
+    s.db.sql.exec("UPDATE settings SET value = 1 WHERE key = 'shares'");
+    s.db.sql.exec("UPDATE users SET status = 'suspended' WHERE name = 'Ada'");
+    expect(await get(id)).toBe(page);
+    s.db.sql.exec("UPDATE users SET status = 'active'");
+    expect(await get(id)).not.toBe(page);
+    await ada.call("DELETE", "sets/one/link");
+    expect(await get(id)).toBe(page);
+  });
+
   it("is made by an agent that has the set, to look at only unless more is said", async () => {
     const s = testServer(), ada = await testUser(s, "Ada"), claude = testAgent(s, "Ada"), ask = (set: string, more = {}) => claude("share_link", { set, ...more });
     await testUser(s, "Bob", "2.2.2.2");
@@ -59,8 +87,8 @@ describe("sharing by link", () => {
     expect(await ask("one", { copy: true })).toMatchObject({ link: null });
     for (const wrong of [{ make: "yes" }, { make: true, copy: 1 }]) expect(await ask("one", wrong)).toHaveProperty("failed");
     expect((await now("one")).link).toBe(null);
-    const r = await ask("one", { make: true }), id = r.link.split("#")[1];
-    expect(r).toEqual({ link: `https://cards.test/share#${id}`, made: true, viewers: { copy: false, export: false } });
+    const r = await ask("one", { make: true }), id = r.link.split("/share/")[1];
+    expect(r).toEqual({ link: `https://cards.test/share/${id}`, made: true, viewers: { copy: false, export: false } });
     expect(await now("one")).toEqual({ link: id, copy: false, save: false });
     expect((await visit(s, id)).cards).toHaveLength(1);
     // it stays, and so does what viewers may do; without a yes it is only told
@@ -68,7 +96,7 @@ describe("sharing by link", () => {
     expect(await ask("one")).toEqual({ ...r, made: false });
     expect(await now("one")).toEqual({ link: id, copy: false, save: false });
     const own = await link(ada, "two");
-    expect(await ask("two", { make: true })).toMatchObject({ link: `https://cards.test/share#${own}`, made: false, viewers: { copy: true, export: false } });
+    expect(await ask("two", { make: true })).toMatchObject({ link: `https://cards.test/share/${own}`, made: false, viewers: { copy: true, export: false } });
     // shared with somebody already: the same for all
     await ada.call("POST", "sets/three/people", { who: "bob" });
     expect((await ask("three", { make: true })).failed).toContain('"copy": true, "export": false');

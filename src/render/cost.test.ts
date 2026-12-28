@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { drawValueRow, PORTRAIT_COST, type ValuePiece } from "./cost";
+import type { Sym } from "../text/markup";
+import { drawSymbol } from "../text/paint";
 
 /** A context that only measures. */
 const ctx = new Proxy({} as Record<string, unknown>, {
@@ -27,5 +29,36 @@ describe("value rows", () => {
     expect(d).toEqual(b);
     const [e] = row([coin], false, 282), [f] = row([{ ...coin, dx: 10 }], false, 282);
     expect(f!.x0 - e!.x0).toBeCloseTo(20); // a larger row moves it further
+  });
+});
+
+describe("shadows of symbols", () => {
+  /** The offset of the shadow under each picture drawn, on a canvas of twice the size. */
+  const cast = (draw: (c: CanvasRenderingContext2D) => void): number[] => {
+    const seen: number[] = [], stack: Record<string, unknown>[] = [];
+    let now: Record<string, unknown> = { shadowOffsetY: 0 };
+    draw(new Proxy({}, {
+      get: (_, k: string) => k === "getTransform" ? () => ({ a: 2, b: 0, c: 0, d: 2 }) : k === "drawImage" ? () => seen.push(now.shadowOffsetY as number)
+        : k === "save" ? () => stack.push({ ...now }) : k === "restore" ? () => (now = stack.pop()!) : k in now ? now[k] : (ctx as unknown as Record<string, unknown>)[k],
+      set: (_, k: string, v) => ((now[k] = v), true),
+    }) as CanvasRenderingContext2D);
+    return seen;
+  };
+  it("are under coins, debt, VP and own symbols, and grow with them and the canvas", () => {
+    const all = { ...images, "own:a": picture };
+    const at = (sym: Sym, h: number, shadow = true) => cast((c) => drawSymbol(c, all, sym, "", 0, 0, h, h, 0, shadow))[0]!;
+    expect(at("coin", 100)).toBeCloseTo(8.2);
+    expect(at("coin", 200)).toBeCloseTo(16.4);
+    expect(at("own:a", 100)).toBe(at("coin", 100));
+    expect([at("debt", 100), at("vp", 100)].every((y) => y > 0)).toBe(true);
+    expect([at("potion", 100), at("sun", 100), at("book", 100), at("coin", 100, false)]).toEqual([0, 0, 0, 0]);
+  });
+  it("are under the symbols of a cost, and not left on for what follows", () => {
+    const [a, b, c] = cast((g) => {
+      drawValueRow(g, [coin, { sym: "potion", value: "" }], PORTRAIT_COST, images);
+      g.drawImage(picture, 0, 0);
+    });
+    expect(a).toBeGreaterThan(0);
+    expect([b, c]).toEqual([0, 0]);
   });
 });

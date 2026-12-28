@@ -7,7 +7,7 @@ import { sameType, type CardRecord, type Counts, type SetRecord } from "../libra
 import { COUNTS } from "../library/sheet";
 import { statsOf } from "../library/stats";
 import { choice, type Control, type Section } from "./controls";
-import { LEVEL_HINT } from "./inspector";
+import { LEVEL_HINT, LEVEL_OPTIONS } from "./inspector";
 import type { Tab } from "./overview";
 
 export interface SetPaneActions {
@@ -85,7 +85,7 @@ function styleSections(set: SetRecord, cards: readonly CardRecord[], icons: [str
   ];
   const defaults: Control[] = [
     {
-      id: "set.level", type: "segments", label: "Cost symbols", title: LEVEL_HINT, value: d.level ? "level" : "print", options: [["print", "As printed"], ["level", "Level"]],
+      id: "set.level", type: "segments", label: "Cost symbols", title: LEVEL_HINT, value: d.level === false ? "print" : "level", options: LEVEL_OPTIONS,
       set: (v) => change({ level: v === "level" }),
     },
     credit("creditLeft", "Illustration", "Illustration: …"),

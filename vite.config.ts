@@ -21,6 +21,11 @@ function devData(): Plugin {
   return {
     name: "dcg-dev-data",
     configureServer(server) {
+      // the page of a shared set, as functions/share/ gives it, but without the set's name
+      server.middlewares.use((req, _res, next) => {
+        if (/^\/share\/\w+$/.test(req.url ?? "")) req.url = "/share.html";
+        next();
+      });
       server.middlewares.use("/dev/cards.json", (_req, res) => {
         const f = resolve(RANDOMIZER, "src/data/cards.json");
         res.setHeader("content-type", "application/json");
@@ -110,7 +115,7 @@ const NOT_FOUND = `<!doctype html>
 `;
 
 /** Only these addresses run the server (functions/), and count toward its daily requests. */
-const ROUTES = JSON.stringify({ version: 1, include: ["/api/*", "/mcp", "/.well-known/*"], exclude: [] });
+const ROUTES = JSON.stringify({ version: 1, include: ["/api/*", "/mcp", "/.well-known/*", "/share/*"], exclude: [] });
 
 /** For search engines: everything may be read, and these are the pages. The host serves about.html as /about. */
 const SITE = "https://dominion-generator.pages.dev";

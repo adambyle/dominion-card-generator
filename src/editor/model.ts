@@ -96,7 +96,7 @@ export interface EditorDoc {
   plate?: LandscapeType;
   /** Sizes and places set by hand, for each shape. */
   layout?: Partial<Record<Shape, PartLayout>>;
-  /** Several symbols of a cost or corner value stand level; otherwise as printed, a debt a little higher. */
+  /** False: several symbols of a cost or corner value stand as printed, a debt a little higher. Absent = level (`isLevel`). */
   level?: boolean;
   /** The corners stay empty although the text has a value (see cornerNodes). */
   noCorners?: boolean;
@@ -631,6 +631,9 @@ export function colorOverrides(doc: EditorDoc, types: string[], { looks, types: 
 }
 
 /** The renderers' input (portrait and landscape share it). */
+/** Several symbols of a value stand level, unless the user wants them as printed or a real printing is copied. */
+export const isLevel = (doc: Pick<EditorDoc, "level" | "printing">): boolean => doc.level ?? !doc.printing;
+
 export function toCardDoc(doc: EditorDoc, style: SetStyle = PLAIN): CardDoc & LandscapeDoc {
   const types = cardTypes(doc);
   return {
@@ -644,7 +647,7 @@ export function toCardDoc(doc: EditorDoc, style: SetStyle = PLAIN): CardDoc & La
       left: valuePieces(cornerNodes(doc, "cornerLeft")).filter((p) => p.sym !== "vp"),
       right: valuePieces(cornerNodes(doc, "cornerRight")).filter((p) => p.sym !== "vp"),
     },
-    level: doc.level,
+    level: isLevel(doc),
     blocks: doc.elements.map(toBlock),
     creditLeft: plain(doc.creditLeft),
     credit: plain(doc.creditRight),

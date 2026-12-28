@@ -51,7 +51,7 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `title`, `types`, `illustration`, `copyright` | Text; types are separated by " - " |
 | `cost` | Symbols, or a number for coins |
 | `corners` | The Treasure values by hand: one text for both, or `{ left, right }`; `false` = none |
-| `levelSymbols` | Several symbols of a cost stand level |
+| `levelSymbols` | `false`: several symbols of a cost stand as printed, a debt a little higher than the coin. Without it, or `true`, they stand level |
 | `text` | A list of paragraphs, large values and dividing lines (`---`). One with settings is `{ text, above, below, size, small }`; `small` keeps lone symbols from being large |
 | `rules` | Rules about the card, not printed on it: a list of lines, or one text with line breaks. A line that starts with `- ` is a bullet (`\- ` isn't). Markup as in `text` |
 | `scroll` | Text of the Heirloom or Study banner; `{ text, show }` when chosen by hand: `heirloom`, `study`, `none` |

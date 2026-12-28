@@ -64,6 +64,15 @@ Heights beside 82.4 px text:
 | VP shield | 86.5, its number in bold text before it | | 240, number 252 px |
 | Book | 83, 100 wide | | 0.8 of a coin |
 
+**Shadow.** Coins, debt and VP cast a soft black shadow to the lower right, in texts and costs alike; the Potion, the Sun and the Book have none. It grows with the symbol, so it is measured in shares of its height
+(`SHADOWS` in [paint.ts](../src/text/paint.ts)), fitted to stacks of scans divided by the card behind them:
+
+| Symbol | Right | Down | Blur (standard deviation) | Darkness |
+|---|---|---|---|---|
+| Coin, and the user's own symbols | 0.016 | 0.041 | 0.018 | 0.55 |
+| Debt | 0.02 | 0.043 | 0.021 | 0.6 |
+| VP shield | 0.039 | 0.063 | 0.065 | 1 |
+
 Numbers sit a hair (1.4 % of the height) above the symbol's middle. `{sun:+}` prints as "+1 ☀".
 
 ## Costs

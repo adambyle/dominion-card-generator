@@ -20,6 +20,7 @@ import { PrintPage, StylePage, type PileRow, type StylePart } from "./app/setpag
 import { inspectSet } from "./app/setpane";
 import { showSets, showTrash, trashName, type SharedWithMe } from "./app/setlist";
 import { showShare, type Allowed, type LinkSharing } from "./app/share";
+import { Panes, type Pane } from "./app/panes";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
 import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, pickSymbol, rulesEditMenu, rulesInsertMenu, type MenuActions } from "./app/menus";
@@ -29,7 +30,7 @@ import { helpMenu, showExportGuide, showHelp, showPrintGuide } from "./app/help"
 import { askOldFile, getPictures, showLost, type Lost } from "./app/oldcards";
 import { Overview, THUMB, type Tab } from "./app/overview";
 import { CloudPage, type PictureRow } from "./app/cloudpage";
-import { Views, type View } from "./app/views";
+import { Views, VIEWS, type View } from "./app/views";
 import { h, showPage, askChoice, askList, askText, icon, dismissMenu, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
 import { loadPrefs, preferencesMenu } from "./app/preferences";
 import { START_ROOM, StartWindow, wasStarted } from "./app/start";
@@ -380,8 +381,8 @@ async function goOnWithout(setId: string, ids?: readonly string[]): Promise<bool
   return !lack.length || !!(await askChoice("Go on without all pictures?", `${picturesAre(lack.length)} in this browser. ${lack.length === 1 ? "Its place stays" : "Their places stay"} empty. The Cloud view of the set says how to get them here.`, [{ label: "Go on", value: "yes", primary: true }]));
 }
 
-/** The address of a shared set. */
-const sharedAt = (link: string) => `${new URL(import.meta.env.DEV ? "share.html" : "share", location.href)}#${link}`;
+/** The address of a shared set. The server sees the id of a set's link, to name the set in chats, but not that of a single person's. */
+const sharedAt = (link: string) => (link.startsWith("p") ? `${new URL(import.meta.env.DEV ? "share.html" : "share", location.href)}#${link}` : `${new URL(`share/${link}`, location.href)}`);
 /** The link to a set and the people it is shared with, for the Share window. */
 function linkOf(id: string): LinkSharing {
   const path = `sets/${encodeURIComponent(id)}/link`;
@@ -1216,6 +1217,8 @@ function quickSearch(): void {
     cmd("export-guide", "Export guide", showExportGuide, undefined, "help formats files json git"),
     cmd("print-guide", "Printing guide", showPrintGuide, undefined, "help paper sleeves printing service"),
     cmd("panes", "Show or hide the panes", togglePanes, "Ctrl+\\"),
+    cmd("cards-pane", "Show or hide the cards pane", () => panes.toggle("left"), undefined, "left side list versions history collapse"),
+    cmd("properties-pane", "Show or hide the properties pane", () => panes.toggle("right"), undefined, "right side settings collapse"),
     ...lib.sets.filter((s) => s.id !== cur).map((s): Entry => ({ id: "open-set", label: s.name, detail: "Open this set", group: "Sets", on: () => run(openFirst(s.id)) })),
     ...lib.sets.filter((s) => s.id !== cur).flatMap((s) => lib.cardsOf(s.id).map((c): Entry => ({ ...cardEntry(c.id), detail: `in ${s.name}`, group: "Cards of other sets" }))),
   ], realEntries("Start from a real card"));
@@ -1459,7 +1462,7 @@ function openStyle(part: StylePart): void {
     await showTab("style");
     await new Promise(requestAnimationFrame); // refresh fills it in the next frame
     if (part !== "icon") return stylePage.goTo(part);
-    document.body.classList.remove("no-panes");
+    panes.set("right", true);
     $("inspector").querySelector("select")?.focus();
   })());
 }
@@ -2378,22 +2381,48 @@ function showPeople(setId: string): void {
 const shownIds = (): string[] => (overview.isOpen ? overview.ids : [openId]);
 const exportShown = () => exportAs(shownIds());
 
-function togglePanes(): void {
-  const off = document.body.classList.toggle("no-panes");
-  localStorage.setItem(PREF_PANES, off ? "off" : "on");
+/** Windows with room for one pane at a time. */
+const narrow = matchMedia("(max-width: 899px)");
+const panes = new Panes(localStorage.getItem(PREF_PANES), narrow.matches, (s) => localStorage.setItem(PREF_PANES, s), showPanes);
+narrow.addEventListener("change", () => panes.resized(narrow.matches));
+const togglePanes = () => panes.toggleAll();
+const PANE_NAMES: Record<Pane, string> = { left: "cards", right: "properties" };
+function showPanes(): void {
+  for (const p of ["left", "right"] as const) {
+    const on = panes.shows(p), b = $(`pane-${p}`), title = `${on ? "Hide" : "Show"} the ${PANE_NAMES[p]} pane`;
+    document.body.classList.toggle(`no-${p}`, !on);
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.setAttribute("aria-expanded", String(on));
+  }
 }
 
 const artInput = $<HTMLInputElement>("art");
 const pickArt = () => artInput.click();
 
-function zoomMenu(at: HTMLElement): void {
-  openMenu(at, "zoom", [
+/** `off`: there is no card to zoom. */
+function zoomItems(off = false): MenuItem[] {
+  return ([
     { id: "zoom-fit", label: "Fit", hint: "Ctrl+0", checked: viewport.zoom === "fit", on: () => viewport.set("fit") },
     ...[0.5, 1, 2].map((z): MenuItem => ({ id: "zoom-to", label: `${z * 100}%`, hint: z === 1 ? "Ctrl+1" : undefined, checked: viewport.zoom === z, on: () => viewport.set(z) })),
     "line",
     { id: "zoom-in", label: "Zoom in", hint: "Ctrl+=", on: () => viewport.step(1) },
     { id: "zoom-out", label: "Zoom out", hint: "Ctrl+-", on: () => viewport.step(-1) },
-  ]);
+  ] satisfies MenuItem[]).map((it) => (typeof it === "object" ? { ...it, disabled: off } : it));
+}
+
+/** What the window shows: the views, the panes, and how large the card is. */
+function viewMenu(): MenuItem[] {
+  const all = overview.isOpen, now: View = all ? overview.tab : rulesOpen ? "rules" : "card", grid = all ? "card" : "cards";
+  return [
+    ...VIEWS.filter(([v]) => v !== "cloud" || cloudOn()).map(([v, label]): MenuItem => ({ id: v === "card" || v === "cards" ? "switch-view" : `view-${v}`, label, hint: v === grid ? "Ctrl+G" : undefined, checked: v === now, on: () => showView(v) })),
+    "line",
+    { id: "cards-pane", label: "Cards pane", checked: panes.shows("left"), on: () => panes.toggle("left") },
+    { id: "properties-pane", label: "Properties pane", checked: panes.shows("right") && now !== "rules", disabled: now === "rules", on: () => panes.toggle("right") },
+    { id: "panes", label: panes.any ? "Hide panes" : "Show panes", hint: "Ctrl+\\", on: togglePanes },
+    "line",
+    ...zoomItems(all),
+  ];
 }
 
 /** Undo steps of the color while one is adjusted, of the set's rules while they are written, else of the card. */
@@ -2570,8 +2599,7 @@ function recheck(): void {
 async function init(): Promise<void> {
   startCounting("app");
   loadPrefs();
-  // a narrow window has no room for them beside the card, unless the user wants them
-  if ((localStorage.getItem(PREF_PANES) ?? (innerWidth < 900 ? "off" : "on")) === "off") document.body.classList.add("no-panes");
+  showPanes();
   const [assets, symbols, missing, overlays, icons] = await Promise.all([loadPlates(), loadSymbols(), loadFonts(), loadOverlays(), loadIcons((key) => {
     const id = ownIconId(key);
     return id ? artFor(id) : undefined;
@@ -2665,12 +2693,16 @@ async function init(): Promise<void> {
     command(does, "button", "button");
     on();
   });
-  for (const [id, name, on] of [["undo", "undo", undo], ["redo", "redo", redo], ["find", "search", quickSearch], ["panes", "panes", togglePanes]] as const) {
+  for (const [id, name, on] of [["undo", "undo", undo], ["redo", "redo", redo], ["find", "search", quickSearch]] as const) {
     $(id).append(icon(name));
     click(id, name, on);
     if (id === "undo" || id === "redo") $(id).addEventListener("pointerdown", (e) => rules.undoing && e.preventDefault()); // the set's rules keep the keyboard, and so their undo
   }
-  menuBar([[$("menu-file"), "file", fileMenuNow], [$("menu-edit"), "edit", editMenuNow], [$("menu-insert"), "insert", () => (rules.active ? rulesInsertMenu(rules, menuActions()) : insertMenu(editor, menuActions(), !overview.isOpen))], [$("menu-card"), "card", () => cardItems(shownIds(), true)], [$("menu-set"), "set", () => setItems(setOf())], [$("menu-preferences"), "preferences", () => preferencesMenu(recheck)], [$("menu-help"), "help", () => helpMenu(quickSearch, showStart)]]);
+  for (const [p, does] of [["left", "cards-pane"], ["right", "properties-pane"]] as const) {
+    $(`pane-${p}`).append(icon(`pane-${p}`));
+    click(`pane-${p}`, does, () => panes.toggle(p));
+  }
+  menuBar([[$("menu-file"), "file", fileMenuNow], [$("menu-edit"), "edit", editMenuNow], [$("menu-view"), "view", viewMenu], [$("menu-insert"), "insert", () => (rules.active ? rulesInsertMenu(rules, menuActions()) : insertMenu(editor, menuActions(), !overview.isOpen))], [$("menu-card"), "card", () => cardItems(shownIds(), true)], [$("menu-set"), "set", () => setItems(setOf())], [$("menu-preferences"), "preferences", () => preferencesMenu(recheck)], [$("menu-help"), "help", () => helpMenu(quickSearch, showStart)]]);
   // beside the card
   stage.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;
@@ -2679,7 +2711,7 @@ async function init(): Promise<void> {
     openMenu({ x: e.clientX, y: e.clientY }, "part", cardPartMenu(editor, menuActions()));
   });
   $("zoom").append(icon("down"));
-  $("zoom").addEventListener("click", () => zoomMenu($("zoom")));
+  $("zoom").addEventListener("click", () => openMenu($("zoom"), "zoom", zoomItems()));
   $("account").addEventListener("click", showAccountNow);
   click("disclosure", "disclosure", showDisclosure);
   click("support", "support", () => run(showSupport(cloud.api)));

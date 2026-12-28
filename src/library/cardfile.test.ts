@@ -74,7 +74,7 @@ describe("card files", () => {
       ...newDoc(), title: chars("Devil's *Pact* {x}"), types: chars("Treasure - Learning"),
       cost: [{ t: "s", s: "coin", v: "8*", auto: true }, { t: "s", s: "debt", v: "4", dx: 12.5, dy: -3 }, { t: "s", s: "potion", v: "" }],
       cornerLeft: [{ t: "s", s: "coin", v: "×2" }], cornerRight: [{ t: "s", s: "coin", v: "?" }], cornersApart: true,
-      creditLeft: chars("Illustration: Åsa “Ö”"), creditRight: chars("© 2026"), heirloom: chars("Study: Bargaining"), scroll: false, arrow: true, level: true,
+      creditLeft: chars("Illustration: Åsa “Ö”"), creditRight: chars("© 2026"), heirloom: chars("Study: Bargaining"), scroll: false, arrow: true, level: false,
       icon: ownIconKey(seal), art: { id: art, zoom: 1.5, x: 0.25 }, shape: "portrait", plate: "event",
       elements: [
         { ...newElement("para", styled), mt: 12, mb: -4.5, k: 1.2 }, { ...newElement("rule"), k: 0.5 }, newElement("para", chars("> not a list")), newElement("para", chars("---")),

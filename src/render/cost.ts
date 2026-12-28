@@ -10,7 +10,6 @@
 // A right-aligned row (the top-right corner) ends on the anchor instead of starting there.
 // The user can have the pieces of a row level instead, and move each one by itself.
 
-import { drawScaled } from "./scale";
 import { OWN_NUMBER } from "../text/layout";
 import { isOwnSym, type OwnSym } from "../text/markup";
 import { drawNumber, drawSymbol, inkOn, ownSymbol, type SymbolImages, type SymbolSizes } from "../text/paint";
@@ -143,25 +142,25 @@ export function drawValueRow(
   for (const { p, cx, cy, w, h } of placed) {
     const box: PieceBox = { piece: p, x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2, dx: (p.dx ?? 0) * k, dy: (p.dy ?? 0) * k };
     if (isOwnSym(p.sym)) {
-      drawSymbol(ctx, images, p.sym, "", cx, cy, w, h, 0);
+      drawSymbol(ctx, images, p.sym, "", cx, cy, w, h, 0, true);
       if (p.value) {
         ctx.fillStyle = images[p.sym] ? inkOn(images[p.sym]!) : "#000";
         box.number = drawNumber(ctx, p.value, a.numberSize * OWN_NUMBER * (h / (1.02 * a.d)), cx, cy);
       }
     } else if (p.sym === "coin") {
-      drawScaled(ctx, images.coin, cx - w / 2, cy - h / 2, w, h);
+      drawSymbol(ctx, images, "coin", "", cx, cy, w, h, 0, true);
       if (p.value) box.number = drawCoinNumber(ctx, p.value, cx, cy - 1.5 * k, a.numberSize);
     } else if (p.sym === "debt") {
-      drawSymbol(ctx, images, "debt", "", cx, cy, w, h, 0);
+      drawSymbol(ctx, images, "debt", "", cx, cy, w, h, 0, true);
       if (p.value) {
         ctx.fillStyle = "#fff";
         box.number = drawNumber(ctx, p.value, a.numberSize, cx - 1.5 * k, cy - 2 * k);
       }
     } else if (p.sym === "potion") {
-      drawSymbol(ctx, images, "potion", "", cx, cy, w, h, 0);
+      drawSymbol(ctx, images, "potion", "", cx, cy, w, h, 0, true);
     } else {
       const sw = h * (358 / 400);
-      drawSymbol(ctx, images, "vp", "", cx + w / 2 - sw / 2, cy, sw, h, 0);
+      drawSymbol(ctx, images, "vp", "", cx + w / 2 - sw / 2, cy, sw, h, 0, true);
       if (p.value) {
         ctx.font = vpFont(a);
         ctx.fillStyle = "#000";

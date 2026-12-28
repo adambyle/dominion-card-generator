@@ -50,7 +50,7 @@ Counted during the visit, each with how often:
 |---|---|
 | `view` | `card`, `rules`, `cards`, `style`, `print`, `cloud`; the seconds in each while the window is in front |
 | `edit` | Which part: `title`, `types`, `cost`, `text`, `corner`, `credits`, `art`, `rules`… Once for each time the part is entered and changed on the card itself, never per key. What is changed in a pane is a `setting` |
-| `command` | Every item of every menu, by a fixed name: `new-card`, `start-from-real`, `duplicate-card`, `move-card`, `delete-card`, `sort-set`, `check-set`…, with the menu it was in: `file`, `edit`, `insert`, `card`, `set`, `help`, the right-click menus of a part, a card and a set, the strip beside the card; or `pane`, `key`, `button`, `search` |
+| `command` | Every item of every menu, by a fixed name: `new-card`, `start-from-real`, `duplicate-card`, `move-card`, `delete-card`, `sort-set`, `check-set`…, with the menu it was in: `file`, `edit`, `view`, `insert`, `card`, `set`, `help`, the right-click menus of a part, a card and a set, the strip beside the card; or `pane`, `key`, `button`, `search` |
 | `by` | How a command was started: `menu`, `right-click`, `key`, `button`, `search` |
 | `menu` | Each menu that was opened, also when nothing was chosen in it |
 | `share` | `open`; `copy-gallery` with the tiling (`2x4`); `copy-card`; `make-link`, `copy-link`, `end-link`; `copy-set`, by a viewer; `add-person`, `add-editor`, `remove-person`; `give-agents`, `take-back`, `copy-address`, for the user's agents; `to-export` |

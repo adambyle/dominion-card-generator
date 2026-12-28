@@ -74,7 +74,7 @@ export async function linkForAgent(c: Context, id: string, args: Raw): Promise<u
   if (!(await isOn(c, "shares"))) throw new Fail(503, "closed", "Links don't work right now.");
   const copy = args.copy === true, save = args.export === true, may = (r: { copy: number; export: number }) => ({ copy: !!r.copy, export: !!r.export });
   const answer = (r: ShareRow, made: boolean) => ({
-    link: `${c.url.origin}/share#${r.id}`, made, viewers: may(r),
+    link: `${c.url.origin}/share/${r.id}`, made, viewers: may(r),
     ...(!made && ((copy && !r.copy) || (save && !r.export)) ? { note: "The set had this link already, and what its viewers may do wasn't changed. The user can do that in the Share window." } : {}),
   });
   const there = await rowOf(c, u.id, id);
@@ -176,7 +176,7 @@ export async function hideShared(c: Context, id: string): Promise<Response> {
 
 // --- for whoever has the link --------------------------------------------------------------------------
 
-/** The link comes in a header, so that it isn't in any log of addresses. */
+/** The link comes in a header, so that each person's stays out of logs of addresses. The link of a set is in the address of its page (preview.ts). */
 async function linkOf(c: Context): Promise<{ link: string; table: Table }> {
   const link = c.request.headers.get("x-share") ?? "";
   if (!LINK.test(link)) throw ended();

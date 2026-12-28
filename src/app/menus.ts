@@ -3,7 +3,7 @@
 
 import { ASSET_BASE } from "../assets/paths";
 import type { Editor } from "../editor/editor";
-import { bigParts, cornerNodes, hasArrow, isCorner, isTimes, isValueField, scrollOf, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
+import { bigParts, cornerNodes, hasArrow, isCorner, isLevel, isTimes, isValueField, scrollOf, setPieceMove, setTextBox, setTweak, shapeOf, tweakOf, type FieldId } from "../editor/model";
 import { SYMBOLS, symbolHint, symbolTitle } from "../editor/symbols";
 import { isOwnSym, type Sym } from "../text/markup";
 import type { Command } from "../usage/catalog";
@@ -283,7 +283,7 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
       ...(typing ? [{ id: "move-or-resize" as const, label: "Move or resize", on: () => editor.selectPart(part) }] : []),
       ...(row && doc[row].length > 1 && first >= 0 ? [{ id: "move-symbols" as const, label: "Move symbols one by one", on: () => editor.selectPiece(row, first) }] : []),
       ...(isCorner(part) ? [{ id: "multiplier" as const, label: "Multiplier ×", hint: "type x2", checked: isTimes(cornerNodes(doc, part)), on: () => multiply(editor, part, !isTimes(cornerNodes(doc, part))) }] : []),
-      ...(row && doc[row].filter((n) => n.t === "s").length > 1 ? [{ id: "level-symbols" as const, label: "Level symbols", checked: !!doc.level, on: () => setLevel(editor, !doc.level) }] : []),
+      ...(row && doc[row].filter((n) => n.t === "s").length > 1 ? [{ id: "level-symbols" as const, label: "Level symbols", checked: isLevel(doc), on: () => setLevel(editor, !isLevel(doc)) }] : []),
       ...resize,
       reset,
       ...(part === "types" ? ["line", { id: "view-style", label: "Colors of types…", on: () => act.openStyle("types") }] satisfies MenuItem[] : []),

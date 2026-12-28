@@ -17,7 +17,9 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Middle**: the card, and in Rules its text on the right half. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
   button (or Space while not typing) drags the view.
 - **Right**: properties of the selected part, then of the whole card.
-- In a window under 900 px wide the panes start hidden.
+- The two panes are shown and hidden one by one (the buttons in the top bar, or the View menu) or together (Ctrl+\\); `src/app/panes.ts`. The browser keeps the choice.
+- **Narrow windows**: under 900 px there is room for one pane at a time, and both start hidden, without changing the choice for wide windows. The top bar leaves out what its menus have too: *Copy image* under 1000 px, the name under 900, undo, redo, *Export…* and the save state (but for warnings)
+  under 760, where Rules also takes the whole width. Under 600 a pane lies over the card. Menus and views that don't fit can be scrolled sideways.
 - Drag the edges of the panes, or the line above Versions, to resize them; double-click for the usual size.
 - **Getting started**: a small window left of the card with the basics of typing. Everyone sees it, also those who used
   the editor before it existed, until they close it (`localStorage` `dcg.started`); *Help → Getting started* brings it back. The card moves over, and shrinks if it must, so that it isn't covered (`Viewport.aside`). In Rules, where there is no room for it, it is hidden.
@@ -25,7 +27,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
   Dominion, the use of AI, and where to report bugs. The views of the set cover them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
   room.
-- **Top**: the File, Edit, Insert, Card, Set, Preferences and Help menus, undo, redo, name and save state, quick search, show or hide the panes, Copy image, [Share](#sharing-pictures), and [Export](#files).
+- **Top**: the File, Edit, View, Insert, Card, Set, Preferences and Help menus, undo, redo, name and save state, quick search, show or hide each pane, Copy image, [Share](#sharing-pictures), and [Export](#files).
 
 ### Keeping it simple
 
@@ -133,7 +135,7 @@ What the cards of a set share (`src/app/setpage.ts`). Everything here changes al
   parts loses the white around it, but not inside. A symbol taken off the list stays on the cards that have it.
 - **Set icons**: the ones added, to rename or remove. A removed one stays on its cards.
 - The properties pane has the **set icon**: new cards get it, and cards that had the previous one change with it. **New cards start with** (`SetRecord.defaults`) is whether cost
-  symbols stand level, an illustration credit and a copyright line. They are copied into a card when it is made; cards that exist change only with *Use on all cards*, one undo step on each.
+  symbols stand level or as printed, an illustration credit and a copyright line. They are copied into a card when it is made; cards that exist change only with *Use on all cards*, one undo step on each.
 
 ### Print
 
@@ -214,8 +216,8 @@ in the properties pane. The place and size are kept separately for portrait and 
 - **Move**: drag the thin edge of a line's outline, or press it to select the line and drag anywhere inside.
   The set icon is dragged directly. The text box is selected just outside its left or right edge, or with
   *Adjust text box*. Clicking a selected line puts the caret in it.
-- **Symbols of a cost or corner value**: *Heights* in the properties pane puts them level instead of as printed (debt a
-  little higher; `EditorDoc.level`). Each can also be moved by itself: with numbers, or on the card after *Move on the card*
+- **Symbols of a cost or corner value**: they stand level, or *As printed* (debt a little higher) with *Heights* in the properties pane
+  (`EditorDoc.level`, `isLevel`). Copies of real printings (`printing`) follow the print. Each can also be moved by itself: with numbers, or on the card after *Move on the card*
   or a right-click → *Move symbols one by one*. Then every symbol can be dragged or moved with the arrows; Esc goes back to the
   whole row. The move is kept on the symbol (`SymNode.dx`, `dy`), at the size of a portrait cost, for both shapes.
 - **Resize**: corners change the size, side handles the width that longer text shrinks to. The text box
@@ -410,6 +412,7 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/editor/prefs.ts`, `src/app/preferences.ts` | What the user turned off; the Preferences menu |
 | `src/editor/shortcuts.ts` | What typing "Overpay" or the type Shadow adds; pure, tested |
 | `src/library/` | `library.ts` sets, cards, links, versions, art, folders, what was deleted; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` single files; `cardfile.ts`, `cardtext.ts` editable files; `oldcards.ts` cards of shardofhonor's generator; `clean.ts` checks documents from outside; tested |
+| `src/app/panes.ts` | Which panes are shown |
 | `src/app/splitter.ts` | Resizing the panes |
 | `src/app/inspector.ts` | What the properties pane shows, as data |
 | `src/app/controls.ts` | Draws those controls and updates them in place |

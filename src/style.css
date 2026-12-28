@@ -41,7 +41,7 @@
 * { box-sizing: border-box; }
 body {
   display: grid;
-  grid-template: 44px 40px minmax(0, 1fr) / var(--left, 256px) minmax(0, 1fr) var(--right, 296px);
+  grid-template: 44px 40px minmax(0, 1fr) / var(--left-now, var(--left, 256px)) minmax(0, 1fr) var(--right-now, var(--right, 296px));
   grid-template-areas: "top top top" "side views props" "side stage props";
   height: 100vh;
   margin: 0;
@@ -49,8 +49,9 @@ body {
   background: var(--panel);
   color: var(--text);
 }
-body.no-panes { grid-template-columns: 0 minmax(0, 1fr) 0; }
-body.no-panes :is(#sidebar, #inspector, .splitter) { display: none; }
+body.no-left { --left-now: 0px; }
+body.no-right { --right-now: 0px; }
+body.no-left :is(#sidebar, #split-left), body.no-right :is(#inspector, #split-right) { display: none; }
 /* pane edges: a thin line with a wider area to grab */
 .splitter { position: relative; z-index: 4; flex: none; background: none; touch-action: none; }
 .splitter::after { content: ""; position: absolute; inset: 0; transition: background var(--fade); }
@@ -119,7 +120,8 @@ input[type="range"]::-moz-range-thumb { width: 8px; height: 16px; border: 0; bor
 #menus { display: flex; }
 #menus button { border-color: transparent; background: none; }
 #menus button:is(:hover, [aria-expanded="true"]) { background: var(--hover); }
-#topbar p { display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; margin: 0 8px; white-space: nowrap; }
+#topbar > * { flex: none; white-space: nowrap; }
+#topbar p { display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; margin: 0 8px; white-space: nowrap; }
 #topbar strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
 #saved { color: var(--muted); font-size: 12px; }
 #together { display: flex; flex: none; align-items: center; gap: 8px; margin-right: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -301,7 +303,7 @@ input[type="range"]::-moz-range-thumb { width: 8px; height: 16px; border: 0; bor
 #loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }
 
 /* --- the rules about it, on the right half; the properties make room --- */
-body.rules { --right: 0px !important; --rules: clamp(300px, 52%, 820px); }
+body.rules { --right-now: 0px; --rules: clamp(300px, 52%, 820px); }
 body.rules :is(#inspector, #split-right) { display: none; }
 body.rules #stage { margin-right: var(--rules); }
 #rules { grid-area: stage; z-index: 1; display: flex; flex-direction: column; justify-self: end; width: var(--rules); min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
@@ -516,7 +518,7 @@ dialog h2 { margin-bottom: 12px; font-size: 15px; }
 dialog p { margin: 0; }
 dialog input[type="text"] { width: 100%; }
 dialog .buttons { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 8px; margin-top: 18px; }
-.toast { position: fixed; z-index: 30; bottom: 20px; left: 50%; display: flex; align-items: center; gap: 12px; max-width: 480px; padding: 8px 12px 8px 16px; translate: -50% 0; background: #2b2d31; color: #f2f2f3; box-shadow: var(--float); }
+.toast { position: fixed; z-index: 30; bottom: 20px; left: 50%; display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 8px 12px 8px 16px; translate: -50% 0; background: #2b2d31; color: #f2f2f3; box-shadow: var(--float); }
 .toast button { background: rgba(255, 255, 255, 0.14); color: inherit; white-space: nowrap; }
 .toast button:hover { background: rgba(255, 255, 255, 0.24); }
 .toast .icon-button { margin: 0 -6px 0 -4px; background: none; }
@@ -678,8 +680,29 @@ body.rules #start { display: none; } /* there is no room beside the card */
 .about a { color: var(--own); overflow-wrap: anywhere; }
 
 @media (max-width: 1100px) { #together > :first-child { display: none; } }
-/* phones: the app is for desktops, but the card and its buttons are there to see */
+/* what the top bar has no room for is in its menus */
+@media (max-width: 1000px) { #copy { display: none; } }
+@media (max-width: 899px) { #name { display: none; } } /* one pane at a time from here on (panes.ts) */
+@media (max-width: 760px) {
+  #undo, #redo, #export, #topbar p:not(:has(.warn)) { display: none; }
+  #topbar { gap: 2px; padding: 0 6px; }
+  #menus { flex: 1 1 0; overflow-x: auto; scrollbar-width: none; }
+  #menus button { flex: none; padding: 0 8px; }
+  #views { overflow-x: auto; scrollbar-width: none; }
+  #views > * { flex: none; }
+  #views .tools { flex: 1 0 auto; }
+  /* the rules instead of the card */
+  body.rules { --rules: 100%; }
+  body.rules #zoom { display: none; }
+}
+/* phones: the app is for desktops, but everything can be reached */
 @media (max-width: 600px) {
-  #topbar p, #zoom, #menu-file, #menu-edit, #menu-insert, #menu-card, #menu-set, #menu-preferences { display: none; }
-  #find { margin-left: auto; }
+  #find { display: none; }
+  /* the pane lies over the card */
+  body { --left-now: 0px !important; --right-now: 0px !important; }
+  #split-left, #split-right { display: none; }
+  #sidebar, #inspector { grid-area: stage; z-index: 6; max-width: calc(100vw - 48px); background: var(--panel); box-shadow: var(--float); }
+  #sidebar { justify-self: start; width: var(--left, 256px); }
+  #inspector { justify-self: end; width: var(--right, 296px); }
+  .tabs button { padding: 0 9px; }
 }

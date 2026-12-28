@@ -11,6 +11,11 @@ describe("toCardDoc", () => {
     expect(toCardDoc({ ...doc, printing: "seaside" }).printing).toBe("seaside");
   });
 
+  it("has the symbols of a cost level, but for real printings and where the user wants them as printed", () => {
+    const doc = newDoc();
+    expect([doc, { ...doc, level: true }, { ...doc, level: false }, { ...doc, printing: "empires" }].map((d) => toCardDoc(d).level)).toEqual([true, true, false, false]);
+  });
+
   describe("Treasure corners", () => {
     const card = (text: string, types = "Treasure"): EditorDoc => ({ ...newDoc(), types: chars(types), elements: elementsFromMarkup(text) });
     const shown = (d: EditorDoc) => [toCardDoc(d).corners!.left, toCardDoc(d).corners!.right].map((l) => l!.map((p) => `${p.sym}:${p.value}`).join(" "));

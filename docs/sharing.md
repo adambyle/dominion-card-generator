@@ -41,7 +41,18 @@ A set in the cloud can have one link: whoever has it sees all cards and their ru
 
 ## The page
 
-`share.html`, served as `/share#<id>`. The part after `#` isn't sent when the page is requested, and the page sends it to the server in the header `x-share`, so it stays out of logs of addresses. Search engines are told to leave the page out.
+`share.html`. Search engines are told to leave it out. Its address:
+
+| | |
+|---|---|
+| `/share/<id>` | The link of a set. The server (`sharePage` in `server/preview.ts`) puts the set's name, its number of cards and the owner's username into the page's `og:` lines, which chats show as a preview |
+| `/share#p<id>` | The link of [one person](#with-people). The part after `#` isn't sent when the page is requested, so the id stays out of logs of addresses and the preview is the general one in `share.html`. It would show the name to whoever sees the link, who can't open it |
+| `/share#<id>` | The link of a set as it was made until 2026-12-28. It works as before, with the general preview; the Share window gives the new address |
+
+- **The id of a set's link is in addresses**, so it can get into logs and the histories of browsers. That is the price of the name in the preview. The page tells browsers not to pass its address on (`no-referrer`), and its requests carry the id in the header `x-share`.
+- **Chats keep a preview** as long as they like: a new name, or the end of the link, may not show there.
+- A link that has ended, is turned off, or belongs to a suspended account gives the general preview, and the page says what is wrong. So does any fault of the database.
+- The dev server shows the page at `/share/<id>` too, but without the name. To see that, serve the built app ([agents.md](agents.md#trying-it)).
 
 - The rules of the whole set, if it has any, are above the cards and can be folded away.
 - Portraits first, then landscapes: on a phone two portraits to a row and one landscape. An open card takes the whole width, with its rules below it; on a wide window they are beside it.
@@ -70,7 +81,7 @@ A set in the cloud can have one link: whoever has it sees all cards and their ru
 
 **Limits.** 50 people for a set, of whom 10 may edit, and 50 tries a day to add somebody, as each tells whether a username exists. 10 emails a day from one user, 5 to one, 25 in all (`LIMITS`).
 
-Everybody's saving needs the same 100,000 requests a day, so pictures come by six and the browser keeps them for a week. Opening a set of 30 cards with art costs about 6 requests, and one written row. Each opening counts
+Everybody's saving needs the same 100,000 requests a day, so pictures come by six and the browser keeps them for a week. Opening a set of 30 cards with art costs about 7 requests, one of them for the page with its name, which previews in chats cost too, and one written row. Each opening counts
 as 1 and a fifth of the number of cards; at 20,000 a day (`SHARING`) the link rests until midnight UTC. That is some 2,800 openings for 30 cards, or 950 for 100. Each person's link has a limit of its own. It counts openings, so it doesn't stop somebody who sends requests by hand.
 
 ## Code
@@ -80,6 +91,8 @@ as 1 and a fifth of the number of cards; at 20,000 a day (`SHARING`) the link re
 | `server/sets.ts` | `placeOf`: whose set a request is about, and whether the user may edit it |
 | `src/cloud/sync.ts` | Keeps the sets of others in step too: `via` is the grant, `by` the owner |
 | `server/shares.ts` | What the routes do, limits. The table is in `server/db.ts` |
+| `server/preview.ts`, `functions/share/[id].ts` | The set's name in the page, for previews |
+| `src/share/address.ts` | The id of the link in the address |
 | `src/share/load.ts` | Getting a shared set and its pictures |
 | `src/share/draw.ts` | Drawing its cards |
 | `src/share/copy.ts` | Copying it into the viewer's library |

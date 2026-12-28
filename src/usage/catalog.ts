@@ -21,12 +21,12 @@ const COMMANDS = [
   "back-shadow", "back-dominion", "back-set", "back-own", "back-self", "back-card", "show-sides", "choose-set-back", "remove-set-back",
   "adjust-color", "keep-color", "cancel-color", "delete-color", "use-defaults",
   // the window
-  "zoom-fit", "zoom-to", "zoom-in", "zoom-out", "panes", "switch-view", "view-rules", "view-style", "view-print", "view-cloud", "search", "all-preferences-on",
+  "zoom-fit", "zoom-to", "zoom-in", "zoom-out", "panes", "cards-pane", "properties-pane", "switch-view", "view-rules", "view-style", "view-print", "view-cloud", "search", "all-preferences-on",
   "getting-started", "how-to", "export-guide", "print-guide", "report-problem", "disclosure", "support",
 ] as const;
 
 /** The menus, by where they open. */
-const MENUS = ["file", "edit", "insert", "card", "set", "preferences", "help", "part", "beside-cards", "sets", "folder", "links", "back", "version", "zoom"] as const;
+const MENUS = ["file", "edit", "view", "insert", "card", "set", "preferences", "help", "part", "beside-cards", "sets", "folder", "links", "back", "version", "zoom"] as const;
 
 const SETTINGS = [
   "shape", "frame", "corners", "icon", "scroll", "arrow", "copies", "body-size", "bonus-size", "line-spacing", "line-size", "line-align", "large", "space-above", "space-below",

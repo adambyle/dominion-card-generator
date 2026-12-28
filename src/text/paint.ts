@@ -150,7 +150,18 @@ export const NUMERAL: Record<"coin" | "debt", { dx: number; dy: number }> = {
   debt: { dx: 0, dy: -0.008 },
 };
 
-/** A symbol image with its number (black on coins, white on debt). */
+/** The shadow a symbol casts on the card, as shares of its height (`blur`: the standard deviation) and how dark it is. */
+export interface SymbolShadow { x: number; y: number; blur: number; ink: number }
+/** Fitted to stacked scans (docs/card-formatting.md): the same shares at every size. Potion, Sun and Book are printed without one. */
+const SHADOWS: Partial<Record<Sym, SymbolShadow>> = {
+  coin: { x: 0.016, y: 0.041, blur: 0.018, ink: 0.55 },
+  debt: { x: 0.02, y: 0.043, blur: 0.021, ink: 0.6 },
+  vp: { x: 0.039, y: 0.063, blur: 0.065, ink: 1 },
+};
+/** The user's own symbols are drawn like coins, so they have a coin's. */
+export const shadowOf = (sym: Sym): SymbolShadow | undefined => (isOwnSym(sym) ? SHADOWS.coin : SHADOWS[sym]);
+
+/** A symbol image with its number (black on coins, white on debt). `shadow`: as on a card, not for a picture of the symbol alone. */
 export function drawSymbol(
   ctx: CanvasRenderingContext2D,
   images: SymbolImages,
@@ -161,10 +172,22 @@ export function drawSymbol(
   w: number,
   h: number,
   numberSize: number,
+  shadow = false,
 ): void {
-  const image = images[sym] as Picture | undefined;
-  if (image) drawScaled(ctx, image, cx - w / 2, cy - h / 2, w, h);
-  else {
+  const image = images[sym] as Picture | undefined, cast = shadow ? shadowOf(sym) : undefined;
+  if (image) {
+    ctx.save();
+    if (cast) {
+      // canvas shadows are in pixels of the canvas, whatever its scale
+      const m = ctx.getTransform(), k = h * Math.hypot(m.c, m.d);
+      ctx.shadowColor = `rgba(0, 0, 0, ${cast.ink})`;
+      ctx.shadowOffsetX = cast.x * k;
+      ctx.shadowOffsetY = cast.y * k;
+      ctx.shadowBlur = 2 * cast.blur * k;
+    }
+    drawScaled(ctx, image, cx - w / 2, cy - h / 2, w, h);
+    ctx.restore();
+  } else {
     // an own symbol whose picture is gone
     ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
     ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
@@ -193,7 +216,7 @@ export function paintText(ctx: CanvasRenderingContext2D, layout: TextLayout, ima
       ctx.fillStyle = color;
       ctx.fillRect(it.x0, it.y - it.thickness / 2, it.x1 - it.x0, it.thickness);
     } else {
-      drawSymbol(ctx, images, it.sym, it.value, it.cx, it.cy, it.w, it.h, it.numberSize);
+      drawSymbol(ctx, images, it.sym, it.value, it.cx, it.cy, it.w, it.h, it.numberSize, true);
     }
   }
   ctx.restore();

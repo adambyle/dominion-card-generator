@@ -2,7 +2,7 @@
 
 import type { Editor } from "../editor/editor";
 import type { PartId } from "../editor/snap";
-import { autoCorners, bigParts, CARD_COLORS, cardTypes, colorsOf, colorTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isTimes, isValueField, mirrorCorner, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, setShadowBack, shadowPlace, shadowText, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SetStyle, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
+import { autoCorners, bigParts, CARD_COLORS, cardTypes, colorsOf, colorTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isLevel, isTimes, isValueField, mirrorCorner, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, setShadowBack, shadowPlace, shadowText, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SetStyle, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
 import { textOf } from "../editor/edit";
 import { resolveColors, type ColorKey, type ColorName } from "../render/colors";
 import { isOwnColor, ownColorKey, type Ink, type OwnColor } from "../render/recolor";
@@ -57,7 +57,8 @@ export interface PaneActions {
 
 /** Menu entry that is an action rather than an icon or color. */
 
-export const LEVEL_HINT = "Real cards print debt a little higher than the coin beside it; Level lines them up";
+export const LEVEL_HINT = "Level lines up the symbols of a cost; real cards print debt a little higher than the coin beside it";
+export const LEVEL_OPTIONS: [value: string, label: string][] = [["level", "Level"], ["print", "As printed"]];
 
 const BANNERS: Record<ScrollKind, string> = { heirloom: "Heirloom banner", study: "Study banner" };
 /** Shows the Heirloom banner, the Study banner or neither; hiding keeps the text for when it comes back. */
@@ -137,7 +138,10 @@ export const alignElement = (editor: Editor, id: number, list: boolean): void =>
 });
 
 export function setLevel(editor: Editor, level: boolean): void {
-  if (level !== !!editor.doc.level) editor.change(level ? "Level symbols" : "Symbols as printed", (d) => (d.level = level));
+  if (level !== isLevel(editor.doc)) editor.change(level ? "Level symbols" : "Symbols as printed", (d) => {
+    delete d.level;
+    if (isLevel(d) !== level) d.level = level;
+  });
 }
 
 const cap = (c: string) => c[0]!.toUpperCase() + c.slice(1);
@@ -359,8 +363,8 @@ function symbolSection(editor: Editor, id: ValueFieldId): Section | null {
   const pieces = (editor.info?.[id]?.pieces ?? []).map((p) => p.piece).filter((p) => p.src !== undefined && doc[id][p.src]?.t === "s");
   if (pieces.length < 2 && !pieces.some((p) => p.dx || p.dy)) return null;
   const controls: Control[] = [{
-    id: "level", type: "segments", label: "Heights", title: LEVEL_HINT, value: doc.level ? "level" : "print", options: [["print", "As printed"], ["level", "Level"]],
-    set: (v) => setLevel(editor, v === "level"),
+    id: "level", type: "segments", label: "Heights", title: LEVEL_HINT, value: isLevel(doc) ? "level" : "print", options: LEVEL_OPTIONS, own: doc.level === false,
+    set: (v) => setLevel(editor, v === "level"), reset: () => setLevel(editor, true),
   }];
   for (const p of pieces) {
     const same = pieces.filter((q) => q.sym === p.sym), src = p.src!, n = doc[id][src] as SymNode;

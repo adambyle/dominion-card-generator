@@ -40,8 +40,8 @@ PNG and the comparison with scans are the same picture.
   lies (`ArtPlacement`: zoom, and which point of the picture is in the middle of the window). Both card
   shapes use it. Without them a card is drawn exactly by the templates.
 - Symbols of the user's own (`own:<picture id>`, `OwnSym` in `markup.ts`) are drawn like coins, at a coin's height times the size the set gives them (`CardDoc.symbolSizes`),
-  with a number in them if they have one, black or white by what is under it. Without its picture a symbol is a grey box.
-- `cost.ts`: rows of coins, debt, Potions and VP, for costs and corner values. As printed, or level (`CardDoc.level`); a piece can
+  with a number in them if they have one, black or white by what is under it. They have a coin's [shadow](card-formatting.md#symbols-in-the-text). Without its picture a symbol is a grey box.
+- `cost.ts`: rows of coins, debt, Potions and VP, for costs and corner values. As printed, or level (`CardDoc.level`, which `toCardDoc` sets unless the user or a real printing says otherwise); a piece can
   have a move of its own (`ValuePiece.dx`, `dy`).
 - `sets.ts`: what differs per set. Only used to reproduce real cards (`CardDoc.printing`).
 - `info.ts`: `RenderInfo` (where each part and each character went, and the size in effect next to the automatic one), and `drawLine` / `lineWidth` for

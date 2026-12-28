@@ -4,9 +4,9 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Dominion Card Generator</title>
-    <meta name="description" content="Make your own Dominion cards that look like the real ones: click a part of the card and type. An unofficial fan project." />
+    <meta name="description" content="A free, unofficial editor for custom Dominion cards." />
     <meta property="og:title" content="Dominion Card Generator" />
-    <meta property="og:description" content="Make your own Dominion cards that look like the real ones: click a part of the card and type." />
+    <meta property="og:description" content="A free, unofficial editor for custom Dominion cards." />
     <meta property="og:url" content="https://dominion-generator.pages.dev/" />
     <link rel="canonical" href="https://dominion-generator.pages.dev/" />
     <meta name="google-site-verification" content="5V7Xql7VZ2xbL3jH5T5JbEGKY8mLPGy9pGXCsE3CQb8" />
@@ -19,6 +19,7 @@
       <nav id="menus" aria-label="Menus">
         <button id="menu-file" type="button">File</button>
         <button id="menu-edit" type="button">Edit</button>
+        <button id="menu-view" type="button">View</button>
         <button id="menu-insert" type="button">Insert</button>
         <button id="menu-card" type="button">Card</button>
         <button id="menu-set" type="button">Set</button>
@@ -30,7 +31,8 @@
       <p><strong id="name"></strong><span id="saved" role="status"></span></p>
       <div id="together" hidden><span>Collaborating live</span><span class="people"></span></div>
       <button id="find" class="icon-button" type="button" title="Quick search (Ctrl+K)" aria-label="Quick search"></button>
-      <button id="panes" class="icon-button" type="button" title="Show or hide the panes (Ctrl+\)" aria-label="Show or hide the panes"></button>
+      <button id="pane-left" class="icon-button" type="button" aria-controls="sidebar"></button>
+      <button id="pane-right" class="icon-button" type="button" aria-controls="inspector"></button>
       <button id="copy" type="button" title="Copy the card as an image (Ctrl+Shift+C)">Copy image</button>
       <button id="share" class="primary" type="button" title="Copy images of the set, to post them" aria-haspopup="dialog">Share…</button>
       <button id="export" type="button" title="Save the card or the whole set as images, SVG, PDF or files (Ctrl+Shift+E)" aria-haspopup="dialog">Export…</button>

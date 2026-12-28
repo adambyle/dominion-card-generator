@@ -32,7 +32,7 @@ const KEYS: [string, string][] = [
   ["Ctrl+P", "print"],
   ["Ctrl+S, Ctrl+O", "save the set to a file, open a set or card file"],
   ["Ctrl+0, Ctrl+1, Ctrl+wheel", "fit, 100%, zoom"],
-  ["Ctrl+\\", "show or hide the panes"],
+  ["Ctrl+\\", "show or hide the panes (View has them one by one)"],
 ];
 const table = (rows: [string, string][]) => h("dl", { className: "keys" }, ...rows.flatMap(([k, what]) => [h("dt", {}, k), h("dd", {}, what)]));
 

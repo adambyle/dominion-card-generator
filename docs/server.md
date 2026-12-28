@@ -49,7 +49,7 @@ and pictures take, the account's use against its limit, and every picture by siz
 | Part | What for |
 |---|---|
 | Cloudflare Pages | The app, `/privacy`, `/share` and `/admin` |
-| Pages Functions (`functions/api/[[path]].ts`, which calls `server/index.ts`) | The server, under `/api/*` of the same address, and what [agents](agents.md) call (`/mcp`, `/.well-known/*`). `_routes.json`, written by `vite.config.ts`, keeps all other files off the request limit |
+| Pages Functions (`functions/api/[[path]].ts`, which calls `server/index.ts`) | The server, under `/api/*` of the same address, and what [agents](agents.md) call (`/mcp`, `/.well-known/*`), and the page of a [shared set](sharing.md#the-page) (`/share/*`). `_routes.json`, written by `vite.config.ts`, keeps all other files off the request limit |
 | D1 (SQLite), binding `DB` | Accounts, sets, cards. Sets and cards are JSON documents, one in each row |
 | Worker `dominion-generator-rooms`, binding `ROOMS` | [Live editing](live.md) of sets that others can edit. Without it they save as all others |
 | R2, binding `PICTURES` | Pictures, under the user's id and the picture's SHA-256 |

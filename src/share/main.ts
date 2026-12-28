@@ -1,5 +1,5 @@
 // The page of a shared set (share.html): all its cards, and one of them large with its rules. It works on phones, and doesn't
-// load the editor. The link is behind the # of the address, which browsers don't send along. The link of a set that is shared with one
+// load the editor. The link is in its address (address.ts). The link of a set that is shared with one
 // person asks for their login.
 
 import { lineElement } from "../app/ruleline";
@@ -12,13 +12,14 @@ import { cardName, Library } from "../library/library";
 import { readRules } from "../library/ruletext";
 import { relations } from "../library/partners";
 import { drawScaled } from "../render/scale";
+import { linkIn } from "./address";
 import { copyShared } from "./copy";
 import { makeArtist, type Artist } from "./draw";
 import { count, startCounting } from "../usage/count";
 import { readShared, type SharedSet } from "./load";
 import { loginForm } from "./login";
 
-const main = document.getElementById("main")!;
+const main = document.getElementById("main")!, link = linkIn(location);
 
 function message(text: string, again?: () => void): void {
   const p = h("p", {}, text);
@@ -251,7 +252,7 @@ function offers(shared: SharedSet, artist: Artist): HTMLElement | null {
     }
   };
   // the editor finds the set by the same id (`openShared` in src/main.ts)
-  const edit = shared.edit ? h("button", { onclick: () => (location.href = `./#edit=${location.hash.slice(1, 34)}`) }, "Edit this set") : null;
+  const edit = shared.edit ? h("button", { onclick: () => (location.href = `./#edit=${link}`) }, "Edit this set") : null;
   const what = [shared.edit ? "edit the set" : "", shared.copy ? "copy the set and change it" : "", shared.export ? "export or print the cards" : ""].filter(Boolean).join(", or to ");
   return h("div", { className: "offers" },
     h("div", { className: "computer" }, edit, shared.copy ? button : null, ...(shared.export ? [save("export", "Export…"), save("print", "Print…")] : []), said),
@@ -260,14 +261,14 @@ function offers(shared: SharedSet, artist: Artist): HTMLElement | null {
 
 /** For a set that is shared with one person. */
 async function logIn(why: string): Promise<void> {
-  const api = makeApi(), link = location.hash.slice(1), about = await api.call<About>("GET", "me").catch(() => null);
+  const api = makeApi(), about = await api.call<About>("GET", "me").catch(() => null);
   main.replaceChildren(loginForm(api, why, about && !about.off && about.google ? () => (location.href = `/api/google/start?share=${link}`) : null, "open this link again", start));
 }
 
 async function start(): Promise<void> {
   message("Loading the cards…");
   try {
-    const shared = await readShared(location.hash.slice(1));
+    const shared = await readShared(link);
     show(shared, await makeArtist(shared));
   } catch (e) {
     if (e instanceof CloudError && e.code === "login") return logIn(e.message);
