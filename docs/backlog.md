@@ -6,3 +6,4 @@ What the user wants done and hasn't been started, in no order. An item goes when
 - Collapse the left and right menus individually.
 - A "View" action menu.
 - Better support for smaller screen widths (even though they're not recommended).
+- Add a drop shadow behind symbols.
