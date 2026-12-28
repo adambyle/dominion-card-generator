@@ -153,7 +153,7 @@ Needs part A. Without both settings below the app shows no Support link. How it 
 
 ## G. Live editing
 
-How it works: [live.md](live.md). Until step 3 is done, sets that others can edit save as all others, and changes arrive after some seconds.
+How it works: [live.md](live.md). Done, and live since 2026-12-27. Without step 3, sets that others can edit save as all others, and changes arrive after some seconds.
 
 1. **Let the deployment publish Workers**: dashboard → **My Profile** → **API Tokens** → the token that GitHub uses (`CLOUDFLARE_API_TOKEN`) → **Edit** → add **Account – Workers Scripts – Edit**. The token itself stays the same. Without it the next deployment stops before the app is published.
 2. Deploy: push to `master`. *Check*: **Workers & Pages** lists `dominion-generator-rooms`.

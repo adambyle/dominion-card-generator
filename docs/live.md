@@ -1,7 +1,7 @@
 # Live editing
 
 A set that somebody else may edit ([sharing.md](sharing.md#people-who-can-edit)) saves through the **live server**, always, also while its owner is alone in it. All other sets save as described in
-[server.md](server.md#syncing) and never use it. Built, but not live yet.
+[server.md](server.md#syncing) and never use it. Live since 2026-12-27.
 
 ## For the user
 
