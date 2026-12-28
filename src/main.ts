@@ -2403,7 +2403,7 @@ function refresh(): void {
     views.cloud(on);
     $("account").hidden = !on;
     $("account").textContent = cloud.user?.name ?? "Log in";
-    $("account").title = cloud.user ? "Your account" : "Log in to keep sets in the cloud";
+    $("account").title = cloud.user ? "Your account" : "Log in for access to cloud features";
     // where the user is, for the others, and where they are
     if (!document.hidden) cloud.here(detached ? null : setId, all ? {} : { card: openId, ...(rulesOpen || tuner ? {} : editor.place) }, document.hasFocus());
     showPeople(setId);

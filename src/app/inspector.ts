@@ -169,7 +169,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   const shape = shapeOf(doc), portrait = shape === "portrait", tall = lies(doc) === "portrait", bare = isPlain(doc);
   const types = cardTypes(doc);
   const card: Control[] = [{
-    id: "shape", type: "select", label: "Shape", title: "Automatic: by the types, so an Event is landscape. Full art is for cards like Gold, Province and Curse", value: doc.shape ?? "auto", own: !!doc.shape,
+    id: "shape", type: "select", label: "Shape", title: "Type of card (portrait, landscape, player mat, etc.)", value: doc.shape ?? "auto", own: !!doc.shape,
     options: [["auto", landscapeType(types) ? "Auto (landscape)" : "Auto (portrait)"], ...SHAPES.map((s): [string, string] => [s, SHAPE_NAMES[s]])],
     set: (v) => editor.change("Shape", (d) => {
       if (v === "auto") delete d.shape;
@@ -195,10 +195,10 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   }));
   if (portrait && !doc.randomizer) {
     card.push({
-      id: "scroll", type: "select", label: "Banner", title: "At the bottom of the text: the yellow banner that names a card's Heirloom, or the purple one that names a Learning card's Study", value: scrollOf(doc) ?? "off", options: [["off", "None"], ["heirloom", "Heirloom (yellow)"], ["study", "Study (purple)"]],
+      id: "scroll", type: "select", label: "Banner", title: "Heirloom or Study banner above the card types", value: scrollOf(doc) ?? "off", options: [["off", "None"], ["heirloom", "Heirloom (yellow)"], ["study", "Study (purple)"]],
       set: (v) => setScroll(editor, v === "off" ? null : (v as ScrollKind)),
     }, {
-      id: "arrow", type: "segments", label: "Traveller arrow", title: "The pale arrow behind the text; by itself on cards with the type Traveller", value: hasArrow(doc) ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
+      id: "arrow", type: "segments", label: "Traveller arrow", title: "Pale background arrow (seen on Traveller types)", value: hasArrow(doc) ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
       set: (v) => showArrow(editor, v === "on"),
     });
   }
@@ -609,7 +609,7 @@ function colorSection(editor: Editor, types: string[], act: PaneActions, portrai
   const both = [auto.banner1, ...(auto.banner2 ? [auto.banner2] : [])].map((c) => nameOfColor(c, act.colors)).join(", ");
   return {
     title: "Color",
-    controls: slot("color1", "Color", "Of the whole card. Automatic: by the types", auto.banner1, [["auto", `Auto (${both})`]], alone, chooseColor),
+    controls: slot("color1", "Color", "Card background color (defaults to type colors)", auto.banner1, [["auto", `Auto (${both})`]], alone, chooseColor),
     more: {
       label: "More color options",
       controls: [

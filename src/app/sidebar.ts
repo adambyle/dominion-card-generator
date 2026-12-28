@@ -82,7 +82,7 @@ export class Sidebar {
   private readonly lower = h("div", { className: "lower", data: { keepFocus: "" } });
 
   constructor(root: HTMLElement, private readonly act: SidebarActions) {
-    this.setButton = h("button", { className: "set", title: "Open another set, or make one", onclick: () => act.setMenu(this.setButton) });
+    this.setButton = h("button", { className: "set", title: "Choose set", onclick: () => act.setMenu(this.setButton) });
     this.bottom.append(this.tabs, this.lower);
     const split = this.split = h("div", { data: { keepFocus: "" } });
     const header = h("header", {}, h("h2", {}, "Cards"), this.count, iconButton("plus", "New card", () => act.newCard()));
@@ -218,10 +218,10 @@ export class Sidebar {
     }));
     if (this.tab === "versions") {
       this.lower.replaceChildren(
-        h("button", { className: "wide", title: "Keep the card as it is now under a name", onclick: () => this.act.saveVersion() }, "Save a version…"),
+        h("button", { className: "wide", title: "Record a version of the current card that can be restored", onclick: () => this.act.saveVersion() }, "Save a version…"),
         state.versions.length
           ? h("ol", {}, ...state.versions.map((v) => h("li", {},
-            h("button", { title: "Go back to this version", onclick: () => this.act.restoreVersion(v) }, h("span", { className: "name" }, v.name), h("time", {}, when(v.time))),
+            h("button", { title: "Restore this version (click)", onclick: () => this.act.restoreVersion(v) }, h("span", { className: "name" }, v.name), h("time", {}, when(v.time))),
             iconButton("more", `More for ${v.name}`, (b) => this.act.versionMenu(v, b)))))
           : h("p", { className: "note" }, "Name a version to come back to it later."),
       );

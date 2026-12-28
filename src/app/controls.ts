@@ -73,7 +73,7 @@ export function choice(o: {
       options: [...(mine ? [[CUSTOM, "Custom"]] satisfies Options : []), ...o.builtIn], set: (v) => v !== CUSTOM && o.set(v),
     },
     {
-      id: `${o.id}.custom`, type: "select", label: o.customLabel, title: "The ones you made, in this set", value: mine ? o.value : "", ...state(mine),
+      id: `${o.id}.custom`, type: "select", label: o.customLabel, title: "Custom set colors", value: mine ? o.value : "", ...state(mine),
       options: [["", "None"], ...o.custom, [ADD, o.addLabel], ...(o.all ? [[ALL, o.all.label]] satisfies Options : [])], set: (v) => (v === ADD ? o.add() : v === ALL ? o.all!.on() : v ? o.set(v) : mine && o.set(o.none)),
     },
   ];
