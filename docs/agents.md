@@ -6,7 +6,7 @@ Users with an account can connect their own AI agents, such as Claude, to the se
 
 - The Share window has **Your agents**. Its blue button gives the set to all agents of the user, then copies the address that an agent needs (`https://dominion-generator.pages.dev/mcp`). **Take back** ends it.
 - An agent sees only sets that were given this way. **Only the owner can give a set**, and only to their own agents: not sets that others let them edit.
-- **An agent can do what the user can** with the cards and the set, from the text to the formatting and the set's colors. It adds pictures (art, symbols, icons, backs) [once the user has agreed in the chat](#pictures-that-agents-add). It can't make or delete sets, share them, or reach the account.
+- **An agent can do what the user can** with the cards and the set, from the text to the formatting and the set's colors. It adds pictures (art, symbols, icons, backs) [once the user has agreed in the chat](#pictures-that-agents-add). It makes a [link](#links-that-agents-make) to the set in the same way. It can't make or delete sets, share them with people, end a link, or reach the account.
 - A set that agents have is edited [live](live.md): what an agent does shows at once, and for a minute its initials are on the card it changed last. It can't change a line that somebody is typing in.
 - **Before an agent changes a card, the version from before is kept** ("Before Claude's change"), in *Versions* of the card or of the set. Changes that agents make one after another have one version, as long as nobody else changes the card between. The user can go back to it, and so can the agent. Cards it deletes are in *Recently deleted* with its name. Versions are kept in the cloud for 90 days, and stay in the browsers that got them.
 - It needs what a link needs: the set in the cloud, with its pictures. It ends when the set is deleted, leaves the cloud, or its pictures do, and doesn't come back by itself.
@@ -31,6 +31,7 @@ since version 2026-07-28 each request says its version, in the message and in he
 | `replace_text` | One text for another on all cards of a set or some, with each line before and after; `dry_run` only tells |
 | `set_stats` | [How the set is made up](#knowledge) beside the real expansions |
 | `edit_set` | Name, links, double-sided cards, colors, icons, symbols, type colors, pile sizes, backs, what new cards start with, the rules of the whole set |
+| `share_link` | [The link of the set](#links-that-agents-make), and a new one with `make` |
 | `list_versions`, `restore_version` | What was kept before agents changed it |
 
 - **Cards are told in the format of the editable card files**, by the same code (`cardJson`, `setJson`). Where a file names another file, there is an id: the card's, or the picture's sum. Agents don't get the pictures themselves.
@@ -47,6 +48,16 @@ since version 2026-07-28 each request says its version, in the message and in he
 - `server/edit.ts` builds a small library of the set, makes the change to it with the app's own code, and sends what differs (`opsBetween`) to the [room](live.md#the-room). The room treats it as one more editor: it refuses what somebody holds, and tells everybody.
 - **Without the binding `ROOMS`, agents can only read.**
 - **Versions** are in the table `kept`, with the pictures they use, which aren't deleted meanwhile. They are written before the change and removed if the room refuses it. A card's `editor` is `agent:<name>` when an agent wrote it last; then no version is needed. `GET sets/:id/kept?after=` gives them to the owner's browsers, which store them with the user's own versions.
+
+## Links that agents make
+
+The tool `share_link` (`linkForAgent` in `server/shares.ts`), for the [links](sharing.md) of the Share window.
+
+- Without `make` it only tells the link, or that there is none. **Before making one, agents ask in the chat**, as for pictures; the server can't see whether they did.
+- **Viewers may only look**, unless `copy` or `export` is said. This differs from links made in the app, which offer a copy at first.
+- A link that is there is given as it is, never replaced. What its viewers may do isn't changed.
+- That is one choice for the set, so where it is shared with people already, a new link has to offer the same; otherwise it is refused, with what they have.
+- Ending a link, changing what viewers may do and sharing with people stay in the Share window.
 
 ## Pictures that agents add
 

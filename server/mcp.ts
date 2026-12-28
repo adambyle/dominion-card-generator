@@ -8,9 +8,10 @@ import { count } from "./accounts";
 import { agentOf } from "./agents";
 import { Fail, me, type Context, type Raw } from "./http";
 import { seeCards, SEE } from "./drawing";
-import { aboutSet, addCards, deleteCards, EDIT_LIMITS, editCards, editSet, listVersions, moveCards, open, replaceText, restoreVersion, SEARCHED, type Agent } from "./edit";
+import { aboutSet, addCards, deleteCards, EDIT_LIMITS, editCards, editSet, listVersions, moveCards, open, replaceText, restoreVersion, given, SEARCHED, type Agent } from "./edit";
 import { checkCards, findRealCards, FOUND, listRealCards, lookUpRules, PAGE, readSkill, RULED } from "./knowledge";
 import { answerMcp, type Tool } from "./rpc";
+import { linkForAgent } from "./shares";
 import { setStats } from "./stats";
 import { addPictures, UPLOADS } from "./uploads";
 
@@ -150,6 +151,11 @@ const TOOLS: Tool[] = [
     inputSchema: { type: "object", required: ["set"], additionalProperties: false, properties: { set: SET, name: { type: "string" }, linked: { type: ["array", "null"], items: IDS }, doubleSided: { type: ["array", "null"], items: IDS }, newCards: { type: ["object", "null"] }, icons: { type: ["array", "null"] }, colors: { type: ["array", "null"] }, typeColors: { type: ["object", "null"] }, symbols: { type: ["array", "null"] }, counts: { type: ["object", "null"] }, backs: { type: ["object", "null"] }, rules: { type: ["array", "null"], items: { type: "string" } } } },
   },
   {
+    name: "share_link", title: "Share a set by link", annotations: { title: "Share a set by link", ...WRITES, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    description: 'Tells the link of a set, if it has one: whoever has it sees all cards and rules, as they are at that moment, without an account. With "make": true it makes one. Before that, ask the user in the chat and wait for their yes; if they asked for a link themselves, that is the yes. Viewers may only look, unless the user agreed to more: "copy" offers them a copy of the set to change, "export" lets them export and print the cards. A link that is there stays as it is. Only the user ends it, changes what viewers may do, or shares with single people: in the Share window. Give the link to the user, and to nobody else.',
+    inputSchema: { type: "object", required: ["set"], additionalProperties: false, properties: { set: SET, make: { type: "boolean", description: "Make a link if there is none. Only after the user's yes" }, copy: { type: "boolean", description: "For a new link; false if not said" }, export: { type: "boolean", description: "For a new link; false if not said" } } },
+  },
+  {
     name: "list_versions", title: "List versions", annotations: { title: "List versions", ...READS },
     description: "The versions that were kept before agents changed a set: of all its cards, or of one card with all they say. Versions that the user saved by hand aren't among them.",
     inputSchema: { type: "object", required: ["set"], additionalProperties: false, properties: { set: SET, card: { type: "string", description: "The id of a card, also of one that was deleted" } } },
@@ -200,6 +206,7 @@ async function readCards(c: Context, args: Raw): Promise<unknown> {
 const CALLS: Record<string, (c: Context, args: Raw, agent: Agent) => Promise<unknown>> = {
   read_skill: async (_, args) => readSkill(args), look_up_rules: async (_, args) => lookUpRules(args), list_real_cards: async (_, args) => listRealCards(args), find_real_cards: (_, args) => findRealCards(args), check_cards: checkCards,
   list_sets: listSets, read_set: readSet, read_cards: readCards, see_cards: seeCards, set_stats: setStats, list_versions: listVersions,
+  share_link: async (c, args) => linkForAgent(c, await given(c, args.set), args),
   edit_cards: (c, args, agent) => editCards(c, agent, args), add_cards: (c, args, agent) => addCards(c, agent, args), add_pictures: (c, args, agent) => addPictures(c, agent, args), delete_cards: (c, args, agent) => deleteCards(c, agent, args),
   replace_text: (c, args, agent) => replaceText(c, agent, args), move_cards: (c, args, agent) => moveCards(c, agent, args), edit_set: (c, args, agent) => editSet(c, agent, args), restore_version: (c, args, agent) => restoreVersion(c, agent, args),
 };

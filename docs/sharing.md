@@ -1,7 +1,7 @@
 # Sharing
 
 A set in the cloud can have one link: whoever has it sees all cards and their rules, without an account. Or it is shared
-[with people](#with-people), who have to log in, and who can be let [edit it](#people-who-can-edit). The user's own [agents](agents.md) get a set in the same window. What else sharing may become is in [accounts-and-sharing.md](accounts-and-sharing.md#sharing).
+[with people](#with-people), who have to log in, and who can be let [edit it](#people-who-can-edit). The user's own [agents](agents.md) get a set in the same window, and can [make its link](agents.md#links-that-agents-make). What else sharing may become is in [accounts-and-sharing.md](accounts-and-sharing.md#sharing).
 
 ## For the user
 

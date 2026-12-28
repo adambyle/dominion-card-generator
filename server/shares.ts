@@ -5,7 +5,7 @@
 
 import { count } from "./accounts";
 import { DAY, LIMITS } from "./db";
-import { body, Fail, json, me, random, type Context, type User } from "./http";
+import { body, Fail, json, me, random, type Context, type Raw, type User } from "./http";
 import { readAddress, tellShared } from "./mail";
 import { checkRoomOf, tellRoom } from "./rooms";
 import { isOn } from "./sets";
@@ -64,6 +64,32 @@ export async function makeShare(c: Context, id: string): Promise<Response> {
     ON CONFLICT (owner, set_id) DO UPDATE SET copy = COALESCE(?5, copy), export = COALESCE(?6, export)`).bind(random(16), u.id, id, c.now, copy, save).run();
   if (!(await rowOf(c, u.id, id))) throw await whyNot(c, u.id, id);
   return told(c, u.id, id);
+}
+
+/** For an agent that the set was given to: its link, and with `make` a new one if it has none. Viewers may only look unless more is said.
+ *  What they may do is one choice for the set: an agent doesn't change it where the set is shared already. */
+export async function linkForAgent(c: Context, id: string, args: Raw): Promise<unknown> {
+  const u = me(c), wrong = ["make", "copy", "export"].find((k) => args[k] !== undefined && typeof args[k] !== "boolean");
+  if (wrong) throw new Fail(400, "bad", `"${wrong}" is true or false.`);
+  if (!(await isOn(c, "shares"))) throw new Fail(503, "closed", "Links don't work right now.");
+  const copy = args.copy === true, save = args.export === true, may = (r: { copy: number; export: number }) => ({ copy: !!r.copy, export: !!r.export });
+  const answer = (r: ShareRow, made: boolean) => ({
+    link: `${c.url.origin}/share#${r.id}`, made, viewers: may(r),
+    ...(!made && ((copy && !r.copy) || (save && !r.export)) ? { note: "The set had this link already, and what its viewers may do wasn't changed. The user can do that in the Share window." } : {}),
+  });
+  const there = await rowOf(c, u.id, id);
+  if (there) return answer(there, false);
+  if (args.make !== true) return { link: null, note: 'The set has no link. Ask the user in the chat whether they want one, and whether viewers may copy or export the set. After their yes, call this with "make": true.' };
+  const person = await c.db.prepare("SELECT copy, export FROM grants WHERE owner = ? AND set_id = ? LIMIT 1").bind(u.id, id).first<{ copy: number; export: number }>();
+  if (person && (!!person.copy !== copy || !!person.export !== save)) {
+    const now = may(person);
+    throw new Fail(409, "viewers", `No link was made: the set is shared with people already, and a link offers the same as they have: "copy": ${now.copy}, "export": ${now.export}. Ask the user whether a link may offer that, and say so in the call; or they change it in the Share window.`);
+  }
+  const fresh = random(16);
+  await c.db.prepare(`INSERT INTO shares (id, owner, set_id, created, copy, export) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE ${CAN} ON CONFLICT (owner, set_id) DO NOTHING`).bind(fresh, u.id, id, c.now, Number(copy), Number(save)).run();
+  const row = await rowOf(c, u.id, id);
+  if (!row) throw await whyNot(c, u.id, id);
+  return answer(row, row.id === fresh);
 }
 
 /** Changes what viewers are offered, by link and in person. */

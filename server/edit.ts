@@ -42,11 +42,15 @@ export interface Opened {
   folder: ById;
 }
 
+/** The id of a set, if the user's agents have it. */
+export async function given(c: Context, id: unknown): Promise<string> {
+  if (typeof id === "string" && (await c.db.prepare("SELECT 1 FROM agent_sets WHERE owner = ? AND set_id = ?").bind(me(c).id, id).first())) return id;
+  throw new Fail(404, "set", "There is no such set, or the user hasn't given it to their agents. They can do that under Share in the card generator.");
+}
+
 /** A set that the user's agents have, with all its cards or only some. */
-export async function open(c: Context, id: unknown, only?: string[]): Promise<Opened> {
-  const { id: owner } = me(c);
-  const has = typeof id === "string" && (await c.db.prepare("SELECT 1 FROM agent_sets WHERE owner = ? AND set_id = ?").bind(owner, id).first());
-  if (!has) throw new Fail(404, "set", "There is no such set, or the user hasn't given it to their agents. They can do that under Share in the card generator.");
+export async function open(c: Context, asked: unknown, only?: string[]): Promise<Opened> {
+  const { id: owner } = me(c), id = await given(c, asked);
   // what was typed a moment ago is still in the room
   if (await isLive(c, owner, id)) await tellRoom(c, owner, id, "flush");
   const [s, r] = await c.db.batch([

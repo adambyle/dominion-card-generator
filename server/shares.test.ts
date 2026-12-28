@@ -7,7 +7,7 @@ import { memoryStore } from "../src/library/db";
 import { Library } from "../src/library/library";
 import { DAY, prepareTables } from "./db";
 import { SHARING } from "./shares";
-import { BEFORE_GRANTS, keyOf, testServer, testUser, type TestServer } from "./testing";
+import { BEFORE_GRANTS, keyOf, testAgent, testServer, testUser, type TestServer } from "./testing";
 
 const picture = (n: number, size = 100) => {
   const data = new Uint8Array(size).fill(n);
@@ -47,6 +47,39 @@ describe("sharing by link", () => {
     expect(JSON.stringify(there)).not.toContain((s.db.sql.prepare("SELECT id FROM users").get() as { id: string }).id);
     await save(ada, "one", { b: card("New"), a: null });
     expect((await visit(s, id)).cards.map((c) => c.id)).toEqual(["b"]);
+  });
+
+  it("is made by an agent that has the set, to look at only unless more is said", async () => {
+    const s = testServer(), ada = await testUser(s, "Ada"), claude = testAgent(s, "Ada"), ask = (set: string, more = {}) => claude("share_link", { set, ...more });
+    await testUser(s, "Bob", "2.2.2.2");
+    for (const set of ["one", "two", "three", "bare"]) await save(ada, set, { a: card("A") });
+    expect(await ask("one", { make: true })).toHaveProperty("failed"); // not given to it
+    for (const set of ["one", "two", "three", "bare"]) await ada.call("POST", `sets/${set}/agents`);
+    const now = async (set: string) => { const { link, copy, export: save } = await ada.call<{ link: string | null; copy: boolean; export: boolean }>("GET", `sets/${set}/link`); return { link, copy, save }; };
+    expect(await ask("one", { copy: true })).toMatchObject({ link: null });
+    for (const wrong of [{ make: "yes" }, { make: true, copy: 1 }]) expect(await ask("one", wrong)).toHaveProperty("failed");
+    expect((await now("one")).link).toBe(null);
+    const r = await ask("one", { make: true }), id = r.link.split("#")[1];
+    expect(r).toEqual({ link: `https://cards.test/share#${id}`, made: true, viewers: { copy: false, export: false } });
+    expect(await now("one")).toEqual({ link: id, copy: false, save: false });
+    expect((await visit(s, id)).cards).toHaveLength(1);
+    // it stays, and so does what viewers may do; without a yes it is only told
+    expect(await ask("one", { make: true, copy: true })).toMatchObject({ link: r.link, made: false, viewers: { copy: false }, note: expect.stringContaining("Share window") });
+    expect(await ask("one")).toEqual({ ...r, made: false });
+    expect(await now("one")).toEqual({ link: id, copy: false, save: false });
+    const own = await link(ada, "two");
+    expect(await ask("two", { make: true })).toMatchObject({ link: `https://cards.test/share#${own}`, made: false, viewers: { copy: true, export: false } });
+    // shared with somebody already: the same for all
+    await ada.call("POST", "sets/three/people", { who: "bob" });
+    expect((await ask("three", { make: true })).failed).toContain('"copy": true, "export": false');
+    expect((await now("three")).link).toBe(null);
+    expect(await ask("three", { make: true, copy: true })).toMatchObject({ made: true, viewers: { copy: true, export: false } });
+    // nothing to see, turned off, and another user's agent
+    s.db.sql.prepare("UPDATE sets SET doc = json_set(doc, '$.noPictures', json('true')) WHERE id = 'bare'").run();
+    expect(await ask("bare", { make: true })).toHaveProperty("failed");
+    expect(await testAgent(s, "Bob", "Other")("share_link", { set: "one" })).toHaveProperty("failed");
+    await ada.call("DELETE", "sets/one/agents");
+    expect(await ask("one")).toHaveProperty("failed");
   });
 
   it("gives a set one link, and only its owner can make or end it", async () => {
