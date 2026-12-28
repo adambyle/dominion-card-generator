@@ -39,6 +39,7 @@ button:disabled { opacity: 0.35; cursor: default; }
 .login [type="submit"] { background: #1769c7; color: #fff; }
 .login .wrong { color: light-dark(#b3261e, #ff9c94); }
 .login .wrong:empty { display: none; }
+.answers { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* two cards to a row on a phone, landscapes one */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, (100% - var(--gap)) / 2), 1fr)); gap: var(--gap); }

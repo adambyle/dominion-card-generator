@@ -418,6 +418,14 @@ function linkOf(id: string): LinkSharing {
     },
     allow: async (what) => state(await cloud.api.call("POST", `sets/${encodeURIComponent(id)}/allow`, what)),
     end: () => cloud.api.call("DELETE", path),
+    agents: () => cloud.api.call("GET", `sets/${encodeURIComponent(id)}/agents`),
+    giveAgents: async (on) => {
+      if (on) {
+        await flush();
+        await cloud.settle(id);
+      }
+      return cloud.api.call(on ? "POST" : "DELETE", `sets/${encodeURIComponent(id)}/agents`);
+    },
   };
 }
 

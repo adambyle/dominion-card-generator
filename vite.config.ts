@@ -84,11 +84,13 @@ function devData(): Plugin {
   };
 }
 
-/** For the host (Cloudflare Pages): what browsers may keep without asking. Everything but the fonts is checked again on each
+/** For the host (Cloudflare Pages): no other site may show the page where agents are allowed inside its own, and what browsers may keep without asking. Everything but the fonts is checked again on each
  *  visit, the bundle too, although its files get a new name when they change: for some seconds after a deploy the host
  *  may not have a new file yet, and these rules also go for what it answers instead. */
 const HEADERS = `/fonts/*
   Cache-Control: public, max-age=604800
+/connect
+  X-Frame-Options: DENY
 `;
 
 /** What the host answers, as an error, for files that don't exist. Without this page it answers with the editor's. */
@@ -108,7 +110,7 @@ const NOT_FOUND = `<!doctype html>
 `;
 
 /** Only these addresses run the server (functions/), and count toward its daily requests. */
-const ROUTES = JSON.stringify({ version: 1, include: ["/api/*"], exclude: [] });
+const ROUTES = JSON.stringify({ version: 1, include: ["/api/*", "/mcp", "/.well-known/*"], exclude: [] });
 
 /** For search engines: everything may be read, and these are the pages. The host serves about.html as /about. */
 const SITE = "https://dominion-generator.pages.dev";
@@ -167,7 +169,7 @@ export default defineConfig({
   plugins: [devData(), copyRuntimeFiles()],
   build: {
     assetsDir: "code", // the bundle; assets/ holds the card images
-    rolldownOptions: { input: ["index.html", "about.html", "privacy.html", "share.html", "email.html", "admin.html"] },
+    rolldownOptions: { input: ["index.html", "about.html", "privacy.html", "share.html", "connect.html", "email.html", "admin.html"] },
   },
-  server: { port: 5180, proxy: { "/api": { target: "http://127.0.0.1:8788", ws: true } } }, // the second is `npm run server`; without it there are no accounts,
+  server: { port: 5180, proxy: { "/api": { target: "http://127.0.0.1:8788", ws: true }, "^/(mcp$|\\.well-known/oauth-)": "http://127.0.0.1:8788" } }, // the second is `npm run server`; without it there are no accounts,
 });

@@ -76,7 +76,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
   // the size of all pictures, without reading every row
-  `INSERT OR IGNORE INTO settings VALUES ('bytes', 0), ('signups', 1), ('uploads', 1), ('usage', 1), ('shares', 1)`,
+  `INSERT OR IGNORE INTO settings VALUES ('bytes', 0), ('signups', 1), ('uploads', 1), ('usage', 1), ('shares', 1), ('agents', 1)`,
   `CREATE TRIGGER IF NOT EXISTS pictures_in AFTER INSERT ON pictures BEGIN UPDATE settings SET value = value + NEW.bytes WHERE key = 'bytes'; END`,
   `CREATE TRIGGER IF NOT EXISTS pictures_out AFTER DELETE ON pictures BEGIN UPDATE settings SET value = value - OLD.bytes WHERE key = 'bytes'; END`,
   // links to sets (shares.ts). A set that is deleted or taken out of the cloud loses its link, so that it can't be open again by surprise when it comes back
@@ -100,6 +100,16 @@ const SCHEMA = [
   `CREATE TRIGGER IF NOT EXISTS grants_gone AFTER DELETE ON sets BEGIN DELETE FROM grants WHERE owner = OLD.owner AND set_id = OLD.id; END`,
   `CREATE TRIGGER IF NOT EXISTS grants_bare AFTER UPDATE OF doc ON sets WHEN json_extract(NEW.doc, '$.noPictures') AND json_extract(OLD.doc, '$.noPictures') IS NULL
     BEGIN DELETE FROM grants WHERE owner = NEW.owner AND set_id = NEW.id; END`,
+  // agents that a user has connected (agents.ts): what they may use, by its hash. until: when the code or the key ends. before: the last key to renew with, changed at `turned`
+  `CREATE TABLE IF NOT EXISTS agents (id TEXT PRIMARY KEY, user TEXT NOT NULL, name TEXT NOT NULL, client TEXT NOT NULL, back TEXT NOT NULL, challenge TEXT NOT NULL, code TEXT NOT NULL UNIQUE, key TEXT UNIQUE, refresh TEXT UNIQUE,
+    before TEXT UNIQUE, until INTEGER NOT NULL, turned INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, seen INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS agents_user ON agents (user)`,
+  // the sets that a user has given to their agents. It ends with the set, as links do
+  `CREATE TABLE IF NOT EXISTS agent_sets (owner TEXT NOT NULL, set_id TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (owner, set_id))`,
+  `CREATE TRIGGER IF NOT EXISTS agent_sets_trash AFTER UPDATE OF deleted ON sets WHEN NEW.deleted IS NOT NULL BEGIN DELETE FROM agent_sets WHERE owner = NEW.owner AND set_id = NEW.id; END`,
+  `CREATE TRIGGER IF NOT EXISTS agent_sets_gone AFTER DELETE ON sets BEGIN DELETE FROM agent_sets WHERE owner = OLD.owner AND set_id = OLD.id; END`,
+  `CREATE TRIGGER IF NOT EXISTS agent_sets_bare AFTER UPDATE OF doc ON sets WHEN json_extract(NEW.doc, '$.noPictures') AND json_extract(OLD.doc, '$.noPictures') IS NULL
+    BEGIN DELETE FROM agent_sets WHERE owner = NEW.owner AND set_id = NEW.id; END`,
   // costs and contributions in US cents (support.ts). A cost goes on until the next one. amount is after fees; a correction has no gross
   `CREATE TABLE IF NOT EXISTS support_costs (month INTEGER PRIMARY KEY, amount INTEGER NOT NULL)`,
   `INSERT OR IGNORE INTO support_costs VALUES (202612, 500)`,
@@ -120,7 +130,7 @@ const ready = new WeakMap<Database, Promise<unknown>>();
 export function prepareTables(db: Database): Promise<unknown> {
   let p = ready.get(db);
   if (!p) {
-    p = db.prepare("SELECT u.notify, g.edit, p.id, k.editor FROM users u LEFT JOIN grants g ON g.id = '' LEFT JOIN support p ON p.id = '' LEFT JOIN cards k ON k.owner = '' LIMIT 1").all().catch(async () => {
+    p = db.prepare("SELECT u.notify, g.edit, p.id, k.editor, s.owner FROM users u LEFT JOIN agent_sets s ON s.owner = '' LEFT JOIN grants g ON g.id = '' LEFT JOIN support p ON p.id = '' LEFT JOIN cards k ON k.owner = '' LIMIT 1").all().catch(async () => {
       await db.batch(SCHEMA.map((s) => db.prepare(s)));
       for (const s of ADDED) await db.prepare(s).run().catch(() => {});
     });

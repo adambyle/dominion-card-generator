@@ -53,7 +53,7 @@ Counted during the visit, each with how often:
 | `command` | Every item of every menu, by a fixed name: `new-card`, `start-from-real`, `duplicate-card`, `move-card`, `delete-card`, `sort-set`, `check-set`…, with the menu it was in: `file`, `edit`, `insert`, `card`, `set`, `help`, the right-click menus of a part, a card and a set, the strip beside the card; or `pane`, `key`, `button`, `search` |
 | `by` | How a command was started: `menu`, `right-click`, `key`, `button`, `search` |
 | `menu` | Each menu that was opened, also when nothing was chosen in it |
-| `share` | `open`; `copy-gallery` with the tiling (`2x4`); `copy-card`; `make-link`, `copy-link`, `end-link`; `copy-set`, by a viewer; `add-person`, `add-editor`, `remove-person`; `to-export` |
+| `share` | `open`; `copy-gallery` with the tiling (`2x4`); `copy-card`; `make-link`, `copy-link`, `end-link`; `copy-set`, by a viewer; `add-person`, `add-editor`, `remove-person`; `give-agents`, `take-back`, `copy-address`, for the user's agents; `to-export` |
 | `export` | `png`, `svg`, `pdf`, `single`, `editable`, each for `card`, `cards` or `set`. Viewers of a shared set count here too, and under `print` |
 | `print` | `sheets` or `service`; paper; one copy or as in a game; backs |
 | `setting` | Which setting of the panes was changed, and to what if the app offers a list: `shape` `landscape`, `color` `night`, `scroll` `study`. Something of the user's own is `own`, a number only `changed`, automatic again `auto` |

@@ -1,6 +1,7 @@
 // Accounts and sessions. The browser does the slow part of keeping passwords (src/cloud/password.ts); what it sends is
 // treated as a password here: mixed with a salt and the server's secret, and never kept as it came.
 
+import { agentsOf } from "./agents";
 import { DAY, LIMITS } from "./db";
 import { mailOn, pendingOf, readAddress, tryConfirm } from "./mail";
 import { body, cookie, Fail, json, log, me, random, same, setCookie, sha256, sign, type Context, type User } from "./http";
@@ -153,7 +154,7 @@ export async function about(c: Context): Promise<Response> {
 export async function details(c: Context): Promise<Response> {
   const u = me(c);
   const { results } = await c.db.prepare("SELECT id, token, created, seen, device FROM sessions WHERE user = ? AND seen > ? ORDER BY seen DESC").bind(u.id, c.now - LIMITS.sessionDays * DAY).all<{ id: string; token: string; created: number; seen: number; device: string }>();
-  return json({ usage: await usage(c, u.id), quota: quotaOf(u), pending: await pendingOf(c, u.id), sessions: results.map(({ token, ...s }) => ({ ...s, current: token === c.token })) });
+  return json({ usage: await usage(c, u.id), quota: quotaOf(u), pending: await pendingOf(c, u.id), agents: await agentsOf(c, u.id), sessions: results.map(({ token, ...s }) => ({ ...s, current: token === c.token })) });
 }
 
 // --- what users do ------------------------------------------------------------------------------------
@@ -222,6 +223,7 @@ export async function replacePassword(c: Context, u: Pick<User, "id">, key: stri
   await c.db.batch([
     c.db.prepare("UPDATE users SET salt = ?, pass = ?, recovery = ? WHERE id = ?").bind(salt, pass, stored, u.id),
     c.db.prepare("DELETE FROM sessions WHERE user = ?").bind(u.id), // everywhere
+    c.db.prepare("DELETE FROM agents WHERE user = ?").bind(u.id),
     c.db.prepare("DELETE FROM links WHERE user = ? AND what = 'reset'").bind(u.id),
   ]);
   await log(c, what, "", u.id);
@@ -267,5 +269,5 @@ export async function removeUser(c: Context, id: string): Promise<void> {
     if (objects.length) await c.pictures.delete(objects.map((o) => o.key));
     if (!truncated) break;
   }
-  await c.db.batch([...["pictures", "cards", "sets"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), c.db.prepare("DELETE FROM links WHERE user = ?").bind(id), c.db.prepare("DELETE FROM grants WHERE user = ?").bind(id), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
+  await c.db.batch([...["pictures", "cards", "sets"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), ...["agents", "links"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(id)), c.db.prepare("DELETE FROM grants WHERE user = ?").bind(id), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
 }

@@ -47,7 +47,7 @@ async function told(c: Context, owner: string, set: string): Promise<Response> {
 const SO_FAR = (what: "copy" | "export", usual: number) => `(SELECT ${what} FROM shares WHERE owner = ?2 AND set_id = ?3), (SELECT ${what} FROM grants WHERE owner = ?2 AND set_id = ?3 LIMIT 1), ${usual}`;
 /** Only a set with its pictures can be shared: there would be little to see. */
 const CAN = "EXISTS (SELECT 1 FROM sets WHERE owner = ?2 AND id = ?3 AND deleted IS NULL AND json_extract(doc, '$.noPictures') IS NULL)";
-async function whyNot(c: Context, owner: string, set: string): Promise<Fail> {
+export async function whyNot(c: Context, owner: string, set: string): Promise<Fail> {
   const there = await c.db.prepare("SELECT 1 FROM sets WHERE owner = ? AND id = ? AND deleted IS NULL").bind(owner, set).first();
   return there ? new Fail(409, "pictures", "Keep the pictures of the set in the cloud first.") : new Fail(410, "gone", "That set isn't in the cloud any more.");
 }

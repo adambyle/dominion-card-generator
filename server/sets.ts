@@ -258,6 +258,7 @@ export async function tidy(c: Context, owner: string): Promise<void> {
     c.db.prepare("DELETE FROM cards WHERE owner = ?1 AND set_id IN (SELECT id FROM sets WHERE owner = ?1 AND deleted < ?2)").bind(owner, old),
     c.db.prepare("DELETE FROM sets WHERE owner = ? AND deleted < ?").bind(owner, old),
     c.db.prepare("DELETE FROM sessions WHERE seen < ?").bind(c.now - LIMITS.sessionDays * DAY),
+    c.db.prepare("DELETE FROM agents WHERE seen < ? OR (refresh IS NULL AND until < ?)").bind(c.now - LIMITS.sessionDays * DAY, c.now),
     c.db.prepare("DELETE FROM limits WHERE until < ?").bind(c.now),
     c.db.prepare("DELETE FROM links WHERE until < ?").bind(c.now),
     c.db.prepare("DELETE FROM events WHERE time < ?").bind(c.now - LIMITS.eventDays * DAY),

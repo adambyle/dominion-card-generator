@@ -12,7 +12,7 @@ const go = (to: string) => new Response(null, { status: 302, headers: { location
 
 export async function startGoogle(c: Context): Promise<Response> {
   if (!c.env.GOOGLE_ID || !c.env.GOOGLE_SECRET) throw new Fail(404, "off", "Google can't be used here.");
-  const [state, nonce, verifier] = [random(16), random(16), random(32)], link = c.url.searchParams.has("link") && c.user ? "link" : (/^p[0-9a-f]{32}$/.exec(c.url.searchParams.get("share") ?? "")?.[0] ?? "login"); // or back to a shared set
+  const [state, nonce, verifier] = [random(16), random(16), random(32)], link = c.url.searchParams.has("link") && c.user ? "link" : c.url.searchParams.has("connect") ? "connect" : (/^p[0-9a-f]{32}$/.exec(c.url.searchParams.get("share") ?? "")?.[0] ?? "login"); // or back to a shared set, or to allowing an agent
   setCookie(c, TRY, [state, nonce, verifier, link].join("."), 600);
   const q = new URLSearchParams({
     client_id: c.env.GOOGLE_ID, redirect_uri: backUrl(c), response_type: "code", scope: "openid email profile", state, nonce,
@@ -54,7 +54,7 @@ export async function backFromGoogle(c: Context): Promise<Response> {
   if (known) {
     if (known.status !== "active") return go("/?google=suspended");
     await startSession(c, known.id);
-    return go(purpose!.startsWith("p") ? `/share.html#${purpose}` : "/?google=in");
+    return go(purpose === "connect" ? "/connect.html" : purpose!.startsWith("p") ? `/share.html#${purpose}` : "/?google=in");
   }
   // a new account needs a username first; what Google said waits, signed, in the browser
   const said = base64url(new TextEncoder().encode(JSON.stringify({ sub: t.sub, email, until: c.now + 1800_000 })).buffer);

@@ -1,12 +1,14 @@
-// Everything under /api. Cloudflare Pages calls it through functions/api/[[path]].ts; the tests call it directly.
+// Everything under /api, and what agents need outside it (/mcp, /.well-known). Cloudflare Pages calls it through functions/; the tests call it directly.
 
 import * as accounts from "./accounts";
 import * as admin from "./admin";
+import * as agents from "./agents";
 import { prepareTables, type Env } from "./db";
 import * as google from "./google";
 import * as mail from "./mail";
 import { Fail, json, type Context } from "./http";
 import * as pictures from "./pictures";
+import { mcp } from "./mcp";
 import { joinRoom } from "./rooms";
 import * as sets from "./sets";
 import * as shares from "./shares";
@@ -52,6 +54,12 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["POST", /^sets\/([^/]+)\/people$/, shares.addPerson],
   ["POST", /^people\/([^/]+)$/, shares.changePerson],
   ["DELETE", /^people\/([^/]+)$/, shares.removePerson],
+  ["GET", /^sets\/([^/]+)\/agents$/, agents.readAgentSet],
+  ["POST", /^sets\/([^/]+)\/agents$/, agents.giveSet],
+  ["DELETE", /^sets\/([^/]+)\/agents$/, agents.takeSetBack],
+  ["GET", /^agents\/ask$/, agents.askedFor],
+  ["POST", /^agents\/allow$/, agents.allowAgent],
+  ["DELETE", /^agents\/([^/]+)$/, agents.endAgent],
   ["GET", /^shared$/, shares.readShared],
   ["GET", /^shared\/mine$/, shares.sharedWithMe],
   ["DELETE", /^shared\/([^/]+)$/, shares.hideShared],
@@ -101,6 +109,19 @@ async function route(request: Request, env: Env, options: Options, headers: Head
     if (path === "me") return json({ off: true });
     throw new Fail(404, "off", "There are no accounts here.");
   }
+  const c: Context = {
+    request, url, env, db: env.DB, pictures: env.PICTURES, secret: env.SECRET, now: options.now ?? Date.now(), headers, user: null, token: null,
+    fetch: options.fetch ?? ((...a) => fetch(...a)), later: (p) => {
+      const safe = p.catch((e: unknown) => console.error(e));
+      options.later?.(safe);
+    },
+  };
+  // programs call these. They have no origin, and cookies count for nothing
+  const own = url.pathname === "/mcp" ? mcp : agents.forPrograms(request.method, url.pathname);
+  if (own) {
+    await prepareTables(c.db);
+    return own(c);
+  }
   const found = ROUTES.find(([method, p]) => method === request.method && p.test(path));
   if (!found) throw new Fail(404, "gone", "There is nothing here.");
   const live = request.headers.get("upgrade") === "websocket"; // browsers let any site open one, with the cookies
@@ -111,14 +132,7 @@ async function route(request: Request, env: Env, options: Options, headers: Head
     const type = request.headers.get("content-type") ?? "";
     if (!live && request.method !== "DELETE" && !type.startsWith("application/json") && !type.startsWith("image/")) throw new Fail(415, "bad", "That request can't be read.");
   }
-  await prepareTables(env.DB);
-  const c: Context = {
-    request, url, env, db: env.DB, pictures: env.PICTURES, secret: env.SECRET, now: options.now ?? Date.now(), headers, user: null, token: null,
-    fetch: options.fetch ?? ((...a) => fetch(...a)), later: (p) => {
-      const safe = p.catch((e: unknown) => console.error(e));
-      options.later?.(safe);
-    },
-  };
+  await prepareTables(c.db);
   await accounts.readSession(c);
   let id = "";
   try {

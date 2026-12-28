@@ -61,9 +61,9 @@ export async function changeUser(c: Context, id: string): Promise<Response> {
   } else if (b.do === "suspend" || b.do === "allow") {
     await c.db.batch([
       c.db.prepare("UPDATE users SET status = ? WHERE id = ?").bind(b.do === "suspend" ? "suspended" : "active", id),
-      ...(b.do === "suspend" ? [c.db.prepare("DELETE FROM sessions WHERE user = ?").bind(id)] : []),
+      ...(b.do === "suspend" ? ["sessions", "agents"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(id)) : []),
     ]);
-  } else if (b.do === "end sessions") await c.db.prepare("DELETE FROM sessions WHERE user = ?").bind(id).run();
+  } else if (b.do === "end sessions") await c.db.batch(["sessions", "agents"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(id)));
   else if (b.do === "delete") await removeUser(c, id);
   else throw new Fail(400, "bad", "That request can't be read.");
   await log(c, `admin: ${b.do}`, detail);
@@ -73,7 +73,7 @@ export async function changeUser(c: Context, id: string): Promise<Response> {
 export async function changeSettings(c: Context): Promise<Response> {
   admin(c);
   const b = await body(c, 1000);
-  for (const key of ["signups", "uploads", "shares", "usage"]) {
+  for (const key of ["signups", "uploads", "shares", "agents", "usage"]) {
     if (typeof b[key] !== "boolean") continue;
     await c.db.prepare("UPDATE settings SET value = ? WHERE key = ?").bind(Number(b[key]), key).run();
     await log(c, `admin: ${key} ${b[key] ? "on" : "off"}`);

@@ -5,7 +5,6 @@
 import { lineElement } from "../app/ruleline";
 import { h, icon } from "../app/ui";
 import { CloudError, makeApi, type About } from "../cloud/api";
-import { passwordKey } from "../cloud/password";
 import { autoBold, shapeOf } from "../editor/model";
 import { ruleLines } from "../editor/rules";
 import { openStore } from "../library/db";
@@ -16,6 +15,7 @@ import { copyShared } from "./copy";
 import { makeArtist, type Artist } from "./draw";
 import { count, startCounting } from "../usage/count";
 import { readShared, type SharedSet } from "./load";
+import { loginForm } from "./login";
 
 const main = document.getElementById("main")!;
 
@@ -253,31 +253,7 @@ function offers(shared: SharedSet, artist: Artist): HTMLElement | null {
 /** For a set that is shared with one person. */
 async function logIn(why: string): Promise<void> {
   const api = makeApi(), link = location.hash.slice(1), about = await api.call<About>("GET", "me").catch(() => null);
-  const field = (label: string, own: Partial<HTMLInputElement>, autocomplete: string) => {
-    const input = h("input", { required: true, maxLength: 200, ...own });
-    input.setAttribute("autocomplete", autocomplete);
-    input.setAttribute("autocapitalize", "off");
-    return { input, label: h("label", {}, h("span", {}, label), input) };
-  };
-  const name = field("Username", {}, "username"), password = field("Password", { type: "password" }, "current-password");
-  const error = h("p", { className: "wrong" }), button = h("button", { type: "submit" }, "Log in");
-  error.setAttribute("role", "alert");
-  const form = h("form", { className: "login" }, h("p", {}, why),
-    about && !about.off && about.google ? h("button", { onclick: () => (location.href = `/api/google/start?share=${link}`) }, "Continue with Google") : null,
-    name.label, password.label, error, button, h("p", { className: "muted" }, "No account yet, or forgot your password? ", h("a", { href: "./" }, "Go to the app"), ", then open this link again."));
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    button.disabled = true;
-    error.textContent = "";
-    const who = name.input.value.trim();
-    void passwordKey(who, password.input.value).then((key) => api.call("POST", "login", { name: who, key })).then(() => {
-      if ("BroadcastChannel" in window) new BroadcastChannel("dcg").postMessage("account"); // the editor in another tab
-      return start();
-    }).catch((e: unknown) => {
-      error.textContent = e instanceof CloudError && e.code === "human" ? "Too many attempts. Log in in the app, then open this link again." : e instanceof Error ? e.message : String(e);
-    }).finally(() => (button.disabled = false));
-  });
-  main.replaceChildren(form);
+  main.replaceChildren(loginForm(api, why, about && !about.off && about.google ? () => (location.href = `/api/google/start?share=${link}`) : null, "open this link again", start));
 }
 
 async function start(): Promise<void> {

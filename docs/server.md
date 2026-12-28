@@ -49,7 +49,7 @@ and pictures take, the account's use against its limit, and every picture by siz
 | Part | What for |
 |---|---|
 | Cloudflare Pages | The app, `/privacy`, `/share` and `/admin` |
-| Pages Functions (`functions/api/[[path]].ts`, which calls `server/index.ts`) | The server, under `/api/*` of the same address. `_routes.json`, written by `vite.config.ts`, keeps all other files off the request limit |
+| Pages Functions (`functions/api/[[path]].ts`, which calls `server/index.ts`) | The server, under `/api/*` of the same address, and what [agents](agents.md) call (`/mcp`, `/.well-known/*`). `_routes.json`, written by `vite.config.ts`, keeps all other files off the request limit |
 | D1 (SQLite), binding `DB` | Accounts, sets, cards. Sets and cards are JSON documents, one in each row |
 | Worker `dominion-generator-rooms`, binding `ROOMS` | [Live editing](live.md) of sets that others can edit. Without it they save as all others |
 | R2, binding `PICTURES` | Pictures, under the user's id and the picture's SHA-256 |
@@ -103,6 +103,7 @@ Pictures are the limit for accounts in all: 50 GB is 5,000 users with 10 MB each
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
 | `server/shares.ts` | [Sharing sets](sharing.md) |
 | `server/rooms.ts`, `room.ts`, `rooms/` | [Live editing](live.md): the way to a set's room, the room, and its Worker |
+| `server/agents.ts`, `mcp.ts`, `rpc.ts`, `src/connect/` | [Agents](agents.md): connecting them, their tools, the protocol |
 | `server/admin.ts`, `src/admin/main.ts`, `usage.ts` | The admin page; its [usage dashboard](telemetry.md#the-dashboard) |
 | `server/support.ts`, `src/app/support.ts` | [Costs and contributions](accounts-and-sharing.md#support-phase-5). Works without accounts |
 | `server/usage.ts` | [Usage statistics](telemetry.md): counting, the report, the connector. Works without accounts |
@@ -144,7 +145,7 @@ card has the number of its last one. Sets that others may edit save through [the
 - **Password managers**: the fields have `autocomplete` values, and names of their own (`dominion-generator-…`): Firefox offers what was typed in a field of the same name on any site. The change of a password holds the username in a field out of sight. Tried in Firefox: it offers to save after signing up and logging in, to update after a change, and fills both fields in.
 - **Recovery code**, shown once at sign-up and after each new password: a way back that needs neither Google nor an [email address](#email).
 - **Google**: redirect with PKCE, `state` and `nonce`. The account is tied to Google's id, never to the address: an existing account gets Google only from its own window.
-- **Sessions**: a random token in a `__Host-` cookie, only its hash in the database, 60 days from the last use. A new password ends all others.
+- **Sessions**: a random token in a `__Host-` cookie, only its hash in the database, 60 days from the last use. A new password ends all others, and the connections of [agents](agents.md).
 - Every change needs the site's own `Origin` and JSON or a picture as its type.
 - **Limits**: 300 MB for each user (`LIMITS` in `server/db.ts`; the admin page can change it for one user); 50 sets, 2,000 cards in each, 5 MB for a picture; 3 new accounts a day from one address and 200 in all. Failed logins slow down the next
   ones, by name and address together, and never lock the owner out; after five, Turnstile asks too. Addresses are kept only as a keyed hash.
@@ -165,7 +166,7 @@ Always optional, and used for two things: a new password when the old one is for
 
 ## Admin page
 
-`/admin`: the [usage dashboard](telemetry.md#the-dashboard), storage and database against their limits, accounts, sets, sign-ups by day, users (last use, to a day; a filter for those not used for 30 days up to a year; limit, log out, suspend, delete), switches for new accounts, uploads, links to sets and counting usage, costs and contributions, and the log (90 days). It can't open sets. Requests and written rows of the day are
+`/admin`: the [usage dashboard](telemetry.md#the-dashboard), storage and database against their limits, accounts, sets, sign-ups by day, users (last use, to a day; a filter for those not used for 30 days up to a year; limit, log out, suspend, delete), switches for new accounts, uploads, links to sets, agents and counting usage, costs and contributions, and the log (90 days). It can't open sets. Requests and written rows of the day are
 in Cloudflare's dashboard. The role is given in the database:
 
 ```

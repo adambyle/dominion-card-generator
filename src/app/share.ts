@@ -33,6 +33,18 @@ export interface LinkSharing {
   /** Changes what viewers are offered. */
   allow(what: Partial<Allowed>): Promise<LinkState>;
   end(): Promise<void>;
+  agents(): Promise<AgentState>;
+  /** Gives the set to the user's agents, once everything is saved, or takes it back. */
+  giveAgents(on: boolean): Promise<AgentState>;
+}
+
+export interface AgentState {
+  /** The user's agents have the set. */
+  given: boolean;
+  /** What an agent has to be told to connect. */
+  address: string;
+  /** The names of those that are connected. */
+  agents: string[];
 }
 
 /** What the viewers of a link are offered. */
@@ -66,13 +78,17 @@ export interface Shared {
   more(): void;
 }
 
+/** The ways that need the set to be in the cloud. */
+type Online = "link" | "people" | "agents";
+
 /** What a picture that is no longer wanted ends with. */
 class Stopped extends Error {}
+const isOnline = (what: string): what is Online => what === "link" || what === "people" || what === "agents";
 
 export function showShare(set: Shared): void {
   tell("share", "open");
   const { link } = set;
-  let what: "link" | "people" | "gallery" | "cards" = link?.where() === "cloud" ? "link" : "gallery", tiling = readTiling(localStorage.getItem(PREF));
+  let what: Online | "gallery" | "cards" = link?.where() === "cloud" ? "link" : "gallery", tiling = readTiling(localStorage.getItem(PREF));
   let pages: Gallery[] = [], at = 0, busy = false, open = true;
   /** Goes up when other pictures are wanted. */
   let round = 0;
@@ -154,7 +170,7 @@ export function showShare(set: Shared): void {
   /** Something else is wanted: pictures start at the first. */
   const restart = () => {
     round++;
-    const online = what === "link" || what === "people";
+    const online = isOnline(what);
     for (const x of [view, status]) x.hidden = online;
     if (linkPart) linkPart.box.hidden = !online;
     if (online) {
@@ -171,7 +187,7 @@ export function showShare(set: Shared): void {
   };
 
   async function copyNow(): Promise<void> {
-    if (what === "link" || what === "people") return linkPart!.go();
+    if (isOnline(what)) return linkPart!.go();
     if (busy) return;
     busy = true;
     label();
@@ -212,11 +228,12 @@ export function showShare(set: Shared): void {
       restart();
     } }),
     h("span", {}, h("strong", {}, name), text));
-  const linkPart = link && makeLinkPart(link, copy, () => (what === "link" || what === "people" ? what : null), () => d.close());
+  const linkPart = link && makeLinkPart(link, copy, () => (isOnline(what) ? what : null), () => d.close());
   const view = h("div", { className: "preview" }, picture, wait);
   const options = h("fieldset", {},
     link ? kind("link", "Link", "Anyone who has it can look at all the cards and their rules, on a phone too, without an account.") : null,
     link ? kind("people", "People", "Only those you name, by username or email address. They look at it, or edit it with you. They have to log in.") : null,
+    link ? kind("agents", "Your agents", "AI agents that you have connected, such as Claude. They can read its cards, but not change them.") : null,
     kind("gallery", `Gallery images${link ? "" : " (recommended)"}`, `The cards side by side, several in each image.${both ? " Landscapes get images of their own." : ""}`), tiles,
     kind("cards", "Card images", "Each card by itself, at full size."));
 
@@ -242,9 +259,9 @@ export function showShare(set: Shared): void {
 }
 
 /** The parts about the link and about people. The window's blue button does the next step: put the set in the cloud, and its pictures, make the link and copy it, or add a person. */
-function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () => "link" | "people" | null, close: () => void): { box: HTMLElement; show(): void; go(): Promise<void> } {
+function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () => Online | null, close: () => void): { box: HTMLElement; show(): void; go(): Promise<void> } {
   /** Undefined until the server has said. */
-  let now: LinkState | undefined, busy = false, note = "";
+  let now: LinkState | undefined, mine: AgentState | undefined, busy = false, note = "";
   const field = h("input", { type: "text", readOnly: true, onfocus: () => field.select() });
   field.setAttribute("aria-label", "Link");
   const say = h("p", { className: "status" });
@@ -257,6 +274,14 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     note = "The link doesn’t work any more.";
   }) }, "End link");
   const row = h("div", { className: "address" }, field, end);
+  const place = h("input", { type: "text", readOnly: true, onfocus: () => place.select() });
+  place.setAttribute("aria-label", "Address for agents");
+  const takeBack = h("button", { onclick: () => void doing(async () => {
+    mine = await link.giveAgents(false);
+    tell("share", "take-back");
+    note = "Your agents can’t see the set any more.";
+  }) }, "Take back");
+  const agentRow = h("div", { className: "address" }, place, takeBack);
   const who = h("input", { type: "text", placeholder: "Username or email", maxLength: 254, spellcheck: false, name: "dominion-generator-share-with", onkeydown: (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
@@ -277,12 +302,17 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     return { what, tick, row: h("label", { className: "allow" }, tick, text) };
   };
   const allowed = [allowing("copy", "Viewers can copy the set and change their copy"), allowing("export", "Viewers can export and print the cards")];
-  const box = h("div", { className: "link" }, row, asking, people, ...allowed.map((a) => a.row), say);
+  const box = h("div", { className: "link" }, row, agentRow, asking, people, ...allowed.map((a) => a.row), say);
 
   const draw = () => {
     const mode = shown();
     if (!mode) return;
     const where = link.where(), address = now?.address, bare = where === "cloud" && link.noPictures();
+    if (mode === "agents") {
+      for (const x of [row, asking, people, ...allowed.map((a) => a.row)]) x.hidden = true;
+      return drawAgents(where, bare);
+    }
+    agentRow.hidden = true;
     const list = now?.people ?? [], ready = where === "cloud" && !!now && !bare;
     row.hidden = mode !== "link" || !address;
     asking.hidden = mode !== "people" || !ready;
@@ -311,6 +341,18 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     button.textContent = where === "out" ? "Log in…" : where === "here" ? "Keep the set in the cloud" : mode === "link" && address ? "Copy link" : bare ? "Keep its pictures in the cloud" : mode === "people" ? "Share" : busy && now ? "Making the link…" : "Make a link";
     say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to be shared this way." : bare ? `The pictures of this set aren’t in the cloud${address ? ", so viewers see the cards without art." : ". To share it this way, they have to be."}` : mode === "people" ? "They find it in the menu of sets, or under Manage sets and folders if they can only view it. Those who can edit it can change and delete its cards, but not share or delete the set." : address ? "It always shows the set as it is now, with your username, and works until you end it." : "");
   };
+  const drawAgents = (where: ReturnType<LinkSharing["where"]>, bare: boolean) => {
+    const given = where === "cloud" && !bare && !!mine?.given, names = new Intl.ListFormat("en").format(mine?.agents ?? []);
+    agentRow.hidden = !given;
+    place.value = mine?.address ?? "";
+    takeBack.disabled = busy;
+    button.disabled = busy || (where === "cloud" && !mine);
+    button.textContent = where === "out" ? "Log in…" : where === "here" ? "Keep the set in the cloud" : bare ? "Keep its pictures in the cloud" : given ? "Copy address" : "Give it to my agents";
+    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to be shared this way." : bare ? "The pictures of this set aren’t in the cloud. To share it this way, they have to be."
+      : !mine ? "" : !given ? `${names ? `Connected: ${names}. ` : ""}Your agents see only the sets that you give them.`
+      : names ? `${names} can read this set. To connect another agent, give it this address.`
+      : "No agent is connected yet. In Claude, open the settings for connectors and add a custom connector with this address. It works with any agent that takes MCP servers. Then you are asked here to allow it.");
+  };
   const doing = async (f: () => Promise<unknown>): Promise<void> => {
     if (busy) return;
     busy = true;
@@ -326,18 +368,18 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     draw();
   };
   const read = async () => {
-    if (link.where() === "cloud") now = await link.read();
+    if (link.where() === "cloud") [now, mine] = await Promise.all([link.read(), link.agents()]);
   };
   const copy = async (address = now!.address!, done = "Copied.") => {
     try {
       await navigator.clipboard.writeText(address);
       note = done;
-      tell("share", "copy-link");
+      tell("share", shown() === "agents" ? "copy-address" : "copy-link");
       finish();
     } catch {
-      if (shown() !== "link") throw new Error("The browser didn’t allow copying.");
-      field.focus();
-      note = "Press Ctrl+C to copy the link.";
+      if (shown() === "people") throw new Error("The browser didn’t allow copying.");
+      (shown() === "agents" ? place : field).focus();
+      note = "Press Ctrl+C to copy it.";
     }
   };
   return {
@@ -355,9 +397,14 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
       await doing(async () => {
         if (link.where() !== "cloud") {
           if (await link.keep()) await read();
-        } else if (shown() === "link" && now?.address) await copy();
+        } else if (shown() === "agents" && mine?.given && !link.noPictures()) await copy(mine.address, "Copied. Add it in the agent.");
+        else if (shown() === "link" && now?.address) await copy();
         else if (link.noPictures()) await link.addPictures();
-        else if (shown() === "people") {
+        else if (shown() === "agents") {
+          mine = await link.giveAgents(true);
+          tell("share", "give-agents");
+          finish();
+        } else if (shown() === "people") {
           const name = who.value.trim();
           if (!name) throw new Error("Type a username or an email address.");
           const edit = right.value === "edit";

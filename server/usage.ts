@@ -5,6 +5,7 @@
 import { ABOUT, ABOUT_FIELDS, CATALOG, known, knownAbout, MOST, type AboutField, type AboutVisit, type Event } from "../src/usage/catalog";
 import { DAY, prepareTables, type Database, type Env } from "./db";
 import { Fail, isRaw, json, same, sha256, type Raw } from "./http";
+import { answerMcp } from "./rpc";
 import type { Options } from "./index";
 
 interface Asked {
@@ -22,7 +23,7 @@ export async function usage(request: Request, url: URL, path: string, env: Env, 
   if (request.method === "POST" && path === "visit") return visit(a);
   if (path === "mcp" || (request.method === "GET" && (path === "report" || path === "query"))) {
     await unlock(a);
-    if (path === "mcp") return request.method === "POST" ? connector(a) : new Response(null, { status: 405, headers: { allow: "POST" } });
+    if (path === "mcp") return connector(a);
     const q = url.searchParams;
     return json(await (path === "report" ? report(a, q.get("days"), q.get("today") === "1") : query(a, Object.fromEntries(q))));
   }
@@ -292,7 +293,6 @@ async function query(a: Asked, q: Raw): Promise<Raw> {
 
 // --- the connector for Claude ------------------------------------------------------------------------
 
-const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const TOOLS = [
   {
@@ -313,32 +313,8 @@ const TOOLS = [
   },
 ];
 
-/** A remote MCP server (Streamable HTTP, without sessions): one JSON-RPC message in, one out. */
-async function connector(a: Asked): Promise<Response> {
-  const wrong = (id: unknown, code: number, message: string, status = 200) => json({ jsonrpc: "2.0", id, error: { code, message } }, status);
-  let m: unknown;
-  try {
-    const text = await a.request.text();
-    m = text.length <= 20_000 ? JSON.parse(text) : null;
-  } catch {
-    return wrong(null, -32700, "That isn't JSON.", 400);
-  }
-  if (!isRaw(m) || typeof m.method !== "string") return isRaw(m) && ("result" in m || "error" in m) ? new Response(null, { status: 202 }) : wrong(null, -32600, "That isn't a request.", 400);
-  if (m.id === undefined) return new Response(null, { status: 202 }); // a notification
-  const { id, method } = m, params = isRaw(m.params) ? m.params : {}, right = (result: unknown) => json({ jsonrpc: "2.0", id, result });
-  if (method === "initialize") {
-    return right({ protocolVersion: VERSIONS.find((v) => v === params.protocolVersion) ?? VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "dominion-card-generator-usage", title: "Card generator usage", version: "1.0.0" } });
-  }
-  if (method === "ping") return right({});
-  if (method === "tools/list") return right({ tools: TOOLS });
-  if (method !== "tools/call") return wrong(id, -32601, "There is no such method.");
-  const args = isRaw(params.arguments) ? params.arguments : {};
-  if (params.name !== "usage_report" && params.name !== "usage_query") return wrong(id, -32602, "There is no such tool.");
-  try {
-    const answer = params.name === "usage_report" ? await report(a, args.days, args.today === true) : await query(a, { ...args, by: Array.isArray(args.by) ? args.by.join(",") : args.by });
-    return right({ content: [{ type: "text", text: JSON.stringify(answer) }] });
-  } catch (e) {
-    if (!(e instanceof Fail)) console.error(e);
-    return right({ content: [{ type: "text", text: e instanceof Fail ? e.message : "The report couldn't be made." }], isError: true });
-  }
-}
+/** A remote MCP server (rpc.ts). */
+const connector = (a: Asked): Promise<Response> => answerMcp(a.request, {
+  info: { name: "dominion-card-generator-usage", title: "Card generator usage", version: "1.0.0" }, tools: TOOLS, most: 20_000,
+  call: async (tool, args) => (tool === "usage_report" ? report(a, args.days, args.today === true) : query(a, { ...args, by: Array.isArray(args.by) ? args.by.join(",") : args.by })),
+});

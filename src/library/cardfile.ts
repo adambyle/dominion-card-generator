@@ -109,10 +109,17 @@ const writeSymbol = async (folder: Folder, s: OwnSymbol): Promise<Raw | undefine
   return file ? present({ file, name: s.name, holdsNumber: s.number, size: s.size }) : undefined;
 };
 
-/** Adds a card's JSON file, and its pictures; gives the name of the JSON file. `inSet`: a file about the whole set
- *  comes with it, which has the colors of the types. */
+/** Adds a card's JSON file, and its pictures; gives the name of the JSON file. */
 export async function writeCard(folder: Folder, lib: Library, card: CardRecord, inSet = false): Promise<string> {
-  const { doc } = card, at = folder.files.length, base = folder.name(slug(cardName(doc)));
+  const at = folder.files.length, base = folder.name(slug(cardName(card.doc)));
+  folder.json(`${base}.json`, await cardJson(folder, lib, card, inSet, base), at);
+  return `${base}.json`;
+}
+
+/** What a card's JSON file says. `inSet`: a file about the whole set comes with it, which has the colors of the types.
+ *  `base`: what its pictures are called. */
+export async function cardJson(folder: Folder, lib: Library, card: CardRecord, inSet = false, base = ""): Promise<Raw> {
+  const { doc } = card;
   const set = lib.set(card.setId), colors = Object.fromEntries((set?.colors ?? []).map((c) => [ownColorKey(c.id), c]));
   // short names for the symbols in the texts
   const names = new Map<string, string>() as Map<ReturnType<typeof symbolKey>, string>, symbols: Raw = {};
@@ -131,7 +138,7 @@ export async function writeCard(folder: Folder, lib: Library, card: CardRecord, 
   const text = (nodes: readonly Node[]) => writeText(nodes, false, names) || undefined;
   const { id: _, ...place } = doc.art ?? { id: "" };
   const show = doc.scroll === true ? "heirloom" : doc.scroll === false ? "none" : doc.scroll;
-  const json = present({
+  return present({
     format: FORMAT, v: 1, id: card.id,
     title: writeText(doc.title), types: writeText(doc.types),
     cost: text(doc.cost), levelSymbols: doc.level, corners: writeCorners(doc, names),
@@ -151,8 +158,6 @@ export async function writeCard(folder: Folder, lib: Library, card: CardRecord, 
     copies: doc.copies, back: other ? { card: other.id } : back ? { file: back } : isBackWord(doc.back) ? doc.back : undefined, shadowBack: doc.shadowBack,
     printing: doc.printing, titleStyle: doc.titleStyle, ignoreHints: doc.ignore,
   });
-  folder.json(`${base}.json`, json, at);
-  return `${base}.json`;
 }
 
 export async function writeCards(lib: Library, cards: readonly CardRecord[]): Promise<NamedFile[]> {
@@ -167,6 +172,13 @@ export async function writeSetFiles(lib: Library, setId: string): Promise<NamedF
   if (!set) throw new Error("That set no longer exists.");
   folder.name(SET_JSON.replace(".json", ""));
   for (const c of lib.cardsOf(setId)) names.set(c.id, await writeCard(folder, lib, c, true));
+  folder.json(SET_JSON, await setJson(folder, lib, setId, names), 0);
+  return folder.files;
+}
+
+/** What set.json says. `names`: what each card is called in it. */
+export async function setJson(folder: Folder, lib: Library, setId: string, names: ReadonlyMap<string, string>): Promise<Raw> {
+  const set = lib.set(setId)!;
   const groups = [...new Set(lib.cardsOf(setId).map((c) => lib.linked(c.id).map((l) => names.get(l.id)!)).filter((g) => g.length).map((g) => JSON.stringify(g)))];
   const icons = [], symbols = [], d = set.defaults ?? {}, colors = Object.fromEntries((set.colors ?? []).map((c) => [ownColorKey(c.id), c]));
   for (const s of set.symbols ?? []) symbols.push(await writeSymbol(folder, s));
@@ -179,7 +191,7 @@ export async function writeSetFiles(lib: Library, setId: string): Promise<NamedF
   for (const i of set.icons ?? []) icons.push(await folder.icon(setId, ownIconKey(i.id)));
   const text = (nodes: readonly Node[] | undefined) => writeText(nodes ?? []) || undefined;
   const start = present({ icon: await folder.icon(setId, d.icon ?? ""), illustration: text(d.creditLeft), copyright: text(d.creditRight), levelSymbols: d.level });
-  folder.json(SET_JSON, present({
+  return present({
     format: SET_FORMAT, v: 1, id: setId, name: set.name, cards: [...names.values()],
     linked: groups.length ? groups.map((g) => JSON.parse(g) as string[]) : undefined,
     doubleSided: pairs.length ? pairs : undefined,
@@ -189,8 +201,7 @@ export async function writeSetFiles(lib: Library, setId: string): Promise<NamedF
     typeColors: writeTypeColors(set.typeColors ?? [], colors),
     symbols: symbols.some(Boolean) ? symbols.filter(Boolean) : undefined,
     counts: set.counts, backs: Object.keys(backs).length ? backs : undefined,
-  }), 0);
-  return folder.files;
+  });
 }
 
 // --- reading -------------------------------------------------------------------------------------

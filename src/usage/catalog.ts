@@ -63,7 +63,7 @@ export const CATALOG = {
   command: { value: COMMANDS, more: [...MENUS, "pane", "key", "button", "search"] },
   by: { value: ["menu", "right-click", "key", "button", "search"] },
   menu: { value: MENUS },
-  share: { value: ["open", "copy-gallery", "copy-card", "make-link", "copy-link", "end-link", "copy-set", "add-person", "add-editor", "remove-person", "to-export"], more: TILINGS },
+  share: { value: ["open", "copy-gallery", "copy-card", "make-link", "copy-link", "end-link", "copy-set", "add-person", "add-editor", "remove-person", "give-agents", "take-back", "copy-address", "to-export"], more: TILINGS },
   export: { value: ["png", "svg", "pdf", "single", "editable"], more: ["card", "cards", "set"] },
   print: { value: ["sheets", "service", "paper", "copies", "backs", "randomizers"], more: ["letter", "a4", "game", "one", "both", "after", "none", "yes", "no"] },
   setting: { value: SETTINGS, more: CHOICES },

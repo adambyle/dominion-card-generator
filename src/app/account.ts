@@ -24,6 +24,7 @@ export interface AccountActions {
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const used = (t: number) => new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
 
 // --- the check for bots ----------------------------------------------------------------------------
 
@@ -267,6 +268,7 @@ interface Details {
   quota: number;
   /** An address that waits to be confirmed. */
   pending: string | null;
+  agents: { id: string; name: string; seen: number }[];
   sessions: { id: string; seen: number; device: string; current: boolean }[];
 }
 
@@ -274,7 +276,7 @@ export async function showAccount(user: CloudUser): Promise<void> {
   const a = act!, d = h("dialog", { className: "page account", data: { keepFocus: "" } });
   const guard = (f: () => Promise<unknown>) => () => void f().catch((e: unknown) => toast(errorText(e)));
   const draw = async (u: CloudUser): Promise<void> => {
-    const { usage, quota, pending, sessions } = await a.api.call<Details>("GET", "account");
+    const { usage, quota, pending, agents, sessions } = await a.api.call<Details>("GET", "account");
     const again = async () => {
       await a.updated();
       const now = a.about().user;
@@ -287,7 +289,7 @@ export async function showAccount(user: CloudUser): Promise<void> {
     const password: FormStep = {
       title: u.password ? "Change password" : "Set a password",
       fields: [{ ...NAME, value: u.name, hidden: true }, ...(u.password ? [{ name: "old", label: "Password now", type: "password", autocomplete: "current-password" } as const] : []), ...NEW], button: "Save",
-      before: [h("p", {}, "You stay logged in here and are logged out everywhere else. You also get a new recovery code.")],
+      before: [h("p", {}, "You stay logged in here and are logged out everywhere else. You also get a new recovery code.", agents.length ? " Your agents have to be connected again." : "")],
       send: async ({ old = "", password: next = "", again: twice = "" }) => {
         checkNew(next, twice, u.name);
         const r = await a.api.call<{ recovery: string }>("POST", "password", { ...(u.password ? { key: await passwordKey(u.name, old) } : {}), next: await passwordKey(u.name, next) });
@@ -360,10 +362,14 @@ export async function showAccount(user: CloudUser): Promise<void> {
         }) }, "Remove")
         : h("button", { onclick: () => (location.href = "/api/google/start?link") }, "Add…")) : null,
       h("h3", {}, "Where you are logged in"),
-      ...sessions.map((s) => row(s.device + (s.current ? " (here)" : `, last used ${new Date(s.seen).toLocaleDateString([], { month: "short", day: "numeric" })}`), s.current ? null : h("button", { onclick: guard(async () => {
+      ...sessions.map((s) => row(s.device + (s.current ? " (here)" : `, last used ${used(s.seen)}`), s.current ? null : h("button", { onclick: guard(async () => {
         await a.api.call("DELETE", `sessions/${s.id}`);
         await again();
       }) }, "Log out"))),
+      ...(agents.length ? [h("h3", {}, "Connected agents"), ...agents.map((x) => row(`${x.name}, last used ${used(x.seen)}`, h("button", { onclick: guard(async () => {
+        await a.api.call("DELETE", `agents/${x.id}`);
+        await again();
+      }) }, "Disconnect")))] : []),
       h("h3", {}, "Your data"),
       row("All sets in the cloud, as files", h("button", { onclick: guard(a.downloadAll) }, "Download")),
       row("Delete account", h("button", { className: "danger", onclick: () => void showForm(remove) }, "Delete…")),
