@@ -103,7 +103,7 @@ The [markup of the card data](generator.md#text-markup), with these additions:
 together. `newCards` is what new cards start with: `icon`, `illustration`, `copyright`, `levelSymbols`. Each card file
 holds its own icon, colors and symbols, so it also works alone; a card's color is matched with the set's by name and values.
 
-Also there when the set has them: `typeColors` (type → color), `symbols` (a list of `{ file, name, holdsNumber, size }`), `counts` (`standard`, `victory`, `landscape`:
+Also there when the set has them: `rules` (the rules of the whole set, a list of lines like a card's; `{symbol:name}` is a symbol of `symbols`, by its name in small letters, with `-2` behind the second of a name), `typeColors` (type → color), `symbols` (a list of `{ file, name, holdsNumber, size }`), `counts` (`standard`, `victory`, `landscape`:
 the usual numbers of cards; `types`: the number for a type of the set's own, `{ "Dream": 6 }`), `backs` (`portrait`, `landscape`, each `{ file }`) and `doubleSided` (pairs of files: a card, and the one on its back).
 
 ## Cards from shardofhonor's generator

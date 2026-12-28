@@ -5,10 +5,11 @@
 import { lineElement } from "../app/ruleline";
 import { h, icon } from "../app/ui";
 import { CloudError, makeApi, type About } from "../cloud/api";
-import { autoBold, shapeOf } from "../editor/model";
+import { autoBold, shapeOf, type Node as TextNode } from "../editor/model";
 import { ruleLines } from "../editor/rules";
 import { openStore } from "../library/db";
 import { cardName, Library } from "../library/library";
+import { readRules } from "../library/ruletext";
 import { relations } from "../library/partners";
 import { drawScaled } from "../render/scale";
 import { copyShared } from "./copy";
@@ -173,11 +174,14 @@ function show(shared: SharedSet, artist: Artist): void {
     dialog.scrollTop = 0;
     void draw();
   };
-  const showRules = async (i: number): Promise<void> => {
-    const nodes = cards[i]!.doc.rules!, bold = autoBold(nodes);
-    const lines = await Promise.all(ruleLines(nodes).map(async (l) => lineElement(l.bullet, await Promise.all(l.nodes.map(async (n, k) => ({
+  const linesOf = (nodes: TextNode[]): Promise<HTMLElement[]> => {
+    const bold = autoBold(nodes);
+    return Promise.all(ruleLines(nodes).map(async (l) => lineElement(l.bullet, await Promise.all(l.nodes.map(async (n, k) => ({
       n, b: n.b ?? bold[l.start + k]!, pic: n.t === "s" ? await artist.symbol(n.s, n.v).catch(() => null) : null,
     }))))));
+  };
+  const showRules = async (i: number): Promise<void> => {
+    const lines = await linesOf(cards[i]!.doc.rules!);
     if (open === i) rules.replaceChildren(...lines);
   };
   // the browser's back button closes the card, and forward opens it again
@@ -193,11 +197,15 @@ function show(shared: SharedSet, artist: Artist): void {
   };
   window.addEventListener("popstate", follow);
 
+  // the set's own rules, above its cards
+  const text = readRules(shared.set.rules), said = h("div", { className: "rules" }), ofSet = text.length ? h("details", { className: "set-rules", open: true }, h("summary", {}, "Rules of the set"), said) : null;
+  if (ofSet) void linesOf(text).then((lines) => said.replaceChildren(...lines));
+
   const n = cards.length, group = (wide: boolean) => {
     const list = cells.filter((_, i) => isWide(i) === wide);
     return list.length ? h("div", { className: wide ? "cards wide" : "cards" }, ...list) : null;
   };
-  main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, `${n === 1 ? "1 card" : `${n} cards`} by ${shared.by}`), n ? offers(shared, artist) : null), ...[group(false), group(true)].filter((x) => x !== null), dialog);
+  main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, `${n === 1 ? "1 card" : `${n} cards`} by ${shared.by}`), n ? offers(shared, artist) : null), ...[ofSet].filter((x) => x !== null), ...[group(false), group(true)].filter((x) => x !== null), dialog);
   document.title = `${shared.set.name} - Dominion Card Generator`;
   for (const t of tiles) look.observe(t);
   follow(); // after a reload with a card open

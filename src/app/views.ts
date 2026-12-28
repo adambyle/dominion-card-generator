@@ -7,7 +7,7 @@ import { h } from "./ui";
 export type View = "card" | "rules" | Tab;
 const VIEWS: [View, string, string][] = [
   ["card", "Card", "Edit the open card (Ctrl+G switches to all cards and back)"],
-  ["rules", "Rules", "Rules and hints about the open card, which aren't printed on it"],
+  ["rules", "Rules", "Rules and hints about the open card and the whole set, which aren't printed on the cards"],
   ["cards", "All cards", "See, select and reorder the cards of the set (Ctrl+G)"],
   ["style", "Style", "The set's colors, symbols and icons"],
   ["print", "Print", "How many of each card there are, and what is on the backs"],

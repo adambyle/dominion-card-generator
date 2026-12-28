@@ -4,12 +4,13 @@
 // older files must stay readable.
 
 import { backPicture, bigParts, isBackWord, isEmpty, ownIconId, ownIconKey, ownSymbolsOf, SET_ICONS, settleKind, type EditorDoc, type Node, type TextElement } from "../editor/model";
-import { joinLines, ruleLines, tidy, type RuleLine } from "../editor/rules";
+import { ruleLines } from "../editor/rules";
 import { isOwnColor, ownColorKey, type ColorLook } from "../render/recolor";
 import { readText, writeText, type SymbolNames } from "./cardtext";
 import { cleanColors, cleanCounts, cleanDoc, cleanSymbols, cleanTypeColors } from "./clean";
 import { memoryStore } from "./db";
 import { cardName, Library, picturesOf, sameType, setPictures, symbolKey, typeColorsOf, type Bundle, type CardDefaults, type CardRecord, type OwnSymbol, type TypeColor } from "./library";
+import { readRules, renameSymbols, RULES_MOST, symbolsInRules, writeRule, writeRules } from "./ruletext";
 import { takeSymbols, type ReadSet } from "./setfile";
 
 const FORMAT = "dominion-card";
@@ -25,12 +26,6 @@ export interface NamedFile {
 }
 
 // --- writing -------------------------------------------------------------------------------------
-
-/** A line of the rules about a card; "- " in front makes a list. */
-function writeRule({ bullet, nodes }: RuleLine, names: SymbolNames): string {
-  const text = writeText(nodes, true, names);
-  return bullet ? `- ${text}` : text.replace(/^- /, "\\- ");
-}
 
 function writeElement(el: TextElement, names: SymbolNames): string | Raw | null {
   if (isEmpty(el)) return null;
@@ -104,6 +99,19 @@ export class Folder {
   }
 }
 
+/** What texts call symbols: short, and each differently. The same list gives the same names, so a set's file needs no other word about them. */
+function shortNames(list: readonly { id: string; name: string }[]): Map<ReturnType<typeof symbolKey>, string> {
+  const names = new Map<ReturnType<typeof symbolKey>, string>(), taken = new Set<string>();
+  for (const s of list) {
+    const short = slug(s.name).replace(/[^a-z0-9-]/g, "") || "symbol";
+    let name = short;
+    for (let i = 2; taken.has(name); i++) name = `${short}-${i}`;
+    taken.add(name);
+    names.set(symbolKey(s.id), name);
+  }
+  return names;
+}
+
 const writeSymbol = async (folder: Folder, s: OwnSymbol): Promise<Raw | undefined> => {
   const file = await folder.picture(s.id, () => folder.name(`${slug(s.name)}.symbol`));
   return file ? present({ file, name: s.name, holdsNumber: s.number, size: s.size }) : undefined;
@@ -122,15 +130,8 @@ export async function cardJson(folder: Folder, lib: Library, card: CardRecord, i
   const { doc } = card;
   const set = lib.set(card.setId), colors = Object.fromEntries((set?.colors ?? []).map((c) => [ownColorKey(c.id), c]));
   // short names for the symbols in the texts
-  const names = new Map<string, string>() as Map<ReturnType<typeof symbolKey>, string>, symbols: Raw = {};
   const own = ownSymbolsOf(doc).map((key) => set?.symbols?.find((s) => symbolKey(s.id) === key) ?? { id: key.slice(4), name: "Symbol" });
-  for (const s of own) {
-    const short = slug(s.name).replace(/[^a-z0-9-]/g, "") || "symbol";
-    let name = short;
-    for (let i = 2; Object.hasOwn(symbols, name); i++) name = `${short}-${i}`;
-    names.set(symbolKey(s.id), name);
-    symbols[name] = undefined;
-  }
+  const names = shortNames(own), symbols: Raw = Object.fromEntries([...names.values()].map((n) => [n, undefined]));
   const art = await folder.picture(doc.art?.id, () => base);
   for (const s of own) symbols[names.get(symbolKey(s.id))!] = await writeSymbol(folder, s);
   const back = await folder.picture(backPicture(doc), () => folder.name(`${base}.back`));
@@ -181,7 +182,9 @@ export async function setJson(folder: Folder, lib: Library, setId: string, names
   const set = lib.set(setId)!;
   const groups = [...new Set(lib.cardsOf(setId).map((c) => lib.linked(c.id).map((l) => names.get(l.id)!)).filter((g) => g.length).map((g) => JSON.stringify(g)))];
   const icons = [], symbols = [], d = set.defaults ?? {}, colors = Object.fromEntries((set.colors ?? []).map((c) => [ownColorKey(c.id), c]));
-  for (const s of set.symbols ?? []) symbols.push(await writeSymbol(folder, s));
+  // one that was taken off the list may still be in the rules
+  const listed = [...(set.symbols ?? []), ...symbolsInRules(set.rules).filter((key) => !set.symbols?.some((s) => symbolKey(s.id) === key)).map((key) => ({ id: key.slice(4), name: "Symbol" }))];
+  for (const s of listed) symbols.push(await writeSymbol(folder, s));
   const pairs = lib.cardsOf(setId).flatMap((c) => (lib.reverseOf(c.id) ? [[names.get(c.id)!, names.get(c.reverse!)!]] : []));
   const backs: Raw = {};
   for (const k of ["portrait", "landscape"] as const) {
@@ -200,6 +203,7 @@ export async function setJson(folder: Folder, lib: Library, setId: string, names
     colors: set.colors?.length ? set.colors.map((c) => ({ name: c.name, ...c.look })) : undefined,
     typeColors: writeTypeColors(set.typeColors ?? [], colors),
     symbols: symbols.some(Boolean) ? symbols.filter(Boolean) : undefined,
+    rules: set.rules ? writeRules(readRules(set.rules), shortNames(listed)).split("\n") : undefined,
     counts: set.counts, backs: Object.keys(backs).length ? backs : undefined,
   });
 }
@@ -246,15 +250,6 @@ function readElement(v: unknown): Raw | null {
   return { ...el, ...(list ? { align: "left" } : {}) };
 }
 
-const readRule = (v: unknown) => {
-  const raw = str(v), bullet = raw.startsWith("- ");
-  return { bullet, nodes: readText(bullet ? raw.slice(2) : raw, true) };
-};
-function readRules(v: unknown): Node[] {
-  const lines = typeof v === "string" ? v.split(/\r?\n/) : Array.isArray(v) ? v : [], nodes = joinLines(lines.map(readRule));
-  tidy({ nodes, caret: { i: 0 }, anchor: null, pending: null });
-  return nodes;
-}
 
 function parse(text: string, name: string): unknown {
   try {
@@ -500,19 +495,23 @@ export async function readSetFiles(files: readonly NamedFile[]): Promise<SetFile
         if (iconId) await lib.addIcon(setId, { id: iconId, name: i.name });
         return iconId ? ownIconKey(iconId) : "";
       };
-      await lib.updateSet(setId, { name, icons: [], defaults: {}, typeColors: [], symbols: [], counts: cleanCounts(f.counts), backs: undefined });
+      await lib.updateSet(setId, { name, icons: [], defaults: {}, typeColors: [], symbols: [], rules: undefined, counts: cleanCounts(f.counts), backs: undefined });
       for (const i of list(f.icons)) await iconIn(i);
       const listed = new Set<string>();
       for (const c of list(f.colors).map(readColor)) if (c) listed.add(await colorIn(lib, setId, c.name, c.look));
       await typeColorsIn(lib, setId, readTypeColors(f.typeColors));
-      for (const v of list(f.symbols)) {
-        const s = readSymbol(v, find);
+      const named = list(f.symbols).map((v) => readSymbol(v, find)), called = [...shortNames(named.flatMap((s, i) => (s ? [{ id: String(i), name: s.name }] : [])))], symbolIds = new Map<string, string>();
+      for (const [i, s] of named.entries()) {
         if (!s) continue;
         const { file: from, blob, ...rest } = s;
         if (!blob) missing.add(from);
         const symbolId = blob ? await lib.addArt(blob) : oldSymbols.find((o) => o.name === s.name)?.id;
-        if (symbolId) await lib.addSymbol(setId, { id: symbolId, ...rest });
+        if (!symbolId) continue;
+        await lib.addSymbol(setId, { id: symbolId, ...rest });
+        symbolIds.set(called.find(([key]) => key === symbolKey(String(i)))![1], symbolId);
       }
+      const rules = renameSymbols(writeRules(readRules(f.rules)), (name) => symbolIds.get(name)).slice(0, RULES_MOST);
+      if (rules.trim()) await lib.updateSet(setId, { rules });
       const backs: { portrait?: string; landscape?: string } = {};
       for (const k of ["portrait", "landscape"] as const) {
         const v = isRaw(f.backs) ? f.backs[k] : undefined;

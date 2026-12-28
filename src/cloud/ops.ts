@@ -80,9 +80,11 @@ export function cleanPlace(v: unknown): Place | null {
 /** So long after the last letter, a line is held for whoever types in it. */
 export const HOLD = 4000;
 const LINES = ["title", "types", "cost", "cornerLeft", "cornerRight", "creditLeft", "creditRight", "heirloom"];
-/** The lines and paragraphs of a card that a change types in. */
+/** Where somebody types in the rules of the set. */
+export const SET_RULES = " rules";
+/** The lines and paragraphs of a card that a change types in, or the rules of the set. */
 export const linesOf = (op: SetOp): string[] =>
-  op.do !== "edit" ? [] : op.changes.flatMap((c) => (c.do === "set" && c.path.length === 1 && LINES.includes(c.path[0]!) ? [lineOf(op.id, c.path[0]!)] : c.do === "part" && c.key === "nodes" ? [lineOf(op.id, c.id)] : []));
+  op.do === "prop" && op.path[0] === "rules" ? [SET_RULES] : op.do !== "edit" ? [] : op.changes.flatMap((c) => (c.do === "set" && c.path.length === 1 && LINES.includes(c.path[0]!) ? [lineOf(op.id, c.path[0]!)] : c.do === "part" && c.key === "nodes" ? [lineOf(op.id, c.id)] : []));
 export const lineOf = (card: string, part: string | number): string => `${card} ${part}`;
 
 // --- order ---------------------------------------------------------------------------------------------
@@ -117,7 +119,7 @@ export function mergeOrder(base: readonly string[], mine: readonly string[], the
 const OPEN = [/^counts$/, /^counts\.types$/, /^backs$/, /^defaults$/];
 /** Whether its pictures are in the cloud, the owner says in another way: that ends the sharing. */
 const SKIP = [...LISTS, "order", "created", "noPictures"];
-const PROPS = ["name", "counts", "backs", "defaults"];
+const PROPS = ["name", "counts", "backs", "defaults", "rules"];
 type Entry = { id?: string; type?: string };
 const keyOf = (e: Entry): string => e.id ?? e.type?.toLowerCase() ?? "";
 const listOf = (s: CloudSet, list: List): Entry[] => (s[list] ?? []) as Entry[];
@@ -165,7 +167,7 @@ export function applyToSet(s: CloudSet, op: SetOp): boolean {
     if (!s.order.includes(op.id)) return false;
     s.order = s.order.filter((id) => id !== op.id);
   } else if (op.do === "set") {
-    for (const k of [...LISTS, "counts", "backs", "defaults"] as const) delete s[k];
+    for (const k of [...LISTS, "counts", "backs", "defaults", "rules"] as const) delete s[k];
     Object.assign(s, copy(op.doc));
   } else return false;
   return true;

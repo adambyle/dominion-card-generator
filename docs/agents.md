@@ -30,7 +30,7 @@ since version 2026-07-28 each request says its version, in the message and in he
 | `edit_cards`, `add_cards`, `delete_cards`, `move_cards` | Up to 200 cards at once, all or none |
 | `replace_text` | One text for another on all cards of a set or some, with each line before and after; `dry_run` only tells |
 | `set_stats` | [How the set is made up](#knowledge) beside the real expansions |
-| `edit_set` | Name, links, double-sided cards, colors, icons, symbols, type colors, pile sizes, backs, what new cards start with |
+| `edit_set` | Name, links, double-sided cards, colors, icons, symbols, type colors, pile sizes, backs, what new cards start with, the rules of the whole set |
 | `list_versions`, `restore_version` | What was kept before agents changed it |
 
 - **Cards are told in the format of the editable card files**, by the same code (`cardJson`, `setJson`). Where a file names another file, there is an id: the card's, or the picture's sum. Agents don't get the pictures themselves.

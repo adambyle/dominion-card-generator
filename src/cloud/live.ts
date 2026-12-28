@@ -8,7 +8,7 @@ import type { Write } from "../library/db";
 import type { CardRecord, Library, SetRecord } from "../library/library";
 import { same } from "../editor/changes";
 import { CloudError } from "./api";
-import { applyToCard, applyToSet, diffCard, diffSet, HOLD, lineOf, linesOf, mergeCard, movesOf, type FromRoom, type Person, type Place, type SetOp, type ToRoom } from "./ops";
+import { applyToCard, applyToSet, diffCard, diffSet, HOLD, lineOf, linesOf, mergeCard, movesOf, SET_RULES, type FromRoom, type Person, type Place, type SetOp, type ToRoom } from "./ops";
 import { cleanCloudCard, picturesIn, type CloudCard, type CloudSet } from "./records";
 import type { Known, News } from "./sync";
 
@@ -477,9 +477,14 @@ export class LiveSet {
       return this.later(0);
     }
     // two began in one line at the same time: the first to arrive has it
-    const put = new Map<string, CardRecord>();
+    const put = new Map<string, CardRecord>(), set = lib.set(this.id);
+    let ofSet: SetRecord | null = null;
     for (const { line, who } of m.lines ?? []) {
       this.types(line, who);
+      if (line === SET_RULES) {
+        if (set && !this.late) ofSet = { ...set, rules: this.base.set?.rules }; // else it goes there when the line is free
+        continue;
+      }
       const at = line.lastIndexOf(" "), [id, part] = [line.slice(0, at), line.slice(at + 1)], c = put.get(id) ?? lib.card(id), was = this.base.cards.get(id)?.doc;
       if (!c || !was) continue;
       if (this.late && !put.has(id)) await host.keepVersion(c); // it was written while there was no connection
@@ -487,7 +492,7 @@ export class LiveSet {
       if (part in was) Object.assign(doc, { [part]: (was as unknown as Record<string, unknown>)[part] });
       put.set(id, { ...c, doc });
     }
-    await host.write({ put: [...put.values()].map((c): ["cards", CardRecord] => ["cards", c]) });
+    await host.write({ put: [...(ofSet ? [["sets", ofSet] as ["sets", SetRecord]] : []), ...[...put.values()].map((c): ["cards", CardRecord] => ["cards", c])] });
     host.held(m.lines?.[0]?.who ?? "Somebody");
     this.later(0);
   }
@@ -518,6 +523,11 @@ export class LiveSet {
     });
   }
 
+  /** The set's rules, written while there was no connection, go when nobody else is typing in them. */
+  private waits(op: SetOp): boolean {
+    return this.late && linesOf(op).includes(SET_RULES) && !!this.typist("", "rules");
+  }
+
   /** What the server doesn't have, in parts. */
   private diff(): SetOp[] {
     const { host } = this, k = host.known(), here = this.here(), ops: SetOp[] = [], { set, cards } = this.base;
@@ -526,7 +536,7 @@ export class LiveSet {
     for (const id of there) if (!ids.has(id)) ops.push({ do: "gone", id });
     const onServer = set.order.filter((id) => ids.has(id)), known = new Set(onServer);
     for (const m of movesOf(onServer, here.map((c) => c.id).filter((id) => known.has(id)))) ops.push({ do: "move", ...m });
-    if (!this.refused.has("")) ops.push(...diffSet(set, this.own()!));
+    if (!this.refused.has("")) ops.push(...diffSet(set, this.own()!).filter((op) => !this.waits(op)));
     let after: string | null = null, size = 0, n = 0;
     for (const c of here) {
       const was = cards.get(c.id), isThere = known.has(c.id);
@@ -554,8 +564,10 @@ export class LiveSet {
       k.filled = false;
     }
     this.sums(k);
+    const { set } = this.base, mine = this.own();
+    if (this.late && set && mine && diffSet(set, mine).some((op) => this.waits(op))) this.later(HOLD);
+    else if (!ops.length) this.late = false;
     if (!ops.length) {
-      this.late = false;
       return;
     }
     await host.write({ put: [this.note(k)] });

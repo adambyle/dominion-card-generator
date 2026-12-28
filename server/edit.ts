@@ -8,8 +8,9 @@ import { cardToCloud, cleanCloudCard, cleanCloudSet, setToCloud, type CloudCard,
 import { cardJson, setJson } from "../src/library/cardfile";
 import { SET_PARTS } from "../src/library/clean";
 import { memoryStore, type Write } from "../src/library/db";
-import { cardName, Library, type CardRecord } from "../src/library/library";
+import { cardName, Library, symbolKey, type CardRecord } from "../src/library/library";
 import { ById, idsOf, patchDoc, patchSet, picturesOfSet, Refused, symbolName } from "../src/library/patch";
+import { readRules, writeRules } from "../src/library/ruletext";
 import { count } from "./accounts";
 import { DAY, LIMITS } from "./db";
 import { Fail, isRaw, me, type Context, type Raw } from "./http";
@@ -115,6 +116,7 @@ export async function change(c: Context, agent: Agent, set: unknown, f: (o: Open
     await undo();
     if (r.code !== "held") throw new Fail(400, r.code, `Nothing was changed: ${r.message}`);
     const cards = [...new Set((r.lines ?? []).map((l) => l.line.slice(0, l.line.lastIndexOf(" "))))];
+    if (cards.includes("")) throw new Fail(409, "held", `Nothing was changed: ${r.lines?.[0]?.who ?? "somebody"} is typing in the rules of the set right now. Wait some seconds, read the set again, then try again.`);
     throw new Fail(409, "held", `Nothing was changed: ${r.lines?.[0]?.who ?? "somebody"} is typing in ${cards.length > 1 ? "cards" : "the card"} ${cards.join(", ")} right now. Wait some seconds, read the card again, then try again.`);
   }
   // the set itself is as agents left it, until somebody else changes it
@@ -259,7 +261,8 @@ export async function aboutSet({ lib, id, folder }: Opened): Promise<Raw> {
   const said = await setJson(folder, lib, id, new Map(lib.cardsOf(id).map((x) => [x.id, x.id])));
   const symbols = lib.set(id)!.symbols ?? [], use = new Map(symbols.map((s) => [s.id, `{symbol:${symbolName(s, symbols)}${s.number ? " 3" : ""}}`]));
   // with their ids, so that cards keep them when they get another name or look
-  return { ...said, ...(said.symbols ? { symbols: (said.symbols as Raw[]).map((s) => ({ ...s, use: use.get(s.file as string) })) } : {}), ...(said.colors ? { colors: lib.set(id)!.colors!.map((x) => ({ id: x.id, name: x.name, ...x.look })) } : {}) };
+  const rules = lib.set(id)!.rules, names = new Map(symbols.map((s) => [symbolKey(s.id), symbolName(s, symbols)]));
+  return { ...said, ...(rules ? { rules: writeRules(readRules(rules), names).split("\n") } : {}), ...(said.symbols ? { symbols: (said.symbols as Raw[]).map((s) => ({ ...s, use: use.get(s.file as string) })) } : {}), ...(said.colors ? { colors: lib.set(id)!.colors!.map((x) => ({ id: x.id, name: x.name, ...x.look })) } : {}) };
 }
 
 export async function editSet(c: Context, agent: Agent, args: Raw): Promise<unknown> {

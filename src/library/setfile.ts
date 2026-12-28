@@ -6,6 +6,7 @@ import { isOwnSym } from "../text/markup";
 import { ownColorKey } from "../render/recolor";
 import { setRules } from "../editor/rules";
 import { cleanDoc, cleanSetParts, SET_PARTS } from "./clean";
+import { renameSymbols } from "./ruletext";
 import { picturesOf, setPictures, symbolKey, typeColorsOf, type Bundle, type CardRecord, type Library, type SetRecord, type VersionRecord } from "./library";
 
 export const SET_FILE_EXT = ".dcgset";
@@ -56,6 +57,7 @@ export async function writeCardsFile(lib: Library, ids: readonly string[]): Prom
     delete s.defaults;
     delete s.counts;
     delete s.backs;
+    delete s.rules;
   }
   return write(lib, b, CARDS_FORMAT);
 }
@@ -188,6 +190,7 @@ export async function importSet(lib: Library, { bundle, art }: ReadSet, ready?: 
       else delete s[k];
     }
     for (const k of ["portrait", "landscape"] as const) if (s.backs?.[k]) s.backs[k] = idOf(s.backs[k]);
+    if (s.rules) s.rules = renameSymbols(s.rules, idOf);
     if (s.defaults?.icon) s.defaults.icon = iconIn(s.defaults.icon);
   }
   await ready?.();

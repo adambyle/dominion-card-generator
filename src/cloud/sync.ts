@@ -6,6 +6,7 @@
 // While several people may edit a set, it is saved by its connection to a room instead (live.ts).
 
 import { SET_PARTS } from "../library/clean";
+import { mergeRules } from "../library/ruletext";
 import type { Write } from "../library/db";
 import { renew, type CardRecord, type Library, type SetRecord, type TrashRecord, type VersionRecord } from "../library/library";
 import { CloudError, type About, type Api, type CloudUser } from "./api";
@@ -267,6 +268,11 @@ export class Cloud {
   /** Who is typing in a line of a card, if somebody else is. */
   typist(card: string, part: string | number): string | null {
     return this.live.get(this.lib.card(card)?.setId ?? "")?.typist(card, part) ?? null;
+  }
+
+  /** Who is typing in the rules of a set, if somebody else is. */
+  rulesTypist(set: string): string | null {
+    return this.live.get(set)?.typist("", "rules") ?? null;
   }
 
   /** Who else has a set open that is edited live, and where they are. */
@@ -1063,6 +1069,7 @@ export class Cloud {
       const next = structuredClone(set.doc);
       // the server's state as it was may have moved on already (live.ts): then what was noted last counts
       for (const op of diffSet(k.set ? { ...k.set, order: [] } : wasSet, mineNow)) applyToSet(next, op);
+      next.rules = mergeRules((k.set ?? wasSet).rules, mineNow.rules, set.doc.rules) || undefined;
       const { order: _, noPictures: __, ...theirs } = next, bare = { ...local! };
       for (const p of SET_PARTS) delete bare[p];
       put.push(["sets", { ...bare, ...theirs }]);
@@ -1074,7 +1081,7 @@ export class Cloud {
       const next: SetRecord = { ...(local ?? { id: k.id, modified: now }), ...theirs };
       const own = local && cloudSet(local, []), ownSums = own && partSums(own);
       for (const p of PARTS) {
-        const value = !own || ownSums![p] === was(p) ? theirs[p] : sums[p] === was(p) ? own[p] : p === "name" ? theirs.name : bothOf<unknown>(theirs[p], own[p]);
+        const value = !own || ownSums![p] === was(p) ? theirs[p] : sums[p] === was(p) ? own[p] : p === "name" ? theirs.name : p === "rules" ? mergeRules(undefined, own[p], theirs[p]) : bothOf<unknown>(theirs[p], own[p]);
         if (value === undefined) delete (next as Partial<SetRecord>)[p];
         else Object.assign(next, { [p]: value });
       }

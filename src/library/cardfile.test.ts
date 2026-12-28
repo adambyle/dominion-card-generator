@@ -8,7 +8,7 @@ import { cardsIn, readCardFile, readCards, readSetFiles, takeIn, takeVersions, w
 import { readText, writeText } from "./cardtext";
 import { memoryStore } from "./db";
 import { Library } from "./library";
-import { importSet, readCardsFile, readSetFile, writeCardsFile } from "./setfile";
+import { importSet, readCardsFile, readSetFile, writeCardsFile, writeSetFile } from "./setfile";
 import { cleanText, docFor, type RealCard } from "./realcards";
 
 const PARTS = ["title", "types", "cost", "cornerLeft", "cornerRight", "creditLeft", "creditRight", "heirloom"] as const;
@@ -221,6 +221,24 @@ describe("sets as editable files", () => {
     expect(version).toMatchObject({ name: "Draft", doc: { art: { id: spare } } });
     expect(lib.set(setId)!.colors!.map((x) => ownColorKey(x.id))).toContain(version!.doc.color1);
     expect(lib.set(setId)!.icons).toHaveLength(2);
+  });
+
+  it("have the rules of the set, whose symbols find their pictures again", async () => {
+    const { lib, setId, a } = await fullSet();
+    const [one, two, off] = await Promise.all(["one", "two", "off"].map((t) => lib.addArt(new Blob([t], { type: "image/png" }))));
+    const rules = `**Moons** cost {symbol:${one} 2}.\n- A {symbol:${two}} is no {symbol:${one}}.\n\\- Not a bullet, {symbol:${off}}`;
+    await lib.updateSet(setId, { rules, symbols: [{ id: one!, name: "Moon", number: true }, { id: two!, name: "Moon" }] });
+    const files = await writeSetFiles(lib, setId), json = JSON.parse(await files[0]!.blob.text());
+    expect(json.rules).toEqual(["**Moons** cost {symbol:moon 2}.", "- A {symbol:moon-2} is no {symbol:moon}.", "\\- Not a bullet, {symbol:symbol}"]);
+    const other = new Library(memoryStore());
+    await importSet(other, (await (await readSetFiles(files))!.read({})).read);
+    expect(other.set(setId)!.rules).toBe(rules);
+    expect(await Promise.all([one, two, off].map((id) => other.hasArt(id!)))).toEqual([true, true, true]);
+    // the single file too; a file of cards has none of it
+    const third = new Library(memoryStore());
+    await importSet(third, await readSetFile(await (await writeSetFile(lib, setId)).text()));
+    expect([third.set(setId)!.rules, await third.hasArt(off!)]).toEqual([rules, true]);
+    expect(await (await writeCardsFile(lib, [a.id])).text()).not.toContain("Not a bullet");
   });
 
   it("make a copy with ids of its own", async () => {

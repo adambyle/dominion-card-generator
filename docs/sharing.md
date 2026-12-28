@@ -43,6 +43,7 @@ A set in the cloud can have one link: whoever has it sees all cards and their ru
 
 `share.html`, served as `/share#<id>`. The part after `#` isn't sent when the page is requested, and the page sends it to the server in the header `x-share`, so it stays out of logs of addresses. Search engines are told to leave the page out.
 
+- The rules of the whole set, if it has any, are above the cards and can be folded away.
 - Portraits first, then landscapes: on a phone two portraits to a row and one landscape. An open card takes the whole width, with its rules below it; on a wide window they are beside it.
 - **Linked cards**: below a card in the list stands what it is linked with, "Split pile with …", "Traveller line with …", "Heirloom: …", "Ally: …", and a line leads to the next card if that is one of them. An open card shows them as small
   pictures under its rules, to go to with a click. The words come from the cards' types and links (`relations` in `src/library/partners.ts`), as a link itself doesn't say what it is for.

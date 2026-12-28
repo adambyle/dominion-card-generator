@@ -313,8 +313,11 @@ body.rules #stage { margin-right: var(--rules); }
 .rules-tools img { width: 22px; height: 22px; object-fit: contain; }
 .rules-tools :is(b, i) { font: 700 16px Georgia, serif; }
 .rules-tools i { font-weight: 400; font-style: italic; }
+#rules h2 { flex: none; margin: 0; padding: 6px 24px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; }
+#rules .text + h2 { border-top: 1px solid var(--line); }
+#rules .text.of-set { flex: 1; }
 /* pale in the dark theme too: symbols are made for the pale text box of a card */
-#rules .text { flex: 1; min-height: 0; padding: 20px 24px; overflow-y: auto; outline: 0; background: #f1efea; color: #1c1d20; caret-color: #1c1d20; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+#rules .text { flex: 2; min-height: 0; padding: 20px 24px; overflow-y: auto; outline: 0; background: #f1efea; color: #1c1d20; caret-color: #1c1d20; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
 #rules .text > div { max-width: 68ch; }
 #rules .text > .bullet { position: relative; padding-left: 20px; }
 #rules .text > .bullet::before { content: "•"; position: absolute; left: 5px; }

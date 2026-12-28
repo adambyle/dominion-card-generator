@@ -7,6 +7,7 @@ import { ownColorKey, type OwnColor } from "../render/recolor";
 import { cardJson, colorIn, Folder, readCardFile, readColor, slug } from "./cardfile";
 import { mendTags, readText } from "./cardtext";
 import { cleanCounts, cleanDoc, cleanSymbols } from "./clean";
+import { readRules, renameSymbols, RULES_MOST, symbolsInRules, writeRules } from "./ruletext";
 import { takeSymbols } from "./setfile";
 import { picturesOf, sameType, setPictures, type CardDefaults, type CardRecord, type Library, type OwnSymbol, type SetRecord, type TypeColor } from "./library";
 
@@ -23,7 +24,7 @@ export class ById extends Folder {
 /** What a card's text may say. */
 const CARD_FIELDS = ["title", "types", "cost", "levelSymbols", "corners", "text", "rules", "scroll", "travellerArrow", "symbols", "icon", "art", "illustration", "copyright", "shape", "plate", "color1", "color2", "boxStyle",
   "blackBox", "titleInk", "textInk", "textSize", "layout", "copies", "back", "shadowBack", "printing", "titleStyle", "ignoreHints"];
-const SET_FIELDS = ["name", "linked", "doubleSided", "newCards", "icons", "colors", "typeColors", "symbols", "counts", "backs"];
+const SET_FIELDS = ["name", "linked", "doubleSided", "newCards", "icons", "colors", "typeColors", "symbols", "counts", "backs", "rules"];
 /** These are given whole; of other objects, only what is named changes. */
 const WHOLE = ["color1", "color2", "icon", "back"];
 
@@ -214,6 +215,7 @@ export async function patchSet(lib: Library, setId: string, patch: Raw, pictures
     change.symbols = cleanSymbols(symbols);
     const gone = lib.cardsOf(setId).find((c) => ownSymbolsOf(c.doc).some((k) => set.symbols?.some((s) => k === `own:${s.id}`) && !change.symbols!.some((s) => k === `own:${s.id}`)));
     if (gone) throw new Refused(`A symbol that would go is still on the card "${gone.id}".`);
+    if (patch.rules === undefined && symbolsInRules(set.rules).some((k) => set.symbols?.some((s) => k === `own:${s.id}`) && !change.symbols!.some((s) => k === `own:${s.id}`))) throw new Refused("A symbol that would go is still in the set's rules.");
   }
   if (patch.colors !== undefined) {
     change.colors = list(patch.colors, "colors").map((v): OwnColor => {
@@ -245,6 +247,17 @@ export async function patchSet(lib: Library, setId: string, patch: Raw, pictures
     if ("levelSymbols" in v) d.level = typeof v.levelSymbols === "boolean" ? v.levelSymbols : undefined;
     for (const k of Object.keys(d) as (keyof CardDefaults)[]) if (d[k] === undefined) delete d[k];
     change.defaults = Object.keys(d).length ? d : undefined;
+  }
+  if (patch.rules !== undefined) {
+    if (patch.rules !== null && typeof patch.rules !== "string" && !(Array.isArray(patch.rules) && patch.rules.every((l) => typeof l === "string"))) throw new Refused('"rules" is a list of lines, each a text.');
+    const symbols = change.symbols ?? set.symbols ?? [], said = tagged({ rules: patch.rules ?? [] }, symbols).rules;
+    const rules = renameSymbols(writeRules(readRules(said)), (name) => {
+      const id = symbols.find((s) => symbolName(s, symbols) === name || s.id === name)?.id;
+      if (!id) throw new Refused(`There is no symbol "${name}" in this set.${symbols.length ? ` There is: ${symbols.map((s) => symbolName(s, symbols)).join(", ")}.` : ""}`);
+      return id;
+    });
+    if (rules.length > RULES_MOST) throw new Refused(`The rules of a set have up to ${RULES_MOST} letters.`);
+    change.rules = rules.trim() ? rules : undefined;
   }
   await lib.updateSet(setId, change);
   if (patch.typeColors !== undefined) {

@@ -55,6 +55,7 @@ import { CARD_MM, copiesInGame, copiesOf, usualCopies } from "./library/sheet";
 import { arrange } from "./library/stats";
 import { applyDefaults, byFolder, byName, cardName, Library, picturesOf, sameType, setPictures, symbolKey, TRASH_DAYS, withoutNew, type Bundle, type CardRecord, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
+import { RULES_MOST, symbolsInRules } from "./library/ruletext";
 import { CARD_FILE_EXT, importSet, readCardsFile, readSetFile, writeCardsFile, SET_FILE_EXT, writeSetFile } from "./library/setfile";
 import { renderCard, type Resources } from "./render/card";
 import { CARD_H, CARD_W, PlateCompositor } from "./render/plates";
@@ -2230,7 +2231,7 @@ function showSetPage(set: SetRecord): void {
       set, tuning: tuner?.now.id,
       uses: {
         color: (key) => shown.filter((k) => k.includes(key)).length, type: (t) => types.filter((ts) => ts.some((x) => sameType(x, t))).length,
-        symbol: (id) => docs.filter((d) => ownSymbolsOf(d).includes(symbolKey(id))).length, icon: (id) => docs.filter((d) => d.icon === ownIconKey(id)).length,
+        symbol: (id) => docs.filter((d) => ownSymbolsOf(d).includes(symbolKey(id))).length + Number(symbolsInRules(set.rules).includes(symbolKey(id))), icon: (id) => docs.filter((d) => d.icon === ownIconKey(id)).length,
       },
       freeTypes: [...new Set(types.flat())].filter((t) => !KNOWN_TYPES.has(t) && !has(t)).slice(0, 8),
     }, {
@@ -2308,7 +2309,7 @@ function refresh(): void {
     refreshing = 0;
     if (!editor || !lib.card(openId)) return; // its set was just deleted: another card is about to open
     if (tuner && editor.active) endTuning(); // a part of the card was chosen: the pane and undo are the card's again
-    const setId = setOf();
+    const setId = setOf(), own = rules.undoing ?? tuner;
     const steps = editor.steps();
     sidebar.show({ setName: lib.set(setId)?.name ?? "", inCloud: !cloudOn() || detached ? null : !cloud.has(setId) ? "nothing" : lib.set(setId)?.noPictures ? "cards" : "all", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null, peopleOn });
     const all = overview.isOpen;
@@ -2334,7 +2335,7 @@ function refresh(): void {
     placeGhost();
     sides?.();
     editor.ownSymbols = symbolsOf(setId);
-    if (rulesOpen) rules.show(openId, editor.doc);
+    if (rulesOpen) rules.show(openId);
     const name = all ? lib.set(setId)!.name : cardName(editor.doc);
     $("name").textContent = name;
     $("zoom").hidden = all;
@@ -2352,8 +2353,8 @@ function refresh(): void {
     if (!document.hidden) cloud.here(detached ? null : setId, all ? {} : { card: openId, ...(rulesOpen || tuner ? {} : editor.place) }, document.hasFocus());
     showPeople(setId);
     $("zoom-label").textContent = `${Math.round(viewport.scale * 100)}%`;
-    $<HTMLButtonElement>("undo").disabled = tuner ? !tuner.canUndo : all || !steps.at;
-    $<HTMLButtonElement>("redo").disabled = tuner ? !tuner.canRedo : all || steps.at >= steps.changes.length;
+    $<HTMLButtonElement>("undo").disabled = own ? !own.canUndo : all || !steps.at;
+    $<HTMLButtonElement>("redo").disabled = own ? !own.canRedo : all || steps.at >= steps.changes.length;
     document.title = `${name} - Dominion Card Generator`;
   });
 }
@@ -2395,14 +2396,14 @@ function zoomMenu(at: HTMLElement): void {
   ]);
 }
 
-/** Undo steps of the color while one is adjusted, else of the card. */
-const undo = () => (tuner ?? editor).undo();
-const redo = () => (tuner ?? editor).redo();
+/** Undo steps of the color while one is adjusted, of the set's rules while they are written, else of the card. */
+const undo = () => (rules.undoing ?? tuner ?? editor).undo();
+const redo = () => (rules.undoing ?? tuner ?? editor).redo();
 
 function menuActions(): MenuActions {
-  const steps = editor.steps();
+  const steps = editor.steps(), own = rules.undoing ?? tuner;
   return {
-    undo, redo, canUndo: tuner ? tuner.canUndo : steps.at > 0, canRedo: tuner ? tuner.canRedo : steps.at < steps.changes.length,
+    undo, redo, canUndo: own ? own.canUndo : steps.at > 0, canRedo: own ? own.canRedo : steps.at < steps.changes.length,
     copy: (cut) => run((rules.active ? rules : editor).copyText(cut)), paste: () => run(pasteFromMenu()), pickArt, newSymbol: () => run(newSymbol()), openStyle,
     newCard: () => run(newCard()), startFromReal: chooseReal, card: cardItems([openId], true),
   };
@@ -2628,7 +2629,18 @@ async function init(): Promise<void> {
     },
   });
 
-  rules = new RulesPage($("rules"), editor, { picture: symbolPicture, pickSymbol: () => pickSymbol(rules, menuActions()) });
+  rules = new RulesPage($("rules"), editor, {
+    picture: symbolPicture, pickSymbol: () => pickSymbol(rules, menuActions()), changed: refresh,
+    ofSet: () => (detached ? null : { id: setOf(), rules: lib.set(setOf())?.rules ?? "" }),
+    setRules: (text) => {
+      const setId = setOf(), who = cloud?.rulesTypist(setId);
+      if (who) return typingHere(who), false;
+      if (text.length > RULES_MOST) return toast("The rules of the set can’t get any longer."), false;
+      run(lib.updateSet(setId, { rules: text || undefined }));
+      refresh();
+      return true;
+    },
+  });
   views = new Views($("views"), showView);
   overview = new Overview($("overview"), $("views"), { style: stylePage.el, print: printPage.el, cloud: cloudPage.el }, {
     open: (id) => run(editCard(id)),
@@ -2656,6 +2668,7 @@ async function init(): Promise<void> {
   for (const [id, name, on] of [["undo", "undo", undo], ["redo", "redo", redo], ["find", "search", quickSearch], ["panes", "panes", togglePanes]] as const) {
     $(id).append(icon(name));
     click(id, name, on);
+    if (id === "undo" || id === "redo") $(id).addEventListener("pointerdown", (e) => rules.undoing && e.preventDefault()); // the set's rules keep the keyboard, and so their undo
   }
   menuBar([[$("menu-file"), "file", fileMenuNow], [$("menu-edit"), "edit", editMenuNow], [$("menu-insert"), "insert", () => (rules.active ? rulesInsertMenu(rules, menuActions()) : insertMenu(editor, menuActions(), !overview.isOpen))], [$("menu-card"), "card", () => cardItems(shownIds(), true)], [$("menu-set"), "set", () => setItems(setOf())], [$("menu-preferences"), "preferences", () => preferencesMenu(recheck)], [$("menu-help"), "help", () => helpMenu(quickSearch, showStart)]]);
   // beside the card

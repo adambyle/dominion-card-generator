@@ -316,6 +316,11 @@ A text about the open card: hints and clarifications that aren't printed on it (
 (`EditorDoc.rules`), usually a bulleted list. It takes bold, italic, bullets, and the built-in and own symbols. Undo, versions, copies and
 files have it like everything else of the card; it never changes the picture.
 
+Below it is a second text, **The whole set** (`SetRecord.rules`): what players have to know that isn't about one card, such as a mechanic of the set's own or its setup.
+It is the same whichever card is open, and works the same. The toolbar and menus act on the text that was used last. It isn't there while a real card is shown.
+
+- It is stored as text, a line for each line with the [markup of the card files](card-files.md#text) and symbols by their ids (`src/library/ruletext.ts`), at most 30,000 characters.
+- Undo steps of the set's text are its own, for as long as the page is open, and used while it has the keyboard. A change from elsewhere ends them. Card versions don't have it.
 - The text is a flat list of the same nodes as the card's text. `\n` ends a line, and a line that starts with `•` is a bullet (`src/editor/rules.ts`).
   Typing uses the functions of the card's text, so `$4`, `2 VP`, curly quotes and the bold of "+1 Card" work the same, with the same preferences.
 - `- ` or `* ` at the start of a line makes a bullet; Enter goes on with the list, and ends it on an empty bullet; Backspace at the start removes the bullet.

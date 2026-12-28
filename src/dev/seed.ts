@@ -161,6 +161,7 @@ export async function seed(lib: Library): Promise<void> {
     symbols: [{ id: pearl, name: "Pearl", number: true }, { id: feather, name: "Feather", size: 0.9 }],
     counts: { victory: 8, types: { Dream: 6 } }, backs: { portrait: await lib.addArt(await backPicture(1181, 1819)), landscape: await lib.addArt(await backPicture(1819, 1181)) },
   });
+  await lib.updateSet(moon, { rules: `**Dreams** are a type of this set. You pay for them with {symbol:${pearl} 1}, which you keep between turns.\n- Each player starts the game with {symbol:${pearl} 2}.\n- A Dream isn’t a Treasure unless it says so.\n- Put the pile of {symbol:${feather}} beside the supply. It doesn’t count for the end of the game.` });
   const pearls = (v: string): Node => ({ t: "s", s: symbolKey(pearl), v }), quill: Node = { t: "s", s: symbolKey(feather), v: "" };
   const para = (...parts: (string | Node)[]) => newElement("para", parts.flatMap((p) => (typeof p === "string" ? chars(p) : [p])));
   // rules about a card: a list, symbols, bold and italic

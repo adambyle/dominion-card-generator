@@ -101,6 +101,22 @@ describe("agents edit", () => {
     expect((await claude("edit_set", { set: "one", symbols: symbols.map((x: object) => ({ ...x, size: 1.2 })) })).symbols[0]).toMatchObject({ size: 1.2, use: "{symbol:mask 3}" });
   });
 
+  it("the rules of the set, with its symbols", async () => {
+    const { s, claude, cards } = await start();
+    await cards();
+    s.db.sql.prepare("UPDATE sets SET doc = json_set(doc, '$.symbols', json(?))").run(JSON.stringify([{ id: ART, name: "Mask", number: true }]));
+    expect(await claude("read_set", { set: "one" })).not.toHaveProperty("rules");
+    const said = ["**Masks** are tokens.", "- You start with {symbol:mask 2}.", "- \"+1 Card\" isn't one."];
+    const { rules } = await claude("edit_set", { set: "one", rules: said });
+    expect(rules).toEqual(["**Masks** are tokens.", "- You start with {symbol:mask 2}.", "- “**+1 Card**” isn’t one."]);
+    // as it was read, it goes back unchanged; {mask} is enough
+    expect((await claude("edit_set", { set: "one", rules })).rules).toEqual(rules);
+    expect((await claude("edit_set", { set: "one", rules: ["Take {mask 1}."] })).rules).toEqual(["Take {symbol:mask 1}."]);
+    for (const wrong of [{ rules: ["{star}"] }, { rules: [3] }, { rules: ["{symbol:star}"] }, { symbols: [] }, { rules: ["x".repeat(30_001)] }]) expect(await claude("edit_set", { set: "one", ...wrong }), JSON.stringify(wrong).slice(0, 60)).toHaveProperty("failed");
+    expect((await claude("read_set", { set: "one" })).rules).toEqual(["Take {symbol:mask 1}."]);
+    expect(await claude("edit_set", { set: "one", rules: null, symbols: [] })).not.toHaveProperty("rules");
+  });
+
   it("the set: new cards, their places, and what belongs to it", async () => {
     const { claude, cards } = await start();
     await claude("edit_set", { set: "one", name: "First", newCards: { icon: "empires" }, colors: [{ name: "Moss", banner: "#4a6b3c" }] });

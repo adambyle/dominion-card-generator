@@ -249,6 +249,37 @@ describe("a set that is edited live", () => {
     expect([again.text(card("A")), again.told.held, again.told.conflicts]).toEqual(["ada types two", ["Ada"], 0]);
   });
 
+  it("has the rules of the set, where one types at a time, and nothing written offline is lost", async () => {
+    const { ada, bob, id } = await start(), rules = (c: typeof ada) => c.lib.set(id)!.rules;
+    await ada.lib.updateSet(id, { rules: "Dreams\n- One" });
+    await until(() => rules(bob) === "Dreams\n- One");
+    expect([bob.cloud.rulesTypist(id), ada.cloud.rulesTypist(id)]).toEqual(["Ada", null]);
+    // as if both had begun at the same moment
+    await bob.lib.updateSet(id, { rules: "Bob's" });
+    await until(() => bob.told.held.length === 1);
+    await calm(id, ada, bob);
+    expect([rules(ada), rules(bob), bob.told.held]).toEqual(["Dreams\n- One", "Dreams\n- One", ["Ada"]]);
+    s.now += 5000;
+    // both, while bob has no connection
+    down.add("bob");
+    rooms.cut();
+    await until(() => !bob.cloud.isLive(id) || !!bob.cloud.problem);
+    await bob.lib.updateSet(id, { rules: "Dreams\n- One\n- From Bob" });
+    await until(() => ada.cloud.isLive(id));
+    await ada.lib.updateSet(id, { rules: "Dreams\n- One\n- From Ada" });
+    await calm(id, ada);
+    down.delete("bob");
+    await bob.cloud.sync();
+    await until(() => bob.cloud.isLive(id) && !!rules(bob)?.includes("Ada"));
+    s.now += 5000; // Ada has stopped
+    await vi.waitFor(() => expect([rules(ada), rules(bob)].map((r) => r!.split("\n").sort())).toEqual(Array(2).fill(["- From Ada", "- From Bob", "- One", "Dreams"])), 12000);
+    // and can be emptied
+    await vi.waitFor(() => expect(ada.cloud.rulesTypist(id)).toBeNull(), 6000);
+    s.now += 5000;
+    await ada.lib.updateSet(id, { rules: undefined });
+    await until(() => rules(bob) === undefined);
+  }, 30000);
+
   it("says that nothing is saved while the room can't be reached, though the rest of the server answers", async () => {
     const { bob, id, card } = await start();
     const { ROOMS } = s.env;

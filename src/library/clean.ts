@@ -9,6 +9,7 @@ import type { FieldPart, PartLayout, Tweak } from "../render/tweak";
 import type { ColorKey } from "../render/colors";
 import { isHex, type ColorLook, type OwnColor } from "../render/recolor";
 import { isOwnSym, type Sym } from "../text/markup";
+import { RULES_MOST } from "./ruletext";
 
 type Raw = Record<string, unknown>;
 const OWN_ID = /^[\w-]{1,64}$/;
@@ -135,7 +136,7 @@ export function cleanCounts(v: unknown): Counts | undefined {
 }
 
 /** What a set holds besides its name and cards. */
-export const SET_PARTS = ["icons", "colors", "typeColors", "symbols", "counts", "backs", "defaults"] as const;
+export const SET_PARTS = ["icons", "colors", "typeColors", "symbols", "counts", "backs", "defaults", "rules"] as const;
 export type SetParts = Pick<SetRecord, (typeof SET_PARTS)[number]>;
 
 /** `has`: whether a picture is there. */
@@ -145,7 +146,7 @@ export function cleanSetParts(v: Raw, has: (picture: string) => boolean): SetPar
   const from = isRaw(v.backs) ? v.backs : {}, back = (x: unknown) => (typeof x === "string" && has(x) ? x : undefined);
   const backs = present({ portrait: back(from.portrait), landscape: back(from.landscape) });
   const some = <T>(list: T[]) => (list.length ? list : undefined);
-  return present({ icons: some(icons), colors: some(colors), typeColors: some(typeColors), symbols: some(symbols), counts: cleanCounts(v.counts), backs: Object.keys(backs).length ? backs : undefined, defaults: cleanDefaults(v.defaults) });
+  return present({ icons: some(icons), colors: some(colors), typeColors: some(typeColors), symbols: some(symbols), counts: cleanCounts(v.counts), backs: Object.keys(backs).length ? backs : undefined, defaults: cleanDefaults(v.defaults), rules: typeof v.rules === "string" && v.rules.trim() ? v.rules.slice(0, RULES_MOST) : undefined });
 }
 
 export function cleanDoc(v: unknown): EditorDoc | null {

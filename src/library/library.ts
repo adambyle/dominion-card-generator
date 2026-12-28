@@ -7,6 +7,7 @@ import type { ColorKey } from "../render/colors";
 import { isOwnColor, ownColorKey, type Looks, type OwnColor } from "../render/recolor";
 import type { OwnSym } from "../text/markup";
 import type { Store, Write } from "./db";
+import { symbolsInRules } from "./ruletext";
 
 export interface OwnIcon {
   id: string;
@@ -79,6 +80,8 @@ export interface SetRecord {
   /** The pictures on the back of its cards; absent = the usual back. */
   backs?: { portrait?: string; landscape?: string };
   defaults?: CardDefaults;
+  /** What players have to know about the whole set, as the text of ruletext.ts. */
+  rules?: string;
   /** The folder it is in, in the list of sets. How the user files sets is not part of the set: it isn't exported. */
   folder?: string;
   /** In the cloud, it is without its pictures. A matter of where it is kept, like the folder: it isn't exported. */
@@ -148,7 +151,7 @@ export const TRASH_DAYS = 30;
 export const picturesOf = (doc: EditorDoc): string[] => [doc.art?.id, ownIconId(doc.icon), backPicture(doc), ...ownSymbolsOf(doc).map(symbolId)].filter((id) => id !== undefined);
 
 /** The pictures a set needs besides those of its cards. */
-export const setPictures = (s: Pick<SetRecord, "icons" | "defaults" | "symbols" | "backs">): string[] => [...(s.icons ?? []).map((i) => i.id), ownIconId(s.defaults?.icon ?? ""), ...(s.symbols ?? []).map((x) => x.id), s.backs?.portrait, s.backs?.landscape].filter((id) => id !== undefined);
+export const setPictures = (s: Pick<SetRecord, "icons" | "defaults" | "symbols" | "backs" | "rules">): string[] => [...(s.icons ?? []).map((i) => i.id), ownIconId(s.defaults?.icon ?? ""), ...(s.symbols ?? []).map((x) => x.id), s.backs?.portrait, s.backs?.landscape, ...symbolsInRules(s.rules).map(symbolId)].filter((id) => id !== undefined);
 
 /** Gives a card what new cards of its set start with; what has no default stays as it is. */
 export const applyDefaults = (doc: EditorDoc, d: CardDefaults | undefined): void => void Object.assign(doc, copy(d ?? {}));
@@ -242,7 +245,7 @@ export class Library {
     return s;
   }
 
-  async updateSet(id: string, change: Partial<Pick<SetRecord, "name" | "filed" | "icons" | "colors" | "defaults" | "folder" | "typeColors" | "symbols" | "counts" | "backs" | "noPictures">>): Promise<void> {
+  async updateSet(id: string, change: Partial<Pick<SetRecord, "name" | "filed" | "icons" | "colors" | "defaults" | "folder" | "typeColors" | "symbols" | "counts" | "backs" | "rules" | "noPictures">>): Promise<void> {
     const s = this.set(id);
     if (!s) return;
     Object.assign(s, change);

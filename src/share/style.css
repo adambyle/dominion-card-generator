@@ -20,6 +20,8 @@ h1 { margin: 0; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
 .muted, footer { color: var(--muted); }
 header p { margin: 4px 0; }
 header { margin-bottom: 16px; }
+.set-rules { max-width: 76ch; margin-bottom: 20px; }
+.set-rules summary { padding: 6px 0; font-weight: 600; cursor: pointer; }
 .offers .computer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .offers .phone { display: none; }
 @media (max-width: 760px), (hover: none) and (pointer: coarse) { .offers .computer { display: none; } .offers .phone { display: block; } }
