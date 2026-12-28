@@ -81,6 +81,10 @@ describe("card check", () => {
     expect(asked("Action", "Overpay: +1 Card per {cost:1} overpaid.", "4+")).toEqual([]);
     expect(asked("Action", "(This is not in the Supply.)")).toEqual(["cost:*"]);
     expect(asked("Action", "(This is not in the Supply.)", "4*")).toEqual([]);
+    for (const t of ["You can’t buy this if you have any Coppers in play.", "You can't buy this if you have any Coppers in play.", "During your turns, this costs {cost:1} less.", "Instead of paying this card's cost, you may trash a card."]) {
+      expect(asked("Action", t, "7"), t).toEqual(["cost:*"]);
+      expect(asked("Action", t, "7*"), t).toEqual([]);
+    }
   });
 
   it("asks about the order of types and bonuses", () => {

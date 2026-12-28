@@ -50,6 +50,7 @@ since version 2026-07-28 each request says its version, in the message and in he
 - **`read_skill`** gives the skill (`skill.txt`, in the form of a `SKILL.md`): how to work on a set, design, prices, wording, and what the app does by itself. Agents are told to read it first, so users have nothing to install.
 - **The full Fan Card Creation Guide** is in `guide.txt`, and `read_skill` gives it by sections, at most 60,000 characters at once (`PAGE`). The skill has its takeaways in our own words, and says where the guide is older than the cards. Nothing links to the wiki. Its origin and license are in [sources.md](sources.md#the-fan-card-creation-guide).
 - **`find_real_cards`** searches `assets/cards.json` by names, words, types, sets and cost, and tells up to 40 cards in the format of the user's cards.
+- `edit_cards` and `add_cards` answer with the questions that these checks have about the cards as they are then (`server/looked.ts`), since a new line may ask for another type or a mark on the cost.
 - **`check_cards`** says what the [Check section](editor.md#checks) says about the words of cards, and which names exist already. How a card comes out, only `see_cards` knows.
 - The server shares this code with the app, but has no Vite: `import.meta.env` isn't there. A test looks for it.
 

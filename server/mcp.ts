@@ -86,12 +86,12 @@ const TOOLS: Tool[] = [
   },
   {
     name: "edit_cards", title: "Edit cards", annotations: { title: "Edit cards", ...WRITES, idempotentHint: true },
-    description: `Changes cards, up to ${EDIT_LIMITS.cards} at once: all of them, or none if something is wrong. Each has its id and the fields to change, as read_cards tells them; other fields stay. null makes a field automatic or empty again. "text" is given whole, a paragraph for each entry. Only pictures that are in the set already can be used, by their ids; "art" also takes "zoom" (1 = fills the window, up to 20) and "x", "y" (0 to 1: which part of the picture shows, 0.5 = the middle).${FIELDS}`,
+    description: `Changes cards, up to ${EDIT_LIMITS.cards} at once: all of them, or none if something is wrong. Each has its id and the fields to change, as read_cards tells them; other fields stay. null makes a field automatic or empty again. "text" is given whole, a paragraph for each entry. Only pictures that are in the set already can be used, by their ids; "art" also takes "zoom" (1 = fills the window, up to 20) and "x", "y" (0 to 1: which part of the picture shows, 0.5 = the middle). "check" in the answer has what the app asks about the cards as they are now: put it right, or leave it if the card is meant so.${FIELDS}`,
     inputSchema: { type: "object", required: ["set", "cards"], additionalProperties: false, properties: { set: SET, cards: { type: "array", minItems: 1, maxItems: EDIT_LIMITS.cards, items: { type: "object", required: ["id"], properties: { id: { type: "string" }, ...CARD } } } } },
   },
   {
     name: "add_cards", title: "Add cards", annotations: { title: "Add cards", ...WRITES, destructiveHint: false },
-    description: `Adds up to ${EDIT_LIMITS.cards} new cards to a set, with the fields that edit_cards takes. They start with the icon and credits that the set gives to new cards. Tells their ids.`,
+    description: `Adds up to ${EDIT_LIMITS.cards} new cards to a set, with the fields that edit_cards takes. They start with the icon and credits that the set gives to new cards. Tells their ids, and "check" as edit_cards does.`,
     inputSchema: { type: "object", required: ["set", "cards"], additionalProperties: false, properties: { set: SET, cards: { type: "array", minItems: 1, maxItems: EDIT_LIMITS.cards, items: { type: "object", properties: CARD } }, after: AFTER } },
   },
   {

@@ -81,7 +81,8 @@ Short, exact, and the same as on real cards.
 - "At the start of your next turn", "this turn", "in play", "costing up to {coin:4}", "Choose one: …; or …".
 - A **dividing line** ("---") sets apart what doesn't happen on play: when gained, while in play, a Reaction, setup, VP at the end. None between "now" and "next turn". More than one line is a sign that the card does too much.
 - "+2{vp}" takes tokens. "2{vp}" is what the card is worth at the end. "+{coin:2}" gives coins; a lone "{coin:2}" is the value of a Treasure.
-- Outside the Supply: a cost with * and as the last line "*(This is not in the Supply.)*". Overpay: a cost with +.
+- **A * on the cost** ("{coin:7*}") says that there is more to it than the number. It goes with every text that changes what the card costs or when it can be bought ("You can't buy this if…", "This costs {coin:1} less per…", "Instead of paying this card's cost…"), as on Grand Market and Peddler, and with cards outside the Supply, whose last line is "*(This is not in the Supply.)*". A **+** on the cost goes with Overpay.
+- When you add or take out a line, look at the rest of the card again: its types, the marks on its cost and the dividing line may have to change with it. edit_cards answers with what it noticed.
 - Types in this order: Action, Treasure, Reserve, Victory, Night, Duration, Attack, Reaction, others. A type of one's own only if a card speaks of it or it changes the setup.
 
 Half of the real cards have at most 100 characters of text, nine in ten at most 160.

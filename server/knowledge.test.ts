@@ -75,6 +75,19 @@ describe("checks", () => {
   });
 });
 
+describe("an edit", () => {
+  it("tells what the card asks for now", async () => {
+    const { ada, claude } = await agent();
+    await ada.call("POST", "sets/one", { create: true, set: { base: 1e9, doc: { name: "One", created: 1, order: [] } }, cards: [] });
+    await ada.call("POST", "sets/one/agents");
+    const made = await claude("add_cards", { set: "one", cards: [{ title: "Grand Library", types: "Action", cost: 7, text: ["Draw until you have 10 cards in hand. Discard 2 cards."] }] }), id = made.added[0].id;
+    expect(made).not.toHaveProperty("check");
+    const edited = await claude("edit_cards", { set: "one", cards: [{ id, text: ["Draw until you have 10 cards in hand. Discard 2 cards.", "---", "You can't buy this if you have any Coppers in play."] }] });
+    expect(edited.check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the cost have a *?"), key: "cost:*" }] }]);
+    expect(await claude("edit_cards", { set: "one", cards: [{ id, cost: "{coin:7*}" }] })).toEqual({ cards: [{ id, cost: "{coin:7*}" }] });
+  });
+});
+
 describe("the skill", () => {
   it("names tools and sections that exist, and links nowhere", async () => {
     const { claude } = await agent(), { skill, guide } = await claude("read_skill"), mcp = readFileSync("server/mcp.ts", "utf8");

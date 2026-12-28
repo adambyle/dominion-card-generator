@@ -70,7 +70,7 @@ one Prophecy, a Learning card its Study, Fate the Boons and Doom the Hexes. Only
 | Book | On Learning cards, for their Study | Arcana |
 
 Costs can combine: coin + debt (Fortune), coin + Potion (Alchemist), debt alone (Engineer), Potion
-alone (Vineyard). `*` means the card cannot be bought normally, `+` that you may overpay.
+alone (Vineyard). `*` means there is more to the cost than the number: the card isn't in the Supply, or its text changes what it costs or when it can be bought (Grand Market, Peddler), `+` that you may overpay.
 
 The Potion, the Sun and the Book each belong to one set, and the app says so wherever it offers them. Debt doesn't: two sets have it.
 
@@ -102,7 +102,7 @@ What isn't a Kingdom pile has no randomizer (the cards with blue backs that choo
 - Cards are **gained** (from the Supply, to the discard pile unless it says where), **bought** (never "purchased"), **trashed**, **discarded**,
   **set aside**, **revealed**, **exiled**, and from Travellers **exchanged**, which is no gain. Boons and Hexes are **received**.
 - Other people are "each other player", in the singular "they".
-- A cost has `*` when the card isn't in the Supply, and says so in its last line, in italics.
+- A cost has `*` when the card isn't in the Supply, and says so in its last line, in italics. It also has one when the text changes the card's own cost or says when it can be bought.
 - An Heirloom's Kingdom card names it on a yellow **banner** at the bottom, a Learning card its Study on a purple one.
 
 ## What each set is about

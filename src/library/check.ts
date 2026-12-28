@@ -70,6 +70,9 @@ function bonusesInOrder(doc: EditorDoc): boolean {
   return true;
 }
 
+/** What the card says about its own cost or about buying it. The real cards with a * that are in the Supply all do (Grand Market, Peddler). */
+const OWN_COST = /\b(?:can(?:['’]t|not) buy this|this costs|this has the same cost|this card['’]s cost)\b/i;
+
 /** Types and marks on the cost that the text of a card asks for. English only, like the texts it looks for. */
 function questions(doc: EditorDoc): Issue[] {
   const out: Issue[] = [];
@@ -93,6 +96,7 @@ function questions(doc: EditorDoc): Issue[] {
   if (doc.cost.some((n) => n.t === "s" && n.s === "coin" && /^\d+$/.test(n.v))) {
     if (OVERPAY.test(text)) out.push({ text: "Should the cost have a +? The text says Overpay.", at: "cost", key: "cost:+" });
     if (notInSupply(doc)) out.push({ text: "Should the cost have a *? It isn’t in the Supply.", at: "cost", key: "cost:*" });
+    else if (OWN_COST.test(text)) out.push({ text: "Should the cost have a *? The text changes what it costs or when it can be bought.", at: "cost", key: "cost:*" });
   }
   return out.filter((i) => !doc.ignore?.includes(i.key!));
 }

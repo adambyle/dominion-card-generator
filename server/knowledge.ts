@@ -2,16 +2,15 @@
 // with the Fan Card Creation Guide. The texts are in server/skill.
 
 import data from "../assets/cards.json";
-import { cardTypes, type EditorDoc } from "../src/editor/model";
-import { wordingHints } from "../src/editor/wording";
+import { cardTypes } from "../src/editor/model";
 import { cardJson } from "../src/library/cardfile";
-import { checkCard } from "../src/library/check";
 import { memoryStore } from "../src/library/db";
 import { cardName, Library, type CardRecord } from "../src/library/library";
 import { ById } from "../src/library/patch";
 import { cleanText, docFor, type RealCards } from "../src/library/realcards";
 import { EDIT_LIMITS, open } from "./edit";
 import { Fail, type Context, type Raw } from "./http";
+import { looked } from "./looked";
 import GUIDE from "./skill/guide.txt";
 import SKILL from "./skill/skill.txt";
 
@@ -55,11 +54,6 @@ export async function findRealCards(args: Raw): Promise<unknown> {
   return { found: found.length, cards: await Promise.all(found.slice(0, FOUND).map(told)), ...(found.length > FOUND ? { note: `Only the first ${FOUND}. Look for something narrower.` } : {}), ...(missing.length ? { missing } : {}) };
 }
 
-/** What the Check section of the app says, apart from how the card comes out. */
-function looked(doc: EditorDoc): Raw[] {
-  const hints = new Map(wordingHints(doc).map((h) => [h.key, h]));
-  return [...checkCard(doc).map(({ text, key }) => ({ says: text, ...(key ? { key } : {}) })), ...[...hints.values()].map((h) => ({ says: `Wording: "${h.was}" is "${h.now}" on real cards.`, key: h.key }))];
-}
 export async function checkCards(c: Context, args: Raw): Promise<unknown> {
   const only = args.cards === undefined ? undefined : Array.isArray(args.cards) ? [...new Set(args.cards.filter((x): x is string => typeof x === "string"))] : [];
   if (only && (!only.length || only.length > EDIT_LIMITS.cards)) throw new Fail(400, "cards", `Name 1 to ${EDIT_LIMITS.cards} cards by their ids, or none for the whole set.`);
