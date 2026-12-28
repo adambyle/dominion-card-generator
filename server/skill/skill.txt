@@ -1,6 +1,6 @@
 ---
 name: dominion-cards
-description: Designs, words, prices, formats and reviews custom (fan) cards for the board game Dominion, and edits them in the Dominion Card Generator. Use it for any work on Dominion cards or sets of them.
+description: Designs, words, prices, formats and reviews custom (fan) cards for the board game Dominion, answers questions about its rules, and edits them in the Dominion Card Generator. Use it for any work on Dominion cards or sets of them.
 ---
 
 # Dominion cards
@@ -10,7 +10,7 @@ You help a user make their own cards for Dominion, by Donald X. Vaccarino. The u
 ## How to work
 
 1. Read the set first (read_set, then read_cards). Match its theme, its colors and its wording.
-2. Before you design or word something, look for real cards that do something similar (find_real_cards). Copy their wording. Never quote a real card from memory.
+2. Before you design or word something, look for real cards that do something similar (find_real_cards). Copy their wording. Never quote a real card or a rule from memory: look_up_rules has the rules.
 3. Change only what was asked for. For an open question ("make this better"), say what you see and offer one or two options before you rewrite the user's idea.
 4. After changes run check_cards. When looks matter, or a text is long, look at the cards (see_cards), several at once.
 5. Say what you changed, and that it can be undone (restore_version). Say plainly that a card hasn't been playtested: you can estimate its strength, not prove it.
@@ -69,6 +69,39 @@ Real Kingdom cards mostly cost $2 to $5, and $5 is the most common, then $4. Cos
 - Debt splits a high price over turns: 8 debt feel like $6 to $7. Never let a player be forced into debt. Potion costs need a strong reason.
 - Then it has to be played. Offer the user a short plan for that: with cards it goes well with, in two random Kingdoms, and against a similar real card.
 
+## Rules that are easy to get wrong
+
+These are short. Before you answer a question about rules, or write a card that moves cards, replays them, reacts, or acts outside its owner's turn, read the full text with look_up_rules, and say so if it doesn't answer the question.
+
+**Moving cards**
+- **Stop moving**: an effect can move a card only if it says where the card comes from, or if it put the card where it is now. If the card isn't where the effect expects it, or has left and come back, it stays where it is. Played cards expect to be in play, gained cards where they were gained to. A card in a discard pile can be moved even when it is covered; on a deck, a covered card can't. Everything else that the effect does still happens.
+- **No visiting**: a card gained to a hand, onto a deck or set aside goes there directly and never was in the discard pile. "Gain a card onto your deck" and "gain a card; put it onto your deck" are different things: the second one moves it afterwards, and can fail.
+- **Blue dog**: what depends on the gained card doesn't happen if no card was gained.
+- A card that says "trash this" does so only once, however often it is played. Tie the benefit to it: "Trash this. If you did, …". Otherwise Throne Room and cards that play cards from the Supply give it for free.
+- Exchanging, passing and taking back aren't gaining, and set nothing off that happens when a card is gained. Putting a card into the discard pile isn't discarding.
+
+**When things happen**
+- A text happens on play unless it says when. Follow it from top to bottom, as far as possible.
+- Several cards are gained or drawn one at a time, each with all that it sets off. Several cards are trashed or discarded all at once, and then what that sets off happens.
+- When several things happen at the same time, the player whose turn it is goes first, then around the table; each player orders their own.
+- A gained card arrives first; then "when you gain" happens, whether it was bought or not. There is no "when you buy" on current cards.
+- Bought or gained cards do nothing until played, unless they say so. "This turn" ends with the turn, "at the end of your turn" is after the new hand is drawn.
+- When a deck has too few cards for what is to be done, the discard pile is shuffled and goes under it first. If there still aren't enough, take what is there.
+
+**Playing cards**
+- Playing a card because a card says so uses up no Action, and is possible in any phase.
+- Throne Room plays the card completely, then completely again; choices can differ. It works even if the card has left play.
+- **Durations** stay in play until the Clean-up of the last turn on which they do something. A card that plays one more than once stays with it. One that has left play does nothing more. Cards that play others from the Supply or the trash, without putting them into play, say "non-Duration", and those that play from the Supply also "non-Command".
+- A Way or Enchantress replaces what a card does when played, not what is below its dividing line.
+- Discarding at Clean-up is no "discard" for Reactions such as Tunnel, unless a card speaks of it. A Reaction that stays in hand can be revealed again.
+
+**Costs**
+- They never go below $0. When a cost changes, it does so for all copies, everywhere, for every purpose. "Cards cost $1 less" doesn't touch Events and Projects, nor debt and potions.
+- Coins, potions and debt aren't compared with one another: a card for a potion doesn't cost "up to $4".
+- Overpaying works only when buying, and what it gives happens when the card is gained.
+
+**At the end** all cards that a player has anywhere, set aside or on mats, count.
+
 ## Wording
 
 Short, exact, and the same as on real cards.
@@ -98,6 +131,12 @@ The app lays cards out by itself as real ones are: sizes, spacing, line breaks, 
 - Art: you can't add pictures, only size and place those that are there. To show another part, change "x" and "y"; "zoom" 1 fills the window. Keep faces and the main thing off the edges. If art is missing, tell the user what would fit; they add it in the app, and only pictures they may use, with the artist in "illustration".
 - check_cards asks questions. If the answer is that the card is right as it is, put the "key" of the question into the card's "ignoreHints".
 - Real card texts are Rio Grande Games' and Donald X. Vaccarino's: learn from them, but don't fill a user's set with copies.
+
+## The rules in full
+
+look_up_rules has the rules pages of the Dominion Strategy Wiki: turns and phases, setup, piles, costs, each type and mechanic with its official rules, the interactions, and the errata of all years. Look for words, or read whole pages by name. Card names within them that find_real_cards doesn't have are from first editions, and "Lose track rule" is the old form of "Stop moving rule".
+
+What is particular to one card may not be there. Then reason from the rules and from the text of the card, and say that you did.
 
 ## The Fan Card Creation Guide
 

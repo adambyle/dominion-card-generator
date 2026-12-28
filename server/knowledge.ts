@@ -1,4 +1,4 @@
-// What agents can look up (mcp.ts): the real cards, what the app's checks say about the user's cards, and a skill for designing cards,
+// What agents can look up (mcp.ts): the real cards, the rules, what the app's checks say about the user's cards, and a skill for designing cards,
 // with the Fan Card Creation Guide. The texts are in server/skill.
 
 import data from "../assets/cards.json";
@@ -12,10 +12,11 @@ import { EDIT_LIMITS, open } from "./edit";
 import { Fail, type Context, type Raw } from "./http";
 import { looked } from "./looked";
 import GUIDE from "./skill/guide.txt";
+import RULES from "./skill/rules.txt";
 import SKILL from "./skill/skill.txt";
 
 export const FOUND = 40;
-/** Characters of the guide in one answer: agents take only so much at once. */
+/** Characters of the guide or the rules in one answer: agents take only so much at once. */
 export const PAGE = 60_000;
 
 const REAL = data as unknown as RealCards;
@@ -83,21 +84,67 @@ export const SECTIONS: ReadonlyMap<string, string> = (() => {
   }
   return out;
 })();
-const CREDIT = "Fan Card Creation Guide, by rinkworks, Aquila and other authors of the Dominion Strategy Wiki, December 2026. License: Creative Commons Attribution-NonCommercial-ShareAlike.";
-
-export function readSkill(args: Raw): unknown {
-  if (args.sections === undefined) return { skill: SKILL, guide: { credit: CREDIT, sections: [...SECTIONS.keys()] } };
-  const asked = strings(args.sections), titles = [...SECTIONS.keys()].filter((t) => asked.includes(flat(t))), no = asked.filter((a) => !titles.some((t) => flat(t) === a));
-  if (!asked.length || no.length) throw new Fail(400, "sections", `There is no section "${no.join('", "')}". There is: ${[...SECTIONS.keys()].join("; ")}.`);
+/** The texts that fit in one answer, and the names of the others. */
+function upTo(titles: readonly string[], from: ReadonlyMap<string, string>): { text: string; later: string[] } {
   const texts: string[] = [], later: string[] = [];
   let size = 0;
   for (const t of titles) {
-    const text = SECTIONS.get(t)!;
+    const text = from.get(t)!;
     if (texts.length && size + text.length > PAGE) later.push(t);
     else {
       texts.push(text);
       size += text.length;
     }
   }
-  return { credit: CREDIT, guide: texts.join("\n\n"), ...(later.length ? { later, note: "Ask for these sections by themselves." } : {}) };
+  return { text: texts.join("\n\n"), later };
+}
+const CREDIT = "Fan Card Creation Guide, by rinkworks, Aquila and other authors of the Dominion Strategy Wiki, December 2026. License: Creative Commons Attribution-NonCommercial-ShareAlike.";
+
+export function readSkill(args: Raw): unknown {
+  if (args.sections === undefined) return { skill: SKILL, guide: { credit: CREDIT, sections: [...SECTIONS.keys()] } };
+  const asked = strings(args.sections), titles = [...SECTIONS.keys()].filter((t) => asked.includes(flat(t))), no = asked.filter((a) => !titles.some((t) => flat(t) === a));
+  if (!asked.length || no.length) throw new Fail(400, "sections", `There is no section "${no.join('", "')}". There is: ${[...SECTIONS.keys()].join("; ")}.`);
+  const { text, later } = upTo(titles, SECTIONS);
+  return { credit: CREDIT, guide: text, ...(later.length ? { later, note: "Ask for these sections by themselves." } : {}) };
+}
+
+/** The rules by their pages. */
+export const RULE_PAGES: ReadonlyMap<string, string> = new Map(RULES.split(/^(?=## )/m).slice(1).map((part) => [/^## (.*)/.exec(part)![1]!.trim(), part.trim()]));
+const RULES_CREDIT = "Rules pages of the Dominion Strategy Wiki, by its authors, December 2026, with official rules by Donald X. Vaccarino and Rio Grande Games. License: Creative Commons Attribution-NonCommercial-ShareAlike.";
+/** Characters of what a search finds. */
+export const RULES_FOUND = 20_000;
+
+/** Each heading of each page with its text: what a search looks through. */
+const PARTS = [...RULE_PAGES].flatMap(([page, text]) => {
+  const path: string[] = [];
+  return text.split(/^(?=#{2,6} )/m).map((part) => {
+    const [, marks, title] = /^(#+) (.*)/.exec(part)!, body = part.slice(part.indexOf("\n") + 1).trim(), depth = marks!.length - 2;
+    path.length = Math.min(path.length, depth);
+    path.push(title!.trim());
+    return { page, where: path.join(" › "), title: flat(path.join(" ")), body, flat: flat(body) };
+  });
+}).filter((p) => p.body);
+
+/** Pages of the rules, or the places that have all of the words: first where the heading has them, then where they are said most densely. */
+export function lookUpRules(args: Raw): unknown {
+  const pages = strings(args.pages, 20), words = strings(args.words, 10);
+  if (!pages.length && !words.length) return { credit: RULES_CREDIT, pages: [...RULE_PAGES.keys()], note: "Give words to look for, or names of pages." };
+  if (pages.length) {
+    const titles = [...RULE_PAGES.keys()].filter((t) => pages.includes(flat(t))), no = pages.filter((p) => !titles.some((t) => flat(t) === p));
+    if (no.length) throw new Fail(400, "pages", `There is no page "${no.join('", "')}". There is: ${[...RULE_PAGES.keys()].join("; ")}.`);
+    if (!words.length) {
+      const { text, later } = upTo(titles, RULE_PAGES);
+      return { credit: RULES_CREDIT, rules: text, ...(later.length ? { later, note: "Ask for these pages by themselves." } : {}) };
+    }
+  }
+  const score = (p: (typeof PARTS)[number]) => words.reduce((n, w) => n + (p.title.includes(w) ? 100 : 0) + (1000 * (p.flat.split(w).length - 1)) / (p.flat.length + 500), 0);
+  const found = PARTS.filter((p) => (!pages.length || pages.includes(flat(p.page))) && words.every((w) => p.title.includes(w) || p.flat.includes(w))).map((p) => ({ p, n: score(p) })).sort((a, b) => b.n - a.n);
+  const out: Raw[] = [];
+  let size = 0;
+  for (const { p } of found) {
+    if (out.length && size + p.body.length > RULES_FOUND) continue;
+    out.push({ where: p.where, text: p.body });
+    size += p.body.length;
+  }
+  return { credit: RULES_CREDIT, found: found.length, rules: out, ...(out.length < found.length ? { note: "Not all of it: look for more words, or read the pages.", alsoOn: [...new Set(found.map(({ p }) => p.page))].filter((t) => !out.some((o) => (o.where as string).split(" › ")[0] === t)).slice(0, 30) } : {}) };
 }

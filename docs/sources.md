@@ -28,6 +28,11 @@ never edit it from here.**
 `server/skill/guide.txt` is the whole text of the wiki's guide by rinkworks, Aquila and others, as of 24 December 2026, for the user's [agents](agents.md#knowledge). It is used with permission. The wiki's license is Creative Commons
 Attribution-NonCommercial-ShareAlike, so its authors and that license are named wherever the text is given, and it stays apart from our own. It was converted to Markdown without links and pictures; no word was changed. To renew it, the user passes the wiki's bot check in a browser.
 
+## The rules pages
+
+`server/skill/rules.txt` has 118 pages of the wiki as of 27 December 2026, on the same terms and under the same license as the guide above: its category of rules with the errata of all years, and the pages of types and mechanics that the rules name. Left out: strategy, trivia, translations, galleries, rules that no longer hold, and lists of cards, which
+`find_real_cards` answers. No word of the rest was changed. The pages of single cards, with their official questions and answers, aren't in it.
+
 ## Scans: the Dominion Strategy Wiki
 
 Full card scans, normally 1260 × 2016, from `wiki.dominionstrategy.com`.

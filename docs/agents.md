@@ -24,7 +24,7 @@ since version 2026-07-28 each request says its version, in the message and in he
 | `list_sets` | The sets the agents have: id, name, number of cards, last change |
 | `read_set` | What [`set.json`](card-files.md#a-set-as-text) says, with a line for each card (id, title, types, cost) |
 | `read_cards` | Up to 100 cards, [as text](card-files.md#a-card-as-text) |
-| `read_skill`, `find_real_cards`, `check_cards` | [What an agent has to know](#knowledge) |
+| `read_skill`, `look_up_rules`, `find_real_cards`, `check_cards` | [What an agent has to know](#knowledge) |
 | `see_cards` | [A picture](#seeing-cards) of up to 6 cards, and what looks wrong on them |
 | `edit_cards`, `add_cards`, `delete_cards`, `move_cards` | Up to 200 cards at once, all or none |
 | `edit_set` | Name, links, double-sided cards, colors, icons, symbols, type colors, pile sizes, backs, what new cards start with |
@@ -49,6 +49,7 @@ since version 2026-07-28 each request says its version, in the message and in he
 
 - **`read_skill`** gives the skill (`skill.txt`, in the form of a `SKILL.md`): how to work on a set, design, prices, wording, and what the app does by itself. Agents are told to read it first, so users have nothing to install.
 - **The full Fan Card Creation Guide** is in `guide.txt`, and `read_skill` gives it by sections, at most 60,000 characters at once (`PAGE`). The skill has its takeaways in our own words, and says where the guide is older than the cards. Nothing links to the wiki. Its origin and license are in [sources.md](sources.md#the-fan-card-creation-guide).
+- **`look_up_rules`** has the rules in full (`rules.txt`, 118 pages of the wiki): whole pages by name, or the places that have all of some words, at most 20,000 characters (`RULES_FOUND`). The skill sums up the rules that are easy to get wrong, from these pages. Rulings on single cards are there only as far as those pages have them.
 - **`find_real_cards`** searches `assets/cards.json` by names, words, types, sets and cost, and tells up to 40 cards in the format of the user's cards.
 - `edit_cards` and `add_cards` answer with the questions that these checks have about the cards as they are then (`server/looked.ts`), since a new line may ask for another type or a mark on the cost.
 - **`check_cards`** says what the [Check section](editor.md#checks) says about the words of cards, and which names exist already. How a card comes out, only `see_cards` knows.

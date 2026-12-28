@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { newDoc } from "../src/editor/model";
 import { readText } from "../src/library/cardtext";
-import { FOUND, PAGE, SECTIONS } from "./knowledge";
+import { FOUND, PAGE, RULE_PAGES, RULES_FOUND, SECTIONS } from "./knowledge";
 import { testAgent, testServer, testUser } from "./testing";
 
 const names = (r: Record<string, any>) => r.cards.map((c: { title: string }) => c.title);
@@ -85,6 +85,32 @@ describe("an edit", () => {
     const edited = await claude("edit_cards", { set: "one", cards: [{ id, text: ["Draw until you have 10 cards in hand. Discard 2 cards.", "---", "You can't buy this if you have any Coppers in play."] }] });
     expect(edited.check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the cost have a *?"), key: "cost:*" }] }]);
     expect(await claude("edit_cards", { set: "one", cards: [{ id, cost: "{coin:7*}" }] })).toEqual({ cards: [{ id, cost: "{coin:7*}" }] });
+  });
+});
+
+describe("the rules", () => {
+  it("have the tricky ones, by page and by words", async () => {
+    const { claude } = await agent();
+    const all = await claude("look_up_rules");
+    for (const t of ["Gameplay", "Stop moving rule", "No visiting rule", "Blue dog rule", "Triggered effects", "Duration", "Reaction", "Throne Room variant", "Way", "2025 Errata"]) expect(all.pages).toContain(t);
+    const page = await claude("look_up_rules", { pages: ["stop moving rule"] });
+    expect(page.rules).toContain("An effect can move a card if it specifies where the card is coming from, or if the effect put the card where it is now.");
+    expect(page.credit).toMatch(/NonCommercial-ShareAlike/);
+    const found = await claude("look_up_rules", { words: ["stop moving", "discard pile"] });
+    expect(found.rules[0].where).toMatch(/Stop moving rule/i);
+    const both = await claude("look_up_rules", { words: ["throne room", "duration"] });
+    expect(JSON.stringify(both.rules).length).toBeLessThan(RULES_FOUND * 1.3);
+    expect(both.rules.some((r: Record<string, string>) => /stays? in play/.test(r.text!))).toBe(true);
+    expect((await claude("look_up_rules", { words: ["blockchain"] })).found).toBe(0);
+    expect((await claude("look_up_rules", { pages: ["Chess"] })).failed).toContain("Stop moving rule");
+  });
+
+  it("fit in answers, and link nowhere", () => {
+    expect(RULE_PAGES.size).toBeGreaterThan(110);
+    for (const [name, text] of RULE_PAGES) {
+      expect(text.length, name).toBeLessThan(PAGE);
+      expect(text, name).not.toMatch(/https?:|dominionstrategy\.com|<\/?[a-z]+>/);
+    }
   });
 });
 
