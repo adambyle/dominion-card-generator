@@ -221,3 +221,30 @@ export function paintText(ctx: CanvasRenderingContext2D, layout: TextLayout, ima
   }
   ctx.restore();
 }
+
+/** Shadow behind lettering on a picture: how far it reaches (standard deviation) and is moved, in card pixels. */
+const TEXT_SHADOW = { blur: 9, move: 3, strength: 3 };
+
+/** Paints only the shadow of the text and lines (symbols have their own), as a picture: text that is written down as outlines stays above it. */
+export function paintTextShadow(ctx: CanvasRenderingContext2D, layout: TextLayout, color: string): void {
+  const { width, height } = ctx.canvas, c = document.createElement("canvas"), g = c.getContext("2d")!;
+  [c.width, c.height] = [width, height];
+  // the text itself is beside the canvas, its shadow on it
+  g.shadowColor = color;
+  g.shadowBlur = 2 * TEXT_SHADOW.blur;
+  g.shadowOffsetX = width + TEXT_SHADOW.move;
+  g.shadowOffsetY = TEXT_SHADOW.move;
+  g.translate(-width, 0);
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
+  g.fillStyle = color;
+  for (let i = 0; i < TEXT_SHADOW.strength; i++) {
+    for (const it of layout.items) {
+      if (it.kind === "text") {
+        g.font = timesFont(it.font);
+        g.fillText(it.text, it.x, it.y);
+      } else if (it.kind === "rule") g.fillRect(it.x0, it.y - it.thickness / 2, it.x1 - it.x0, it.thickness);
+    }
+  }
+  ctx.drawImage(c, 0, 0);
+}

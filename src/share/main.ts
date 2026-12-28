@@ -5,7 +5,8 @@
 import { lineElement } from "../app/ruleline";
 import { h, icon } from "../app/ui";
 import { CloudError, makeApi, type About } from "../cloud/api";
-import { autoBold, shapeOf, type Node as TextNode } from "../editor/model";
+import { CUTS, DRAWN, type Cut } from "../render/shapes";
+import { autoBold, cutOf, shapeOf, type Node as TextNode } from "../editor/model";
 import { ruleLines } from "../editor/rules";
 import { openStore } from "../library/db";
 import { cardName, Library } from "../library/library";
@@ -30,9 +31,11 @@ function message(text: string, again?: () => void): void {
 const jpeg = (c: HTMLCanvasElement): Promise<Blob> => new Promise((ok, fail) => c.toBlob((b) => (b ? ok(b) : fail(new Error("Couldn’t make the image."))), "image/jpeg", 0.92));
 
 function show(shared: SharedSet, artist: Artist): void {
-  const isWide = (i: number) => shapeOf(cards[i]!.doc) === "landscape";
-  // landscapes come after the others, and the arrows go through the cards as they are on the page
-  const cards = [...shared.cards].sort((a, b) => Number(shapeOf(a.doc) === "landscape") - Number(shapeOf(b.doc) === "landscape"));
+  const cut = (i: number) => cutOf(cards[i]!.doc);
+  /** For the styles. */
+  const across = (c: Cut) => (c === "mat" ? " wide mat" : c === "landscape" ? " wide" : "");
+  // landscapes come after the others, then mats, and the arrows go through the cards as they are on the page
+  const cards = [...shared.cards].sort((a, b) => CUTS.indexOf(cutOf(a.doc)) - CUTS.indexOf(cutOf(b.doc)));
   const small = new Map<number, string>(), seen = new Set<number>(), failed = new Set<number>();
   /** What each card is linked with, by its place on the page. */
   const linked = cards.map((c) => relations(c, shared.cards).map(({ what, cards: list }) => ({ what, at: list.map((x) => cards.indexOf(x)) })));
@@ -87,7 +90,7 @@ function show(shared: SharedSet, artist: Artist): void {
   // a line leads from a card to the next one it is linked with, and the words below say what they are to each other
   const cells = tiles.map((t, i) => {
     const text = linked[i]!.map(({ what, at }) => `${what}${what.endsWith("with") ? "" : ":"} ${at.map((x) => cardName(cards[x]!.doc)).join(", ")}`).join("; ");
-    const next = !!cards[i + 1] && isWide(i) === isWide(i + 1) && linked[i]!.some((r) => r.at.includes(i + 1));
+    const next = !!cards[i + 1] && cut(i) === cut(i + 1) && linked[i]!.some((r) => r.at.includes(i + 1));
     return h("div", { className: next ? "cell link-next" : "cell" }, t, text ? h("p", { className: "links muted", title: text }, text) : null);
   });
   const look = new IntersectionObserver((list) => {
@@ -111,7 +114,7 @@ function show(shared: SharedSet, artist: Artist): void {
     thumbs.clear();
     links.hidden = !linked[i]!.length;
     links.replaceChildren(...linked[i]!.map(({ what, at }) => h("section", {}, h("h2", {}, what), h("div", { className: "row" }, ...at.map((x) => {
-      const pic = h("span", { className: isWide(x) ? "thumb wide" : "thumb" }, small.has(x) ? h("img", { src: small.get(x)!, alt: "", draggable: false }) : null);
+      const pic = h("span", { className: `thumb${across(cut(x))}` }, small.has(x) ? h("img", { src: small.get(x)!, alt: "", draggable: false }) : null);
       thumbs.set(x, pic);
       failed.delete(x);
       return h("button", { onclick: () => step(x - open) }, pic, h("span", {}, cardName(cards[x]!.doc)));
@@ -158,8 +161,8 @@ function show(shared: SharedSet, artist: Artist): void {
     failed.delete(i);
     const { doc } = cards[i]!, nodes = doc.rules ?? [], name = cardName(doc);
     dialog.setAttribute("aria-label", name);
-    side.classList.toggle("wide", isWide(i));
-    [picture.width, picture.height] = isWide(i) ? [2016, 1260] : [1260, 2016];
+    side.className = `open${across(cut(i))}`;
+    [picture.width, picture.height] = DRAWN[shapeOf(doc)];
     picture.alt = name;
     if (small.has(i)) picture.src = small.get(i)!;
     else picture.removeAttribute("src");
@@ -202,11 +205,11 @@ function show(shared: SharedSet, artist: Artist): void {
   const text = readRules(shared.set.rules), said = h("div", { className: "rules" }), ofSet = text.length ? h("details", { className: "set-rules", open: true }, h("summary", {}, "Rules of the set"), said) : null;
   if (ofSet) void linesOf(text).then((lines) => said.replaceChildren(...lines));
 
-  const n = cards.length, group = (wide: boolean) => {
-    const list = cells.filter((_, i) => isWide(i) === wide);
-    return list.length ? h("div", { className: wide ? "cards wide" : "cards" }, ...list) : null;
+  const n = cards.length, group = (of: Cut) => {
+    const list = cells.filter((_, i) => cut(i) === of);
+    return list.length ? h("div", { className: `cards${across(of)}` }, ...list) : null;
   };
-  main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, `${n === 1 ? "1 card" : `${n} cards`} by ${shared.by}`), n ? offers(shared, artist) : null), ...[ofSet].filter((x) => x !== null), ...[group(false), group(true)].filter((x) => x !== null), dialog);
+  main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, `${n === 1 ? "1 card" : `${n} cards`} by ${shared.by}`), n ? offers(shared, artist) : null), ...[ofSet].filter((x) => x !== null), ...CUTS.map(group).filter((x) => x !== null), dialog);
   document.title = `${shared.set.name} - Dominion Card Generator`;
   for (const t of tiles) look.observe(t);
   follow(); // after a reload with a card open

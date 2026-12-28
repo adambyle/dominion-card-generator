@@ -13,7 +13,7 @@ const RESETS: Record<string, More<"format">> = {
   "Center art": "art", "Automatic art place": "art", "Automatic art zoom": "art", "Automatic text size": "text", "Automatic bonus line size": "text", "Automatic line spacing": "text",
   "Automatic text box": "text-box", "Automatic text box size": "text-box", "Reset spacing": "spacing", "Automatic size": "spacing", "Automatic size and spacing": "spacing", "Automatic corner values": "corners",
   "Automatic color": "color", "Automatic second color": "color", "Automatic two-color style": "color", "Automatic text box color": "color", "Automatic lettering": "color", "Automatic symbol place": "symbol",
-  "Automatic art on the back": "back", "Automatic text on the back": "back", "Automatic shape": "shape", "Automatic copies": "other",
+  "Automatic art on the back": "back", "Automatic text on the back": "back", "Automatic shape": "shape", "Automatic text place": "text-box", "Automatic copies": "other",
 };
 export function formatOf(step: string): [Value<"format">, More<"format">?] | null {
   if (Object.hasOwn(TWEAKS, step)) return [TWEAKS[step]!];
@@ -28,7 +28,7 @@ export const SETTING_IDS: Record<string, Setting> = {
   k: "line-size", align: "line-align", large: "large", mt: "space-above", mb: "space-below",
   "part.size": "part-size", "part.w": "part-width", "part.dx": "part-place", "part.dy": "part-place", times: "corner-kind", apart: "corner-sides", level: "symbol-heights", piece: "symbol-place",
   "box.w": "box-size", "box.h": "box-size", "box.x": "box-place", "box.y": "box-place", "art.zoom": "art-zoom", "art.x": "art-place", "art.y": "art-place",
-  "shadow.text": "shadow-text", "shadow.zoom": "shadow-art", "shadow.x": "shadow-art", "shadow.y": "shadow-art", color1: "color", color2: "color2", box: "two-colors", night: "text-box", titleInk: "title-ink", textInk: "text-ink",
+  "shadow.text": "shadow-text", "shadow.zoom": "shadow-art", "shadow.x": "shadow-art", "shadow.y": "shadow-art", color1: "color", color2: "color2", box: "two-colors", night: "text-box", titleInk: "title-ink", textInk: "text-ink", textShadow: "text-shadow", textAt: "text-place", outline: "outline", "outline.color": "outline",
   "set.icon": "set-icon", "set.level": "set-heights", "set.creditLeft": "set-credit", "set.creditRight": "set-copyright",
   "count.standard": "count-kingdom", "count.victory": "count-victory", "count.landscape": "count-landscape", "count.type": "count-own-type",
   "tune.name": "tune-name", "tune.banner": "tune-color", "tune.swatches": "tune-swatch", "tune.show": "tune-compare", "tune.texture": "tune-texture", "tune.grain": "tune-grain", "tune.spread": "tune-spread",

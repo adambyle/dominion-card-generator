@@ -129,10 +129,10 @@ async function fitCard(it: Item): Promise<boolean> {
     const p = await renderOurs(it, scan, f);
     const text = textScore(px(p.ours), real, p.heirloom);
     // elements must follow each other: a wrong match can score well with text on top of a big coin
-    const boxes = p.info.text.layout?.blocks ?? [];
+    const boxes = p.info.text!.layout?.blocks ?? [];
     const ordered = boxes.every((b, i) => i === 0 || b.inkTop > boxes[i - 1]!.inkBottom - 30);
     if (ordered && (!best || text < best.text)) best = { f: { ...f, mt: f.mt.map(Math.round) }, text };
-    return p.info.text.layout;
+    return p.info.text!.layout;
   };
   for (let round_ = 0; f && round_ < 4; round_++) {
     const L = await attempt(f);

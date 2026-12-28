@@ -3,12 +3,12 @@
 TypeScript and Vite, no UI framework. `npm run dev` serves the repo root on port 5180.
 
 ```
-EditorDoc  ──toCardDoc()──►  CardDoc  ──►  renderCard / renderLandscape  ──►  canvas
+EditorDoc  ──toCardDoc()──►  CardDoc  ──►  drawDoc (by shape)  ──►  canvas
  (editor)                   (renderer)                 │
                                                        └──►  RenderInfo  ──►  editor (caret, outlines)
 ```
 
-The renderer draws straight onto a 1260 × 2016 (or 2016 × 1260) canvas, so the screen, the downloaded
+The renderer draws straight onto a 1260 × 2016 (or 2016 × 1260; mats 2952 × 1912) canvas, so the screen, the downloaded
 PNG and the comparison with scans are the same picture.
 
 ## Folders
@@ -36,6 +36,9 @@ PNG and the comparison with scans are the same picture.
   plates ([colors.md](colors.md)). Works on plain pixel arrays; `card.ts` caches the result.
 - `landscape.ts`: landscape cards, one finished plate per type, or one recolored (`tint`). Used when the type line has a landscape
   type, or when the editor forces the shape; `CardDoc.landscape` overrides positions.
+- `shapes.ts`: the five shapes (`portrait`, `landscape`, `full-art`, `pile-marker`, `mat`), the pixels of each, and how each lies: `Side` (what a set's backs are for) and `Cut` (a `Side`, or a mat).
+- `formats.ts`: full art, pile markers and mats ([measurements](card-formatting.md#full-art)). They use the parts of `card.ts` where they are alike. A marker or an untitled mat has no text or cost, so those parts of `RenderInfo` are optional.
+  `drawDoc` in `src/editor/draw.ts` picks the renderer for the editor, the shared page and the MCP server's pictures.
 - `tweak.ts`: the user's own size, place and width of a part (`Tweak`), its own text box, and where the art
   lies (`ArtPlacement`: zoom, and which point of the picture is in the middle of the window). Both card
   shapes use it. Without them a card is drawn exactly by the templates.
@@ -85,7 +88,9 @@ All ten portrait colors and every pair of them; the twelve landscape types; coin
 Sun and Book; every cost arrangement; Treasure corner values; Heirloom or Study banner; Traveller arrow (when the types
 include Traveller, or `CardDoc.arrow`); lists; all set icons.
 
-**Not drawn, on purpose**: base cards with full art, double cards, pile markers, mats, card backs.
+Also full art in every color, pile markers in any color, and mats.
+
+**Not drawn, on purpose**: double cards.
 
 **Small known differences from print**: Sacrifice's aligned second column (the user said not now), Gold
 Mine's larger debt number, and brightness differences between print runs.
@@ -95,6 +100,8 @@ Mine's larger debt number, and brightness differences between print runs.
 A card is 59 × 91 mm. The drawing, 1260 × 2016 pixels, is at 600 dpi: 53.3 × 85.3 mm, without the black margin of 2.8 mm on all sides that a real card has. The editor and exported pictures show the drawing;
 printing, the PDF export and the views of both sides show the whole card (`CARD_MM` and `DPMM` in `sheet.ts`, `face` in `src/app/faces.ts`). Measured on a scan of a real card, the content of a printed front is
 within 0.4 mm of it at every edge.
+
+A mat is 125 × 81 mm (`MAT_MM`), and its drawing is all of it: there is no margin.
 
 ## Building
 

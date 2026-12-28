@@ -1,7 +1,8 @@
 // Facts about the cards of a set: what they cost, how many there are of each kind, and orders to
 // look at them in.
 
-import { shapeOf, shownTypes, valuePieces, type EditorDoc } from "../editor/model";
+import { CUTS } from "../render/shapes";
+import { cutOf, lies, shapeOf, shownTypes, valuePieces, type EditorDoc } from "../editor/model";
 import { isOwnSym } from "../text/markup";
 import { cardName, type CardRecord } from "./library";
 
@@ -30,10 +31,10 @@ export function costOf(doc: EditorDoc): Cost {
 const byCost = (a: Cost, b: Cost) => Number(a.label === "None") - Number(b.label === "None") || a.coin - b.coin || a.potion - b.potion || a.debt - b.debt;
 const byName = (a: EditorDoc, b: EditorDoc) => cardName(a).localeCompare(cardName(b), undefined, { numeric: true, sensitivity: "base" });
 
-/** `apart` puts landscapes after the portrait cards, except in the set's own order. */
+/** `apart` puts landscapes after the portrait cards, and mats last, except in the set's own order. */
 export function sortCards(cards: readonly CardRecord[], sort: Sort, apart = true): CardRecord[] {
   if (sort === "set") return [...cards];
-  const key = new Map(cards.map((c) => [c, { cost: costOf(c.doc), land: Number(apart && shapeOf(c.doc) === "landscape"), types: shownTypes(c.doc).join(" - ") }]));
+  const key = new Map(cards.map((c) => [c, { cost: costOf(c.doc), land: apart ? CUTS.indexOf(cutOf(c.doc)) : 0, types: shownTypes(c.doc).join(" - ") }]));
   return [...cards].sort((a, b) => {
     const [x, y] = [key.get(a)!, key.get(b)!];
     if (sort === "added") return x.land - y.land || a.created - b.created;
@@ -61,8 +62,9 @@ export interface Stats {
   types: [label: string, count: number][];
 }
 
-export function statsOf(docs: readonly EditorDoc[]): Stats {
-  const portrait = docs.filter((d) => shapeOf(d) === "portrait");
+export function statsOf(all: readonly EditorDoc[]): Stats {
+  const docs = all.filter((d) => !d.randomizer); // it stands for cards that are counted
+  const portrait = docs.filter((d) => lies(d) === "portrait");
   const count = (labels: string[]) => {
     const n = new Map<string, number>();
     for (const l of labels) n.set(l, (n.get(l) ?? 0) + 1);
@@ -70,7 +72,7 @@ export function statsOf(docs: readonly EditorDoc[]): Stats {
   };
   return {
     portrait: portrait.length,
-    landscape: docs.length - portrait.length,
+    landscape: docs.filter((d) => shapeOf(d) === "landscape").length,
     costs: count(portrait.map((d) => costOf(d)).sort(byCost).map((c) => c.label)),
     types: count(docs.flatMap((d) => [...new Set(shownTypes(d))])).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
   };

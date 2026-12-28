@@ -5,6 +5,7 @@
 
 import { CARD_COLORS, cardTypes, colorOverrides, plain, setArrow, setShape, settleCorners, keepScroll } from "../editor/model";
 import { resolveColors, type ColorName } from "../render/colors";
+import type { Shape } from "../render/shapes";
 import { CARD_LOOKS, LANDSCAPE_LOOKS, LANDSCAPE_TYPES, landscapeType, type LandscapeType } from "../render/landscape";
 import { hexOf, rgbOf, type ColorLook } from "../render/recolor";
 import type { ArtPlacement } from "../render/tweak";
@@ -14,7 +15,7 @@ export interface OldCard {
   name: string;
   /** Without its pictures. */
   read: ReadCard;
-  wide: boolean;
+  shape: Shape;
   /** Links to the art and the set icon; LOCAL when it was a file on the user's computer. */
   art?: string;
   icon?: string;
@@ -31,7 +32,10 @@ export interface OldCards {
 }
 
 export const LOCAL = "[local image]";
-const KINDS: Record<string, string> = { 2: "double card", 4: "pile marker", 5: "player mat" };
+const KINDS: Record<string, string> = { 2: "double card" };
+/** Its sizes, and the windows that their art fills. */
+const SIZES: Record<string, Shape> = { 1: "landscape", 3: "full-art", 4: "pile-marker", 5: "mat" };
+const WINDOWS: Record<Shape, [w: number, h: number]> = { portrait: [1150, 835], landscape: [1887, 730], "full-art": [1150, 1898], "pile-marker": [1250, 870], mat: [928, 684] };
 
 /** The cards of a Favorites file; null when it is something else. */
 export function readOldCards(text: string): OldCards | null {
@@ -170,38 +174,44 @@ function setColors(q: URLSearchParams, { doc, colors }: ReadCard, wide: boolean)
 
 function readOldCard(q: URLSearchParams): OldCard {
   const get = (k: string) => (q.get(k) ?? "").trim(), on = (k: string) => q.get(k) === "true";
-  const wide = get("size") === "1", scroll = get("type2"), text = paragraphs(q.get("description") ?? "", get("boldkeys"));
-  const corners = wide ? "" : values(get("preview"));
-  // landscapes have no scroll here: its text stays readable
-  if (wide && scroll) text.push(`*${escape(scroll)}*`);
+  const shape = SIZES[get("size")] ?? "portrait", wide = shape === "landscape", tall = shape === "portrait" || shape === "full-art", scroll = get("type2"), text = paragraphs(q.get("description") ?? "", get("boldkeys"));
+  const corners = !tall ? "" : values(get("preview"));
+  // only portrait cards have a scroll here: its text stays readable
+  if (shape !== "portrait" && scroll) text.push(`*${escape(scroll)}*`);
   const read = readCardFile(JSON.stringify({
     format: "dominion-card", v: 1, title: escape(get("title")), types: escape(get("type")), cost: values(get("price")), text,
-    ...(corners ? { corners } : {}), scroll: wide ? "" : escape(scroll), illustration: escape(get("credit")), copyright: escape(get("creator")),
+    ...(corners ? { corners } : {}), scroll: shape === "portrait" ? escape(scroll) : "", illustration: escape(get("credit")), copyright: escape(get("creator")),
   }), () => undefined);
   const { doc } = read;
-  setShape(doc, wide ? "landscape" : "portrait");
+  setShape(doc, shape);
+  // its text stood in the middle
+  if (shape === "full-art" && doc.elements.length) doc.textAt = "middle";
   if (wide && !landscapeType(cardTypes(doc))) {
     const color = colorOf(q, 0, true), plate = on("trait") ? "trait" : LANDSCAPE_TYPES.find((t) => t === color);
     if (plate && plate !== "event") doc.plate = plate;
   }
-  if (!wide) {
-    settleCorners(doc);
+  if (tall) settleCorners(doc);
+  if (shape === "portrait") {
     keepScroll(doc, scroll ? (on("study") ? "study" : "heirloom") : null);
     if (on("traveller")) setArrow(doc, true);
   }
-  setColors(q, read, wide);
+  if (tall || wide) setColors(q, read, wide);
+  else if (shape === "pile-marker") {
+    const c = colorOf(q, 0, false)!;
+    if (typeof c === "object") read.colors.push({ slot: "color1", ...c });
+    else doc.color1 = c;
+  }
   const link = (k: string) => get(k) || undefined, number = (k: string, or: number) => (Number.isFinite(Number.parseFloat(get(k))) ? Number.parseFloat(get(k)) : or);
   return {
-    name: plain(doc.title).trim() || "Untitled card", read, wide, art: link("picture"), icon: link("expansion"),
+    name: plain(doc.title).trim() || "Untitled card", read, shape, art: link("picture"), icon: link("expansion"),
     place: { x: number("picture-x", 0), y: number("picture-y", 0), zoom: number("picture-zoom", 1) },
     customSymbol: [get("description"), get("price"), get("preview")].some((s) => s.split(/\s+/).some((w) => /^(?:[-+]?\d+)?[-+]?§/.test(w))),
   };
 }
 
-/** Where the art was: the point of the picture in the middle of the window. Its windows were 1150 × 835, and
- *  1887 × 730 on landscapes. */
-export function oldPlace(pic: { width: number; height: number }, { place, wide }: Pick<OldCard, "place" | "wide">): Required<ArtPlacement> {
-  const [w, h] = wide ? [1887, 730] : [1150, 835], zoom = Math.max(1, place.zoom);
+/** Where the art was: the point of the picture in the middle of the window. */
+export function oldPlace(pic: { width: number; height: number }, { place, shape }: Pick<OldCard, "place" | "shape">): Required<ArtPlacement> {
+  const [w, h] = WINDOWS[shape], zoom = Math.max(1, place.zoom);
   const k = Math.max(w / pic.width, h / pic.height) * zoom;
   const at = (move: number, window: number, size: number) => +(0.5 - (move * (1 - window / size)) / 2).toFixed(5);
   return { zoom, x: at(place.x, w, pic.width * k), y: at(place.y, h, pic.height * k) };

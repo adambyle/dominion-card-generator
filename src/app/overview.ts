@@ -1,7 +1,7 @@
 // All cards of a set at once, in place of the open card: small pictures to select, reorder and open.
 
 import type { EditorDoc } from "../editor/model";
-import { shapeOf } from "../editor/model";
+import { cutOf } from "../editor/model";
 import { cardName, type CardRecord } from "../library/library";
 import { sortCards, type Sort } from "../library/stats";
 import type { Person } from "../cloud/ops";
@@ -66,7 +66,7 @@ export class Overview {
   private readonly sorter = h("select", {}, ...SORTS.map(([v, t]) => new Option(t, v)));
   /** Landscapes stand below the portrait cards (when sorted). */
   private readonly apart = h("input", { type: "checkbox", checked: localStorage.getItem(PREF.apart) !== "off" });
-  private readonly apartLabel = h("label", { title: "List Events, Landmarks and other landscape cards below the rest" }, this.apart, "Landscapes apart");
+  private readonly apartLabel = h("label", { title: "List Events, Landmarks and other landscape cards below the rest, and mats after them" }, this.apart, "Landscapes apart");
   private readonly part = h("p", { className: "part" }, "Landscapes");
   private readonly seen: IntersectionObserver;
 
@@ -215,8 +215,9 @@ export class Overview {
     this.apartLabel.hidden = this.sort === "set"; // dragging needs the order as it is
     const list = sortCards(cards, this.sort, apart);
     // the heading goes before the first landscape, unless there is nothing else
-    const lands = apart ? list.findIndex((c) => shapeOf(c.doc) === "landscape") : -1;
+    const lands = apart ? list.findIndex((c) => cutOf(c.doc) !== "portrait") : -1;
     if (lands <= 0) this.part.remove();
+    else this.part.textContent = list.some((c) => cutOf(c.doc) === "mat") ? "Landscapes and mats" : "Landscapes";
     const ids = new Set(list.map((c) => c.id));
     for (const id of this.selected) if (!ids.has(id)) this.selected.delete(id);
     for (const [id, t] of this.tiles) {
@@ -240,7 +241,8 @@ export class Overview {
       if (this.grid.children[at] !== t.el) this.grid.insertBefore(t.el, this.grid.children[at] ?? null);
       t.el.draggable = this.sort === "set";
       t.el.classList.toggle("link-next", this.sort === "set" && !!c.link && list[i + 1]?.link === c.link);
-      t.el.classList.toggle("land", shapeOf(c.doc) === "landscape");
+      t.el.classList.toggle("land", cutOf(c.doc) === "landscape");
+      t.el.classList.toggle("mat", cutOf(c.doc) === "mat");
     });
     this.order = list.map((c) => c.id);
     if (other) this.root.scrollTop = 0;

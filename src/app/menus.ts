@@ -253,7 +253,7 @@ export function cardPartMenu(editor: Editor, act: MenuActions): MenuItem[] {
           if (d.text && !Object.keys(d.text).length) delete d.text;
         }),
       },
-      { id: "reset-text-box", label: "Reset text box", disabled: !info || JSON.stringify(info.text.box) === JSON.stringify(info.text.autoBox), on: () => editor.change("Automatic text box", (d) => setTextBox(d, info!.text.autoBox, info!.text.autoBox)) },
+      { id: "reset-text-box", label: "Reset text box", disabled: !info?.text || JSON.stringify(info.text.box) === JSON.stringify(info.text.autoBox), on: () => editor.change("Automatic text box", (d) => setTextBox(d, info!.text!.autoBox, info!.text!.autoBox)) },
     ];
   }
   if (part) {

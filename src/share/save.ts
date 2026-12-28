@@ -6,7 +6,7 @@ import { askExport, type ImageFormat } from "../app/export";
 import { saveImages } from "../app/images";
 import { askPrint } from "../app/print";
 import { showPrintGuide } from "../app/help";
-import { printScope, savePrint } from "../app/sides";
+import { savePrint, setScopes } from "../app/sides";
 import { progress, toast } from "../app/ui";
 import { loadShadowFrame } from "../assets/browser";
 import { shadowPlace, shadowText, type EditorDoc } from "../editor/model";
@@ -40,7 +40,7 @@ export async function saveShared(shared: SharedSet, artist: Artist, how: "export
 
   let done: string;
   if (how === "print") {
-    const lib = await libraryOf(shared), o = await askPrint([printScope(lib, "shared", label, cards.map((c) => c.id))], 0, "As the owner has set");
+    const lib = await libraryOf(shared), o = await askPrint(setScopes(lib, "shared", label), 0, "As the owner has set");
     if (!o) return;
     const p = progress("Drawing the cards…");
     try {

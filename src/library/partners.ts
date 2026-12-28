@@ -1,6 +1,6 @@
 // Cards that belong with another one: what a new one starts with, and what the first gets for it.
 
-import { cardTypes, chars, costNodes, elementsFromMarkup, newElement, plain, SCROLL_START, scrollOf, setScrollKind, shapeOf, shownTypes, TYPE_SEP, type EditorDoc } from "../editor/model";
+import { cardTypes, chars, costNodes, elementsFromMarkup, isPlain, lies, newElement, plain, SCROLL_START, scrollOf, setScrollKind, shapeOf, shownTypes, TYPE_SEP, type EditorDoc } from "../editor/model";
 import type { ScrollKind } from "../render/card";
 import { apart, inKingdom, notInSupply, type Linked } from "./sheet";
 import { costOf } from "./stats";
@@ -75,10 +75,13 @@ export function mention(doc: EditorDoc, kind: Partner, name: string): void {
 export function relationOf(card: Linked, other: Linked, group: readonly Linked[]): string {
   if (card.reverse === other.id || other.reverse === card.id) return "Other side";
   const has = (x: Linked, type: string) => cardTypes(x.doc).includes(type), backs = new Set(group.map((x) => x.reverse));
+  if (other.doc.randomizer) return "Randomizer";
+  if (isPlain(other.doc)) return shapeOf(other.doc) === "mat" ? "Mat" : "Pile marker";
   if (shapeOf(other.doc) === "landscape") return shownTypes(other.doc)[0] ?? "Linked with";
   for (const type of ["Heirloom", "Study"]) if (has(other, type)) return type;
+  if (card.doc.randomizer) return inKingdom(other.doc) ? "Randomizer of" : "Linked with";
   const both = (is: (x: Linked) => boolean) => is(card) && is(other);
-  if (!both((x) => shapeOf(x.doc) === "portrait" && !backs.has(x.id) && !has(x, "Heirloom") && !has(x, "Study"))) return "Linked with";
+  if (!both((x) => lies(x.doc) === "portrait" && !backs.has(x.id) && !has(x, "Heirloom") && !has(x, "Study"))) return "Linked with";
   // the last of a line is no Traveller itself (Champion, Teacher)
   if (group.some((x) => has(x, "Traveller"))) return "Traveller line with";
   return both((x) => inKingdom(x.doc)) && !apart(group) ? "Split pile with" : "Linked with";

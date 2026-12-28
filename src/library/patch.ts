@@ -2,7 +2,7 @@
 // edits a set (server/edit.ts). Only what is named changes, and what the text form doesn't tell stays as it is.
 
 import { applyChanges, changesOf, copy, isRaw, type Raw } from "../editor/changes";
-import { CARD_COLORS, isEmpty, ownIconKey, ownSymbolsOf, SET_ICONS, type EditorDoc, type TextElement } from "../editor/model";
+import { CARD_COLORS, isEmpty, isShape, ownIconKey, ownSymbolsOf, SET_ICONS, SHAPES, TEXT_PLACES, type TextPlace, type EditorDoc, type TextElement } from "../editor/model";
 import { ownColorKey, type OwnColor } from "../render/recolor";
 import { cardJson, colorIn, Folder, readCardFile, readColor, slug } from "./cardfile";
 import { mendTags, readText } from "./cardtext";
@@ -23,7 +23,7 @@ export class ById extends Folder {
 
 /** What a card's text may say. */
 const CARD_FIELDS = ["title", "types", "cost", "levelSymbols", "corners", "text", "rules", "scroll", "travellerArrow", "symbols", "icon", "art", "illustration", "copyright", "shape", "plate", "color1", "color2", "boxStyle",
-  "blackBox", "titleInk", "textInk", "textSize", "layout", "copies", "back", "shadowBack", "printing", "titleStyle", "ignoreHints"];
+  "blackBox", "titleInk", "textInk", "textShadow", "textPlace", "outline", "randomizer", "textSize", "layout", "copies", "back", "shadowBack", "printing", "titleStyle", "ignoreHints"];
 const SET_FIELDS = ["name", "linked", "doubleSided", "newCards", "icons", "colors", "typeColors", "symbols", "counts", "backs", "rules"];
 /** These are given whole; of other objects, only what is named changes. */
 const WHOLE = ["color1", "color2", "icon", "back"];
@@ -84,6 +84,10 @@ function docOf(lib: Library, setId: string, json: Raw, pictures: ReadonlySet<str
       delete text[slot];
     } else if (isRaw(v) && !readColor(v)) throw new Refused(`${slot} needs a banner color, such as { "name": "Moss", "banner": "#4a6b3c" }.`);
   }
+  if (text.shape !== undefined && !isShape(text.shape)) throw new Refused(`There is no shape "${String(text.shape)}". There is: ${SHAPES.join(", ")}.`);
+  if (text.textPlace !== undefined && !TEXT_PLACES.includes(text.textPlace as TextPlace)) throw new Refused(`"textPlace" is one of ${TEXT_PLACES.join(", ")}.`);
+  if (text.randomizer !== undefined && typeof text.randomizer !== "boolean") throw new Refused('"randomizer" is true or null. Only add_cards takes the id of a card of the pile.');
+  if (text.outline !== undefined && !/^#[0-9a-f]{6}$/i.test(String(text.outline))) throw new Refused('"outline" is a color such as "#b3262b".');
   const read = readCardFile(JSON.stringify(text), () => undefined, "The card"), { doc } = read;
   for (const slot of ["color1", "color2"] as const) {
     const said = text[slot];

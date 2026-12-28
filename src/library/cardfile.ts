@@ -154,7 +154,7 @@ export async function cardJson(folder: Folder, lib: Library, card: CardRecord, i
     shape: doc.shape, plate: doc.plate,
     color1: writeColor(doc.color1, colors), color2: writeColor(doc.color2, colors), boxStyle: doc.boxStyle === "auto" ? undefined : doc.boxStyle,
     typeColors: inSet || !set ? undefined : writeTypeColors(typeColorsOf(set, [doc]), colors),
-    blackBox: doc.night, titleInk: doc.titleInk, textInk: doc.textInk,
+    blackBox: doc.night, titleInk: doc.titleInk, textInk: doc.textInk, textShadow: doc.textShadow, textPlace: doc.textAt, outline: doc.outline, randomizer: doc.randomizer,
     textSize: doc.text, layout: doc.layout,
     copies: doc.copies, back: other ? { card: other.id } : back ? { file: back } : isBackWord(doc.back) ? doc.back : undefined, shadowBack: doc.shadowBack,
     printing: doc.printing, titleStyle: doc.titleStyle, ignoreHints: doc.ignore,
@@ -293,7 +293,7 @@ export function readCardFile(text: string, find: Find, name = "That file"): Read
     arrow: f.travellerArrow, icon: builtIn(f.icon),
     creditLeft: readText(str(f.illustration)), creditRight: readText(str(f.copyright)),
     shape: f.shape, plate: f.plate, color1: isRaw(f.color1) ? "auto" : f.color1, color2: isRaw(f.color2) ? "auto" : f.color2, boxStyle: f.boxStyle,
-    night: f.blackBox, titleInk: f.titleInk, textInk: f.textInk,
+    night: f.blackBox, titleInk: f.titleInk, textInk: f.textInk, textShadow: f.textShadow, textAt: f.textPlace, outline: f.outline, randomizer: f.randomizer,
     text: f.textSize, layout: f.layout, printing: f.printing, titleStyle: f.titleStyle, ignore: f.ignoreHints, copies: f.copies, back: isBackWord(f.back) ? f.back : undefined, shadowBack: f.shadowBack,
   })!;
   const out: ReadCard = { doc, colors: [], ...(str(f.id) ? { id: str(f.id) } : {}) };

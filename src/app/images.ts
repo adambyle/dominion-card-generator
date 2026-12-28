@@ -1,8 +1,8 @@
 // Saves cards as pictures: one as it is, more in a ZIP file, or as the pages of a PDF. For the editor and the page of a shared set.
 
 import { cardName } from "../library/library";
-import { CARD_MM, DPMM } from "../library/sheet";
-import type { EditorDoc } from "../editor/model";
+import { DPMM, SIZES } from "../library/sheet";
+import { cutOf, type EditorDoc } from "../editor/model";
 import { EncoderPool } from "./encoder";
 import type { ImageFormat } from "./export";
 import { download, fileName } from "./files";
@@ -32,8 +32,8 @@ export async function saveImages(docs: readonly EditorDoc[], set: string, format
     if (format === "pdf") {
       const pictures = await Promise.all(cards.map(async ({ width, height, image }) => ({ width, height, data: new Uint8Array(await (await image).arrayBuffer()) })));
       const pages = cards.map(({ width, height, shapes }, i) => {
-        // a whole card at its real size, with the black margin that the drawing leaves out
-        const [w, high] = width > height ? [CARD_MM.h, CARD_MM.w] : [CARD_MM.w, CARD_MM.h], [x, y] = [(w - width / DPMM) / 2, (high - height / DPMM) / 2];
+        // a whole card at its real size, with the black margin that the drawing of a card leaves out
+        const { w, h: high } = SIZES[cutOf(docs[i]!)], [x, y] = [(w - width / DPMM) / 2, (high - height / DPMM) / 2];
         const page = new PdfPage(w, high);
         page.box(0, 0, w, high);
         page.image(i, x, y, width / DPMM, height / DPMM);

@@ -1,20 +1,21 @@
 // Starts the app and ties its parts together: the library (sets, cards, art), the editor on the
 // card, the renderer, and the panes around it.
 
-import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadShadowFrame, loadSymbols } from "./assets/browser";
+import { landscapePlates, loadFonts, loadFormats, loadIcons, loadOverlays, loadPlates, loadShadowFrame, loadSymbols } from "./assets/browser";
 import { showDisclosure } from "./app/about";
 import { offerSupport, showSupport } from "./app/support";
 import { backFromGoogle, setAccountActions, showAccount, showLogin } from "./app/account";
 import { ControlPane } from "./app/controls";
 import { download, fileName, pickFiles, pickImage, remember, saveSetFile } from "./app/files";
 import { makeIcon } from "./app/icons";
-import { chooseColor, inspect, setScroll, showArrow } from "./app/inspector";
+import { chooseColor, inspect, setScroll, showArrow, type RandomizerActions } from "./app/inspector";
 import { Sidebar } from "./app/sidebar";
 import { openPalette, type Entry } from "./app/palette";
 import { face } from "./app/faces";
 import { askPrint } from "./app/print";
 import { saveImages } from "./app/images";
-import { backKind as kindOfBack, DOMINION_BACKS, printScope, savePrint, type BackKind } from "./app/sides";
+import { collage } from "./app/collage";
+import { backKind as kindOfBack, DOMINION_BACKS, printScope, setScopes, savePrint, type BackKind } from "./app/sides";
 import { Places, type Place } from "./app/places";
 import { PrintPage, StylePage, type PileRow, type StylePart } from "./app/setpage";
 import { inspectSet } from "./app/setpane";
@@ -44,7 +45,8 @@ import { changesOf } from "./editor/changes";
 import { Editor, type EditorHost, type SymbolChoice } from "./editor/editor";
 import { addOutside, recordIn, type History } from "./editor/history";
 import { colorOf, initials, oncePerName, showBadges } from "./app/people";
-import { cardTypes, colorsShown, colorTypes, isShadow, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shadowPlace, shadowText, shapeOf, shownTypes, toCardDoc, type EditorDoc, type SetStyle } from "./editor/model";
+import { CUTS } from "./render/shapes";
+import { cardTypes, colorsShown, colorTypes, cutOf, isShadow, lies, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shadowPlace, shadowText, shapeOf, shownTypes, type EditorDoc, type SetStyle } from "./editor/model";
 import { wordingHints } from "./editor/wording";
 import { checkCard } from "./library/check";
 import { cleanDoc } from "./library/clean";
@@ -52,13 +54,16 @@ import { memoryStore, openStore } from "./library/db";
 import { mention, partnerOf, scrollName, type Partner } from "./library/partners";
 import { KNOWN_TYPES, loadRealCards, startFrom, type RealCard } from "./library/realcards";
 import { readOldCards, type OldCards } from "./library/oldcards";
-import { CARD_MM, copiesInGame, copiesOf, usualCopies } from "./library/sheet";
+import { allCredits, autoRandomizer, pileIn, randomizerIn, sayPile, topArt, unnamed } from "./library/randomizer";
+import { copiesInGame, copiesOf, SIZES, usualCopies } from "./library/sheet";
 import { arrange } from "./library/stats";
 import { applyDefaults, byFolder, byName, cardName, Library, picturesOf, sameType, setPictures, symbolKey, TRASH_DAYS, withoutNew, type Bundle, type CardRecord, type SetRecord, type TrashRecord, type VersionRecord } from "./library/library";
 import { cardsIn, readCards, readSetFiles, takeIn, takeVersions, writeCards, writeSetFiles, type NamedFile, type ReadCard, type SetFiles } from "./library/cardfile";
 import { RULES_MOST, symbolsInRules } from "./library/ruletext";
 import { CARD_FILE_EXT, importSet, readCardsFile, readSetFile, writeCardsFile, SET_FILE_EXT, writeSetFile } from "./library/setfile";
-import { renderCard, type Resources } from "./render/card";
+import { drawDoc, drawnSize } from "./editor/draw";
+import type { Resources } from "./render/card";
+import type { FormatResources } from "./render/formats";
 import { CARD_H, CARD_W, PlateCompositor } from "./render/plates";
 import type { ColorKey, ColorName } from "./render/colors";
 import type { RenderInfo } from "./render/info";
@@ -72,7 +77,7 @@ import { formatOf } from "./usage/names";
 import { shapeOfLibrary, shapeOfSet } from "./usage/shape";
 import { drawScaled } from "./render/scale";
 import { renderShadowBack } from "./render/shadow";
-import { LANDSCAPE_H, LANDSCAPE_LOOKS, LANDSCAPE_W, renderLandscape, type LandscapeResources, type LandscapeType } from "./render/landscape";
+import { LANDSCAPE_LOOKS, type LandscapeResources, type LandscapeType } from "./render/landscape";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>("card");
@@ -82,6 +87,7 @@ const stage = $("stage");
 type Art = ImageBitmap | HTMLCanvasElement;
 let res: Resources;
 let landRes: LandscapeResources;
+let formats: FormatResources;
 let lib: Library;
 let cloud: Cloud;
 let editor: Editor;
@@ -269,15 +275,13 @@ let dirty = false;
 /** Draws a document into a canvas, which gets the size of the card. */
 async function paint(target: CanvasRenderingContext2D, doc: EditorDoc, art: Art | undefined, style: SetStyle, onSize?: () => void): Promise<RenderInfo> {
   await needSymbols(ownSymbolsOf(doc));
-  const card = toCardDoc(doc, style);
-  const land = shapeOf(doc) === "landscape";
-  const [w, h] = land ? [LANDSCAPE_W, LANDSCAPE_H] : [CARD_W, CARD_H];
+  const [w, h] = drawnSize(doc);
   if (target.canvas.width !== w || target.canvas.height !== h) {
     target.canvas.width = w;
     target.canvas.height = h;
     onSize?.();
   }
-  return land ? renderLandscape(target, card, landRes, art) : renderCard(target, card, res, art);
+  return drawDoc(target, doc, style, { portrait: res, landscape: landRes, formats }, art);
 }
 
 /** A card of the library, drawn apart from the open one. */
@@ -441,7 +445,7 @@ async function shareSet(setId = setOf()): Promise<void> {
   if (!(await goOnWithout(setId))) return;
   showShare({
     ...(cloudOn() && !cloud.ownerOf(setId) ? { link: linkOf(setId) } : {}),
-    name: lib.set(setId)!.name, lands: docs.map((d) => shapeOf(d) === "landscape"),
+    name: lib.set(setId)!.name, cuts: docs.map(cutOf),
     draw: (i) => draw(docs[i]!, looks), encode: png, copy: copyPicture, more: () => run(exportSet(setId)),
   });
 }
@@ -473,11 +477,11 @@ async function exportCards(ids: string[], format: ImageFormat = "png"): Promise<
 async function printCards(ids: string[] = []): Promise<void> {
   await flush();
   const set = lib.set(setOf())!, all = lib.cardsOf(set.id).map((c) => c.id), cards = ids.length ? ids : shownIds();
-  const scopes = [
-    ...(cards.length && cards.length < all.length ? [printScope(lib, set.id, cards.length === 1 ? cardName(lib.card(cards[0]!)!.doc) : `${cards.length} selected cards`, cards)] : []),
-    printScope(lib, set.id, `Whole set: ${set.name}`, all),
+  const some = cards.length > 0 && cards.length < all.length, scopes = [
+    ...(some ? [printScope(lib, set.id, cards.length === 1 ? cardName(lib.card(cards[0]!)!.doc) : `${cards.length} selected cards`, cards)] : []),
+    ...setScopes(lib, set.id, `Whole set: ${set.name}`),
   ];
-  const at = ids.length ? 0 : scopes.length - 1, name = (i: number) => (i < scopes.length - 1 && cards.length === 1 ? scopes[i]!.label : set.name);
+  const at = ids.length || !some ? 0 : 1, name = (i: number) => (some && i === 0 && cards.length === 1 ? scopes[i]!.label : set.name);
   if (!(await goOnWithout(set.id, ids.length ? ids : undefined))) return;
   const o = await askPrint(scopes, at);
   if (!o) return;
@@ -661,7 +665,7 @@ async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeTyp
   count("own", "color");
   await lib.putColor(setId, color);
   editor.change("New color", (d) => {
-    if (slot === "color1" && shapeOf(d) === "portrait") chooseColor(d, ownColorKey(color.id));
+    if (slot === "color1" && lies(d) === "portrait") chooseColor(d, ownColorKey(color.id));
     else d[slot] = ownColorKey(color.id);
   });
   tune(color, true, () => {
@@ -846,7 +850,7 @@ async function removeSetBack(side: "portrait" | "landscape"): Promise<void> {
 }
 
 const BACK_NAMES: Record<BackKind, string> = {
-  shadow: "Shadow", dominion: "Dominion", set: "Custom (set-wide)", own: "Custom (this card)", self: "Double-sided (self)", card: "Double-sided (other card)",
+  none: "None", shadow: "Shadow", dominion: "Dominion", set: "Custom (set-wide)", own: "Custom (this card)", self: "Double-sided (self)", card: "Double-sided (other card)", randomizer: "Randomizer",
 };
 const docOf = (id: string) => (id === openId ? editor.doc : lib.card(id)!.doc);
 
@@ -874,8 +878,8 @@ function cardPicture(id: string, shadow = false): string {
   cardPictures.set(at, now);
   picturing = picturing.then(async () => {
     if (cardPictures.get(at) !== now) return; // it has changed again
-    const c = h("canvas", { width: Math.round(THUMB * (shapeOf(doc) === "landscape" ? 1 : CARD_MM.w / CARD_MM.h)), height: Math.round(THUMB * (shapeOf(doc) === "landscape" ? CARD_MM.w / CARD_MM.h : 1)) });
-    drawScaled(c.getContext("2d")!, face(await (shadow ? drawShadowBack(doc) : draw(doc)), { drawing: true, land: shapeOf(doc) === "landscape", bleed: 0 }), 0, 0, c.width, c.height);
+    const cut = cutOf(doc), { w, h: high } = SIZES[cut], k = THUMB / Math.max(w, high), c = h("canvas", { width: Math.round(w * k), height: Math.round(high * k) });
+    drawScaled(c.getContext("2d")!, face(await (shadow ? drawShadowBack(doc) : draw(doc)), { drawing: true, cut, bleed: 0 }), 0, 0, c.width, c.height);
     const old = now.url;
     now.url = URL.createObjectURL(await png(c));
     if (old) URL.revokeObjectURL(old);
@@ -892,11 +896,12 @@ function setBackSrc(side: "portrait" | "landscape", setId = setOf()): string {
 
 /** The picture of a card's other side; "" until it is drawn or loaded. */
 function backSrc(id: string): string {
-  const kind = backKind(id), doc = docOf(id), side = shapeOf(doc);
+  const kind = backKind(id), doc = docOf(id), side = lies(doc);
+  if (kind === "none") return "";
   if (kind === "card") return cardPicture((lib.reverseOf(id) ?? lib.frontOf(id))!.id);
   if (kind === "self") return cardPicture(id);
   if (kind === "shadow") return cardPicture(id, true);
-  return kind === "own" ? pictureUrl(doc.back!) : kind === "set" ? setBackSrc(side, lib.card(id)!.setId) : DOMINION_BACKS[side];
+  return kind === "own" ? pictureUrl(doc.back!) : kind === "set" ? setBackSrc(side, lib.card(id)!.setId) : DOMINION_BACKS[kind === "randomizer" ? kind : side];
 }
 
 /** The two sides in the window, until their pictures are there. */
@@ -915,7 +920,7 @@ async function showSides(id: string): Promise<void> {
     for (const [{ img }, src] of [[front, cardPicture(at)], [back, backSrc(at)]] as const) if (src && img.getAttribute("src") !== src) img.src = src;
   };
   sides();
-  showPage(name, [h("div", { className: `sides ${shapeOf(lib.card(at)!.doc)}` }, front.el, back.el)], "sides-page");
+  showPage(name, [h("div", { className: `sides ${cutOf(lib.card(at)!.doc)}` }, front.el, backKind(at) === "none" ? null : back.el)], "sides-page");
   front.el.closest("dialog")!.addEventListener("close", () => (sides = null));
 }
 
@@ -929,7 +934,7 @@ const ghost = h("button", { id: "reverse", hidden: true, onclick: () => {
 function placeGhost(): void {
   const kind = !openId || detached || overview?.isOpen || !lib.card(openId) ? null : backKind(openId);
   const src = kind === "own" || kind === "card" || kind === "shadow" ? backSrc(openId) : "";
-  const card = canvas.getBoundingClientRect(), view = stage.getBoundingClientRect(), ratio = canvas.width > canvas.height ? CARD_MM.h / CARD_MM.w : CARD_MM.w / CARD_MM.h;
+  const card = canvas.getBoundingClientRect(), view = stage.getBoundingClientRect(), { w: wide, h: high } = SIZES[openId && lib.card(openId) ? cutOf(docOf(openId)) : "portrait"], ratio = wide / high;
   // the strip of symbols is right beside the card
   const left = card.right + 62, top = card.bottom + 34;
   const beside = Math.min(view.right - left - 24, card.width * 0.45, 190), below = Math.min(view.bottom - top - 20, card.height * 0.5) * ratio;
@@ -974,11 +979,13 @@ async function setBack(id: string, back: { card: string } | string | undefined):
 
 function backMenu(id: string, at: HTMLElement): void {
   if (detached) return;
-  const { setId } = lib.card(id)!, side = shapeOf(docOf(id)), now = backKind(id), forSet = lib.set(setId)?.backs?.[side], shadow = isShadow(docOf(id));
-  const others = lib.cardsOf(setId).filter((x) => x.id !== id && shapeOf(x.doc) === side);
+  const { setId } = lib.card(id)!, side = lies(docOf(id)), cut = cutOf(docOf(id)), now = backKind(id), forSet = lib.set(setId)?.backs?.[side], shadow = isShadow(docOf(id)), randomizer = !!docOf(id).randomizer && cut === "portrait";
+  const others = lib.cardsOf(setId).filter((x) => x.id !== id && cutOf(x.doc) === cut);
   const on: Record<BackKind, () => unknown> = {
+    none: () => setBack(id, undefined),
     shadow: () => setBack(id, undefined),
-    dominion: () => setBack(id, forSet || shadow ? "dominion" : undefined),
+    randomizer: () => setBack(id, undefined),
+    dominion: () => setBack(id, forSet || shadow || randomizer ? "dominion" : undefined),
     set: async () => {
       if (!forSet) {
         const picture = await pickBack();
@@ -994,7 +1001,7 @@ function backMenu(id: string, at: HTMLElement): void {
     self: () => setBack(id, "self"),
     card: () => openPalette("Which card is on the back?", others.map((x) => ({ ...cardEntry(x.id), id: undefined, on: () => run(setBack(id, { card: x.id })) }))),
   };
-  openMenu(at, "back", (Object.keys(BACK_NAMES) as BackKind[]).filter((k) => k !== "shadow" || shadow).map((k) => ({ id: `back-${k}`, label: BACK_NAMES[k], checked: k === now, disabled: k === "card" && !others.length, on: () => run(Promise.resolve(on[k]())) })));
+  openMenu(at, "back", (Object.keys(BACK_NAMES) as BackKind[]).filter((k) => (randomizer ? ["dominion", "own", "randomizer"].includes(k) : k === "randomizer" ? false : cut === "mat" ? !["shadow", "dominion", "set"].includes(k) : k !== "none" && (k !== "shadow" || shadow))).map((k) => ({ id: `back-${k}`, label: BACK_NAMES[k], checked: k === now, disabled: k === "card" && !others.length, on: () => run(Promise.resolve(on[k]())) })));
 }
 
 /** What else decides how a card looks, for the pictures in the views of the set. */
@@ -1103,6 +1110,49 @@ async function makePartner(kind: Partner): Promise<void> {
   await editCard(made.id);
 }
 
+/** Makes the Randomizer of the open card's split pile, or opens the one there is. */
+async function makeRandomizer(): Promise<void> {
+  const from = openId, setId = setOf();
+  await flush();
+  const there = randomizerIn(lib, from), pile = pileIn(lib, from);
+  if (there) return editCard(there.id);
+  if (!pile.length) return;
+  const made = await lib.addCard(setId, autoRandomizer(lib, from), from);
+  await lib.link(made.id, from);
+  await editCard(made.id);
+}
+
+/** What the pane of a Randomizer can do. */
+function randomizerActions(): RandomizerActions | undefined {
+  if (detached || !editor.doc.randomizer) return undefined;
+  const pile = pileIn(lib, openId), cards = lib.cardsOf(setOf());
+  if (!pile.length) return { unnamed: [] };
+  return {
+    unnamed: unnamed(editor.doc, pile),
+    write: () => editor.change("Write the Randomizer again", (d) => Object.assign(d, sayPile(pile, cards, lib.set(setOf())?.counts))),
+    collage: () => run(makeCollage(pile)),
+    ...(pile[0]!.doc.art ? { top: () => editor.change("Art of the top card", (d) => {
+      delete d.art;
+      Object.assign(d, topArt(pile));
+    }) } : {}),
+  };
+}
+
+async function makeCollage(pile: readonly CardRecord[]): Promise<void> {
+  const card = openId, with_ = pile.filter((c) => c.doc.art);
+  // not from the few decoded pictures kept for drawing: a pile can have more
+  const arts = (await Promise.all(with_.map(async (c) => {
+    const b = await lib.art(c.doc.art!.id);
+    return b && { image: await createImageBitmap(b), place: shapeOf(c.doc) === "portrait" ? c.doc.art : undefined };
+  }))).filter((a) => !!a);
+  if (arts.length < pile.length && arts.length < 2) throw new Error("A collage needs the art of at least two cards of the pile.");
+  const id = await lib.addArt(await collage(arts));
+  for (const a of arts) a.image.close();
+  if (openId !== card) return; // another card was opened meanwhile
+  editor.change("Collage of the pile's art", (d) => Object.assign(d, { art: { id }, creditLeft: allCredits(with_.map((c) => c.doc)) }));
+  if (arts.length < pile.length) toast(`Made of ${arts.length} pictures: ${pile.length - arts.length} of the cards have no art`);
+}
+
 async function linkTo(id: string): Promise<void> {
   const from = openId, was = lib.linksOf([id, from]);
   await lib.link(id, from);
@@ -1123,12 +1173,13 @@ function linkMenu(at: HTMLElement | { x: number; y: number }): void {
   const group = lib.linked(openId).map((c) => c.id);
   const others = lib.cardsOf(setOf()).filter((c) => c.id !== openId && !group.includes(c.id));
   const given = scrollName(editor.doc, "heirloom"), study = scrollName(editor.doc, "study");
-  const wide = shapeOf(editor.doc) === "landscape"; // has no banner, and is no Traveller
+  const wide = lies(editor.doc) === "landscape"; // has no banner, and is no Traveller
   openMenu(at, "links", [
     { heading: "Make a card that belongs to this one" },
     { id: "make-heirloom", label: given ? `Heirloom: ${given}` : "Heirloom", disabled: wide, on: () => run(makePartner("heirloom")) },
     { id: "make-traveller", label: "Next Traveller", disabled: wide, on: () => run(makePartner("traveller")) },
     { id: "make-split-pile", label: "Other card of a split pile", on: () => run(makePartner("pile")) },
+    { id: "make-randomizer", label: "Randomizer of the split pile", disabled: !pileIn(lib, openId).length, on: () => run(makeRandomizer()) },
     { id: "make-other-side", label: "Other side of this card", disabled: !!(lib.reverseOf(openId) ?? lib.frontOf(openId)), on: () => run(makePartner("reverse")) },
     "line",
     { id: "make-ally", label: "Ally", disabled: wide, on: () => run(makePartner("ally")) },
@@ -1196,6 +1247,7 @@ function quickSearch(): void {
       cmd("make-artifact", "Make an Artifact", () => run(makePartner("artifact")), undefined, "link"),
       cmd("make-state", "Make a State", () => run(makePartner("state")), undefined, "link"),
       cmd("make-split-pile", "Make another card of a split pile", () => run(makePartner("pile")), undefined, "link"),
+      ...(pileIn(lib, openId).length ? [cmd("make-randomizer", "Make the Randomizer of the split pile", () => run(makeRandomizer()), undefined, "link blue back")] : []),
       cmd("make-other-side", "Make the other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
     ]),
     cmd("print", "Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper"),
@@ -2249,9 +2301,9 @@ function showSetPage(set: SetRecord): void {
       addIcon: () => run(addIcon("list")), renameIcon: (id, name) => run(changeSet({ icons: set.icons!.map((i) => (i.id === id ? { id, name } : i)) })), removeIcon: (id) => run(removeIcon(ownIconKey(id))),
     });
   } else if (tab === "print") {
-    const copies = copiesOf(cards, cards, null, set.counts), land = cards.map((c) => shapeOf(c.doc) === "landscape");
-    const [tall, wide] = [false, true].map((l) => copies.reduce((n, k, i) => n + (land[i] === l ? k : 0), 0)) as [number, number];
-    overview.note = `${count(tall + wide, "card")} in all${wide ? `: ${tall} portrait, ${count(wide, "landscape")}` : ""}`;
+    const copies = copiesOf(cards, cards, null, set.counts), cuts = cards.map((c) => cutOf(c.doc));
+    const [tall, wide, mats] = CUTS.map((x) => copies.reduce((n, k, i) => n + (cuts[i] === x && !docs[i]!.randomizer ? k : 0), 0)) as [number, number, number], randomizers = copies.reduce((n, k, i) => n + (docs[i]!.randomizer ? k : 0), 0);
+    overview.note = [...(tall + wide || !mats ? [`${count(tall + wide, "card")} in all${wide ? `: ${tall} portrait, ${count(wide, "landscape")}` : ""}`] : []), ...(mats ? [count(mats, "mat")] : []), ...(randomizers ? [count(randomizers, "Randomizer")] : [])].join("; ");
     printPage.show(cards.map((c, i): PileRow => {
       const { usualCopies: usual, back, frontName } = pileOf(c.id), other = lib.reverseOf(c.id);
       return { id: c.id, name: cardName(c.doc), types: shownTypes(c.doc).join(" - "), copies: usual === null ? null : copies[i]!, own: c.doc.copies !== undefined, back, note: frontName ? `Back of ${frontName}` : other ? `${cardName(other.doc)} on the back` : "" };
@@ -2321,13 +2373,13 @@ function refresh(): void {
     viewing(all ? overview.tab : rulesOpen ? "rules" : "card");
     loggedIn(!!cloud.user);
     if (cloud.problem?.code === "full") countOnce("cloud", "quota-full");
-    if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), shapeOf(editor.doc) === "landscape"));
+    if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), lies(editor.doc) === "landscape"));
     else if (!all) pane.show(inspect(editor, {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
       icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")), openStyle,
       colors: lib.set(setId)?.colors ?? [], style: styleOf(), tuneColor,
       ...pileOf(openId), backSrc: detached ? "" : backSrc(openId), shadowBack: !detached && backKind(openId) === "shadow", showSides: () => run(showSides(openId)), backMenu: (at) => backMenu(openId, at),
-      linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu,
+      linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu, randomizer: randomizerActions(),
       art: shownArt, artAway: !detached && !!awayArt && editor.doc.art?.id === awayArt,
       redraw: refresh,
       newColor: (slot, from) => {
@@ -2606,6 +2658,7 @@ async function init(): Promise<void> {
   }), openLibrary()]);
   res = { compositor: new PlateCompositor(assets), symbols, overlays, icons };
   landRes = { plate: landscapePlates(), symbols, icons };
+  formats = loadFormats(symbols, icons);
 
   editor = new Editor(newDoc(), {
     wrap: $("wrap"),

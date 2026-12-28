@@ -17,7 +17,7 @@ export type Change =
 
 export type Raw = Record<string, unknown>;
 /** These hold properties that change one by one; anything else changes as a whole. */
-const OPEN = [/^layout$/, /^layout\.\w+$/, /^layout\.\w+\.parts$/, /^layout\.\w+\.parts\.\w+$/, /^text$/];
+const OPEN = [/^layout$/, /^layout\.[\w-]+$/, /^layout\.[\w-]+\.parts$/, /^layout\.[\w-]+\.parts\.\w+$/, /^text$/];
 export const isRaw = (v: unknown): v is Raw => !!v && typeof v === "object" && !Array.isArray(v);
 export const copy = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 

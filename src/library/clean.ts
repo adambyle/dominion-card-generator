@@ -1,7 +1,7 @@
 // Reads a card document that came from outside (a set file, old storage): keeps what is well formed
 // and drops the rest, so a damaged or hand-edited file can't break the editor.
 
-import { CARD_COLORS, newDoc, newId, setShadowBack, type EditorDoc, type Node, type TextElement } from "../editor/model";
+import { CARD_COLORS, isShape, newDoc, newId, setShadowBack, SHAPES, TEXT_PLACES, type TextPlace, type EditorDoc, type Node, type TextElement } from "../editor/model";
 import type { CardDefaults, Counts, OwnSymbol, SetRecord, TypeColor } from "./library";
 import type { Rect } from "../render/info";
 import { LANDSCAPE_TYPES } from "../render/landscape";
@@ -185,11 +185,11 @@ export function cleanDoc(v: unknown): EditorDoc | null {
     const { text, zoom, x, y } = v.shadowBack;
     setShadowBack(doc, present({ text: typeof text === "string" ? text.trim().slice(0, 200) : undefined, zoom: between(zoom, 1, 20), x: between(x, 0, 1), y: between(y, 0, 1) }));
   }
-  if (v.shape === "portrait" || v.shape === "landscape") doc.shape = v.shape;
+  if (isShape(v.shape)) doc.shape = v.shape;
   const plate = LANDSCAPE_TYPES.find((t) => t === v.plate);
   if (plate) doc.plate = plate;
   if (isRaw(v.layout)) {
-    const all = present({ portrait: partLayout(v.layout.portrait), landscape: partLayout(v.layout.landscape) });
+    const from = v.layout, all = present(Object.fromEntries(SHAPES.map((s) => [s, partLayout(from[s])])));
     if (Object.keys(all).length) doc.layout = all;
   }
   const ignore = (Array.isArray(v.ignore) ? v.ignore : []).filter((k) => typeof k === "string");
@@ -198,6 +198,10 @@ export function cleanDoc(v: unknown): EditorDoc | null {
   if (rules.length) doc.rules = rules;
   if (typeof v.night === "boolean") doc.night = v.night;
   for (const k of ["titleInk", "textInk"] as const) if (v[k] === "black" || v[k] === "white") doc[k] = v[k];
+  if (v.randomizer === true) doc.randomizer = true;
+  if (v.textShadow === true) doc.textShadow = true;
+  if (TEXT_PLACES.some((p) => p === v.textAt)) doc.textAt = v.textAt as TextPlace;
+  if (isHex(v.outline)) doc.outline = v.outline.toLowerCase();
   doc.boxStyle = oneOf(v.boxStyle, ["auto", "half", "edges"] as const, "auto");
   doc.color1 = colorKey(v.color1) ?? LANDSCAPE_TYPES.find((t) => t === v.color1) ?? "auto";
   doc.color2 = v.color2 === "none" ? "none" : colorKey(v.color2) ?? "auto";

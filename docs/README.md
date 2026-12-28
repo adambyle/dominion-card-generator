@@ -7,7 +7,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | Page | Read it for |
 |---|---|
 | [dominion.md](dominion.md) | The game: card types, sets, symbols, pile sizes, the order and wording of card text |
-| [card-formatting.md](card-formatting.md) | How real cards are laid out: measurements of every part, portrait and landscape |
+| [card-formatting.md](card-formatting.md) | How real cards are laid out: measurements of every part, for each shape |
 | [colors.md](colors.md) | Which types have colors, how two colors share a card, the user's own colors |
 | [sources.md](sources.md) | Card data, wiki scans, which printings to trust, what is in `research/`, fonts |
 | [generator.md](generator.md) | The code: document → layout → paint, text markup, set styles, what is not drawn |
@@ -43,8 +43,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 
 ## Settled decisions
 
-- Portrait and landscape cards only. No base cards (Copper, Estate...), double cards (two on one picture), pile markers
-  or mats. Card backs are the usual one or pictures the user adds; a double-sided card is two cards, one on the back of the other. Landscapes have one color, which the user can change.
+- Five shapes: portrait and landscape cards, full art (like Copper and Estate), pile markers and player mats. No double cards (two on one picture). Card backs are the usual one or pictures the user adds; a double-sided card is two cards, one on the back of the other. Landscapes have one color, which the user can change.
 - Second-edition formatting only. The base set follows its 2016 printing.
 - Four or more types wrap onto two lines our way, even where the print differs.
 - Canvas 2D for the card, HTML on top for editing; TypeScript and Vite, no UI framework.

@@ -64,6 +64,7 @@ describe("names", () => {
     expect(choiceOf("tune.name", "Secret", false)).toBe("changed");
     expect(choiceOf("shape", "Secret", true)).toBe("changed");
     expect(choiceOf("icon", "", true)).toBe("none");
+    expect([choiceOf("shape", "mat", true), choiceOf("outline", "#b3262b", true)]).toEqual(["mat", "changed"]);
   });
 
   it("cover every setting of the panes", () => {

@@ -210,7 +210,7 @@ export function typeLineDisplay(model: string, compact: boolean, wrap: boolean):
 const SINGLE_TYPE_X = 630;
 const TYPES_RIGHT = 1111;
 
-function drawTypeLine(ctx: CanvasRenderingContext2D, model: string, spec: TextSpec, rect: Rect, singleX = SINGLE_TYPE_X, t?: Tweak): LineField {
+export function drawTypeLine(ctx: CanvasRenderingContext2D, model: string, spec: TextSpec, rect: Rect, singleX = SINGLE_TYPE_X, t?: Tweak): LineField {
   const trajan = (s: number) => `700 ${s}px "${FONTS.trajan}"`;
   const typeCount = model.split(SEP).filter((t) => t.trim()).length;
   const wrap = typeCount >= 4;
@@ -225,7 +225,7 @@ function drawTypeLine(ctx: CanvasRenderingContext2D, model: string, spec: TextSp
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   // smaller lines stay centered on the banner; wide ones make room for the set icon
-  const two = TWO_LINE_TYPES.baselines, mid = (two[0]! + two[1]!) / 2 - MIDDLE * auto;
+  const two = TWO_LINE_TYPES.baselines.map((b) => b + spec.baseline - DEFAULT_LAYOUT.type.baseline), mid = (two[0]! + two[1]!) / 2 - MIDDLE * auto;
   const dy = t?.dy ?? 0;
   const baselines = wrap ? two.map((b) => mid + (b - mid) * (size / auto) + dy) : [spec.baseline - 0.31 * (size0 - size) + dy];
   const right = (w * size) / size0 / 2;

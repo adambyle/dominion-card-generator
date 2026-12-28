@@ -44,6 +44,40 @@ describe("agents edit", () => {
     expect(s.db.sql.prepare("SELECT seq > 4 AS more FROM sets").get()).toEqual({ more: 1 });
   });
 
+  it("full art, pile markers and mats", async () => {
+    const { claude, cards } = await start();
+    const told = await claude("edit_cards", { set: "one", cards: [
+      { id: "a", shape: "full-art", textInk: "white", textShadow: true, textPlace: "bottom" }, { id: "b", shape: "pile-marker", color1: "reserve" }, { id: "c", shape: "mat", types: null, outline: "#B3262B" },
+    ] });
+    expect(told.cards).toMatchObject([{ shape: "full-art", textShadow: true, textPlace: "bottom" }, { shape: "pile-marker" }, { shape: "mat", outline: "#b3262b" }]);
+    expect((await cards()).map((x) => x.doc.doc.shape)).toEqual(["full-art", "pile-marker", "mat"]);
+    await claude("edit_cards", { set: "one", cards: [{ id: "a", shape: null, textShadow: null, textPlace: null }] });
+    const [a] = await cards();
+    expect([a!.doc.doc.shape, a!.doc.doc.textShadow, a!.doc.doc.textAt]).toEqual([undefined, undefined, undefined]);
+    for (const wrong of [{ shape: "poster" }, { textPlace: "left" }, { outline: "red" }]) expect(JSON.stringify(await claude("edit_cards", { set: "one", cards: [{ id: "a", ...wrong }] }))).toMatch(/There is no shape|is one of top|is a color such as/);
+  });
+
+  it("the Randomizer of a split pile, written from its cards", async () => {
+    const { claude, cards } = await start();
+    await claude("edit_cards", { set: "one", cards: [{ id: "a", title: "Tent", types: "Action", cost: "{coin:2}", art: { zoom: 2 } }, { id: "b", title: "Fort", types: "Victory", cost: "{coin:5}" }] });
+    const add = (card: object) => claude("add_cards", { set: "one", cards: [card] });
+    expect(await add({ randomizer: "c" })).toHaveProperty("failed"); // not in a pile
+    expect(await add({ randomizer: "nope" })).toHaveProperty("failed");
+    const { added } = await claude("add_cards", { set: "one", cards: [{ title: "New" }, { randomizer: "b", copyright: "Mine" }], after: "c" }), id = added[1].id;
+    const said = await claude("read_set", { set: "one" });
+    expect(said.linked).toEqual([["a", "b", id]]);
+    expect(said.cards.map((x: { id: string }) => x.id)).toEqual(["a", "b", id, "c", added[0].id]);
+    expect(said.cards[2]).toEqual({ id, title: "Tent/Fort", types: "Action", cost: "{coin:2}", randomizer: true });
+    const [full] = (await claude("read_cards", { set: "one", cards: [id] })).cards;
+    expect(full).toMatchObject({ randomizer: true, copyright: "Mine", text: ["This pile starts the game with 5 copies each of Tent and Fort, in that order. Only the top card can be gained or bought."] });
+    expect(await add({ randomizer: "a" })).toHaveProperty("failed"); // it has one
+    expect(await claude("edit_cards", { set: "one", cards: [{ id, randomizer: "a" }] })).toHaveProperty("failed");
+    await claude("edit_cards", { set: "one", cards: [{ id, title: "Camp" }] });
+    expect((await cards()).find((x) => x.id === id)!.doc.doc.randomizer).toBe(true);
+    await claude("edit_cards", { set: "one", cards: [{ id, randomizer: null }] });
+    expect((await cards()).find((x) => x.id === id)!.doc.doc.randomizer).toBeUndefined();
+  });
+
   it("all of what they ask for or nothing, and only what they have", async () => {
     const { ada, bob, claude, cards, kept } = await start(), before = await cards();
     await bob.call("POST", "sets/bobs", { create: true, set: { base: 1e9, doc: { name: "Bob's", created: 1, order: [] } }, cards: [] });

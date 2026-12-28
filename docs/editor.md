@@ -10,7 +10,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 ## The workspace
 
 - **Left**: the current set (its button opens [another set](#sets-and-folders)), its cards (drag to reorder;
-  the small picture shows its colors and lies flat for landscapes), and below them the open card's
+  the small picture shows its colors and lies flat for landscapes, markers and mats), and below them the open card's
   **Versions** and undo **History**.
 - **Above the middle**, a strip that is always there (`src/app/views.ts`) chooses what the middle shows: **Card**, the card with its [**Rules**](#rules), or the set as [**All cards**](#all-cards), [**Style**](#style), [**Print**](#print) or [**Cloud**](server.md#the-cloud-view-and-pictures).
   At its right are the controls of that view: zoom, or how the cards are shown. The properties pane goes with the view too.
@@ -108,10 +108,10 @@ All cards of the set; Enter or a double-click opens one.
 - **Select** with a click, Ctrl or Shift+click, arrows, Space, Ctrl+A. The selected cards can be exported,
   duplicated, moved to another (or a new) set, or deleted, from the Card menu or with a right-click.
 - **Size**: all cards are shown at one scale, so a landscape is as wide as a portrait card is high, and has the same area. The
-  pictures of a row stand on one line.
+  pictures of a row stand on one line. Mats are larger, as in the game.
 - **Show by**: drag cards to change the set's order. Showing them by name, cost, type or date added is only a view: it doesn't
   change that order, and dragging is off meanwhile. Sorted, landscapes are listed below the portrait cards under a heading of
-  their own; *Landscapes apart* turns that off.
+  their own; *Landscapes apart* turns that off. Mats come after the landscapes, in rows of their own.
 - **Images** dropped or pasted here make a new card each.
 - The properties pane shows the set's check, and how many cards there are of each cost and type.
 - *Export* starts with the selected cards, or the whole set if there are none. Several images come in one ZIP file; cards with the same name get a number.
@@ -141,10 +141,10 @@ What the cards of a set share (`src/app/setpage.ts`). Everything here changes al
 
 How many of each card there are, and what is on the back.
 
-- **Copies** are as in a real game (`usualCopies` in `sheet.ts`) until one is set by hand (`EditorDoc.copies`): Kingdom cards 10, Victory 12, landscapes 1, which the set can change in the properties pane (`SetRecord.counts`);
+- **Copies** are as in a real game (`usualCopies` in `sheet.ts`) until one is set by hand (`EditorDoc.copies`): full art with nothing but a value as the basic cards (`BASE_PILES`: Gold 30, Curse 30, Province 12…, other cards as usual), pile markers and the [Randomizer of a split pile](#randomizers-of-split-piles) 1, mats 6 (one for each player), Kingdom cards 10, Victory 12, landscapes 1. The last three the set can change in the properties pane (`SetRecord.counts`);
   there it can also give each of its own types a number (`counts.types`), which goes before the others: the first of a card's types that has one counts;
   each type with piles of its own size has that (`TYPE_PILES`, from [dominion.md](dominion.md#pile-sizes)); later Travellers half a pile; split piles share one, also their Victory cards.
-  *Randomizers* are for Kingdom piles: none for cards that say they are not in the Supply.
+  *Randomizers* are for Kingdom piles: none for cards that say they are not in the Supply. Those that are cards of the set are counted by themselves.
 - **Back**, with the same menu here and under *Back and copies* in the pane of a card (`BACK_NAMES` in `main.ts`):
   - *Shadow*: only for portrait cards with that type, which have it by themselves, also in a set with a back of its own: a card played from the deck must be recognized there. The app draws it from the card's art
     (`src/render/shadow.ts`), with the same point of the art in the middle as on the front. The banner's text and the art's zoom and place can be changed under the picture of the back (`EditorDoc.shadowBack`). The text is English, or French for the type
@@ -152,6 +152,7 @@ How many of each card there are, and what is on the back.
   - *Dominion*: the usual back (`assets/backs`). In a set with a back of its own this is kept as `back: "dominion"`.
   - *Custom (set-wide)*: the picture for all portrait cards or all landscapes of the set (`SetRecord.backs`). Without one it asks for it. Cards have it by themselves once the set does.
   - *Custom (this card)*: a picture for one card (its id in `EditorDoc.back`). Choosing it again replaces the picture.
+  - *None*: only for mats, which have it by themselves (it is not stored). The set's backs are for cards.
   - *Double-sided (self)*: the card again (`back: "self"`).
   - *Double-sided (other card)*: another card of the same shape (`CardRecord.reverse`). The two are linked, and the one on the back has no copies of its own.
 - The eye shows the front and back side by side, as whole cards with their margin and round corners; so does the picture of the back in the pane of a card.
@@ -229,7 +230,11 @@ in the properties pane. The place and size are kept separately for portrait and 
 - **Art**: click it, then drag to move and turn the wheel to zoom. It always fills its window, so this is
   also how it is cropped. While it is selected, a line above the card says so (`placeArtHint`).
 - **Shape**: automatic by the types, or forced. A landscape whose types have no landscape frame gets a
-  *Frame* choice.
+  *Frame* choice. What a shape doesn't show stays in the document, and is there again when the shape is changed back. The controls of the pane follow the shape:
+  - *Full art*: the art fills the card. The text lies on it, with *Color* (black or white), *Shadow* (`textShadow`, the opposite color) and *Place* (`textAt`: top, middle or bottom; automatic: top, a Curse's bottom).
+    The place holds that edge or the middle while the text grows. The text area can be moved and sized like any other. A line with only a value is large, as on the basic cards.
+  - *Pile marker*: a title, which is printed on both sides, and art. *Color* colors the frame; automatic is the Bane's blue.
+  - *Player mat*: title and text are optional, and each has its banner only when there is any. Over art, the hint for an empty one shows only under the mouse. *Outline* (`outline`) is a player's color, one of the user's own, or none.
 - **Own set icons**: *Custom icon → Add an icon…* takes any image, SVG included (its size is written out first, as browsers disagree about drawings with only a `viewBox`). Margins are trimmed, and
   white becomes clear if the picture has no clear parts. The icon joins the set's list, goes along when a
   card is moved to another set, and is kept in the set file. [Style](#style) has the list, to rename or remove them.
@@ -299,6 +304,20 @@ properties pane opens the others and has the menu to link and unlink.
   its partners changes the order within the group; nothing lands in between. Deleting one leaves the others.
 - Several Liaisons can be linked with one Ally, and several Omens with one Prophecy: they don't count as a split pile (`apart` in `sheet.ts`).
 
+### Randomizers of split piles
+
+*Randomizer of the split pile*, in the menu of *Linked cards*, makes a card with the blue back that stands for the whole pile (`src/library/randomizer.ts`). It is a card of the set like others (`EditorDoc.randomizer`), linked with
+its pile, so it is edited, shared and saved like them; copies, statistics, checks and what counts as a split pile leave it out. It starts with:
+
+- **Name**: the special type that all cards of the pile share, in the plural (*Augurs*), if no other card of the set has it; otherwise the names, *Encampment/Plunder*.
+- **Types and cost** of the top card, but only Victory and the shared type if every card is a Victory card, as on Castles; a pile that is shuffled, as Knights, has the cost that most of its cards have.
+- **Text** after the real ones: how many copies of which cards, in which order; Castles and Knights have wordings of their own.
+- **Art** of the top card.
+
+The pane has a section for it. *Write from pile* does the first three again, after the pile has changed; a note names cards that the text leaves out. *Collage* (`src/app/collage.ts`) makes one picture of the art
+of all cards, each as it sits on its card: two or three side by side, four in a square, more in rows, with the blue bands of the Allies Randomizers between them, and credits all artists. It doesn't change with the cards'
+art afterwards. *Top card's art* goes back. The back can also be the usual one, or a picture.
+
 ## Checks
 
 The *Check* section of the properties pane:
@@ -346,10 +365,12 @@ A card that is the back of another is printed with that one. The [size of a card
 - **With a printing service** (`pictureFiles`): a ZIP, to unzip before uploading, with JPEGs (MakePlayingCards, Printer Studio and MeinSpiel all take them) of 65 × 97 mm (1536 × 2292 pixels, 600 dpi): the card and 3 mm of bleed. That is twice what MeinSpiel asks for, and fits the 1/8 inch of
   MakePlayingCards to a sixth of a millimeter. Folders `fronts` and `backs` have the same names, numbered in the order of the set, with the number of copies in the name; *A file for each copy* repeats them
   instead. If all backs are the same, there is one `back.jpg`. Landscapes lie on their side, as on a sheet.
+- **Mats** are usually put on cardboard, so they never share a sheet with cards: they come after the cards, four to a sheet, and a set with both can print *Only the cards* or *Only the mats* (`setScopes` in `sides.ts`).
+  Without a back, two-sided printing has a blank page behind them. For a service they are in the folder `mats`, 131 × 87 mm with bleed; the bleed is the picture mirrored at its edges, as mats have no black margin.
 - **Pictures as backs** cover the whole card, cut to its shape, and are mirrored at the edges for the bleed.
-- **Randomizers** (an option, off at first): one more card for each Kingdom pile (`kingdomPiles`), after the others, with the blue-bordered back of real randomizers whatever the backs of the set are. A split pile or
-  a Traveller line has one, with its first card. Landscapes, Heirlooms, Rewards and other cards outside the Kingdom have none.
-- *Help → Printing guide* (`showPrintGuide`) has the ways to print at home, sleeves, labels on blank cards, and shops that make this size.
+- **Randomizers** (an option, off at first): one more card for each Kingdom pile (`kingdomPiles`), after the others, with the blue-bordered back of real randomizers whatever the backs of the set are. A Traveller line has one, with its first card. A split pile has [its own](#randomizers-of-split-piles),
+  or one that is written for it as it is printed (`autoRandomizer`). A Randomizer in the set is printed only with this option, unless nothing else is chosen. Landscapes, Heirlooms, Rewards and other cards outside the Kingdom have none.
+- *Help → Printing guide* (`showPrintGuide`) has the ways to print at home, mats on greyboard, sleeves, labels on blank cards, and shops that make this size.
   Sleeves and labels are the advice of the Fan Card Creation Guide ([server/skill/guide.txt](../server/skill/guide.txt)).
 
 ## Saving
@@ -373,7 +394,7 @@ A card that is the back of another is printed with that one. The [size of a card
 **Share…**, the blue button of the top bar, also in the File and Set menus and in *Your sets*, opens a window (`share.ts`) that copies pictures of the set, always all of its cards, to paste into a chat or a post:
 
 - **Gallery images** (recommended): the cards side by side on black, 2 rows by 4 columns unless changed (up to 6 by 6; `localStorage` `dcg.gallery`). As many images as the set needs.
-  Landscapes come last, in images of their own with rows and columns exchanged, so all cards have one size. The layout is in `gallery.ts`; a full image has about 4 million pixels, to stay under Discord's 10 MB.
+  Landscapes come after them, in images of their own with rows and columns exchanged, so all cards have one size; mats come last, apart too, as wide as a landscape. The layout is in `gallery.ts`; a full image has about 4 million pixels, to stay under Discord's 10 MB.
 - **Card images**: each card by itself, as *Copy image* makes it.
 - A web page can put only one picture on the clipboard: Chrome and Edge refuse several, and pages can't put files there, as Explorer does (`share.ts`). So the button copies one, moves on to the next, and says to paste in between; the arrows go back.
 - Where there are accounts, **Link** comes first, for sets in the cloud ([sharing.md](sharing.md)), and gallery images aren't called recommended. *Export…* below leads to the Export window, with the whole set.

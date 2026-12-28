@@ -5,9 +5,10 @@
 // A feature of sets or cards that is stored gets an example here in the same change.
 
 import { makeIcon } from "../app/icons";
-import { chars, costNodes, newElement, elementsFromMarkup, ownIconKey, type EditorDoc, type Node, type TextElement } from "../editor/model";
+import { chars, costNodes, newElement, elementsFromMarkup, ownIconKey, settleKind, type EditorDoc, type Node, type TextElement } from "../editor/model";
 import { mention, partnerOf } from "../library/partners";
 import { symbolKey, type Library, type CardRecord } from "../library/library";
+import { autoRandomizer } from "../library/randomizer";
 import { ownColorKey } from "../render/recolor";
 
 interface Card {
@@ -25,7 +26,10 @@ interface Card {
 /** Text as if it had been typed: bonuses turn bold by themselves. */
 function written(text: string): TextElement[] {
   const out = elementsFromMarkup(text);
-  for (const e of out) for (const x of e.nodes) delete x.b;
+  for (const e of out) {
+    for (const x of e.nodes) delete x.b;
+    settleKind(e); // a value alone is large
+  }
   return out;
 }
 
@@ -149,6 +153,7 @@ export async function seed(lib: Library): Promise<void> {
   const tent = await add(moon, { title: "Lamplit Tent", types: "Action - Dusk", coin: 3, art: ["#c98f5a", "#4a3a5e"], text: "+1 Card\n+2 Actions" });
   const camp = await add(moon, { title: "Sleeping Camp", types: "Victory - Dusk", coin: 5, art: ["#3f4a7a", "#2a3a33"], text: "{vp:2}" });
   await lib.link(camp.id, tent.id);
+  await lib.link((await lib.addCard(moon, autoRandomizer(lib, tent.id), tent.id)).id, tent.id);
   await add(moon, { title: "Midnight Feast", types: "Event", coin: 3, art: ["#33406b", "#4d3a2a"], text: "Gain a card costing up to {cost:4}." });
   await add(moon, { title: "Observatory", types: "Landmark", art: ["#2a2f55", "#30344a"], text: "When scoring, 1 {vp} per differently named Night card you have." });
 
@@ -187,6 +192,18 @@ export async function seed(lib: Library): Promise<void> {
   // its corners should show a ?: the Check section asks for it
   await add(coast, { title: "Tide Chest", types: "Treasure", coin: 5, art: ["#5a8fb9", "#23384b"], text: "+{coin:1} per Action card you have in play." });
   await add(coast, { title: "Tide Pool", types: "Victory", coin: 4, art: ["#8fc7bd", "#356b5f"], text: "Worth 1 {vp} per 3 Action cards you have." });
+
+  // --- full art, a pile marker and mats ---
+  const base = await set("Lantern Basics", "Finished");
+  const full = (more: Partial<EditorDoc> = {}): Partial<EditorDoc> => ({ shape: "full-art", ...more });
+  await add(base, { title: "Gold", types: "Treasure", coin: 6, art: ["#d9a53f", "#8a5a1e"], text: "{coin:3}", more: full() });
+  await add(base, { title: "Province", types: "Victory", coin: 8, art: ["#e8b27a", "#3f6b3a"], text: "{vp:6}", more: full() });
+  await add(base, { title: "Curse", types: "Curse", coin: 0, art: ["#a9c9c4", "#4a3f5e"], text: "{vp:-1}", more: full() });
+  await add(base, { title: "Festival of Lights", types: "Action", coin: 5, art: ["#1b2348", "#0f1730"], text: "+2 Actions\n+1 Buy\n{coin:+2}\n---\nYou may play a Treasure from your hand.", more: full({ textInk: "white", textShadow: true, textAt: "bottom" }) });
+  await add(base, { title: "Bane", types: "", art: ["#b9a24a", "#3a2c18"], text: "", more: { shape: "pile-marker" } });
+  await add(base, { title: "Omen", types: "", art: ["#c98f8f", "#3f1f2a"], text: "", more: { shape: "pile-marker", color1: "reaction" } });
+  await add(base, { title: "Lanterns", types: "", art: ["#33406b", "#4d3a2a"], text: "Put a coin token here for each Lantern you light.\nSpend one at any time for {coin:+1}.", more: { shape: "mat" } });
+  await add(base, { title: "", types: "", art: ["#6b3a2a", "#2a1a14"], text: "", more: { shape: "mat", outline: "#e0492f" } });
 
   // --- unfinished work: something for the check to find, old costs, a long name ---
   const odd = await set("Odds and ends", "Ideas");

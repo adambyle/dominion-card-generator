@@ -30,7 +30,7 @@ export type Control =
   | { id: string; type: "hints"; items: HintItem[] }
   | { id: string; type: "note"; text: string; warn?: boolean }
   /** A picture on a surface like a card's; "" while there is none. */
-  | { id: string; type: "picture"; src: string; alt: string; /** A side of a card, in its shape. */ card?: "portrait" | "landscape"; /** What a click does. */ on?: () => void; title?: string }
+  | { id: string; type: "picture"; src: string; alt: string; /** A side of a card, in its shape. */ card?: "portrait" | "landscape" | "mat"; /** What a click does. */ on?: () => void; title?: string }
   | { id: string; type: "entry"; placeholder: string; button: string; submit: (v: string) => void };
 
 /** It opens a menu, or is a command: `does` is its name in the usage statistics. */

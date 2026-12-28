@@ -60,7 +60,7 @@ export interface TextBoxStyle {
   lastLineWeight: number;
   /** Heights in px: inline and lone-line ones beside SYMBOL_REF px text (see symbolHeight), and the
    *  big one. `rise` = center above the baseline in em of the text; `aspect` = width / height. */
-  coin: { inline: number; vanilla: number; big: number; rise: number; loneRise: number; aspect: number };
+  coin: { inline: number; vanilla: number; big: number; rise: number; loneRise: number; aspect: number; /** The number in the big one, compared to those of other coins. */ bigNumber?: number };
   debt: { inline: number; vanilla: number; rise: number };
   bigVp: { shield: number; numberSize: number; gap: number; dx: number };
   /** Inline VP shield: height, gap after its number, center above the baseline (em). */
@@ -530,7 +530,7 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
         const valued = !!p.value && (p.sym === "coin" || p.sym === "debt" || isOwnSym(p.sym));
         items.push({
           kind: "sym", sym: p.sym, value: valued ? p.value : "", cx: x + s.w / 2, cy, h: s.h, w: s.w,
-          numberSize: valued ? numeralSize(p.sym, s.h) : 0, src: p.src, line,
+          numberSize: valued ? numeralSize(p.sym, s.h) * (p.sym === "coin" ? st.coin.bigNumber ?? 1 : 1) : 0, src: p.src, line,
         });
         x += s.w + s.gap;
       }
