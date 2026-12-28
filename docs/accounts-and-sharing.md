@@ -1,7 +1,7 @@
 # Proposal: accounts, cloud storage, sharing, collaboration, support
 
 **Built: the [Rules view](editor.md#rules), [accounts, cloud storage and the admin page](server.md)**, which are open, and **[sharing by link and with people](sharing.md)**.
-Support is built, and described here. Of collaboration, [the right to edit](sharing.md#people-who-can-edit) and [live editing](live.md) are built; the rest is decided, and described here. When a part gets built, its description moves to the page of its area and leaves this one.
+Support is built, and described here. Of collaboration, [the right to edit](sharing.md#people-who-can-edit) and [live editing](live.md) are built, but live editing isn't on the site yet. When a part gets built, its description moves to the page of its area and leaves this one.
 
 Prices and limits were read in Cloudflare's documentation on 2026-12-24 ([sources](#sources)). What is still
 unchecked is listed under [to check first](#to-check-first).
@@ -52,7 +52,7 @@ The owner lets people edit a set in the Share window; nobody has to accept. It i
 1. **The right to edit**: built, see [sharing.md](sharing.md#people-who-can-edit).
 2. **Undo of one's own changes only**, and element ids that are unique everywhere: built, see [editor.md](editor.md).
 3. **Live editing**: built, see [live.md](live.md). Not live on the site yet.
-4. **Presence**: the initials of who is there in the top bar, each in a color, with "Collaborating live"; colored cursors and selections; who is on which card; an outline in their color around a chosen part that isn't text.
+4. **Presence** (who is there, and where): built, see [live.md](live.md#who-is-there). Not live on the site yet.
 
 Decided:
 

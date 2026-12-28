@@ -10,6 +10,7 @@ import type { Write } from "../library/db";
 import { renew, type CardRecord, type Library, type SetRecord, type TrashRecord, type VersionRecord } from "../library/library";
 import { CloudError, type About, type Api, type CloudUser } from "./api";
 import { browserTools, LiveSet, type Base, type LiveHost, type LiveTools } from "./live";
+import type { Person, Place } from "./ops";
 import { applyToSet, diffSet, mergeCard, mergeOrder } from "./ops";
 import { cleanCloudCard, cleanCloudSet, picturesIn, type CloudCard, type CloudSet } from "./records";
 
@@ -210,6 +211,7 @@ export class Cloud {
 
   /** Connections to the sets that are edited live. */
   private live = new Map<string, LiveSet>();
+  private place: { set: string | null; at: Place; front: boolean } | null = null;
   private turn: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly lib: Library, readonly api: Api, private readonly hooks: CloudHooks, private readonly lock: Lock = makeLock(), private readonly tools: LiveTools | null = "WebSocket" in globalThis && "location" in globalThis ? browserTools() : null) {}
@@ -261,6 +263,16 @@ export class Cloud {
   /** Who is typing in a line of a card, if somebody else is. */
   typist(card: string, part: string | number): string | null {
     return this.live.get(this.lib.card(card)?.setId ?? "")?.typist(card, part) ?? null;
+  }
+
+  /** Who else has a set open that is edited live, and where they are. */
+  peopleIn(id: string): readonly Person[] {
+    return this.live.get(id)?.people ?? [];
+  }
+  /** Where the user is: in which set, and where in it. `front`: this is the window the user works in. */
+  here(set: string | null, at: Place, front: boolean): void {
+    this.place = { set, at, front };
+    for (const [id, l] of this.live) l.goes(id === set ? at : null, front);
   }
 
   /** What the server lists for a set: null if it isn't there, undefined if that isn't known. */
@@ -504,7 +516,11 @@ export class Cloud {
     for (const id of this.known.keys()) {
       if (!wanted(id)) continue;
       if (this.live.has(id)) this.live.get(id)!.wake();
-      else this.live.set(id, new LiveSet(id, this.hostOf(id), this.tools));
+      else {
+        const l = new LiveSet(id, this.hostOf(id), this.tools), p = this.place;
+        this.live.set(id, l);
+        if (p) l.goes(id === p.set ? p.at : null, p.front);
+      }
     }
   }
   private async settleLive(k: Known): Promise<void> {

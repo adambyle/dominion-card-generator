@@ -4,7 +4,8 @@ import { chars, newDoc, newElement, plain, type EditorDoc } from "../editor/mode
 import { memoryStore, type Store } from "../library/db";
 import { cardName, Library } from "../library/library";
 import { makeApi } from "./api";
-import type { LiveSocket, LiveTools } from "./live";
+import type { LiveChannel, LiveSocket, LiveTools } from "./live";
+import { cleanPlace } from "./ops";
 import { Cloud } from "./sync";
 
 // Sets that are edited live: two users, each with a computer, and the room between them.
@@ -21,12 +22,22 @@ const storeOf = (): Store => {
   return { ...inner, all: async (n) => structuredClone(await inner.all(n)) as never, get: async (n, id) => (n === "blobs" ? inner.get(n, id) : structuredClone(await inner.get(n, id))) as never, write: async (w) => inner.write({ ...w, put: w.put?.map(([n, r]) => [n, n === "blobs" ? r : structuredClone(r)]) }) };
 };
 
-async function computer(b: Browser, name: string, store = storeOf()) {
+/** What the tabs of one browser share. */
+const tabs = () => ({ held: new Map<string, Promise<unknown>>(), channels: new Set<LiveChannel & { name: string }>() });
+
+async function computer(b: Browser, name: string, store = storeOf(), { held, channels } = tabs()) {
   let cloud: Cloud;
   const lib = new Library(store, () => cloud.noticed()), told = { ended: [] as string[], held: [] as string[], conflicts: 0, removed: [] as string[] };
   await lib.load();
-  const held = new Map<string, Promise<unknown>>();
   const tools: LiveTools = {
+    channel: (key) => {
+      const o: LiveChannel & { name: string } = { name: key, onmessage: null, close: () => void channels.delete(o), postMessage: (v) => {
+        const data = structuredClone(v);
+        for (const c of channels) if (c !== o && c.name === key) setTimeout(() => c.onmessage?.({ data }));
+      } };
+      channels.add(o);
+      return o;
+    },
     hold: (key, signal, f) => {
       const p = (held.get(key) ?? Promise.resolve()).then(() => (signal.aborted ? undefined : f()));
       held.set(key, p);
@@ -108,6 +119,78 @@ beforeEach(() => {
   stop = [];
 });
 afterEach(() => stop.forEach((f) => f()));
+
+describe("who is there", () => {
+  const seen = (c: Computer, id: string) => c.cloud.peopleIn(id).map((p) => [p.name, p.at]);
+
+  it("tells the others who has the set open, and where the caret is", async () => {
+    const { ada, bob, id, card } = await start();
+    expect([seen(ada, id), seen(bob, id)]).toEqual([[], []]); // connected, but the set isn't open
+    ada.cloud.here(id, { card: card("A"), part: 1, caret: { i: 3 }, anchor: 1 }, true);
+    bob.cloud.here(id, {}, true);
+    await until(() => seen(ada, id).length === 1 && seen(bob, id).length === 1);
+    expect(seen(bob, id)).toEqual([["Ada", { card: card("A"), part: 1, caret: { i: 3 }, anchor: 1 }]]);
+    expect(seen(ada, id)).toEqual([["Bob", {}]]);
+    expect(ada.cloud.peopleIn(id)[0]!.color).not.toBe(bob.cloud.peopleIn(id)[0]!.color);
+    ada.cloud.here(id, { card: card("B"), part: "art" }, true);
+    await until(() => seen(bob, id)[0]?.[1] !== undefined && (seen(bob, id)[0]![1] as { part?: unknown }).part === "art");
+    ada.cloud.here("another set", {}, true);
+    await until(() => !seen(bob, id).length);
+    // it is no change of the set
+    expect([ada.cloud.stateOf(id), bob.cloud.stateOf(id)]).toEqual(["saved", "saved"]);
+  });
+
+  it("forgets who leaves, loses the connection or the right to edit, and finds who comes back", async () => {
+    const { a, ada, bob, id, via, card } = await start();
+    ada.cloud.here(id, { card: card("A") }, true);
+    bob.cloud.here(id, { card: card("B") }, true);
+    await until(() => seen(ada, id).length === 1 && seen(bob, id).length === 1);
+    const room = [...rooms.rooms.values()][0]!, color = ada.cloud.peopleIn(id)[0]!.color;
+    for (const ws of [...room.sockets]) ws.close(1006);
+    await until(() => !seen(ada, id).length && !seen(bob, id).length);
+    await until(() => seen(ada, id).length === 1 && seen(bob, id).length === 1);
+    expect(seen(ada, id)).toEqual([["Bob", { card: card("B") }]]);
+    expect(typeof color).toBe("number");
+    await a.call("DELETE", `people/${via}`);
+    await until(() => !seen(ada, id).length);
+  });
+
+  it("gives one color to a user with two computers", async () => {
+    const { b, ada, bob, id, card, via } = await start(), other = await computer(b, "bob2");
+    await other.cloud.download(via);
+    ada.cloud.here(id, {}, true);
+    bob.cloud.here(id, { card: card("A") }, true);
+    other.cloud.here(id, { card: card("B") }, true);
+    await until(() => seen(ada, id).length === 2 && seen(bob, id).length === 2);
+    const [x, y] = ada.cloud.peopleIn(id);
+    expect([x!.name, x!.color, x!.client === y!.client]).toEqual([y!.name, y!.color, false]);
+  });
+
+  it("follows the user from tab to tab, and tells every tab", async () => {
+    const { a, bob, ada: _, id, card } = await start();
+    _.quit();
+    const store = storeOf(), both = tabs(), one = await computer(a, "ada", store, both);
+    await one.cloud.download(id);
+    await until(() => one.cloud.stateOf(id) === "saved");
+    one.cloud.here(id, { card: card("A") }, true);
+    bob.cloud.here(id, { card: card("C") }, true);
+    await until(() => seen(bob, id).length === 1 && seen(one, id).length === 1);
+    const two = await computer(a, "ada", store, both); // only the first is connected
+    await until(() => seen(two, id).length === 1);
+    two.cloud.here(id, { card: card("B") }, true);
+    await until(() => (seen(bob, id)[0]![1] as { card?: string }).card === card("B"));
+    one.cloud.here(id, { card: card("C") }, false); // moved, but the user isn't there
+    await new Promise((ok) => setTimeout(ok, 250));
+    expect(seen(bob, id)).toEqual([["Ada", { card: card("B") }]]);
+    await bob.change(card("A"), (d) => (d.elements[0]!.nodes = chars("bob types")));
+    await until(() => two.cloud.typist(card("A"), 1) === "Bob");
+  });
+
+  it("takes only what a place can be", () => {
+    expect([null, "x", {}, { card: 5 }, { card: "c", part: { a: 1 } }, { card: "c", part: "x".repeat(21) }, { card: "c", part: 2, caret: { i: -1 }, anchor: 2 }, { card: "c", part: "title", caret: { i: 2, inner: 1, x: 1 }, anchor: 0.5, more: "…" }].map(cleanPlace))
+      .toEqual([null, null, {}, {}, { card: "c" }, { card: "c" }, { card: "c", part: 2 }, { card: "c", part: "title", caret: { i: 2, inner: 1 } }]);
+  });
+});
 
 describe("a set that is edited live", () => {
   it("brings every kind of change to the others, and to the database soon after", async () => {

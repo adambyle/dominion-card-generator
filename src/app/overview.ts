@@ -4,6 +4,8 @@ import type { EditorDoc } from "../editor/model";
 import { shapeOf } from "../editor/model";
 import { cardName, type CardRecord } from "../library/library";
 import { sortCards, type Sort } from "../library/stats";
+import type { Person } from "../cloud/ops";
+import { showBadges } from "./people";
 import { h } from "./ui";
 
 /** Longer side of the stored pictures, in px; they are shown smaller. */
@@ -24,6 +26,8 @@ export interface OverviewActions {
   remove(ids: string[]): void;
   /** Whatever else decides how a card looks (its own colors). */
   look(doc: EditorDoc): unknown;
+  /** Who else is on a card. */
+  peopleOn(card: string): readonly Person[];
   /** Draws a card into a canvas, its longer side THUMB. */
   draw(doc: EditorDoc, into: HTMLCanvasElement): Promise<void>;
   /** The selection changed. */
@@ -37,6 +41,7 @@ interface Tile {
   el: HTMLElement;
   canvas: HTMLCanvasElement;
   name: HTMLElement;
+  people: HTMLElement;
   doc: EditorDoc;
   /** What the tile must show, and what its picture shows. */
   want: string;
@@ -227,7 +232,9 @@ export class Overview {
       t.want = JSON.stringify([c.doc, this.act.look(c.doc)]);
       const name = cardName(c.doc);
       if (t.name.textContent !== name) t.name.textContent = name;
-      t.el.setAttribute("aria-label", name);
+      const here = this.act.peopleOn(c.id);
+      showBadges(t.people, here, (p) => `${p.name} is on this card`);
+      t.el.setAttribute("aria-label", here.length ? `${name}, with ${here.map((p) => p.name).join(", ")}` : name);
       const at = lands > 0 && i >= lands ? i + 1 : i;
       if (i === lands && i > 0 && this.grid.children[i] !== this.part) this.grid.insertBefore(this.part, this.grid.children[i] ?? null);
       if (this.grid.children[at] !== t.el) this.grid.insertBefore(t.el, this.grid.children[at] ?? null);
@@ -254,9 +261,10 @@ export class Overview {
   private tile(id: string, doc: EditorDoc): Tile {
     const canvas = h("canvas", { width: 1, height: 1 });
     const name = h("span", { className: "name" });
-    const el = h("div", { className: "tile", data: { id } }, canvas, name);
+    const people = h("span", { className: "people" });
+    const el = h("div", { className: "tile", data: { id } }, canvas, name, people);
     el.setAttribute("role", "option");
-    const t: Tile = { id, el, canvas, name, doc, want: "", drawn: "", near: false };
+    const t: Tile = { id, el, canvas, name, people, doc, want: "", drawn: "", near: false };
     el.addEventListener("click", (e) => {
       if (e.shiftKey) this.extend(id, e.ctrlKey || e.metaKey);
       else if (e.ctrlKey || e.metaKey) this.toggle(id);

@@ -4,7 +4,7 @@
 // memory. It exists while somebody is connected; then it empties its storage, and the next time it begins from the database.
 // Numbers go on where the database's are (`seq`, sets.ts), so a browser can go from the one to the other.
 
-import { applyToCard, applyToSet, cleaned, fullOrder, HOLD, linesOf, type FromRoom, type SetOp, type ToRoom } from "../src/cloud/ops";
+import { applyToCard, applyToSet, cleaned, cleanPlace, fullOrder, HOLD, linesOf, type FromRoom, type Person, type Place, type SetOp, type ToRoom } from "../src/cloud/ops";
 import { cleanCloudCard, cleanCloudSet, isId, picturesIn, type CloudCard, type CloudSet } from "../src/cloud/records";
 import { same } from "../src/editor/changes";
 import { ceilings, LIMITS, type Database, type Env, type Statement } from "./db";
@@ -40,6 +40,9 @@ export interface RoomTools {
 interface Guest extends Visitor {
   /** The browser, once it has said hello. */
   client?: string;
+  /** Where the user is in the set, if it is open there, and the user's color. */
+  at?: Place | null;
+  color?: number;
 }
 interface CardRow {
   id: string;
@@ -67,8 +70,8 @@ interface Meta {
 export const FLUSH = 3000, EMPTY = 30_000, AGAIN = 20_000;
 /** Cards in one transaction with the database, and roughly the size of one message. */
 const CHUNK = 40, PART = 400_000;
-/** Messages that one browser may send in ten seconds. */
-const PACE = 200;
+/** Messages that one browser may send in ten seconds, and how often it may say where the user is. */
+const PACE = 200, PLACES = 100;
 
 class No extends Error {
   constructor(readonly code: string, message: string, readonly more: { lines?: { line: string; who: string }[]; cards?: string[] } = {}) {
@@ -175,6 +178,7 @@ export class RoomOfSet {
   private end(ws: RoomSocket): void {
     this.send(ws, { t: "end" });
     try {
+      ws.serializeAttachment(null); // it is nobody's from now on
       ws.close(4003, "ended");
     } catch {
       /* it is closed already */
@@ -183,6 +187,7 @@ export class RoomOfSet {
 
   /** A connection has closed. */
   async left(ws: RoomSocket): Promise<void> {
+    if ((ws.deserializeAttachment() as Guest | null)?.at) this.tellPeople(ws);
     if (!this.guests().some((g) => g.ws !== ws)) await this.soon(EMPTY);
   }
 
@@ -200,11 +205,39 @@ export class RoomOfSet {
     if (!this.there()) return ws.close(4001, "again"); // it was emptied meanwhile: joining fills it
     if (m.t === "hello") return this.hello(ws, guest, m);
     if (!guest.client) return ws.close(4000, "unreadable");
-    const now = this.tools.now(), pace = this.pace.get(guest.client);
-    if (!pace || pace.until < now) this.pace.set(guest.client, { count: 1, until: now + 10_000 });
-    else if (++pace.count > PACE) return this.send(ws, { t: "no", n: m.t === "op" ? m.n : 0, code: "slow", message: "That is a lot at once. It is saved in a moment." });
+    if (m.t === "at") {
+      if (!this.tooMany(`${guest.client} at`, PLACES)) this.move(ws, guest, cleanPlace(m.at));
+      return;
+    }
+    if (this.tooMany(guest.client, PACE)) return this.send(ws, { t: "no", n: m.t === "op" ? m.n : 0, code: "slow", message: "That is a lot at once. It is saved in a moment." });
     if (m.t === "pictures") return this.tell(ws, { t: "pictures" });
     if (m.t === "op") await this.take(ws, guest, m);
+  }
+
+  private tooMany(what: string, most: number): boolean {
+    const now = this.tools.now(), pace = this.pace.get(what);
+    if (pace && pace.until >= now) return ++pace.count > most;
+    this.pace.set(what, { count: 1, until: now + 10_000 });
+    return false;
+  }
+
+  // --- who is there -----------------------------------------------------------------------------------------
+  // It is kept with the connections, so it lasts as long as they do and never reaches the database.
+
+  private move(ws: RoomSocket, guest: Guest, at: Place | null): void {
+    if (same(at, guest.at ?? null)) return;
+    const others = this.guests().filter((g) => g.ws !== ws && g.guest.color !== undefined).map((g) => g.guest);
+    let color = guest.color ?? others.find((g) => g.user === guest.user)?.color ?? 0;
+    if (guest.color === undefined && !others.some((g) => g.user === guest.user)) while (others.some((g) => g.color === color)) color++;
+    ws.serializeAttachment({ ...guest, at, color });
+    this.tellPeople();
+  }
+  private people(without?: RoomSocket): Person[] {
+    return this.guests().flatMap(({ ws, guest: { client, name, color, at } }) => (ws !== without && client && at ? [{ client, name, color: color ?? 0, at }] : [])).sort((a, b) => a.color - b.color);
+  }
+  private tellPeople(without?: RoomSocket): void {
+    const people = this.people(without);
+    for (const { ws, guest } of this.guests()) if (ws !== without && guest.client) this.send(ws, { t: "people", people });
   }
 
   /** To everybody else. */
@@ -215,13 +248,15 @@ export class RoomOfSet {
   private hello(ws: RoomSocket, guest: Guest, m: ToRoom & { t: "hello" }): void {
     const { seq, docSeq, doc } = this.meta!, client = String(m.client).slice(0, 64), want = Array.isArray(m.want) ? m.want.filter(isId) : [];
     // the same browser again: what is still under way on its old connection would come after what it sends now
+    let { color } = guest, was = false;
     for (const g of this.guests()) if (g.ws !== ws && g.guest.client === client) {
+      [color, was] = [g.guest.color, was || !!g.guest.at];
       g.ws.serializeAttachment(null);
       g.ws.close(4001, "again");
     }
     // a number that never was: it saw what the room has lost
     const after = typeof m.after === "number" && m.after <= seq ? m.after : -1;
-    ws.serializeAttachment({ ...guest, client });
+    ws.serializeAttachment({ ...guest, client, color });
     const rows = this.sql<CardRow>(`SELECT id, doc, seq, "by" FROM cards WHERE seq > ? OR id IN (SELECT value FROM json_each(?)) ORDER BY seq`, after, JSON.stringify(want));
     let part: (FromRoom & { t: "news" })["cards"] = [], size = 0;
     const set = docSeq > after || (m.want as unknown[])?.includes("") ? { seq: docSeq, doc } : null;
@@ -234,6 +269,8 @@ export class RoomOfSet {
       if ((size += c.doc?.length ?? 0) > PART) flush(true);
     }
     flush(false);
+    if (was) this.tellPeople();
+    else if (this.people().length) this.send(ws, { t: "people", people: this.people() });
   }
 
   private async take(ws: RoomSocket, guest: Guest, m: ToRoom & { t: "op" }): Promise<void> {
@@ -437,7 +474,9 @@ export class RoomOfSet {
     if (!this.there()) return;
     if (!state!.results.length) return this.close();
     const users = new Set(ok!.results.map((r) => r.id)), sessions = new Set(tokens!.results.map((r) => r.token));
-    for (const { ws, guest } of guests) if (!users.has(guest.user) || !sessions.has(guest.token)) this.end(ws);
+    const out = guests.filter(({ guest }) => !users.has(guest.user) || !sessions.has(guest.token));
+    for (const { ws } of out) this.end(ws);
+    if (out.some(({ guest }) => guest.at)) this.tellPeople();
     const { quota, used } = room!.results[0] as { quota: number | null; used: number };
     const full = used > (quota ?? LIMITS.quota) || (room!.meta.size_after ?? 0) > ceilings(this.env).database;
     if (full === this.meta!.full) return;

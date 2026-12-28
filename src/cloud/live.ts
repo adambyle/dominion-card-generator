@@ -6,8 +6,9 @@
 
 import type { Write } from "../library/db";
 import type { CardRecord, Library, SetRecord } from "../library/library";
+import { same } from "../editor/changes";
 import { CloudError } from "./api";
-import { applyToCard, applyToSet, diffCard, diffSet, HOLD, lineOf, linesOf, mergeCard, movesOf, type FromRoom, type SetOp, type ToRoom } from "./ops";
+import { applyToCard, applyToSet, diffCard, diffSet, HOLD, lineOf, linesOf, mergeCard, movesOf, type FromRoom, type Person, type Place, type SetOp, type ToRoom } from "./ops";
 import { cleanCloudCard, picturesIn, type CloudCard, type CloudSet } from "./records";
 import type { Known, News } from "./sync";
 
@@ -18,12 +19,24 @@ export interface LiveSocket {
   send(data: string): void;
   close(): void;
 }
+/** Between the tabs of this browser. */
+export interface LiveChannel {
+  onmessage: ((e: { data: unknown }) => void) | null;
+  postMessage(v: unknown): void;
+  close(): void;
+}
+/** What tabs tell each other: where the user is, from the tab that has it; who else is there, from the one that is connected; and
+ *  a new tab asks for that. */
+type TabTalk = { at: Place | null } | { people: Person[]; typing: [string, { who: string; until: number }][] } | { ask: true };
+
 export interface LiveTools {
+  channel?(name: string): LiveChannel;
   connect(path: string): LiveSocket;
   /** Runs something in one tab at a time, once no other tab does; `signal` gives up waiting. */
   hold(name: string, signal: AbortSignal, f: () => Promise<void>): Promise<void>;
 }
 export const browserTools = (): LiveTools => ({
+  ...("BroadcastChannel" in globalThis ? { channel: (name: string) => new BroadcastChannel(name) as unknown as LiveChannel } : {}),
   connect: (path) => new WebSocket(new URL(`/api/${path}`, location.href.replace(/^http/, "ws"))) as unknown as LiveSocket,
   hold: async (name, signal, f) => {
     if (navigator.locks) await navigator.locks.request(name, { signal }, f);
@@ -75,6 +88,8 @@ export interface LiveHost {
 const GONE = "", DIFFERS = "-";
 /** Between two messages; a sign of life; the longest wait for an answer; after a refusal; the longest wait before trying to connect again. */
 const PACE = 100, LIFE = 25_000, ANSWER = 10_000, REFUSED = 60_000, LONGEST = 30_000;
+/** From a move of the user until the others are told: about as long as text takes, so that the caret comes with it. */
+const MOVED = 150;
 const CARDS = 40, SIZE = 300_000;
 
 export class LiveSet {
@@ -98,12 +113,23 @@ export class LiveSet {
   private turn: Promise<unknown> = Promise.resolve();
   private scanning = false;
   private noting = false;
-  private timers: Partial<Record<"scan" | "connect" | "life" | "answer" | "refused", ReturnType<typeof setTimeout>>> = {};
+  private timers: Partial<Record<"scan" | "connect" | "life" | "answer" | "refused" | "place", ReturnType<typeof setTimeout>>> = {};
   /** What the server doesn't take: cards with the state they had, and "" for the set itself. */
   private refused = new Map<string, string>();
   private typing = new Map<string, { who: string; until: number }>();
 
+  /** Who else has the set open. */
+  people: Person[] = [];
+  /** Where the user is, in whichever tab, whether this is the tab, and what the room knows of it. */
+  private place: Place | null | undefined;
+  private leads = false;
+  private told: Place | null = null;
+  private readonly tabs: LiveChannel | null;
+
   constructor(readonly id: string, private readonly host: LiveHost, private readonly tools: LiveTools) {
+    this.tabs = tools.channel?.(`dcg.live.${id}`) ?? null;
+    if (this.tabs) this.tabs.onmessage = (e) => this.heard(e.data as TabTalk);
+    this.say({ ask: true });
     void tools.hold(`dcg.live.${id}`, this.stopped.signal, async () => {
       if (this.over) return;
       await host.reread();
@@ -126,12 +152,62 @@ export class LiveSet {
     this.release();
     this.socket?.close();
     this.socket = null;
+    this.people = [];
+    this.tabs?.close();
   }
 
   /** Who is typing in a line of a card, if somebody else is. */
   typist(card: string, part: string | number): string | null {
     const t = this.typing.get(lineOf(card, part));
     return t && t.until > Date.now() ? t.who : null;
+  }
+
+  // --- who is there, and where -------------------------------------------------------------------------------
+
+  /** The user is there now; null: the set isn't open. `front`: this is the window the user works in.
+   *  A tab beside it says nothing, unless no tab has said anything yet. */
+  goes(at: Place | null, front: boolean): void {
+    if (this.over || (!front && !this.leads && this.place !== undefined) || (this.leads && same(at, this.place))) return;
+    this.leads = true;
+    this.place = at;
+    this.say({ at });
+    this.moved();
+  }
+  private say(m: TabTalk): void {
+    if (!this.over) this.tabs?.postMessage(m);
+  }
+  private heard(m: TabTalk): void {
+    if (this.over) return;
+    if ("at" in m) {
+      [this.leads, this.place] = [false, m.at];
+      this.moved();
+    } else if ("ask" in m) {
+      if (this.holds) this.share();
+    } else if (!this.holds) {
+      [this.people, this.typing] = [m.people, new Map(m.typing)];
+      this.host.changed();
+    }
+  }
+  private share(): void {
+    this.say({ people: this.people, typing: [...this.typing].filter(([, t]) => t.until > Date.now()) });
+  }
+  private moved(): void {
+    if (!this.on || this.timers.place) return;
+    this.timers.place = setTimeout(() => {
+      delete this.timers.place;
+      const at = this.place ?? null;
+      if (!this.on || same(at, this.told)) return;
+      this.told = at;
+      this.send({ t: "at", at });
+    }, MOVED);
+  }
+  private setPeople(people: Person[]): void {
+    if (same(people, this.people)) return;
+    this.people = people;
+    this.share();
+  }
+  private types(line: string, who: string): void {
+    this.typing.set(line, { who, until: Date.now() + HOLD });
   }
 
   // --- the server's state ---------------------------------------------------------------------------------
@@ -186,6 +262,7 @@ export class LiveSet {
       return;
     }
     this.socket = socket;
+    this.told = null;
     socket.onopen = () => this.hello();
     socket.onmessage = (e) => {
       if (this.socket !== socket) return;
@@ -236,6 +313,7 @@ export class LiveSet {
     clearTimeout(this.timers.life);
     clearTimeout(this.timers.answer);
     if (this.over) return;
+    this.setPeople([]);
     this.failures++;
     clearTimeout(this.timers.connect);
     this.timers.connect = setTimeout(() => this.connect(), Math.min(LONGEST, 500 * 2 ** this.failures) * (0.5 + Math.random() / 2));
@@ -280,9 +358,11 @@ export class LiveSet {
       await this.host.write({ put: [this.note(this.host.known())] });
       [this.on, this.late, this.failures] = [true, true, 0];
       this.host.failed(null);
+      this.moved();
       this.pictures(true);
       this.scan();
-    } else if (m.t === "pictures") this.pictures(false);
+    } else if (m.t === "people") this.setPeople(m.people.filter((p) => p.client !== this.client));
+    else if (m.t === "pictures") this.pictures(false);
     else if (m.t === "no") await this.host.alone(() => this.refuse(m));
     else if (m.t === "op") {
       if (!this.on) return;
@@ -352,7 +432,8 @@ export class LiveSet {
   /** Somebody else changed something. */
   private async theirs(m: FromRoom & { t: "op" }): Promise<void> {
     const { host } = this, { lib } = host, k = host.known(), before = new Map(this.base.cards);
-    for (const line of m.ops.flatMap(linesOf)) this.typing.set(line, { who: m.who, until: Date.now() + HOLD });
+    for (const line of m.ops.flatMap(linesOf)) this.types(line, m.who);
+    this.share();
     const touched = this.advance(m), cards = [...touched];
     if (m.set !== undefined || cards.some(([id, card]) => !card || lib.card(id)?.setId !== this.id || !before.has(id))) {
       const news: News["cards"] = new Map(cards.map(([id, doc]) => [id, { seq: m.at[id]!, doc, ...(m.own ? {} : { by: m.who }) }]));
@@ -394,7 +475,7 @@ export class LiveSet {
     // two began in one line at the same time: the first to arrive has it
     const put = new Map<string, CardRecord>();
     for (const { line, who } of m.lines ?? []) {
-      this.typing.set(line, { who, until: Date.now() + HOLD });
+      this.types(line, who);
       const at = line.lastIndexOf(" "), [id, part] = [line.slice(0, at), line.slice(at + 1)], c = put.get(id) ?? lib.card(id), was = this.base.cards.get(id)?.doc;
       if (!c || !was) continue;
       if (this.late && !put.has(id)) await host.keepVersion(c); // it was written while there was no connection

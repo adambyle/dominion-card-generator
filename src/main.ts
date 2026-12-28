@@ -42,6 +42,7 @@ import { Cloud, type SetStorage } from "./cloud/sync";
 import { changesOf } from "./editor/changes";
 import { Editor, type EditorHost, type SymbolChoice } from "./editor/editor";
 import { addOutside, recordIn, type History } from "./editor/history";
+import { colorOf, initials, oncePerName, showBadges } from "./app/people";
 import { cardTypes, colorsShown, colorTypes, isShadow, newDoc, ownIconId, ownIconKey, ownSymbolsOf, shadowPlace, shadowText, shapeOf, shownTypes, toCardDoc, type EditorDoc, type SetStyle } from "./editor/model";
 import { wordingHints } from "./editor/wording";
 import { checkCard } from "./library/check";
@@ -2298,7 +2299,7 @@ function refresh(): void {
     if (tuner && editor.active) endTuning(); // a part of the card was chosen: the pane and undo are the card's again
     const setId = setOf();
     const steps = editor.steps();
-    sidebar.show({ setName: lib.set(setId)?.name ?? "", inCloud: !cloudOn() || detached ? null : !cloud.has(setId) ? "nothing" : lib.set(setId)?.noPictures ? "cards" : "all", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null });
+    sidebar.show({ setName: lib.set(setId)?.name ?? "", inCloud: !cloudOn() || detached ? null : !cloud.has(setId) ? "nothing" : lib.set(setId)?.noPictures ? "cards" : "all", cards: lib.cardsOf(setId), openId, doc: editor.doc, versions, style: styleOf(), steps, picked: overview.isOpen ? overview.ids : null, peopleOn });
     const all = overview.isOpen;
     if (all) showSetPage(lib.set(setId)!);
     else views.show(rulesOpen ? "rules" : "card");
@@ -2336,11 +2337,29 @@ function refresh(): void {
     $("account").hidden = !on;
     $("account").textContent = cloud.user?.name ?? "Log in";
     $("account").title = cloud.user ? "Your account" : "Log in to keep sets in the cloud";
+    // where the user is, for the others, and where they are
+    if (!document.hidden) cloud.here(detached ? null : setId, all ? {} : { card: openId, ...(rulesOpen || tuner ? {} : editor.place) }, document.hasFocus());
+    showPeople(setId);
     $("zoom-label").textContent = `${Math.round(viewport.scale * 100)}%`;
     $<HTMLButtonElement>("undo").disabled = tuner ? !tuner.canUndo : all || !steps.at;
     $<HTMLButtonElement>("redo").disabled = tuner ? !tuner.canRedo : all || steps.at >= steps.changes.length;
     document.title = `${name} - Dominion Card Generator`;
   });
+}
+
+/** Who else has the open set open. */
+const others = () => (detached ? [] : cloud.peopleIn(setOf()));
+const peopleOn = (card: string) => oncePerName(others().filter((p) => p.at.card === card));
+
+function showPeople(setId: string): void {
+  // one's own other computer isn't company, though it shows on the card
+  const there = oncePerName(others()).filter((p) => p.name !== cloud.user?.name), names = new Map(lib.cardsOf(setId).map((c) => [c.id, cardName(c.doc)]));
+  $("together").hidden = !there.length;
+  showBadges($("together").querySelector<HTMLElement>(".people")!, there, (p) => {
+    const on = p.at.card && names.get(p.at.card);
+    return on ? `${p.name} is on ${on}` : `${p.name} has the set open`;
+  });
+  editor.showOthers(others().filter((p) => p.at.card === openId).map((p) => ({ at: p.at, initials: initials(p.name), color: colorOf(p) })));
 }
 
 /** What the top bar exports: the open card, or the cards selected in the overview. */
@@ -2606,7 +2625,7 @@ async function init(): Promise<void> {
     menu: cardMenu, listMenu,
     move: (ids, i) => run(reorder(ids, i)),
     remove: (ids) => run(deleteCards(ids)),
-    look: lookOf,
+    look: lookOf, peopleOn,
     print: () => run(printCards()),
     draw: drawThumb,
     onSelect: refresh,
@@ -2675,6 +2694,7 @@ async function init(): Promise<void> {
     if (document.hidden) void flush().then(() => cloud.hurry());
   });
   window.addEventListener("focus", catchUp);
+  window.addEventListener("focus", refresh); // the user is in this window now, for the others
   // where sets can't be edited live, what others change comes after some seconds
   setInterval(() => {
     if (!document.hidden && !detached && openId && cloud.together(setOf()) && !cloud.isLive(setOf())) void cloud.look();
@@ -2683,7 +2703,10 @@ async function init(): Promise<void> {
     caughtUp = 0;
     catchUp();
   });
-  window.addEventListener("pagehide", () => void flush());
+  window.addEventListener("pagehide", () => {
+    void flush();
+    cloud.here(null, {}, false);
+  });
 
   const last = localStorage.getItem(PREF_OPEN) ?? "";
   if (lib.card(last)) await openCard(last);

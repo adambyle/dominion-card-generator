@@ -6,6 +6,7 @@
 
 import { ASSET_BASE } from "../assets/paths";
 import { applyChanges, arrangeLike, changesOf, placeAfter } from "./changes";
+import type { Place } from "../cloud/ops";
 import { addOutside, differs, docOf, newHistory, type History, type Snapshot, type Target } from "./history";
 import { pref } from "./prefs";
 import { additions, wordsIn, type Shortcut } from "./shortcuts";
@@ -124,6 +125,13 @@ export interface EditorHost {
   menu(at: { x: number; y: number }): void;
 }
 
+/** Somebody else who is on this card. */
+export interface Other {
+  at: Place;
+  initials: string;
+  color: string;
+}
+
 /** Text that has become a large value, or stopped being one; growing is up to the user's preference. */
 const settle = (el: TextElement): void => {
   if (el.kind === "value" || pref("large")) settleKind(el);
@@ -218,6 +226,20 @@ export class Editor {
       if ((t as HTMLElement).closest?.("[data-keep-focus]")) return;
       this.clear();
     });
+  }
+
+  /** Where the user is on the card, for the others who edit it. */
+  get place(): Omit<Place, "card"> {
+    const { focus, st, selected, frame } = this;
+    if (focus && st) return { part: focus.id, caret: { ...st.caret }, ...(selection(st) ? { anchor: st.anchor! } : {}) };
+    return selected !== null ? { part: selected } : this.artActive ? { part: "art" } : frame ? { part: frame } : {};
+  }
+  private others: readonly Other[] = [];
+  /** Shows where others are on the card. */
+  showOthers(others: readonly Other[]): void {
+    if (JSON.stringify(others) === JSON.stringify(this.others)) return;
+    this.others = others;
+    this.draw();
   }
 
   /** Selects nothing. */
@@ -1691,6 +1713,7 @@ export class Editor {
     const px = 1 / s; // one screen px in proof units
 
     this.drawPlaceholders(ctx);
+    this.drawOthers(ctx, px);
     if (this.focus) this.drawSelection(ctx);
 
     // drop indicator while reordering
@@ -1859,9 +1882,56 @@ export class Editor {
     const sel = st && selection(st);
     if (!sel || !t) return;
     const m = this.map(t);
-    if (!m) return;
+    if (m) this.fillRange(ctx, m, sel, SELECTION);
+  }
+
+  /** Others' carets and what they selected, in their colors; what isn't text gets an outline. Beside each are their initials. */
+  private drawOthers(ctx: CanvasRenderingContext2D, px: number): void {
+    const info = this.info!;
+    const tag = (o: Other, x: number, y: number) => { // its lower left corner
+      ctx.font = `600 ${10 * px}px system-ui, sans-serif`;
+      const w = ctx.measureText(o.initials).width + 6 * px, h = 14 * px;
+      ctx.fillStyle = o.color;
+      ctx.fillRect(x, y - h, w, h);
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(o.initials, x + 3 * px, y - h / 2 + 0.5 * px);
+    };
+    for (const o of this.others) {
+      const { part, caret, anchor } = o.at;
+      if (part === undefined) continue;
+      const t: Target | null = typeof part === "number" ? { kind: "el", id: part } : part in FIELD_NAMES ? { kind: "field", id: part as FieldId } : null;
+      ctx.save();
+      if (caret) {
+        const m = t && this.map(t), end = t && this.nodesOf(t)?.length;
+        // the text may be on its way still
+        const at = (i: number) => Math.min(i, end ?? 0), stop = m && stopFor(m, { ...caret, i: at(caret.i) });
+        if (m && anchor !== undefined) this.fillRange(ctx, m, [Math.min(at(anchor), at(caret.i)), Math.max(at(anchor), at(caret.i))], `${o.color}4d`);
+        if (m && stop) {
+          const f = m.frames[stop.line]!, top = f.top + (stop.dv ?? 0);
+          ctx.translate(f.ox, f.oy);
+          ctx.rotate(f.angle);
+          ctx.fillStyle = o.color;
+          ctx.fillRect(stop.u - px, top, 2 * px, f.bottom - f.top);
+          tag(o, stop.u - px, top);
+        }
+      } else {
+        const r = part === "art" ? info.art : part === "text" ? info.text.rect : t && this.targetRect(t);
+        if (r) {
+          ctx.strokeStyle = o.color;
+          ctx.lineWidth = 2 * px;
+          ctx.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+          tag(o, r.x0 - px, Math.max(r.y0, 15 * px));
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  private fillRange(ctx: CanvasRenderingContext2D, m: StopMap, sel: readonly [number, number], color: string): void {
     ctx.save();
-    ctx.fillStyle = SELECTION;
+    ctx.fillStyle = color;
     m.frames.forEach((f, li) => {
       const on = m.stops.filter((s) => s.line === li && s.pos.inner === undefined && s.pos.i >= sel[0] && s.pos.i <= sel[1]);
       if (on.length < 2) return;

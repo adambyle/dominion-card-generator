@@ -1,11 +1,13 @@
 # Live editing
 
 A set that somebody else may edit ([sharing.md](sharing.md#people-who-can-edit)) saves through the **live server**, always, also while its owner is alone in it. All other sets save as described in
-[server.md](server.md#syncing) and never use it. Built, but not live yet. What is still planned (who is there, colored cursors) is in [accounts-and-sharing.md](accounts-and-sharing.md#collaboration-a-later-phase).
+[server.md](server.md#syncing) and never use it. Built, but not live yet.
 
 ## For the user
 
-- What others do shows after a fraction of a second, letter by letter. Nothing says that a set is live.
+- What others do shows after a fraction of a second, letter by letter. Nothing says that a set is live while one is alone in it.
+- **Who is there**: while somebody else has the set open, the top bar says "Collaborating live" with their initials, each person in a color. A pointer on the initials tells the name and the card.
+  The initials are also on the card each one is on, in the list and in *All cards*. On the open card, others' carets and selections show in their colors, and a part that isn't being typed in, such as the art, has an outline.
 - **One person at a time types in a line or field**: the title, the types, the cost, each paragraph. Who types in one that is taken sees "*name* is typing here." and nothing changes. It is free again 4 seconds (`HOLD`) after the last letter.
 - When two begin in the same line at the same moment, the first to arrive has it, and the other's letters are taken back.
 - **Without a connection** editing goes on. Afterwards everything changed is sent. What was typed in a line that somebody else is typing in just then becomes a version of the card.
@@ -37,6 +39,11 @@ So a change is always in a lasting place: the browser that made it, the room, or
 - Limits: those of the cloud, and 200 messages from a browser in 10 seconds.
 - **Without the binding `ROOMS` there are no rooms**: such sets then save normally, and the open one asks for news every 4 seconds. Taking the binding away turns live editing off.
 
+### Who is there
+
+A browser says where its user is (`at`, a `Place`: card, part, caret), and the room sends everybody the whole list (`people`) whenever it changes. No change of the set is involved: it is kept only with the connections (their attachments, which outlast a sleeping room),
+never stored, and gone when they close. The room gives the colors: the lowest number that is free, one for each user. More than 100 places from a browser in 10 seconds are dropped. When a computer loses its network without closing the connection, its user stays in the list until Cloudflare notices.
+
 ## The browser
 
 `src/cloud/live.ts`. The library stays the place the app works with, and nothing keeps a list of what was done: the browser knows the server's state (`Base`), and **what differs from it was changed here**.
@@ -45,6 +52,8 @@ So a change is always in a lasting place: the browser that made it, the room, or
 - After a lost connection it first gets everything after its number, and then sends only what still differs. So nothing is sent twice.
 - The server's state of changed cards is noted in the store `cloud` (`bases`, `set`), so closing the window without a connection loses nothing.
 - **One tab is connected** (Web Lock `dcg.live.<set>`); the others follow through the library, and the connected one sends what they write.
+  Tabs tell each other where the user is and who else is there (`BroadcastChannel` of the same name): the place of the window the user works in counts.
+- A place is sent 150 ms after a move (`MOVED`), so that the caret arrives with the text. A caret beyond the end of the text is shown at the end.
 - A connection that doesn't answer within 10 seconds counts as lost. It tries again after 1 to 30 seconds, and at once when the window or the network comes back. Meanwhile the save state says "Not saved to the cloud yet".
 - Pictures go beside it, as for other sets: a card is there first, its picture follows.
 - `Editor.outside` puts others' changes under the caret without moving it from its letters; they aren't steps of undo.
@@ -57,7 +66,7 @@ The rooms are a Worker of their own, `dominion-generator-rooms` (`rooms/`), as P
 To try it here, run `npm run rooms` beside `npm run server` ("rooms" and "server" in `.claude/launch.json`); both use the database in `.wrangler/state`. Start the rooms first; if they are started again, start the server again too, or it may not find them. For two users, open the app under two names, such as
 `ada.localhost` and `bob.localhost`, and give both to `ORIGINS`.
 
-`src/cloud/live.test.ts` runs the real room, server and app code: two or three browsers, lost connections, stopped rooms, a failing database, nonsense messages, and random changes after which everyone must have the same.
+`src/cloud/live.test.ts` runs the real room, server and app code: two or three browsers, lost connections, stopped rooms, a failing database, nonsense messages, random changes after which everyone must have the same, and who is there.
 
 ## Costs
 

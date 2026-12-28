@@ -122,6 +122,13 @@ input[type="range"]::-moz-range-thumb { width: 8px; height: 16px; border: 0; bor
 #topbar p { display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; margin: 0 8px; white-space: nowrap; }
 #topbar strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
 #saved { color: var(--muted); font-size: 12px; }
+#together { display: flex; flex: none; align-items: center; gap: 8px; margin-right: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* others who edit the set: initials in their color */
+.people { display: flex; flex: none; gap: 2px; }
+.people:empty { display: none; }
+.who { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; color: #fff; font-size: 10px; font-weight: 600; line-height: 1; }
+#together .who { min-width: 24px; height: 24px; font-size: 11px; }
+.tile .people { position: absolute; top: 10px; left: 10px; }
 #zoom { display: flex; margin-left: auto; align-items: center; gap: 4px; padding-right: 6px; border-color: transparent; background: none; font-variant-numeric: tabular-nums; }
 #zoom:hover { background: var(--hover); }
 
@@ -667,6 +674,7 @@ body.rules #start { display: none; } /* there is no room beside the card */
 .swatches [aria-pressed="true"] { outline: 2px solid var(--select); outline-offset: 1px; }
 .about a { color: var(--own); overflow-wrap: anywhere; }
 
+@media (max-width: 1100px) { #together > :first-child { display: none; } }
 /* phones: the app is for desktops, but the card and its buttons are there to see */
 @media (max-width: 600px) {
   #topbar p, #zoom, #menu-file, #menu-edit, #menu-insert, #menu-card, #menu-set, #menu-preferences { display: none; }

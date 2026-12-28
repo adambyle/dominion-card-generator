@@ -2,7 +2,7 @@
 // server had it and as it is now, and applied in one order by everybody, the room (server/room.ts) and the browsers (live.ts).
 
 import { applyChanges, changesOf, copy, diffProps, same, setAt, settled, type Change, type Raw } from "../editor/changes";
-import { cleanCloudCard, type CloudCard, type CloudSet } from "./records";
+import { cleanCloudCard, isId, type CloudCard, type CloudSet } from "./records";
 
 /** These lists change entry by entry. */
 const LISTS = ["icons", "colors", "typeColors", "symbols"] as const;
@@ -25,6 +25,8 @@ export type SetOp =
  *  needs again, "" for the set's own. */
 export type ToRoom =
   | { t: "hello"; client: string; after: number; want: string[] }
+  /** Where the user is in the set now; null: it isn't open. */
+  | { t: "at"; at: Place | null }
   | { t: "op"; n: number; ops: SetOp[] }
   /** Pictures arrived on the server that are on cards already. */
   | { t: "pictures" };
@@ -38,8 +40,41 @@ export type FromRoom =
   /** A change that isn't taken. `lines`: somebody else is typing there; `cards`: what it is about. */
   | { t: "no"; n: number; code: string; message: string; lines?: { line: string; who: string }[]; cards?: string[] }
   | { t: "pictures" }
+  /** Everybody who has the set open, the receiver too. */
+  | { t: "people"; people: Person[] }
   /** The set isn't edited live any more, or not by this user. */
   | { t: "end" };
+
+/** Where somebody is in a set: on a card, or on none. */
+export interface Place {
+  card?: string;
+  /** What is chosen on the card: a field, a paragraph by its id, "text" (the text box) or "art". */
+  part?: string | number;
+  /** The caret, if it is in the text of that part; `anchor`: the other end of what is selected. */
+  caret?: { i: number; inner?: number };
+  anchor?: number;
+}
+/** Somebody who has the set open. `color`: a number, the same for all that this user has it open in. */
+export interface Person {
+  client: string;
+  name: string;
+  color: number;
+  at: Place;
+}
+const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+export function cleanPlace(v: unknown): Place | null {
+  if (!v || typeof v !== "object") return null;
+  const { card, part, caret, anchor } = v as Record<string, unknown>, out: Place = {};
+  if (!isId(card)) return out;
+  out.card = card;
+  if (!count(part) && !(typeof part === "string" && part.length <= 20)) return out;
+  out.part = part;
+  const { i, inner } = (caret ?? {}) as Record<string, unknown>;
+  if (!count(i)) return out;
+  out.caret = { i, ...(count(inner) ? { inner } : {}) };
+  if (count(anchor)) out.anchor = anchor;
+  return out;
+}
 
 /** So long after the last letter, a line is held for whoever types in it. */
 export const HOLD = 4000;

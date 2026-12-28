@@ -7,6 +7,8 @@ import { isOwnColor } from "../render/recolor";
 import { isOwnSym } from "../text/markup";
 import { landscapeType } from "../render/landscape";
 import { cardName, type CardRecord, type VersionRecord } from "../library/library";
+import type { Person } from "../cloud/ops";
+import { showBadges } from "./people";
 import { splitter } from "./splitter";
 import { h, icon, iconButton } from "./ui";
 
@@ -23,6 +25,8 @@ export interface SidebarState {
   /** The selected cards while all cards are shown; null while one is open. */
   picked: readonly string[] | null;
   steps: Steps;
+  /** Who else is on a card. */
+  peopleOn(card: string): readonly Person[];
 }
 
 export interface SidebarActions {
@@ -163,6 +167,7 @@ export class Sidebar {
     state.cards.forEach((c, i) => {
       const li = this.list.children[i] as HTMLElement, on = state.picked ? state.picked.includes(c.id) : c.id === state.openId;
       li.classList.toggle("open", on);
+      showBadges(li.querySelector<HTMLElement>(".people")!, state.peopleOn(c.id), (p) => `${p.name} is on this card`);
       if (on) li.firstElementChild!.setAttribute("aria-current", "true");
       else li.firstElementChild!.removeAttribute("aria-current");
     });
@@ -180,7 +185,7 @@ export class Sidebar {
       return i;
     }));
     const chips = h("span", { className: "cost" }, ...r.cost.map(([kind, v]) => h("b", { data: { kind } }, v)));
-    const main = h("button", { className: "open-card", title: r.types }, swatch, h("span", { className: "name" }, r.name), chips);
+    const main = h("button", { className: "open-card", title: r.types }, swatch, h("span", { className: "name" }, r.name), h("span", { className: "people" }), chips);
     main.addEventListener("click", (e) => {
       if (this.state?.picked) this.act.pick(r.id, { add: e.ctrlKey || e.metaKey, to: e.shiftKey });
       else this.act.openCard(r.id);
