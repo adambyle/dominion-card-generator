@@ -57,23 +57,18 @@ that SVG and PDF treat differently, and deleted things. What is added to sets or
 
 ## Rewording the app: `npm run text`
 
-http://localhost:5182/text.html goes through every view, menu, window and page of the app, also those that need an account. A click on a text there
-opens it for rewording, and **Save** writes it into the source file it comes from. `.claude/launch.json` calls it "text".
+http://localhost:5182/text.html is for the user, who rewrites the prose there. It goes through every view, menu, window and page of the app, also those that need
+an account. A click on a text opens it and its tooltip; Enter, or a click elsewhere, saves them into the source file. Gray blocks are values that the code fills in.
+The lists at the bottom have all text, also what no view shows: messages, emails, what agents read, and these pages. The guide, the rules and the rulings
+in `server/skill/` are left out, as other people wrote them. Nothing is asked about code there; that is for afterwards:
 
-- **Alt+Page Down** and **Alt+Page Up** (or Next and Previous) go through the views; a check mark shows which you have seen. **Use the app** gives clicks to the
-  app itself, to get to something that has no view of its own.
-- Gray blocks in a text are values that the code fills in. They can be moved or left out. Below the text are its tooltip and names for screen readers,
-  what it says in other cases, and the same words elsewhere, which change along unless you untick them.
-- **All text** lists every text by file, also those that no view shows, such as errors. "Also what looks like code" adds short strings that
-  are probably not for reading; change those with care.
-- **Changes** compares with where the branch left `master`: the old and the new words, Undo, and which tests, pages or code still have the old words.
-  Run `npm test` after rewording, as some tests look for exact words.
-- **Commit changes** commits only files with reworded texts, whole files. It refuses on `master`, which goes live with a push.
-- Not included: names and texts of cards, and what agents read in `server/skill/`, which are plain text files.
+`npm run text:review` prints each reworded text, and what may have to follow: other places with the old words, values that were left out, tests, and code that compares
+with a text or uses it as a key (names of undo steps are keys in `src/usage/names.ts`). Whoever commits the rewording (Claude) goes through that list, also looks at the other
+cases of a text (one card or several), runs `npm run typecheck` and `npm test`, and only then commits to the branch. `master` goes live with a push.
 
-The app's code knows nothing of it: the TypeScript is parsed, each string gets a number, and what is on the screen is found among them by its words.
-The server's code runs in memory with made-up people and emails, and nothing reaches the real one. The port is its own, so that your own cards, which
-belong to port 5180, are never touched; "text" clears and refills its library each time. A new window or menu needs a line in `views.ts`.
+The app's code knows nothing of it: the TypeScript is parsed, each string gets a number, and what is on the screen is found among them by its words. The same words in several places
+change together, unless a text beside them tells which is meant. The server's code runs in memory with made-up people and emails, and nothing reaches the real one. The port is
+its own, so that your own cards, which belong to port 5180, are never touched; "text" clears and refills its library each time. A new window or menu needs a line in `views.ts`.
 
 ## Code (`src/dev/`)
 
@@ -85,7 +80,7 @@ belong to port 5180, are never touched; "text" clears and refills its library ea
 | `seed.ts` | The example library |
 | `score.ts` | Scores |
 | `fit.ts`, `titles.ts` | Reading the text layout and landscape titles off a scan |
-| `text/` | Rewording the app: `catalog.ts` finds and changes the texts of a file, `files.ts` says which files, `plugin.ts` is the server's side, `match.ts` finds what is on the screen, `views.ts` lists the views, `main.ts` is the page (`text.html`) |
+| `text/` | Rewording the app: `catalog.ts` finds and changes the texts of a file, `files.ts` says which files, `changes.ts` compares with where the branch began (`review.ts` prints it), `plugin.ts` is the server's side, `match.ts` finds what is on the screen, `views.ts` lists the views, `main.ts` is the page (`text.html`) |
 | `symbols.ts` | Measuring symbols with the same detector on both pictures |
 
 ## Python helper

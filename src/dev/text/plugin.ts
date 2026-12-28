@@ -1,89 +1,14 @@
 // The dev server's part of the text editor (npm run text): reading and rewording the source files, and a server for the app that is
 // only in memory, with made-up people. Never part of the app itself.
 
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import type { Connect, Plugin, ViteDevServer } from "vite";
 import { applyEdits } from "./catalog.ts";
-import { findIn, groupOf, textFiles } from "./files.ts";
-import { pair, wordsOf, type Catalog, type Change, type Compared, type Edit, type Entry, type Part } from "./shared.ts";
-
-const git = (...args: string[]): string => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1e8, stdio: ["ignore", "pipe", "pipe"] });
-
-// --- the texts, now and where the branch began -------------------------------------------------------------
-
-const kept = new Map<string, { src: string; found: ReturnType<typeof findIn> }>();
-/** A file is only read anew when it changed. */
-function read(key: string, file: string, src: string) {
-  const old = kept.get(key);
-  if (old?.src === src) return old.found;
-  const found = findIn(file, src);
-  kept.set(key, { src, found });
-  return found;
-}
-const olds = new Map<string, string | null>();
-const startOf = () => git("merge-base", "HEAD", "master").trim();
-function before(file: string, start = startOf()): { src: string; entries: Entry[] } | null {
-  const key = `${start}:${file}`;
-  if (!olds.has(key)) {
-    try {
-      olds.set(key, git("show", key));
-    } catch {
-      olds.set(key, null); // a new file
-    }
-  }
-  const src = olds.get(key);
-  return src ? { src, entries: read(key, file, src).entries } : null;
-}
-
-/** Tests and docs, by line, to find what still has old words. */
-function others(): { file: string; lines: string[] }[] {
-  const under = (dir: string) => (readdirSync(dir, { recursive: true }) as string[]).map((f) => `${dir}/${f.replaceAll("\\", "/")}`);
-  return [...["src", "server"].flatMap(under).filter((f) => f.endsWith(".test.ts") && !f.startsWith("src/dev/")), ...under("docs").filter((f) => f.endsWith(".md"))].map((file) => ({ file, lines: readFileSync(file, "utf8").split(/\r?\n/) }));
-}
-
-function mentionsOf(old: readonly Part[], now: readonly Part[], where: ReturnType<typeof others>, compared: readonly Compared[]): string[] {
-  const words = wordsOf(old), out = compared.filter((c) => c.text === words).map((c) => `${c.file}:${c.line}`);
-  const gone = old.filter((p): p is string => typeof p === "string").map((p) => p.trim()).filter((p) => p.length > 7 && /\s/.test(p) && !wordsOf(now).includes(p));
-  for (const { file, lines } of where) lines.forEach((l, i) => {
-    if (gone.some((g) => l.includes(g))) out.push(`${file}:${i + 1}`);
-  });
-  return out.slice(0, 12);
-}
-
-function catalog(): Catalog {
-  const compared: Compared[] = [], files: Catalog["files"] = [], changed: { now: Entry; old: Entry }[] = [];
-  const start = startOf(), differ = new Set(git("diff", "--name-only", start).split("\n"));
-  for (const file of textFiles()) {
-    const src = readFileSync(file, "utf8"), found = read(file, file, src);
-    compared.push(...found.compared);
-    if (!found.entries.length) continue;
-    files.push({ file, group: groupOf(file), entries: found.entries });
-    const old = differ.has(file) ? before(file, start) : null;
-    if (!old) continue;
-    pair(old.entries, found.entries).forEach((o, i) => {
-      if (o && wordsOf(o.parts) !== wordsOf(found.entries[i]!.parts)) changed.push({ now: found.entries[i]!, old: o });
-    });
-  }
-  const where = changed.length ? others() : [];
-  const changes = changed.map(({ now, old }): Change => ({ id: now.id, before: old.parts, mentions: mentionsOf(old.parts, now.parts, where, compared) }));
-  const with_ = new Set(files.map((f) => f.file));
-  const open = git("status", "--porcelain", "-uno").split("\n").map((l) => l.slice(3).trim()).filter((f) => with_.has(f));
-  return { branch: git("branch", "--show-current").trim(), files, changes, open };
-}
-
-const entriesOf = (file: string) => read(file, file, readFileSync(file, "utf8")).entries;
-
-/** Puts back how a text was written where the branch began, with everything in it. */
-function undone(id: string): [file: string, src: string] {
-  const file = id.split("#")[0]!, src = readFileSync(file, "utf8"), entries = entriesOf(file), i = entries.findIndex((e) => e.id === id), old = before(file);
-  const was = old && i >= 0 ? pair(old.entries, entries)[i] : null;
-  if (!old || !was) throw new Error("This text wasn't there before.");
-  const text = old.src.slice(was.start, was.end), now = entries[i]!;
-  return [file, src.slice(0, now.start) + (src.includes("\r\n") ? text.replace(/\r?\n/g, "\r\n") : text) + src.slice(now.end)];
-}
+import { catalog, entriesOf, undone } from "./changes.ts";
+import { findIn, textFiles } from "./files.ts";
+import type { Edit } from "./shared.ts";
 
 // --- a server in memory ----------------------------------------------------------------------------------------
 
@@ -163,15 +88,11 @@ export function textEditor(): Plugin {
           write(files.map((f) => [f, applyEdits(readFileSync(f, "utf8"), entriesOf(f), edits.filter((e) => e.id.startsWith(`${f}#`)))]));
           return catalog();
         },
-        undo: (_req, sent) => {
-          if (!new Set(textFiles()).has(String(sent.id).split("#")[0]!)) throw new Error("There is no such file.");
-          write([undone(String(sent.id))]);
-          return catalog();
-        },
-        commit: () => {
-          const { branch, open } = catalog();
-          if (!branch || branch === "master") throw new Error("Switch to a branch first: this would go live with the next push of master.");
-          if (open.length) git("commit", "-m", "Reword text in the app", "--", ...open);
+        /** Texts of one file, the last first, so that the numbers of the others stay. */
+        restore: (_req, sent) => {
+          const ids = (sent.ids as string[]).sort((a, b) => Number(b.split("#")[1]) - Number(a.split("#")[1])), known = new Set(textFiles());
+          if (ids.some((id) => !known.has(id.split("#")[0]!))) throw new Error("There is no such file.");
+          for (const id of ids) write([undone(id)]);
           return catalog();
         },
         // the server starts anew; the page then logs in, or not

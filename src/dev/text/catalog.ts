@@ -241,9 +241,61 @@ export function findInHtml(file: string, src: string, from = 0, to = src.length)
   return { entries: numbered(file, entries), compared: [] };
 }
 
+// --- plain text and Markdown ---------------------------------------------------------------------------
+
+/** Headings, paragraphs, items of lists and cells of tables. Lines that only wrap are one text. */
+export function findInText(file: string, src: string): Found {
+  const entries: Entry[] = [], lineAt = lines(src);
+  const put = (start: number, end: number, what: string) => {
+    const text = src.slice(start, end).replace(/\s*\r?\n\s*/g, " ");
+    if (/\p{L}{2}/u.test(text)) entries.push({ id: "", file, line: lineAt(start), start, end, parts: [text], how: "text", what, block: start, root: start, prose: true });
+  };
+  let open: { start: number; end: number; what: string } | null = null, fence = false, head = false;
+  const close = () => {
+    if (open) put(open.start, open.end, open.what);
+    open = null;
+  };
+  for (const m of src.matchAll(/[^\r\n]*(\r?\n|$)/g)) {
+    const line = m[0].replace(/\r?\n$/, ""), at = m.index, end = at + line.trimEnd().length;
+    if (line === "---" && (at === 0 || head)) {
+      head = at === 0; // what a skill says about itself: only its description is prose
+      continue;
+    }
+    if (head) {
+      const said = /^description: /.exec(line);
+      if (said) put(at + said[0].length, end, "Text");
+      continue;
+    }
+    if (/^\s*```/.test(line)) {
+      close();
+      fence = !fence;
+      continue;
+    }
+    if (fence) continue;
+    const start = at + /^\s*((#+|[-*]|\d+\.|>)\s+)?/.exec(line)![0].length;
+    if (file.endsWith("roles.txt")) put(start, end, /^#/.test(line) ? "Heading" : "Text"); // a line for each card
+    else if (/^\s*\|/.test(line)) {
+      close();
+      if (/^[\s|:-]+$/.test(line)) continue;
+      for (const c of line.matchAll(/(?<=(?<!\\)\|\s*)[^\s|](\\\||[^|])*?(?=\s*(?<!\\)\|)/g)) put(at + c.index, at + c.index + c[0].length, "Text");
+    } else if (start >= end) close();
+    else if (/^#/.test(line)) {
+      close();
+      put(start, end, "Heading");
+    } else if (open && /^\s*([-*]|\d+\.|>)\s/.test(line) === false) (open as { end: number }).end = end;
+    else {
+      close();
+      open = { start, end, what: "Text" };
+    }
+  }
+  close();
+  return { entries: numbered(file, entries), compared: [] };
+}
+
 // --- putting text back --------------------------------------------------------------------------------------
 
 const escape = (s: string, how: Entry["how"], newline: string): string => {
+  if (how === "text") return s;
   if (how === "html") return marked(s);
   if (how === "attr") return marked(s).replace(/"/g, "&quot;");
   const t = s.replace(/\\/g, "\\\\").replace(/\r/g, "\\r");
@@ -276,7 +328,7 @@ export function applyEdits(src: string, entries: readonly Entry[], edits: readon
         // line breaks around the text stay
         const old = src.slice(e.start, e.end), before = /^\s*/.exec(old)![0], after = /\s*$/.exec(old)![0];
         out += (/^\s/.test(words) && before ? before : /^\s*/.exec(words)![0]) + words.trim() + (/\s$/.test(words) && after ? after : /\s*$/.exec(words)![0]);
-      } else out += how === "attr" ? words : how === "+" ? `\`${words}\`` : how + words + how;
+      } else out += how === "attr" || how === "text" ? words : how === "+" ? `\`${words}\`` : how + words + how;
       at = e.end;
     }
     return out + src.slice(at, end);

@@ -2,7 +2,7 @@
 // the source files (plugin.ts). The app runs untouched in a frame; see docs/dev-tools.md.
 
 import { Matcher, sayAgain, type Match } from "./match";
-import { asSource, wordsOf, type Catalog, type Change, type Edit, type Entry, type Part } from "./shared";
+import { asSource, codes, wordsOf, type Catalog, type Edit, type Entry, type Part } from "./shared";
 import { VIEWS, type Stage } from "./views";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -31,7 +31,7 @@ const note = (text: string): void => void ($("note").textContent = text);
 
 // --- the texts: as they are now, and as the page in the frame was loaded with ---------------------------------
 
-let now: Catalog, then: Entry[] = [], matcher = new Matcher([]), byId = new Map<string, Entry>(), changes = new Map<string, Change>();
+let now: Catalog, then: Entry[] = [], matcher = new Matcher([]), byId = new Map<string, Entry>(), reworded = new Set<string>();
 /** What a text of the page in the frame is today. Rewording keeps the number of a text, unless a value with texts in it was left out. */
 let today: (e: Entry) => Entry | null = (e) => e;
 let counts = new Map<string, number>();
@@ -40,11 +40,9 @@ const all = () => now.files.flatMap((f) => f.entries);
 function take(c: Catalog): void {
   now = c;
   byId = new Map(all().map((e) => [e.id, e]));
-  changes = new Map(c.changes.map((x) => [x.id, x]));
+  reworded = new Set(c.changed);
   const size = new Map(c.files.map((f) => [f.file, f.entries.length]));
   today = (e) => (size.get(e.file) === counts.get(e.file) ? (byId.get(e.id) ?? null) : null);
-  $("commit").textContent = c.open.length ? "Commit changes" : "Nothing to commit";
-  $<HTMLButtonElement>("commit").disabled = !c.open.length;
   drawViews();
 }
 /** The page in the frame is loaded with the texts as they are now. */
@@ -56,26 +54,20 @@ function settle(): void {
 }
 let changed = false;
 
-/** Texts that some view has shown, over all visits. */
-const seen = new Set<string>(JSON.parse(localStorage.getItem("texts.seen") ?? "[]") as string[]);
 const visited = new Set<string>(JSON.parse(localStorage.getItem("texts.visited") ?? "[]") as string[]);
-// a text is remembered by its words, as its number changes with the file
-const seenKey = (e: Entry) => `${e.file}:${wordsOf(e.parts)}`;
-const isSeen = (e: Entry) => seen.has(seenKey(e));
 let keeping = 0;
 function keep(): void {
   clearTimeout(keeping);
   keeping = window.setTimeout(() => {
-    localStorage.setItem("texts.seen", JSON.stringify([...seen]));
     localStorage.setItem("texts.visited", JSON.stringify([...visited]));
   }, 500);
 }
 
 // --- what is on the screen ---------------------------------------------------------------------------------------
 
-const ATTRS: Record<string, string> = { title: "Tooltip", placeholder: "Placeholder", "aria-label": "Name for screen readers", alt: "Picture description", "data-hint": "Placeholder", content: "For search engines and previews of links" };
+const ATTRS = ["title", "placeholder", "data-hint", "aria-label", "alt"];
 /** Texts of the page that were reworded since it was loaded, as they were matched. */
-const reworded = new WeakMap<Node, Map<string, Match[]>>();
+const replaced = new WeakMap<Node, Map<string, Match[]>>();
 /** Files that the page in the frame has loaded, so that the same words elsewhere don't count. */
 let loaded: { files: Set<string>; n: number; from: Performance | null } = { files: new Set(), n: -1, from: null };
 
@@ -90,13 +82,12 @@ function here(ms: Match[]): Match[] {
 
 const at = (node: Node, attr = ""): string => (attr ? ((node as Element).getAttribute(attr) ?? "") : (node as Text).data);
 function matches(node: Node, attr = ""): Match[] {
-  return reworded.get(node)?.get(attr) ?? here(matcher.find(at(node, attr)));
+  return replaced.get(node)?.get(attr) ?? here(matcher.find(at(node, attr)));
 }
 /** Puts today's words where the page still has the old ones. */
 function refresh(node: Node, attr = ""): void {
   const ms = matches(node, attr);
   if (!ms.length) return;
-  for (const m of ms) seen.add(seenKey(today(m.entry) ?? m.entry));
   if (!changed) return;
   const m = ms.find((x) => {
     const t = today(x.entry);
@@ -105,8 +96,8 @@ function refresh(node: Node, attr = ""): void {
   if (!m) return;
   const text = sayAgain(m, then, today);
   if (text === null || text === at(node, attr)) return;
-  const old = reworded.get(node) ?? new Map<string, Match[]>();
-  reworded.set(node, old.set(attr, ms));
+  const old = replaced.get(node) ?? new Map<string, Match[]>();
+  replaced.set(node, old.set(attr, ms));
   if (attr) (node as Element).setAttribute(attr, text);
   else (node as Text).data = text;
 }
@@ -116,13 +107,13 @@ function* texts(root: Node): Generator<Text> {
   const w = root.ownerDocument!.createTreeWalker(root, 4);
   for (let n = w.nextNode(); n; n = w.nextNode()) if (!/^(SCRIPT|STYLE)$/.test(n.parentElement!.tagName) && n.nodeValue!.trim()) yield n as Text;
 }
-const withAttrs = `:is(${Object.keys(ATTRS).map((a) => `[${a}]`).join()})`;
+const withAttrs = `:is(${ATTRS.map((a) => `[${a}]`).join()})`;
 function look(root: Node): void {
   for (const t of texts(root)) refresh(t);
   if (root.nodeType !== 1) return;
   // what is folded away has texts too
   for (const d of (root as Element).querySelectorAll<HTMLDetailsElement>("details:not([open])")) d.open = true;
-  for (const e of [root as Element, ...(root as Element).querySelectorAll(withAttrs)]) for (const a of Object.keys(ATTRS)) if (e.hasAttribute(a)) refresh(e, a);
+  for (const e of [root as Element, ...(root as Element).querySelectorAll(withAttrs)]) for (const a of ATTRS) if (e.hasAttribute(a)) refresh(e, a);
 }
 function watch(doc: Document): void {
   look(doc.documentElement);
@@ -130,15 +121,13 @@ function watch(doc: Document): void {
   new O((ms) => {
     for (const m of ms) {
       if (m.type === "characterData" || m.type === "attributes") {
-        const attr = m.attributeName ?? "", old = reworded.get(m.target)?.get(attr);
+        const attr = m.attributeName ?? "", old = replaced.get(m.target)?.get(attr);
         // the app wrote something else there
-        if (old && at(m.target, attr) !== sayAgain(old[0]!, then, today)) reworded.get(m.target)!.delete(attr);
+        if (old && at(m.target, attr) !== sayAgain(old[0]!, then, today)) replaced.get(m.target)!.delete(attr);
         refresh(m.target, attr);
       } else m.addedNodes.forEach(look);
     }
-    keep();
-  }).observe(doc.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: Object.keys(ATTRS) });
-  keep();
+  }).observe(doc.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
 }
 
 // --- the views ---------------------------------------------------------------------------------------------------------
@@ -286,60 +275,56 @@ async function show(i: number): Promise<void> {
   }
 }
 
+const LISTS = ["The app", "Pages", "Emails and server messages", "What agents read", "Words on cards", "Admin page", "Documentation"];
+/** The list of texts that is open instead of a view: a group, or what was typed into the search. */
+let listed = "";
+
 function drawViews(): void {
-  const nav = $("views"), top = nav.scrollTop, groups = groupBy(VIEWS.map((v, i) => ({ v, i })), ({ v }) => v.group);
-  const button = (label: string, mark: string, on: () => void, is: boolean) => {
-    const b = el("button", { type: "button", onclick: on }, el("span", {}, label), el("span", {}, mark));
+  const nav = $("views"), groups = groupBy(VIEWS.map((v, i) => ({ v, i })), ({ v }) => v.group);
+  const button = (label: string, done: boolean, on: () => void, is: boolean) => {
+    const b = el("button", { type: "button", onclick: on }, el("span", {}, label), el("span", {}, done ? "✓" : ""));
     if (is) b.setAttribute("aria-current", "true");
     return b;
   };
-  nav.replaceChildren(button("All text", "", showList, current === -1), button("Changes", String(changes.size), showChanges, current === -2),
-    ...[...groups].flatMap(([g, vs]) => [el("h2", {}, g), ...vs.map(({ v, i }) => button(v.name, visited.has(`${g}: ${v.name}`) ? "✓" : "", () => void show(i), i === current))]));
-  nav.scrollTop = top;
+  // only the group that is in use is open
+  nav.replaceChildren(...[...groups].map(([g, vs]) => el("details", { open: vs.some(({ i }) => i === current) }, el("summary", {}, g),
+    ...vs.map(({ v, i }) => button(v.name, visited.has(`${g}: ${v.name}`), () => void show(i), i === current)))),
+  el("h2", {}, "All text, as lists"), ...LISTS.map((g) => button(g, false, () => showList(g), current < 0 && listed === g)));
+  nav.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
   $<HTMLButtonElement>("back").disabled = current < 1;
   $<HTMLButtonElement>("next").disabled = current >= VIEWS.length - 1;
 }
 
 // --- choosing a text on the screen ------------------------------------------------------------------------------------------
 
-function setEditing(on: boolean): void {
-  $("edit").setAttribute("aria-pressed", String(on));
-  $("use").setAttribute("aria-pressed", String(!on));
-  stage.classList.toggle("using", !on);
-  if (!on) closeEditor();
-}
-
-interface Spot {
-  node: Node;
-  attr: string;
-}
 interface Block {
   el: Element;
   flow: Text[];
-  attrs: Spot[];
+  /** What it says when the mouse rests on it, or while it is empty. */
+  tips: { node: Element; attr: string }[];
 }
 const isInline = (e: Element): boolean => {
   const d = e.ownerDocument.defaultView!.getComputedStyle(e).display;
   return (d === "inline" || d === "contents") && !/^(BUTTON|OPTION|SELECT|LABEL)$/.test(e.tagName);
 };
+const around = (e: Element): Element => (e.parentElement && isInline(e) ? around(e.parentElement) : e);
 /** The paragraph, button or other piece around a point, with its texts. */
 function blockAt(x: number, y: number): Block | null {
   const doc = frame.contentDocument;
   let e: Element | null = doc?.elementFromPoint(x, y) ?? null;
   if (!e) return null;
-  while (e.parentElement && isInline(e)) e = e.parentElement;
+  e = around(e);
+  const at = doc!.elementFromPoint(x, y)!, tips = ["title", "placeholder", "data-hint"].flatMap((attr) => {
+    const node = at.closest(`[${attr}]`);
+    return node && matches(node, attr).length ? [{ node, attr }] : [];
+  });
   // a box around other boxes: only what is at the point counts
   for (let n = 0; e && n < 4; n++, e = e.parentElement) {
-    const own = [...e.childNodes].some((c) => c.nodeType === 3 && c.nodeValue!.trim()), flow = [...texts(e)];
-    const holds = own || flow.length < 6 ? flow : [];
-    const attrs = [e, ...e.querySelectorAll(withAttrs)].slice(0, 12).flatMap((node) => Object.keys(ATTRS).filter((a) => node.getAttribute(a)?.trim()).map((attr) => ({ node, attr })));
-    if (!holds.some((t) => matches(t).length) && !attrs.some((s) => matches(s.node, s.attr).length)) {
-      if (e.closest("button, select, label") && e.parentElement?.closest("button, select, label")) continue;
-      return null;
-    }
-    return { el: e, flow: holds, attrs };
+    const holds = [...texts(e)].filter((t) => around(t.parentElement!) === e);
+    if (holds.some((t) => matches(t).length)) return { el: e, flow: holds, tips };
+    if (!e.closest("button, select, label") || !e.parentElement?.closest("button, select, label")) break;
   }
-  return null;
+  return tips[0] ? { el: tips[0].node, flow: [], tips } : null;
 }
 const inFrame = (e: MouseEvent): [number, number] => {
   const r = frame.getBoundingClientRect();
@@ -367,18 +352,13 @@ glass.addEventListener("wheel", (e) => {
   outline.hidden = true;
 }, { passive: true });
 glass.addEventListener("click", (e) => {
+  if (panel) return void panel.save(); // a click beside the panel is enough
   const b = blockAt(...inFrame(e));
-  if (!b) {
-    closeEditor();
-    return note(frame.contentDocument?.elementFromPoint(...inFrame(e))?.closest("canvas, [contenteditable]") ? "That is part of the example card, not a text of the app." : "There is no text of the app there.");
-  }
+  if (!b) return note(frame.contentDocument?.elementFromPoint(...inFrame(e))?.closest("canvas, [contenteditable]") ? "That is part of the example card." : "");
   note("");
   const r = frameRect(b.el), f = frame.getBoundingClientRect(), node = b.el.ownerDocument.elementFromPoint(...inFrame(e));
-  openEditor({
-    title: "Text", near: { left: r.left + f.left, top: r.top + f.top, bottom: r.top + f.top + r.height },
-    flow: b.flow.map((t) => ({ shown: at(t), ms: matches(t), main: t.parentElement === node })),
-    lines: b.attrs.map(({ node, attr }) => ({ what: ATTRS[attr]!, shown: at(node, attr), ms: matches(node, attr) })).filter((l) => l.ms.length),
-  });
+  openEditor({ left: r.left + f.left, top: r.top + f.top, bottom: r.top + f.top + r.height },
+    b.flow.map((t) => ({ shown: at(t), ms: matches(t), main: t.parentElement === node })), b.tips.map(({ node, attr }) => ({ shown: at(node, attr), ms: matches(node, attr), what: attr === "title" ? "Tooltip" : "While empty" })));
 });
 
 // --- rewording ------------------------------------------------------------------------------------------------------------------
@@ -386,19 +366,15 @@ glass.addEventListener("click", (e) => {
 interface Piece {
   shown: string;
   ms: Match[];
+  /** Where the cursor goes. */
   main?: boolean;
-}
-interface Asked {
-  title: string;
-  near: { left: number; top: number; bottom: number };
-  flow: Piece[];
-  lines: (Piece & { what: string })[];
+  what?: string;
 }
 interface Field {
   entry: Entry;
   box: HTMLElement;
-  /** The same words in other places, which can go along. */
-  also: { entry: Entry; tick: HTMLInputElement }[];
+  /** Where the same words are written again: they change too. */
+  also: Entry[];
 }
 let panel: { box: HTMLElement; save(): Promise<void> } | null = null;
 function closeEditor(): void {
@@ -406,30 +382,42 @@ function closeEditor(): void {
   panel = null;
 }
 
-/** A text to type in, with the values that the code fills in as gray blocks. */
-function field(entry: Entry, values: readonly string[]): HTMLElement {
+/** A text to type in. Values that the code fills in are gray blocks, but words within them can be typed in as well. */
+function field(entry: Entry, values: readonly string[], fields: Field[]): HTMLElement {
   const box = el("span", { className: "field", contentEditable: "true", spellcheck: true });
+  codes(entry.parts).length && box.classList.add("values");
   let n = 0;
   for (const p of entry.parts) {
     if (typeof p === "string") {
       box.append(p);
       continue;
     }
-    const chip = el("span", { className: "value", contentEditable: "false", title: `Filled in by the code: ${p.code}` }, values[n]?.trim() || short(p.code));
+    const value = values[n] ?? "", chip = el("span", { className: "value", contentEditable: "false" });
+    const within = value.trim() ? new Matcher(entriesIn(entry.file, p.at)).find(value)[0] : undefined;
+    if (within && !fields.some((f) => f.entry === within.entry)) {
+      chip.classList.add("open");
+      chip.append(field(within.entry, within.values, fields));
+    } else chip.append(value.trim() || short(p.code));
+    chip.hidden = values[n] !== undefined && !value.trim(); // nothing there in this case
     chip.dataset.n = String(n++);
     box.append(chip);
   }
+  fields.push({ entry, box, also: [] });
   box.addEventListener("paste", (e) => {
     e.preventDefault();
-    document.execCommand("insertText", false, e.clipboardData!.getData("text/plain").replace(/\s*\n\s*/g, wordsOf(entry.parts).includes("\n") ? "\n" : " "));
+    e.stopPropagation();
+    document.execCommand("insertText", false, e.clipboardData!.getData("text/plain").replace(/\s*\n\s*/g, " "));
   });
   box.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
+    if (e.key !== "Enter") return;
     e.preventDefault();
-    if (wordsOf(entry.parts).includes("\n")) document.execCommand("insertText", false, "\n");
+    e.stopPropagation();
+    if (e.shiftKey && wordsOf(entry.parts).includes("\n")) document.execCommand("insertText", false, "\n");
+    else void panel?.save();
   });
   return box;
 }
+const entriesIn = (file: string, [from, to]: readonly [number, number]) => now.files.find((f) => f.file === file)!.entries.filter((e) => e.start >= from && e.end <= to);
 const short = (code: string) => (/^[\w.]+$/.test(code) ? code.split(".").at(-1)! : "…");
 function typed(f: Field): (string | number)[] {
   const out: (string | number)[] = [];
@@ -450,75 +438,64 @@ const numbered = (parts: readonly Part[]): (string | number)[] => {
   return parts.map((p) => (typeof p === "string" ? p : n++));
 };
 
-/** Texts written for other cases of the same thing, and those within the values. */
-function cases(shown: readonly Entry[]): Entry[] {
-  const out = new Set<Entry>();
-  for (const e of shown) {
-    const same = now.files.find((f) => f.file === e.file)!.entries;
-    for (const x of same) if (!shown.includes(x) && (x.root === e.root || (x.start > e.start && x.end < e.end)) && (x.prose || x.start > e.start)) out.add(x);
-  }
-  return [...out];
+/** The same words can be written in several places. The one beside a text of the same button or paragraph is meant; if none is, all are. */
+function meant(p: Piece, all: readonly Piece[]): { entry: Entry; values: string[] }[] {
+  const es = p.ms.flatMap(({ entry, values }) => {
+    const e = today(entry);
+    return e ? [{ entry: e, values }] : [];
+  });
+  if (es.length < 2) return es;
+  const sure = all.filter((x) => x !== p && x.ms.length === 1).map((x) => x.ms[0]!.entry), near = es.filter(({ entry }) => sure.some((x) => x.file === entry.file && Math.abs(x.line - entry.line) < 3));
+  return near.length ? near : es;
 }
 
-function openEditor(a: Asked): void {
+function openEditor(near: { left: number; top: number; bottom: number }, flow: Piece[], lines: Piece[]): void {
   closeEditor();
-  const fields: Field[] = [], error = el("p", { className: "wrong" });
+  const fields: Field[] = [], error = el("p", { className: "wrong" }), all = [...flow, ...lines];
   error.setAttribute("role", "alert");
   const make = (p: Piece): HTMLElement => {
-    const e = p.ms.map((m) => ({ now: today(m.entry), values: m.values })).filter((m) => m.now) as { now: Entry; values: string[] }[], first = e[0];
-    if (!first) return el("span", { className: "fixed", title: "Not a text of the app" }, p.shown);
-    const old = fields.find((f) => f.entry === first.now);
-    if (old) return el("span", { className: "fixed" }, p.shown);
-    const box = field(first.now, first.values);
-    fields.push({ entry: first.now, box, also: e.slice(1).map((m) => ({ entry: m.now, tick: el("input", { type: "checkbox", checked: true }) })) });
+    const [first, ...rest] = meant(p, all);
+    if (!first || fields.some((f) => f.entry === first.entry)) return el("span", { className: "fixed" }, p.shown);
+    const box = field(first.entry, first.values, fields);
+    fields.at(-1)!.also = rest.map((m) => m.entry);
     return box;
   };
-  const flow = a.flow.length ? el("div", { className: "flow" }) : null, boxes = new Map<Piece, HTMLElement>();
-  for (const p of a.flow) {
-    const b = make(p);
-    boxes.set(p, b);
-    flow!.append(b);
-  }
-  const line = (what: string, b: HTMLElement) => el("div", { className: "line" }, el("small", {}, what), b);
-  const lines = a.lines.map((l) => ({ l, before: fields.length, b: make(l) })).filter(({ b }) => b.classList.contains("field")).map(({ l, b }) => line(l.what, b));
-  const other = cases(fields.map((f) => f.entry)).slice(0, 40).map((entry) => {
-    const box = field(entry, []);
-    fields.push({ entry, box, also: [] });
-    return line("", box);
-  });
-  if (!fields.length) return note("That text can't be found in the files any more. Reload the view.");
-  const also = fields.flatMap((f) => f.also.map(({ entry, tick }) => el("label", { className: "also" }, tick, `“${wordsOf(entry.parts).replaceAll("\0", "…").slice(0, 60)}” in ${entry.file}:${entry.line}`)));
+  const boxes = flow.map((p) => ({ p, b: make(p) }));
+  const tips = lines.map((p) => ({ p, b: make(p) })).filter(({ b }) => b.classList.contains("field"));
+  if (!fields.length) return;
 
   const save = async (): Promise<void> => {
     const edits: Edit[] = [];
     for (const f of fields) {
       const parts = typed(f);
       if (JSON.stringify(parts) === JSON.stringify(numbered(f.entry.parts))) continue;
-      for (const e of [f.entry, ...f.also.filter((x) => x.tick.checked).map((x) => x.entry)]) if (!edits.some((x) => x.id === e.id)) edits.push({ id: e.id, was: asSource(e.parts), parts });
+      for (const e of [f.entry, ...f.also]) if (!edits.some((x) => x.id === e.id)) edits.push({ id: e.id, was: asSource(e.parts), parts });
     }
     if (!edits.length) return closeEditor();
+    await send("save", { edits }, "Saved");
+  };
+  const send = async (what: string, sent: unknown, done: string) => {
     try {
-      const c = await ask<Catalog>("save", { edits });
-      const files = [...new Set(edits.map((e) => e.id.split("#")[0]))];
-      after(c);
+      after(await ask<Catalog>(what, sent));
       closeEditor();
-      note(`Saved in ${files.join(", ")}`);
+      note(done);
     } catch (e) {
       error.textContent = errorText(e);
     }
   };
-  const first = fields[0]!.entry, box = el("section", { id: "editor" },
-    el("h2", {}, `${first.file}:${first.line}`), flow, ...lines,
-    ...(other.length ? [el("h3", {}, "In other cases it says"), ...other] : []),
-    ...(also.length ? [el("h3", {}, "The same words are also here. Change them too?"), ...also] : []),
-    el("div", { className: "end" }, el("button", { type: "button", className: "primary", title: "Ctrl+Enter", onclick: () => void save() }, "Save"), el("button", { type: "button", title: "Esc", onclick: closeEditor }, "Cancel"), error));
+  const ids = fields.flatMap((f) => [f.entry, ...f.also]).map((e) => e.id).filter((id) => reworded.has(id));
+  const box = el("section", { id: "editor" },
+    ...(boxes.some(({ b }) => b.classList.contains("field")) ? [el("div", { className: "flow" }, ...boxes.map(({ b }) => b))] : []),
+    ...tips.flatMap(({ p, b }) => [el("small", {}, p.what!), el("div", { className: "flow" }, b)]),
+    el("div", { className: "end" }, el("button", { type: "button", className: "primary", title: "Enter", onclick: () => void save() }, "Save"), el("button", { type: "button", title: "Esc", onclick: closeEditor }, "Cancel"),
+      ids.length ? el("button", { type: "button", onclick: () => void send("restore", { ids }, "The original is back") }, "Restore original") : null, error));
   box.setAttribute("aria-label", "Edit the text");
   document.body.append(box);
   const h = box.offsetHeight, w = box.offsetWidth;
-  box.style.left = `${Math.max(12, Math.min(a.near.left, innerWidth - w - 12))}px`;
-  box.style.top = `${a.near.bottom + 10 + h < innerHeight - 12 ? a.near.bottom + 10 : a.near.top - 10 - h > 12 ? a.near.top - 10 - h : Math.max(12, innerHeight - h - 12)}px`;
+  box.style.left = `${Math.max(12, Math.min(near.left, innerWidth - w - 12))}px`;
+  box.style.top = `${near.bottom + 10 + h < innerHeight - 12 ? near.bottom + 10 : near.top - 10 - h > 12 ? near.top - 10 - h : Math.max(12, innerHeight - h - 12)}px`;
   panel = { box, save };
-  const main = [...boxes].find(([p, b]) => p.main && b.classList.contains("field"))?.[1] ?? fields[0]!.box;
+  const main = boxes.find(({ p, b }) => p.main && b.classList.contains("field"))?.b ?? fields.at(-1)!.box;
   main.focus();
   getSelection()?.selectAllChildren(main);
   getSelection()?.collapseToEnd();
@@ -529,118 +506,74 @@ function after(c: Catalog): void {
   take(c);
   changed = true;
   if (!stage.hidden && frame.contentDocument?.documentElement) look(frame.contentDocument.documentElement);
-  if (current === -1) drawList();
-  if (current === -2) drawChanges();
+  if (current < 0) drawList();
 }
 
-// --- all text, and what was changed ----------------------------------------------------------------------------------------------
+// --- lists of all text -------------------------------------------------------------------------------------------------------------
 
-const filter = { text: "", unseen: false, code: false };
-/** Opens a page of the text editor itself instead of a view. */
-function own(which: -1 | -2, title: string): void {
+const words = (parts: readonly Part[]): (Node | string)[] => parts.map((p) => (typeof p === "string" ? p : el("span", { className: "value" }, short(p.code))));
+function openHere(e: MouseEvent, es: Entry[]): void {
+  // the list shows the texts of now, not of the page in the frame
+  const was = today;
+  today = (x) => x;
+  openEditor((e.currentTarget as HTMLElement).getBoundingClientRect(), es.map((entry) => ({ shown: "", ms: [{ entry, values: [] }] })), []);
+  today = was;
+}
+
+function drawList(): void {
+  const search = $<HTMLInputElement>("search").value.trim().toLowerCase(), said = new Set<string>();
+  let left = 600;
+  const parts = now.files.filter((f) => search || f.group === listed).flatMap((f) => {
+    // on cards are mostly names; only sentences are for rewording
+    const kept = f.entries.filter((e) => e.prose && (f.group !== "Words on cards" || wordsOf(e.parts).trim().split(/\s+/).length > 3));
+    // a paragraph is one row; words for other cases, and those within a value, have their own
+    const paragraph = (e: Entry) => (kept.some((x) => x !== e && x.block === e.block && x.start <= e.start && (x.root === e.root || x.end >= e.end)) ? -e.start : e.block);
+    const rows = [...groupBy(kept, paragraph).values()].filter((es) => {
+      const all = es.map((e) => wordsOf(e.parts)).join("");
+      if ((search && !all.toLowerCase().includes(search)) || said.has(f.file + all) || (search && left-- < 1)) return false;
+      return said.add(f.file + all);
+    });
+    return rows.length ? [el("h3", {}, f.file.replace(/^.*\//, "").replace(/\.\w+$/, "")), ...rows.map((es) => el("button", { type: "button", className: `words${es[0]!.what === "Heading" ? " heading" : ""}`, onclick: (e) => openHere(e, es) }, ...es.flatMap((e) => words(e.parts))))] : [];
+  });
+  list.replaceChildren(...(parts.length ? parts : [el("p", {}, "No text has these words.")]));
+}
+function showList(group: string): void {
   opening++;
-  current = which;
+  current = -1;
+  listed = group;
   closeEditor();
   stage.hidden = true;
   list.hidden = false;
   list.scrollTop = 0;
-  location.hash = which === -1 ? "all" : "changes";
-  $("where").textContent = title;
+  if (group) $<HTMLInputElement>("search").value = "";
+  location.hash = `list-${encodeURIComponent(group)}`;
+  $("where").textContent = group || "Search";
   note("");
   drawViews();
-}
-const words = (parts: readonly Part[]): (Node | string)[] => parts.map((p) => (typeof p === "string" ? p : el("span", { className: "value", title: p.code }, short(p.code))));
-const openHere = (e: MouseEvent, es: Entry[]) => {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  // the list shows the texts of now, not of the page in the frame
-  const was = today;
-  today = (x) => x;
-  openEditor({ title: "Text", near: r, flow: es.map((entry) => ({ shown: "", ms: [{ entry, values: [] }] })), lines: [] });
-  today = was;
-};
-
-function drawList(): void {
-  const query = filter.text.toLowerCase(), groups = groupBy(now.files, (f) => f.group);
-  const order = ["Pages", "The app", "Answers of the server, and emails", "Admin page", "Read by agents", "Words of the game, and words the code looks for"];
-  let shown = 0;
-  const parts = order.flatMap((g) => {
-    const files = (groups.get(g) ?? []).flatMap((f) => {
-      // words within the values of a text are edited with it
-      const within = (e: Entry) => f.entries.some((x) => x !== e && x.prose && x.start < e.start && x.end > e.end);
-      const kept = f.entries.filter((e) => (filter.code || e.prose || isSeen(e)) && !within(e));
-      const rows = [...groupBy(kept, (e) => e.block).values()].filter((es) => {
-        if (filter.unseen && es.some(isSeen)) return false;
-        return !query || es.some((e) => asSource(e.parts).toLowerCase().includes(query)) || es.map((e) => wordsOf(e.parts)).join("").toLowerCase().includes(query);
-      });
-      shown += rows.length;
-      return rows.length ? [el("h3", {}, f.file), ...rows.map((es) => el("div", { className: "row" }, el("small", {}, es[0]!.what), el("button", { type: "button", className: "words", onclick: (e) => openHere(e, es) }, ...es.flatMap((e) => words(e.parts))), el("small", {}, String(es[0]!.line))))] : [];
-    });
-    return files.length ? [el("h2", {}, g), ...files] : [];
-  });
-  list.querySelector(".rows")!.replaceChildren(...(shown ? parts : [el("p", {}, "No text fits that.")]));
-  list.querySelector("output")!.textContent = `${shown} texts`;
-}
-function showList(): void {
-  own(-1, "All text");
-  const tick = (key: "unseen" | "code", label: string) => el("label", {}, el("input", { type: "checkbox", checked: filter[key], onchange: (e) => {
-    filter[key] = (e.target as HTMLInputElement).checked;
-    drawList();
-  } }), label);
-  const search = el("input", { type: "search", placeholder: "Find a text", value: filter.text, oninput: () => {
-    filter.text = search.value;
-    drawList();
-  } });
-  search.setAttribute("aria-label", "Find a text");
-  list.replaceChildren(el("div", { className: "find" }, search, tick("unseen", "Only texts that no view has shown yet"), tick("code", "Also what looks like code"), el("output")), el("div", { className: "rows" }));
   drawList();
-}
-
-function drawChanges(): void {
-  const rows = [...changes.values()].flatMap((c) => {
-    const e = byId.get(c.id);
-    if (!e) return [];
-    return [el("div", { className: "row" }, el("small", {}, `${e.file}:${e.line}`),
-      el("div", {}, el("del", {}, ...words(c.before)), el("br"), el("button", { type: "button", className: "words", onclick: (x) => openHere(x, [e]) }, ...words(e.parts))),
-      el("button", { type: "button", onclick: () => void ask<Catalog>("undo", { id: c.id }).then(after, (x: unknown) => note(errorText(x))) }, "Undo"),
-      c.mentions.length ? el("p", { className: "warn" }, `The old words are still in ${c.mentions.join(", ")}`) : null)];
-  });
-  list.replaceChildren(el("p", {}, rows.length ? `${rows.length === 1 ? "1 text differs" : `${rows.length} texts differ`} from where ${now.branch} left master. ${now.open.length ? "Not all of it is committed." : "All of it is committed."}` : "Nothing is changed yet."), ...rows);
-}
-function showChanges(): void {
-  own(-2, "Changes");
-  drawChanges();
 }
 
 // --- starting ------------------------------------------------------------------------------------------------------------------------
 
 $("back").addEventListener("click", () => void show(current - 1));
 $("next").addEventListener("click", () => void show(Math.max(0, current + 1)));
-$("again").addEventListener("click", () => void show(current));
-$("edit").addEventListener("click", () => setEditing(true));
-$("use").addEventListener("click", () => setEditing(false));
+$("search").addEventListener("input", () => showList(""));
 // menus and what is selected in the app stay as they are
-for (const e of [glass, ...document.querySelectorAll(".switch button")]) e.addEventListener("mousedown", (x) => x.preventDefault());
-$("commit").addEventListener("click", () => {
-  note("Committing…");
-  void ask<Catalog>("commit", {}).then((c) => {
-    after(c);
-    note(`Committed to ${c.branch}`);
-  }, (e: unknown) => note(errorText(e)));
+glass.addEventListener("mousedown", (x) => x.preventDefault());
+list.addEventListener("click", (e) => {
+  if (panel && e.target === list) void panel.save();
 });
 window.addEventListener("keydown", (e) => {
   if (panel && e.key === "Escape") closeEditor();
-  else if (panel && e.key === "Enter" && (e.ctrlKey || e.metaKey)) void panel.save();
   else if (e.altKey && (e.key === "PageDown" || e.key === "PageUp")) void show(Math.max(0, current + (e.key === "PageDown" ? 1 : -1)));
   else return;
   e.preventDefault();
 });
 window.addEventListener("unhandledrejection", (e) => note(errorText(e.reason)));
 
-Object.assign(window, { __texts: { views: VIEWS, show, seen: () => all().filter((e) => e.prose && isSeen(e)).length, unseen: () => all().filter((e) => e.prose && !isSeen(e)), note: () => $("note").textContent } });
-setEditing(true);
+Object.assign(window, { __texts: { views: VIEWS, show, note: () => $("note").textContent } }); // for trying all views from the console
 take(await ask<Catalog>("catalog"));
 settle();
 const wanted = decodeURIComponent(location.hash.slice(1)), first = VIEWS.findIndex((v) => `${v.group}: ${v.name}` === wanted);
-if (wanted === "all") showList();
-else if (wanted === "changes") showChanges();
+if (wanted.startsWith("list-") && LISTS.includes(wanted.slice(5))) showList(wanted.slice(5));
 else void show(Math.max(0, first));

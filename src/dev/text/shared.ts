@@ -11,8 +11,8 @@ export interface Entry {
   start: number;
   end: number;
   parts: Part[];
-  /** How it is written: a quote, "+" for strings that are added up, a piece of HTML, or an attribute in HTML. */
-  how: '"' | "'" | "`" | "+" | "html" | "attr";
+  /** How it is written: a quote, "+" for strings that are added up, a piece of HTML, an attribute in HTML, or plain text. */
+  how: '"' | "'" | "`" | "+" | "html" | "attr" | "text";
   /** What it is, such as "Tooltip" or "Message". */
   what: string;
   /** Texts with the same number belong to one paragraph, button or the like. */
@@ -80,18 +80,9 @@ export function pair(old: readonly Entry[], now: readonly Entry[]): (Entry | nul
   return out;
 }
 
-/** A text that isn't what it was where the branch began. */
-export interface Change {
-  id: string;
-  before: Part[];
-  /** Places that still have the old words: tests, pages of docs/, and code that compares with them. */
-  mentions: string[];
-}
 /** Everything the page needs. */
 export interface Catalog {
-  branch: string;
   files: { file: string; group: string; entries: Entry[] }[];
-  changes: Change[];
-  /** Files with changes that aren't committed. */
-  open: string[];
+  /** The texts that aren't what they were where the branch began. */
+  changed: string[];
 }

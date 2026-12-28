@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applyEdits, findInCode, findInHtml } from "./catalog";
+import { applyEdits, findInCode, findInHtml, findInText } from "./catalog";
 import { findIn, textFiles } from "./files";
 import { Matcher, sayAgain } from "./match";
 import { asSource, pair, wordsOf, type Entry } from "./shared";
@@ -71,6 +71,18 @@ describe("rewording", () => {
       const out = applyEdits(src, entries, entries.map((e) => ((n = 0), { id: e.id, was: asSource(e.parts), parts: e.parts.map((p) => (typeof p === "string" ? p : n++)) })));
       expect(findIn(file, out).entries.map((e) => wordsOf(e.parts)), file).toEqual(entries.map((e) => wordsOf(e.parts)));
     }
+  });
+});
+
+describe("plain text", () => {
+  it("finds headings, paragraphs, items and cells, and puts them back in one line", () => {
+    const src = "# A page\n\nSome words\nthat wrap.\n\n- one item\n  goes on\n- two item\n\n```\nnot this\n```\n| Name | What it is |\n|---|---|\n| a \\| b | A thing |\n", { entries: es } = findInText("a.md", src);
+    expect(es.map((e) => wordsOf(e.parts))).toEqual(["A page", "Some words that wrap.", "one item goes on", "two item", "Name", "What it is", "A thing"]);
+    expect(applyEdits(src, es, [{ id: es[1]!.id, was: "Some words that wrap.", parts: ["Other words"] }])).toBe(src.replace("Some words\nthat wrap.", "Other words"));
+  });
+  it("takes roles line by line, and leaves the name of a skill alone", () => {
+    expect(findInText("roles.txt", "# base\nArtisan: gains to hand\nMoat: draws\n").entries.map((e) => wordsOf(e.parts))).toEqual(["base", "Artisan: gains to hand", "Moat: draws"]);
+    expect(findInText("skill.txt", "---\nname: some-skill\ndescription: Makes cards.\n---\n\nText here.\n").entries.map((e) => wordsOf(e.parts))).toEqual(["Makes cards.", "Text here."]);
   });
 });
 
