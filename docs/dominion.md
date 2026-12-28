@@ -98,7 +98,7 @@ What isn't a Kingdom pile has no randomizer (the cards with blue backs that choo
 
 - **+$2** gives coins; a big **$2** alone is a Treasure's value. **+1 VP** takes a token; a big VP shield is worth points at the end.
 - A **dividing line** separates what happens on play from what happens at other times (when you gain it, in games using it, setup).
-  "Now and at the start of your next turn" needs none.
+  "Now and at the start of your next turn" needs none, nor does a reminder in parentheses such as "(This is not in the Supply.)": it isn't an effect.
 - Cards are **gained** (from the Supply, to the discard pile unless it says where), **bought** (never "purchased"), **trashed**, **discarded**,
   **set aside**, **revealed**, **exiled**, and from Travellers **exchanged**, which is no gain. Boons and Hexes are **received**.
 - Other people are "each other player", in the singular "they".

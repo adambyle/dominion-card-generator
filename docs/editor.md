@@ -306,7 +306,7 @@ The *Check* section of the properties pane:
   (`EditorDoc.ignore`). A rule may only exist if it finds nothing on any real card; a test checks all of them.
 - **The card**: missing parts, text that doesn't fit, art too small to be sharp (under 200 dots per inch at the size of a real card), and questions about
   what the text asks for: a type (`TYPE_WORDS` in `check.ts`: Liaison for +1 Favor, Fate for Boons, Omen for a Sun and so on), a `+` on the cost for
-  Overpay, a `*` for "This is not in the Supply" and for texts about the card's own cost or buying it ("You can't buy this if…"); and about the order of types (Action or Treasure first) and of the bonuses at the top (Cards, Actions, Buys, coins). × stops a question for that card. As with wording, a question may not come up on any real card (tested).
+  Overpay, a `*` for "This is not in the Supply" and for texts about the card's own cost or buying it ("You can't buy this if…"); and about the order of types (Action or Treasure first) and of the bonuses at the top (Cards, Actions, Buys, coins); and about a dividing line above what is only a reminder in parentheses, a bonus, or "At the start of your next turn". × stops a question for that card. As with wording, a question may not come up on any real card (tested).
 - *Check all cards* (Set menu, or the pane beside All cards) lists what it finds in the whole set, and titles used twice. The list
   follows changes until another set is checked.
 

@@ -73,6 +73,21 @@ function bonusesInOrder(doc: EditorDoc): boolean {
 /** What the card says about its own cost or about buying it. The real cards with a * that are in the Supply all do (Grand Market, Peddler). */
 const OWN_COST = /\b(?:can(?:['’]t|not) buy this|this costs|this has the same cost|this card['’]s cost)\b/i;
 
+/** Why a dividing line shouldn't be there: what follows it happens on play too, or is only a reminder. Real cards have none like these (tested). */
+function needlessLine(doc: EditorDoc): string | undefined {
+  const parts: string[][] = [[]];
+  for (const e of doc.elements) {
+    if (e.kind === "rule") parts.push([]);
+    else if (!isEmpty(e)) parts.at(-1)!.push(plain(e.nodes).trim());
+  }
+  for (const part of parts.slice(1)) {
+    if (!part.length) continue; // still being written
+    if (part.every((t) => /^\(.*\)$/s.test(t))) return "What is below it is only a reminder, not an effect.";
+    if (/^(?:\+|(?:Now and )?at the start of your next turn\b)/i.test(part[0]!)) return "What is below it comes from playing the card too.";
+  }
+  return undefined;
+}
+
 /** Types and marks on the cost that the text of a card asks for. English only, like the texts it looks for. */
 function questions(doc: EditorDoc): Issue[] {
   const out: Issue[] = [];
@@ -92,6 +107,8 @@ function questions(doc: EditorDoc): Issue[] {
     if (has("vp", true) && !types.includes("Curse")) ask("Victory", "It is worth VP.");
   }
   if (!types.includes("Treasure") && !bonusesInOrder(doc)) out.push({ text: "Should the bonuses be in the usual order? Real cards have Cards, Actions, Buys, then coins.", at: "text", key: "bonuses:order" });
+  const line = needlessLine(doc);
+  if (line) out.push({ text: `Should the dividing line go? ${line}`, at: "text", key: "line:needless" });
   // a plain number of coins, without a mark
   if (doc.cost.some((n) => n.t === "s" && n.s === "coin" && /^\d+$/.test(n.v))) {
     if (OVERPAY.test(text)) out.push({ text: "Should the cost have a +? The text says Overpay.", at: "cost", key: "cost:+" });

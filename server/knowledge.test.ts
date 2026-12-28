@@ -86,6 +86,9 @@ describe("an edit", () => {
     const edited = await claude("edit_cards", { set: "one", cards: [{ id, text: ["Draw until you have 10 cards in hand. Discard 2 cards.", "---", "You can't buy this if you have any Coppers in play."] }] });
     expect(edited.check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the cost have a *?"), key: "cost:*" }] }]);
     expect(await claude("edit_cards", { set: "one", cards: [{ id, cost: "{coin:7*}" }] })).toEqual({ cards: [{ id, cost: "{coin:7*}" }] });
+    const reminder = "*(This is not in the Supply.)*", lined = await claude("edit_cards", { set: "one", cards: [{ id, text: ["+2 Cards", "---", reminder] }] });
+    expect(lined.check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the dividing line go?"), key: "line:needless" }] }]);
+    expect(await claude("edit_cards", { set: "one", cards: [{ id, text: ["+2 Cards", reminder] }] })).not.toHaveProperty("check");
   });
 });
 

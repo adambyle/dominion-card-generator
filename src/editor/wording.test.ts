@@ -95,6 +95,18 @@ describe("card check", () => {
     expect(asked("Action", "+1 Action\nDiscard a card. If you did:\n+1 Card")).toEqual([]);
   });
 
+  it("asks about dividing lines that set nothing apart", () => {
+    const line = ["line:needless"], end = "*(This is not in the Supply.)*";
+    expect(asked("Action", `+2 Cards\n---\n${end}`, "4*")).toEqual(line);
+    expect(asked("Action", `+2 Cards\n---\nWhen you gain this, +1 Buy.\n---\n${end}`, "4*")).toEqual(line);
+    expect(asked("Action - Duration", "+1 Card\n---\nAt the start of your next turn, +1 Card.")).toEqual(line);
+    expect(asked("Action", "Trash a card from your hand.\n---\n+1 Card")).toEqual(line);
+    expect(asked("Action", `+2 Cards\n---\nWhen you gain this, +1 Buy.\n${end}`, "4*")).toEqual([]);
+    expect(asked("Action", `+2 Cards\n${end}`, "4*")).toEqual([]);
+    expect(asked("Action - Victory", "+2 Cards\n---\n{vp:2}")).toEqual([]);
+    expect(asked("Action", "+2 Cards\n---\n")).toEqual([]);
+  });
+
   it("asks only what is turned on", () => {
     readPrefs('["types","missing","wording","nonsense"]');
     expect(checkCard({ ...text("+2 Favors, graveyard"), types: chars("Action") })).toEqual([]);
