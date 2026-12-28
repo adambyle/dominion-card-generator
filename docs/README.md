@@ -14,7 +14,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [editor.md](editor.md) | The editor: workspace, saving, code, what comes next |
 | [card-files.md](card-files.md) | Exported files: editable JSON (every field, the text syntax) and single files |
 | [backlog.md](backlog.md) | What the user wants done next |
-| [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools |
+| [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools, rewording the texts of the app |
 | [asset-pipeline.md](asset-pipeline.md) | Rebuilding the plates and icons from scans |
 | [server.md](server.md) | Accounts and the cloud: syncing, the server, safety, the admin page, how to open it |
 | [sharing.md](sharing.md) | Sharing a set by link or with people: the server, the page for viewers, copying, limits |

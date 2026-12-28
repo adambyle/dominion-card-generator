@@ -2596,6 +2596,22 @@ function recheck(): void {
   refresh();
 }
 
+/** For the text editor (src/dev/text/views.ts), which goes through all views and windows. Not in the published app. */
+const devViews = () => ({
+  openCard, showView, startCheck, quickSearch, chooseReal, saveVersion, versionMenu, renameSet, fileSet, newSet, deleteSet, manageSets, openTrash, chooseSort, moveCardsTo, shareSet, exportAs, printCards, keepSet,
+  releaseSet, setCloudPictures, leaveSet, showSides, newColor, tuneColor, makePartner, linkMenu, backMenu, cardMenu, listMenu, importOld, showStart, showHelp, showExportGuide, showPrintGuide, backFromGoogle,
+  showAccount: showAccountNow, pickSymbol: () => pickSymbol(editor, menuActions()), partMenu: () => openMenu({ x: 420, y: 160 }, "part", cardPartMenu(editor, menuActions())),
+  cloudUser: () => cloud.user,
+  /** Opens a set of another user, and gives its id. */
+  fetchTheirs: async () => {
+    const own = lib.sets.find((s) => cloud.ownerOf(s.id));
+    if (own) await openFirst(own.id);
+    else await fetchSet(cloud.elsewhere.find((s) => s.via)!.via!);
+    return setOf();
+  },
+});
+export type DevViews = ReturnType<typeof devViews>;
+
 async function init(): Promise<void> {
   startCounting("app");
   loadPrefs();
@@ -2809,6 +2825,7 @@ async function init(): Promise<void> {
       },
       render,
     });
+    Object.assign((window as unknown as { __dcg: object }).__dcg, { views: devViews() });
   }
 }
 

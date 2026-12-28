@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Text of the app</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="stylesheet" href="/src/dev/text/style.css" />
+  </head>
+  <body>
+    <header>
+      <button id="back" type="button" title="Previous view (Alt+Page Up)">Previous</button>
+      <button id="next" type="button" title="Next view (Alt+Page Down)">Next</button>
+      <strong id="where"></strong><span id="note" role="status"></span>
+      <div class="switch" role="group" aria-label="What clicking does">
+        <button id="edit" type="button" title="A click on any text opens it for editing">Edit text</button>
+        <button id="use" type="button" title="Clicks go to the app, to open things yourself">Use the app</button>
+      </div>
+      <button id="again" type="button" title="Load this view again">Reload view</button>
+      <button id="commit" type="button">Commit</button>
+    </header>
+    <nav id="views" aria-label="Views"></nav>
+    <main>
+      <div id="stage"><iframe id="frame" title="The app"></iframe><div id="glass"></div><div id="outline" hidden></div></div>
+      <div id="list" hidden></div>
+    </main>
+    <script type="module" src="/src/dev/text/main.ts"></script>
+  </body>
+</html>

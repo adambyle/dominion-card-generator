@@ -3,6 +3,7 @@ import { execSync } from "node:child_process";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
+import { textEditor } from "./src/dev/text/plugin.ts";
 import { FONT_FILES } from "./src/render/fonts.ts";
 
 // The app is served from the repo root: assets/ (committed frame plates) and fonts/ (git-ignored,
@@ -171,16 +172,16 @@ function version(): string {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   define: { __VERSION__: JSON.stringify(version()) },
   // some tests draw or check every card, which takes long on a busy computer; other checkouts have their own tests
   test: { testTimeout: 30_000, exclude: [...configDefaults.exclude, ".claude/**"] },
   base: "./", // runs from any folder of a site
   publicDir: false,
-  plugins: [texts(), devData(), copyRuntimeFiles()],
+  plugins: [texts(), devData(), copyRuntimeFiles(), ...(mode === "text" ? [textEditor()] : [])], // `npm run text`
   build: {
     assetsDir: "code", // the bundle; assets/ holds the card images
     rolldownOptions: { input: ["index.html", "about.html", "privacy.html", "share.html", "connect.html", "drawing.html", "email.html", "admin.html"] },
   },
   server: { port: 5180, proxy: { "/api": { target: "http://127.0.0.1:8788", ws: true }, "^/(mcp$|\\.well-known/oauth-)": "http://127.0.0.1:8788" } }, // the second is `npm run server`; without it there are no accounts,
-});
+}));

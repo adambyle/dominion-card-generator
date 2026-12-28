@@ -8,6 +8,12 @@
       "port": 5180
     },
     {
+      "name": "text",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "text"],
+      "port": 5182
+    },
+    {
       "name": "server",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "server"],
