@@ -74,6 +74,14 @@ describe("rewording", () => {
   });
 });
 
+describe("what is prose", () => {
+  const prose = (src: string) => code(src).filter((e) => e.prose).map((e) => wordsOf(e.parts));
+  it("counts pieces of sentences, and single words that go into the page", () => {
+    expect(prose('f(". Print the mats by themselves."); f("bold, italic"); h("p", {}, "on ", b("greyboard"))')).toEqual([". Print the mats by themselves.", "bold, italic", "on ", "greyboard"]);
+    expect(prose('f("greyboard"); f(".sides"); h("p", { className: "muted" })')).toEqual([]);
+  });
+});
+
 describe("matching the screen", () => {
   const find = (src: string, text: string) => new Matcher(code(src)).find(text);
   it("finds a text by its words, and what its values were", () => {

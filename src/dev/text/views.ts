@@ -42,7 +42,13 @@ const add = (group: string, as: TextView["as"], views: Record<string, TextView["
 };
 const page = (group: string, as: TextView["as"], name: string, page: TextView["page"], go?: TextView["go"]) => list.push({ group, name, as, page, go });
 
-const SET = "Moonlit Court", CARD = "Lantern Keeper";
+const SET = "Moonlit Court", CARD = "Lantern Keeper", FULL = "Festival of Lights", MARKER = "Bane", MAT = "Lanterns";
+/** Opens the example Randomizer, and gives its id. */
+const randomizer = async (s: Stage) => {
+  const { id } = s.app.lib.cardsOf(await s.set(SET)).find((c) => c.doc.randomizer)!;
+  await s.app.views.openCard(id);
+  return id;
+};
 const menu = (id: string) => async (s: Stage) => {
   await s.card(CARD);
   await s.click(`#menu-${id}`);
@@ -92,6 +98,29 @@ add("The card", "out", {
   "Landscape": async (s) => void (await s.card("Midnight Feast")),
   "Landscape: its types": part("types", "Midnight Feast"),
   "Traveller": async (s) => void (await s.card("Stable Hand")),
+  "Full art": async (s) => void (await s.card(FULL)),
+  "Full art: its text": element("para", FULL),
+  "Pile marker": async (s) => void (await s.card(MARKER)),
+  "Mat": async (s) => void (await s.card(MAT)),
+  "Mat: its text": element("para", MAT),
+  "Mat with an outline in a player’s color": async (s) => {
+    await s.card(MAT);
+    s.app.editor.change("Outline", (d) => (d.outline = "#8a5a3c"));
+  },
+  "Randomizer of a split pile": async (s) => void (await randomizer(s)),
+  "Randomizer whose pile has changed": async (s) => {
+    await randomizer(s);
+    s.app.editor.change("Card text", (d) => {
+      const text = d.elements[0]!.nodes, name = "Lamplit Tent"; // its first card
+      const at = text.map((x) => (x.t === "c" ? x.c : " ")).join("").indexOf(name);
+      if (at < 0) throw new Error("The example Randomizer has other words now");
+      text.splice(at, name.length);
+    });
+  },
+  "Randomizer without a pile": async (s) => {
+    await s.card(CARD);
+    s.app.editor.change("Card", (d) => (d.randomizer = true));
+  },
   "Custom type and symbols": async (s) => void (await s.card("Will-o’-the-Wisp")),
   "Double-sided card": async (s) => void (await s.card("Restless")),
   "Card with problems": async (s) => void (await s.card("Rough Draft")),
@@ -183,6 +212,18 @@ add("Menus", "out", {
     const id = await s.card(CARD);
     s.app.views.backMenu(id, await s.wait("#sidebar .set"));
   },
+  "Linked cards of a split pile": async (s) => {
+    await randomizer(s);
+    s.app.views.linkMenu({ x: 500, y: 200 });
+  },
+  "Back of a Randomizer": async (s) => {
+    const id = await randomizer(s);
+    s.app.views.backMenu(id, await s.wait("#sidebar .set"));
+  },
+  "Back of a mat": async (s) => {
+    const id = await s.card(MAT);
+    s.app.views.backMenu(id, await s.wait("#sidebar .set"));
+  },
   "Back of a double-sided card": async (s) => {
     const id = await s.card("Restless");
     s.app.views.backMenu(id, await s.wait("#sidebar .set"));
@@ -195,6 +236,11 @@ add("Views of the set", "out", {
   Style: view("style"),
   Print: view("print"),
   "Print: both sides of a card": async (s) => void (await s.app.views.showSides(await s.card(CARD))),
+  "All cards, with mats and pile markers": async (s) => {
+    await s.card(MAT);
+    s.app.views.showView("cards");
+  },
+  "Print: both sides of a mat": async (s) => void (await s.app.views.showSides(await s.card(MAT))),
   "Check all cards": async (s) => {
     await s.app.views.openCard(s.app.lib.cardsOf(await s.set("Odds and ends"))[0]!.id);
     s.app.views.showView("cards");
@@ -236,6 +282,14 @@ add("Search", "out", {
   "Move to another set": async (s) => s.app.views.moveCardsTo([await s.card(CARD)]),
 });
 
+/** A set that has both, as a whole. */
+const printMixed = async (s: Stage) => {
+  await s.card(MAT);
+  void s.app.views.printCards([]);
+  const what = (await s.wait("dialog select")) as HTMLSelectElement;
+  what.selectedIndex = 1; // after the selected card
+  what.dispatchEvent(new (s.win as Window & typeof globalThis).Event("input", { bubbles: true }));
+};
 add("Windows", "out", {
   "Export a card": async (s) => void s.app.views.exportAs([await s.card(CARD)]),
   "Export a set": async (s) => {
@@ -250,6 +304,11 @@ add("Windows", "out", {
   "Print cards": async (s) => {
     await s.card(CARD);
     void s.app.views.printCards([]);
+  },
+  "Print cards and mats": printMixed,
+  "Print cards and mats, with a printing service": async (s) => {
+    await printMixed(s);
+    await s.click("dialog input[value=service]");
   },
   "Share, not logged in": async (s) => {
     await s.card(CARD);

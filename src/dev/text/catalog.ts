@@ -46,6 +46,8 @@ const PASSES = new Set(["ConditionalExpression", "LogicalExpression", "Parenthes
 const BLOCKS = /^(p|li|h[1-6]|dt|dd|label|td|th|button|a|legend|summary|figcaption|option|div|section|header|footer|form)$/;
 
 interface Place {
+  /** It goes into the page as it is, so it is a text whatever it looks like. */
+  shown: boolean;
   code: boolean;
   compared: boolean;
   what: string;
@@ -55,7 +57,7 @@ interface Place {
 
 /** What a text is, from the code around it. `up`: from the outermost to the closest. */
 function placeOf(node: Node, up: readonly Node[]): Place {
-  let at = node, i = up.length - 1, code = false, compared = false, what = "Text";
+  let at = node, i = up.length - 1, code = false, compared = false, shown = false, what = "Text";
   const passes = (n: Node) => (PASSES.has(n.type) && !(n.type === "ConditionalExpression" && n.test === at)) || (n.type === "BinaryExpression" && n.operator === "+");
   while (i >= 0 && passes(up[i]!)) at = up[i--]!;
   const root = at.start, p = up[i];
@@ -84,6 +86,7 @@ function placeOf(node: Node, up: readonly Node[]): Place {
         code = arg === 0 || !(attr in SHOWN_NAMES);
         what = SHOWN_NAMES[attr] ?? what;
       } else if ((CODE_CALLS[name] ?? 0) > arg) code = true;
+      else if ((name === "h" && arg > 1) || /^(b|p|li)$/.test(name)) shown = true;
       else if (name === "cmd" && arg === 4) code = true; // other words that find a command
       else if (name === "Fail") [code, what] = [arg === 1, "Error"];
       else if (name === "CloudError") [code, what] = [arg === 0, "Error"];
@@ -107,7 +110,7 @@ function placeOf(node: Node, up: readonly Node[]): Place {
       break;
     }
   }
-  return { code, compared, what, block, root };
+  return { code, compared, shown, what, block, root };
 }
 
 // --- texts in code -----------------------------------------------------------------------------------
@@ -115,10 +118,10 @@ function placeOf(node: Node, up: readonly Node[]): Place {
 /** Whether words are written for people, judged by how they look. */
 export function looksLikeProse(words: string): boolean {
   const s = words.trim();
-  if (!/\p{L}{2}/u.test(s) || /^[<#.[]|^https?:|^[\w-]+\/[\w-]+|^\S+\.(png|svg|json|html|ts|txt|jpg)$/.test(s)) return false;
+  if (!/\p{L}{2}/u.test(s) || /^[<#[]|^\.\S|^https?:|^[\w-]+\/[\w-]+|^\S+\.(png|svg|json|html|ts|txt|jpg)$/.test(s)) return false;
   if (/^(SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|WITH|BEGIN|PRAGMA|CASE WHEN|AND blob)\b/.test(s) || /[{};]\s*$|^\w[\w-]*:\s*\S+;/.test(s) || /^(M|m)[\d.\s-]+[a-zA-Z]/.test(s)) return false;
   if (/^[A-Z]\p{Ll}/u.test(s)) return true;
-  return /\p{L}{2,}\s+\p{L}|\p{L}\s+\p{L}{2,}/u.test(s) && !/^[\w-]+(\s+[\w-]*-[\w-]*)+$/.test(s);
+  return /\p{L}{2,},?\s+\p{L}|\p{L},?\s+\p{L}{2,}/u.test(s) && !/^[\w-]+(\s+[\w-]*-[\w-]*)+$/.test(s);
 }
 
 export function findInCode(file: string, src: string): Found {
@@ -143,10 +146,10 @@ export function findInCode(file: string, src: string): Found {
       else parts.push(p);
     }
     const words = parts.filter((p) => typeof p === "string").join(" ");
-    const { code, compared: is, ...place } = placeOf(n, up);
+    const { code, compared: is, shown, ...place } = placeOf(n, up);
     if (is && looksLikeProse(words)) compared.push({ file, line: lineAt(n.start), text: words });
     if (code || !/\p{L}/u.test(words)) return;
-    entries.push({ id: "", file, line: lineAt(n.start), start: n.start, end: n.end, parts, how, ...place, prose: looksLikeProse(words) });
+    entries.push({ id: "", file, line: lineAt(n.start), start: n.start, end: n.end, parts, how, ...place, prose: looksLikeProse(words) || (shown && /\p{L}{2}/u.test(words)) });
   };
 
   const walk = (n: Node, up: readonly Node[]): void => {
