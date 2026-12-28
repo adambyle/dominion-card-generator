@@ -238,8 +238,8 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       value: own.body ?? now.body, own: own.body !== undefined, set: (v) => setText("body", "Text size", v), reset: () => setText("body", "Automatic text size", undefined),
     },
     {
-      id: "lead", type: "number", label: "Bonus lines", title: "Size of lines such as +1 Card. Drag to change", min: 36, max: 130, step: 0.5,
-      value: own.lead ?? now.lead, own: own.lead !== undefined, set: (v) => setText("lead", "Bonus line size", v), reset: () => setText("lead", "Automatic bonus line size", undefined),
+      id: "lead", type: "number", label: "Bolded lines", title: "Size of lines such as \"+1 Card\"", min: 36, max: 130, step: 0.5,
+      value: own.lead ?? now.lead, own: own.lead !== undefined, set: (v) => setText("lead", "Bolded line size", v), reset: () => setText("lead", "Automatic bolded line size", undefined),
     },
     {
       id: "pitch", type: "number", label: "Line spacing", title: "Distance between lines, as a multiple of the size. Drag to change", min: 0.8, max: 2, step: 0.01,

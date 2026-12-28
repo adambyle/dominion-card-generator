@@ -7,10 +7,10 @@ import { CATALOG, type Choice, type Command, type More, type Setting, type Value
 const TWEAKS: Record<string, Value<"format">> = {
   Bold: "bold", Italic: "italic", "Make a list": "list", "Center lines": "list", "Large value": "large-symbols", "Normal text": "large-symbols", "Level symbols": "level-symbols", "Symbols as printed": "level-symbols",
   "Change size": "size", "Move text": "move-line", "Move symbol": "move-symbol", "Move text box": "move-text-box", "Resize text box": "resize-text-box", "Move art": "crop-art", "Zoom art": "crop-art",
-  "Text size": "text-size", "Bonus line size": "text-size", "Line spacing": "text-size", "Change spacing": "spacing",
+  "Text size": "text-size", "Bolded line size": "text-size", "Line spacing": "text-size", "Change spacing": "spacing",
 };
 const RESETS: Record<string, More<"format">> = {
-  "Center art": "art", "Automatic art place": "art", "Automatic art zoom": "art", "Automatic text size": "text", "Automatic bonus line size": "text", "Automatic line spacing": "text",
+  "Center art": "art", "Automatic art place": "art", "Automatic art zoom": "art", "Automatic text size": "text", "Automatic bolded line size": "text", "Automatic line spacing": "text",
   "Automatic text box": "text-box", "Automatic text box size": "text-box", "Reset spacing": "spacing", "Automatic size": "spacing", "Automatic size and spacing": "spacing", "Automatic corner values": "corners",
   "Automatic color": "color", "Automatic second color": "color", "Automatic two-color style": "color", "Automatic text box color": "color", "Automatic lettering": "color", "Automatic symbol place": "symbol",
   "Automatic art on the back": "back", "Automatic text on the back": "back", "Automatic shape": "shape", "Automatic text place": "text-box", "Automatic copies": "other",

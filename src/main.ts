@@ -21,7 +21,7 @@ import { PrintPage, StylePage, type PileRow, type StylePart } from "./app/setpag
 import { inspectSet } from "./app/setpane";
 import { showSets, showTrash, trashName, type SharedWithMe } from "./app/setlist";
 import { showShare, type Allowed, type LinkSharing } from "./app/share";
-import { Panes, type Pane } from "./app/panes";
+import { Panes } from "./app/panes";
 import { splitter } from "./app/splitter";
 import { simpleLook, Tuner } from "./app/tuner";
 import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, pickSymbol, rulesEditMenu, rulesInsertMenu, type MenuActions } from "./app/menus";
@@ -2438,10 +2438,9 @@ const narrow = matchMedia("(max-width: 899px)");
 const panes = new Panes(localStorage.getItem(PREF_PANES), narrow.matches, (s) => localStorage.setItem(PREF_PANES, s), showPanes);
 narrow.addEventListener("change", () => panes.resized(narrow.matches));
 const togglePanes = () => panes.toggleAll();
-const PANE_NAMES: Record<Pane, string> = { left: "cards", right: "properties" };
 function showPanes(): void {
   for (const p of ["left", "right"] as const) {
-    const on = panes.shows(p), b = $(`pane-${p}`), title = `${on ? "Hide" : "Show"} the ${PANE_NAMES[p]} pane`;
+    const on = panes.shows(p), b = $(`pane-${p}`), title = `${on ? "Hide" : "Show"} the ${p} pane`;
     document.body.classList.toggle(`no-${p}`, !on);
     b.title = title;
     b.setAttribute("aria-label", title);
