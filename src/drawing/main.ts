@@ -3,7 +3,7 @@
 
 import { makeFlat, makeIcon } from "../app/icons";
 import { cleanCloudCard, cleanCloudSet } from "../cloud/records";
-import { shapeOf } from "../editor/model";
+import { isWide } from "../editor/model";
 import { checkCard } from "../library/check";
 import { makeArtist } from "../share/draw";
 
@@ -52,7 +52,7 @@ async function start(): Promise<void> {
       issues[id] = checkCard(doc, { info, ...(art ? { art } : {}) }).map((i) => i.text).filter((t) => !before.includes(t));
     });
     if (many) c = smaller(c);
-    c.classList.toggle("wide", shapeOf(doc) === "landscape");
+    c.classList.toggle("wide", isWide(doc));
     document.body.append(c);
   }
   tell({ issues });

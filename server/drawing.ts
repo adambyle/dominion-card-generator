@@ -3,7 +3,7 @@
 // minutes. Cloudflare Pages has no browser: the Worker with the rooms has (rooms/).
 
 import { cardName } from "../src/library/library";
-import { shapeOf } from "../src/editor/model";
+import { lies } from "../src/editor/model";
 import { count } from "./accounts";
 import { DAY, LIMITS, type Env } from "./db";
 import { open } from "./edit";
@@ -100,7 +100,7 @@ export async function seeCards(c: Context, args: Raw): Promise<Pictured> {
   if ((await count(c, `agent sees:${u.id}`, 3_600_000, n)) > SEE.hour || (await count(c, `agent sees day:${u.id}`, DAY, n)) > SEE.day) throw new Fail(429, "slow", `That is over ${SEE.hour} pictures in an hour or ${SEE.day} in a day. Go on later.`);
   if ((await count(c, "agents see", DAY, n)) > SEE.all) throw new Fail(429, "slow", "No more cards can be drawn today. Everything else works.");
 
-  const said = pack({ owner: u.id, set, cards: ids, until: c.now + SEE.pass } satisfies Pass), alone = ids.length === 1 && shapeOf(lib.card(ids[0]!)!.doc) === "portrait";
+  const said = pack({ owner: u.id, set, cards: ids, until: c.now + SEE.pass } satisfies Pass), alone = ids.length === 1 && lies(lib.card(ids[0]!)!.doc) === "portrait";
   const sheet: Sheet = { url: `${c.url.origin}/drawing#${said}.${await sign(c, `drawing:${said}`)}`, width: alone ? 750 : ids.length === 1 ? 1200 : 1500 };
   const { picture, told: { issues } } = await browse(c, sheet);
   if (!isRaw(issues)) throw off();

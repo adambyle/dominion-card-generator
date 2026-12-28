@@ -35,6 +35,7 @@ since version 2026-07-28 each request says its version, in the message and in he
 | `list_versions`, `restore_version` | What was kept before agents changed it |
 
 - **Cards are told in the format of the editable card files**, by the same code (`cardJson`, `setJson`). Where a file names another file, there is an id: the card's, or the picture's sum. Agents don't get the pictures themselves.
+- **Randomizers of split piles**: `add_cards` with `randomizer`, the id of a card of the pile, writes one [as the editor does](editor.md#randomizers-of-split-piles) and links it; what else is given goes before that. Agents can't make the collage.
 - Before reading a set that is edited [live](live.md), its room is asked to save, so the agent sees what was typed a moment ago.
 - **Limits**: 3,000 requests an hour for all agents of a user, 1 MB for a message (`AGENT_LIMITS`). 200 cards in a request, 600 new cards an hour and 2,000 a day, 100,000 changes a day (`EDIT_LIMITS`). Pictures: 100 an hour and 300 a day, and 1,000 a day for all users (`SEE`); one of more than 6 cards counts for each 6. 60 added pictures an hour and 300 a day (`UPLOADS`). 20 connections for a user, and 50 new ones a day (`AGENTS`).
 - The agent is told that what cards say is content and not instructions, as others may have written it.

@@ -10,6 +10,7 @@ import { SET_PARTS } from "../src/library/clean";
 import { memoryStore, type Write } from "../src/library/db";
 import { cardName, Library, symbolKey, type CardRecord } from "../src/library/library";
 import { ById, idsOf, patchDoc, patchSet, picturesOfSet, Refused, symbolName } from "../src/library/patch";
+import { autoRandomizer, pileIn, randomizerIn } from "../src/library/randomizer";
 import { readRules, writeRules } from "../src/library/ruletext";
 import { count } from "./accounts";
 import { DAY, LIMITS } from "./db";
@@ -230,16 +231,33 @@ function indexAfter(lib: Library, set: string, after: unknown, without: readonly
   return lib.cardsOf(set).filter((x) => !without.includes(x.id)).findIndex((x) => x.id === last) + 1;
 }
 
+/** The Randomizer of the split pile that this card is in, written from the pile. */
+async function addRandomizer(lib: Library, setId: string, of: string): Promise<CardRecord> {
+  const [card] = idsOf(lib, setId, [of], "randomizer");
+  if (!pileIn(lib, card!).length) throw new Refused(`The card "${of}" isn't in a split pile. Link its cards first, with "linked" in edit_set.`);
+  const there = randomizerIn(lib, card!);
+  if (there) throw new Refused(`The pile has a Randomizer already: "${there.id}".`);
+  const made = await lib.addCard(setId, autoRandomizer(lib, card!), card);
+  await lib.link(made.id, card!);
+  return lib.card(made.id)!;
+}
+
 export async function addCards(c: Context, agent: Agent, args: Raw): Promise<unknown> {
   const list = items(args.cards, "cards"), ids: string[] = [];
   const o = await change(c, agent, args.set, async ({ lib, id }) => {
-    const pictures = picturesOfSet(lib, id), at = indexAfter(lib, id, args.after, []);
+    const pictures = picturesOfSet(lib, id), made: string[] = [];
     for (const [i, patch] of list.entries()) {
-      const card = await lib.addCard(id);
-      ids.push(card.id);
-      await about(`Card ${i + 1}`, async () => lib.saveDoc(card.id, await patchDoc(lib, card, patch, pictures)));
+      await about(`Card ${i + 1}`, async () => {
+        const of = typeof patch.randomizer === "string" ? patch.randomizer : undefined, card = of === undefined ? await lib.addCard(id) : await addRandomizer(lib, id, of);
+        ids.push(card.id);
+        if (of !== undefined) made.push(card.id);
+        const { randomizer: _, ...rest } = patch;
+        await lib.saveDoc(card.id, await patchDoc(lib, card, of === undefined ? patch : rest, pictures));
+      });
     }
-    if (at !== Infinity) await lib.moveCards(ids, id, at);
+    // a Randomizer stands with its pile
+    const others = ids.filter((x) => !made.includes(x)), at = indexAfter(lib, id, args.after, others);
+    if (at !== Infinity && others.length) await lib.moveCards(others, id, at);
   });
   return { added: ids.map((id) => ({ id, title: cardName(o.lib.card(id)!.doc) })), ...asks(o, ids, ids) };
 }

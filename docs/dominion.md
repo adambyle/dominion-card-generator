@@ -92,7 +92,8 @@ The Potion, the Sun and the Book each belong to one set, and the app says so whe
 | Not in the Supply | Horse 30, Spoils 15, Wish 12, Will-o'-Wisp 12, Imp 13, Ghost 6, Cart 40, Herb Garden and Witch's Tower 6 |
 | Rats | 20 |
 
-What isn't a Kingdom pile has no randomizer (the cards with blue backs that choose a game's Kingdom).
+What isn't a Kingdom pile has no randomizer (the cards with blue backs that choose a game's Kingdom). A split pile has one for all its cards, which says how the pile is set up; it has the types and the cost of the top card, except that Castles
+are only Victory - Castle.
 
 ## How cards are worded
 

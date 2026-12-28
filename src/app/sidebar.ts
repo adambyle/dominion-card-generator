@@ -2,7 +2,8 @@
 
 import type { Steps } from "../editor/editor";
 import type { EditorDoc, SetStyle } from "../editor/model";
-import { cardTypes, colorsOf, shapeOf, shownTypes, tintOf } from "../editor/model";
+import { MARKER_COLOR, MAT_COLOR } from "../render/formats";
+import { cardTypes, colorsOf, markerColor, shapeOf, shownTypes, tintOf } from "../editor/model";
 import { isOwnColor } from "../render/recolor";
 import { isOwnSym } from "../text/markup";
 import { landscapeType } from "../render/landscape";
@@ -142,10 +143,12 @@ export class Sidebar {
       const types = cardTypes(doc);
       const land = shapeOf(doc) === "landscape" ? landscapeType(types) ?? doc.plate ?? "event" : null;
       const tint = land && tintOf(doc, state.style);
+      // a marker has the color of its frame, a mat that of its outline or paper
+      const other = shapeOf(doc) === "pile-marker" ? markerColor(doc, state.style.looks) ?? MARKER_COLOR : shapeOf(doc) === "mat" ? doc.outline ?? MAT_COLOR : null;
       const colors = colorsOf(doc, types, state.style);
       const mate = (n: CardRecord | undefined) => !!c.link && n?.link === c.link;
       const [up, down] = [mate(state.cards[i - 1]), mate(state.cards[i + 1])];
-      return { wide: !!land, link: up ? (down ? "mid" : "last") : down ? "first" : "", id: c.id, name: cardName(doc), cost: cost(doc), colors: land ? [!tint ? land : typeof tint === "string" ? tint : tint.banner] : [colors.banner1, colors.banner2 ?? colors.banner1].map((c) => (isOwnColor(c) ? state.style.looks[c]!.banner : c)), types: shownTypes(doc).join(" - ") };
+      return { wide: !!land || !!other, link: up ? (down ? "mid" : "last") : down ? "first" : "", id: c.id, name: cardName(doc), cost: cost(doc), colors: other ? [other] : land ? [!tint ? land : typeof tint === "string" ? tint : tint.banner] : [colors.banner1, colors.banner2 ?? colors.banner1].map((c) => (isOwnColor(c) ? state.style.looks[c]!.banner : c)), types: shownTypes(doc).join(" - ") };
     });
     if (this.keys.place !== String(state.inCloud)) {
       this.keys.place = String(state.inCloud);

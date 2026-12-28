@@ -2,6 +2,7 @@
 // clipboard: Chrome refuses several ("Support for multiple ClipboardItems is not implemented"), and drops files added in
 // a copy event. So several are copied one after the other, each with its own press.
 
+import type { Cut } from "../render/shapes";
 import { drawScaled } from "../render/scale";
 import { galleries, MOST, readTiling, writeTiling, type Gallery } from "./gallery";
 import type { More } from "../usage/catalog";
@@ -67,8 +68,8 @@ export interface Shared {
   link?: LinkSharing;
   /** The name of the set. */
   name: string;
-  /** For each card, whether it is a landscape. */
-  lands: readonly boolean[];
+  /** What each card is cut to. */
+  cuts: readonly Cut[];
   /** Draws a card at its full size. */
   draw(card: number): Promise<HTMLCanvasElement>;
   encode(c: HTMLCanvasElement): Promise<Blob>;
@@ -93,7 +94,7 @@ export function showShare(set: Shared): void {
   /** Goes up when other pictures are wanted. */
   let round = 0;
   const made = new Map<number, Promise<Blob>>();
-  const n = set.lands.length, both = set.lands.includes(true) && set.lands.includes(false);
+  const n = set.cuts.length, both = new Set(set.cuts).size > 1;
   const count = () => (what === "gallery" ? pages.length : n);
 
   const gallery = async (g: Gallery, mine: number): Promise<Blob> => {
@@ -181,7 +182,7 @@ export function showShare(set: Shared): void {
     copy.disabled = false;
     made.clear();
     at = 0;
-    if (what === "gallery") pages = galleries(set.lands, tiling);
+    if (what === "gallery") pages = galleries(set.cuts, tiling);
     say();
     show();
   };

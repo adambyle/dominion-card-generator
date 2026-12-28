@@ -31,6 +31,14 @@ Run in this order from the repo root. Intermediates go to `research/out/extract/
 | 11 | `arcana.py` | The Study plate, the Study banner, the Book and Arcana's set icon, from the previewed cards. Again after 6, 9 or 10 |
 | 12 | `twirls.py` | `twirls.png`: the ribbons that have the second color where `split.png` can't say, and `split.png`'s own twirls carried on to the ribbons' edges (needs 1 and 6; again after 6, which rewrites `split.png`) |
 
+Three more stand alone, each from its own source, and can run at any time:
+
+| Script | Does |
+|---|---|
+| `full_art.py` | The blank frames of the basic cards, their opacity and masks → `assets/full` (from `research/ref`) |
+| `pile_marker.py` | The frame of pile markers, in grey → `assets/marker` (from the old generator's pictures in this repository's history) |
+| `mat_banners.py` | The two banners of mats → `assets/mat` (from the Favors mat in `research/ref_formats`) |
+
 Steps 3 and 6 to 12 take under two minutes together. Run from the same intermediates they reproduce
 the committed files exactly, so `git diff` shows precisely what a change did.
 
@@ -60,6 +68,9 @@ the committed files exactly, so `git diff` shows precisely what a change did.
 | `backs/shadow.webp` | The frame, its shadow and the empty banner of Shadow backs, clear where the art is; made by `tools/backs/shadow.py` ([sources.md](sources.md#card-backs)) |
 | `backs/portrait.jpg`, `backs/landscape.jpg` | The Dominion backs, made by `tools/backs/build.py` ([sources.md](sources.md#card-backs)) |
 | `landscape/<type>.jpg`, `alpha.png`, `alpha_trait.png`, `alpha_study.png` | Blank landscapes and their opacity; the Trait and the Study have art windows of their own |
+| `full/<treasure, victory, curse>.jpg`, `alpha.png`, `masks.png` | Full-art frames; other colors are made from these with the masks |
+| `marker/frame.webp` | The frame of pile markers, grey; the app colors it |
+| `mat/title.webp`, `text.webp` | The banners of mats, stretched between their ends |
 | `icons/<set>.png`, `icons.json` | Set icons, with center and height per card shape |
 | `symbols/*.png` | Coin, VP, Potion, Book (from the wiki); debt and Sun (extracted from scans, as the wiki's don't match print) |
 

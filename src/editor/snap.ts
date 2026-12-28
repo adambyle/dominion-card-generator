@@ -10,7 +10,7 @@ const FIELDS = ["title", "types", "cost", "cornerLeft", "cornerRight", "creditLe
 
 /** What a part shows (rather than the region that reacts to clicks). */
 export function inkOfPart(info: RenderInfo, id: PartId): Rect | null {
-  if (id === "text") return info.text.box;
+  if (id === "text") return info.text?.box ?? null;
   if (id === "icon") return info.icon?.rect ?? null;
   const f = info[id];
   if (!f) return null;

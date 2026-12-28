@@ -2,20 +2,31 @@
 
 import type { Editor } from "../editor/editor";
 import type { PartId } from "../editor/snap";
-import { autoCorners, bigParts, CARD_COLORS, cardTypes, colorsOf, colorTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isLevel, isTimes, isValueField, mirrorCorner, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, setShadowBack, shadowPlace, shadowText, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SetStyle, type SymNode, type TextElement, type ValueFieldId } from "../editor/model";
+import { autoCorners, bigParts, CARD_COLORS, cardTypes, colorsOf, colorTypes, cornerNodes, cornersMatch, fillCorners, hasArrow, inferredCorner, isCorner, isLevel, isTimes, isValueField, mirrorCorner, scrollOf, SET_ICONS, setArrow, setArtPlace, setPieceMove, setScrollKind, setShape, setTextBox, setTimes, settleCorners, setTweak, setShadowBack, shadowPlace, shadowText, shapeOf, tweakOf, type Shape, type BoxStyleChoice, type CornerId, type EditorDoc, type SetStyle, type SymNode, type TextElement, type ValueFieldId, hasText, isPlain, lies, PLAYER_COLORS, SHAPES, type TextPlace } from "../editor/model";
 import { textOf } from "../editor/edit";
 import { resolveColors, type ColorKey, type ColorName } from "../render/colors";
 import { isOwnColor, ownColorKey, type Ink, type OwnColor } from "../render/recolor";
 import { isOwnSym } from "../text/markup";
 import type { Rect } from "../render/info";
 import type { ScrollKind } from "../render/card";
-import { LANDSCAPE_TYPES, LANDSCAPE_W, landscapeType, type LandscapeType } from "../render/landscape";
+import { autoTextPlace } from "../render/formats";
+import { SHAPE_NAMES } from "../render/shapes";
+import { LANDSCAPE_TYPES, landscapeType, type LandscapeType } from "../render/landscape";
 import { wordingHints } from "../editor/wording";
 import { checkCard, type Issue } from "../library/check";
 import { MAX_COPIES } from "../library/clean";
 import { choice, type Control, type Section } from "./controls";
 import type { StylePart } from "./setpage";
 import { COLOR_NAMES } from "./tuner";
+
+/** Without `write` it isn't linked with a pile. */
+export interface RandomizerActions {
+  /** Cards of the pile that its text doesn't name, though it names others. */
+  unnamed: string[];
+  write?(): void;
+  collage?(): void;
+  top?(): void;
+}
 
 export interface PaneActions {
   pickArt(): void;
@@ -49,6 +60,8 @@ export interface PaneActions {
   linked: { id: string; name: string }[];
   openCard(id: string): void;
   linkMenu(at: HTMLElement): void;
+  /** Only for the Randomizer of a split pile. */
+  randomizer?: RandomizerActions;
   /** The size of the art on the card. */
   art?: { width: number; height: number };
   /** The card's art isn't in this browser. */
@@ -153,25 +166,26 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   const symbols = !editor.artActive && editor.part && isValueField(editor.part) ? symbolSection(editor, editor.part) : null;
   if (symbols) out.push(symbols);
 
-  const portrait = shapeOf(doc) === "portrait";
+  const shape = shapeOf(doc), portrait = shape === "portrait", tall = lies(doc) === "portrait", bare = isPlain(doc);
   const types = cardTypes(doc);
   const card: Control[] = [{
-    id: "shape", type: "select", label: "Shape", title: "Automatic: by the types, so an Event is landscape", value: doc.shape ?? "auto", own: !!doc.shape,
-    options: [["auto", landscapeType(types) ? "Auto (landscape)" : "Auto (portrait)"], ["portrait", "Portrait"], ["landscape", "Landscape"]],
+    id: "shape", type: "select", label: "Shape", title: "Automatic: by the types, so an Event is landscape. Full art is for cards like Gold, Province and Curse", value: doc.shape ?? "auto", own: !!doc.shape,
+    options: [["auto", landscapeType(types) ? "Auto (landscape)" : "Auto (portrait)"], ...SHAPES.map((s): [string, string] => [s, SHAPE_NAMES[s]])],
     set: (v) => editor.change("Shape", (d) => {
       if (v === "auto") delete d.shape;
       else setShape(d, v as Shape);
     }),
     reset: () => editor.change("Automatic shape", (d) => delete d.shape),
   }];
-  if (!portrait && !landscapeType(types)) {
+  if (shape === "landscape" && !landscapeType(types)) {
     card.push({
       id: "plate", type: "select", label: "Frame", title: "Which landscape frame to use, as these types have none", value: doc.plate ?? "event",
       options: LANDSCAPE_TYPES.map((t) => [t, cap(t)]), set: (v) => editor.change("Frame", (d) => (d.plate = v as LandscapeType)),
     });
   }
-  if (portrait && (types.includes("Treasure") || cornerNodes(doc, "cornerLeft").length || cornerNodes(doc, "cornerRight").length)) card.push(cornerSource(editor));
-  card.push(...choice({
+  if (tall && (types.includes("Treasure") || cornerNodes(doc, "cornerLeft").length || cornerNodes(doc, "cornerRight").length)) card.push(cornerSource(editor));
+  if (shape === "mat") card.push(...outlineControls(editor));
+  if (!bare) card.push(...choice({
     id: "icon", label: "Set icon", customLabel: "Custom icon", value: doc.icon, builtIn: [["", "None"], ...SET_ICONS], custom: act.icons, none: "", addLabel: "Add an icon…", all: { label: "Icon of the whole set…", on: () => act.openStyle("icon") },
     set: (v) => editor.change("Set icon", (d) => (d.icon = v)),
     add: () => {
@@ -179,7 +193,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       editor.draw(); // the menu shows the card's icon again
     },
   }));
-  if (portrait) {
+  if (portrait && !doc.randomizer) {
     card.push({
       id: "scroll", type: "select", label: "Banner", title: "At the bottom of the text: the yellow banner that names a card's Heirloom, or the purple one that names a Learning card's Study", value: scrollOf(doc) ?? "off", options: [["off", "None"], ["heirloom", "Heirloom (yellow)"], ["study", "Study (purple)"]],
       set: (v) => setScroll(editor, v === "off" ? null : (v as ScrollKind)),
@@ -188,9 +202,10 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       set: (v) => showArrow(editor, v === "on"),
     });
   }
+  if (act.randomizer) out.push(randomizerSection(act.randomizer));
   out.push({ title: "Card", controls: card });
   const pile: Control[] = [
-    { id: "back.picture", type: "picture", src: act.backSrc, alt: "Its other side", title: "Show both sides", card: shapeOf(doc), on: () => act.showSides() },
+    { id: "back.picture", type: "picture", src: act.backSrc, alt: "Its other side", title: "Show both sides", card: shape === "mat" ? "mat" : lies(doc), on: () => act.showSides() },
     { id: "back", type: "buttons", buttons: [{ label: act.back, title: "Choose what is on the back", menu: true, on: act.backMenu }] },
   ];
   if (act.shadowBack) pile.push(...shadowControls(editor));
@@ -199,7 +214,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
     id: "copies", type: "number", label: "Copies", title: "How many of this card a game has. Automatic: by its types, and by the set. Drag to change", min: 0, max: MAX_COPIES, step: 1, value: doc.copies ?? act.usualCopies, own: doc.copies !== undefined,
     set: (v) => editor.change("Copies", (d) => (d.copies = v), "copies"), reset: () => editor.change("Automatic copies", (d) => delete d.copies),
   });
-  out.push(colorSection(editor, types, act, portrait));
+  out.push(colorSection(editor, types, act, tall));
   out.push({
     title: "Linked cards", controls: [
       ...(act.linked.length ? [{ id: "links", type: "hints" as const, items: act.linked.map(({ id, name }) => ({ text: name, button: "Open", title: `Edit ${name}`, on: () => act.openCard(id) })) }] : []),
@@ -231,15 +246,30 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       value: own.pitch ?? now.pitch, own: own.pitch !== undefined, set: (v) => setText("pitch", "Line spacing", v), reset: () => setText("pitch", "Automatic line spacing", undefined),
     },
   ];
-  if (info?.text.layout && !info.text.layout.fits) {
+  if (shape === "full-art") {
+    text.unshift(...fullArtControls(editor, types));
+  }
+  if (info?.text?.layout && !info.text.layout.fits) {
     text.push({ id: "fit", type: "note", warn: true, text: own.body ? "The text doesn't fit at this size." : "The text doesn't fit, even at the smallest size." });
   }
   if (editor.part !== "text") {
     text.push({ id: "box-edit", type: "buttons", buttons: [{ does: "adjust-text-box", label: "Adjust text box", title: "Move or resize the area of the text on the card", on: () => editor.selectPart("text") }] });
   }
-  out.push({ title: "Card text", controls: text });
+  if (hasText(doc)) out.push({ title: shape === "mat" ? "Mat text" : "Card text", controls: text });
   out.push(checkSection(editor, act));
   return out;
+}
+
+/** Takes what it says and shows from the pile. */
+function randomizerSection({ unnamed, write, collage, top }: RandomizerActions): Section {
+  return { title: "Randomizer", controls: [
+    ...(unnamed.length ? [{ id: "randomizer-old", type: "note" as const, warn: true, text: `The text doesn’t name ${unnamed.join(", ")}.` }] : []),
+    ...(write && collage ? [{ id: "randomizer", type: "buttons" as const, buttons: [
+      { does: "write-randomizer" as const, label: "Write from pile", title: "Take the name, types, cost and text from the cards of the pile as they are now", on: write },
+      { does: "make-collage" as const, label: "Collage", title: "Make the art of all cards of the pile into one picture", on: collage },
+      ...(top ? [{ does: "top-art" as const, label: "Top card’s art", title: "Use the art of the pile’s first card", on: top }] : []),
+    ] }] : [{ id: "randomizer-alone", type: "note" as const, text: "Link it with the cards of a split pile: it is printed for them." }]),
+  ] };
 }
 
 /** Wording to bring in line with real cards, and what else to look at. */
@@ -317,7 +347,7 @@ function partSection(editor: Editor, id: PartId, act: PaneActions): Section | nu
   const { doc, info } = editor;
   if (!info) return null;
   const title = PART_NAMES[id];
-  if (id === "text") return { title, controls: boxControls(editor, info.text.box, info.text.autoBox) };
+  if (id === "text") return { title, controls: info.text ? boxControls(editor, info.text.box, info.text.autoBox) : [] };
   const part = info[id]?.part;
   if (!part) return null;
   const t = tweakOf(doc, id);
@@ -487,7 +517,7 @@ function nightControl(editor: Editor, types: string[], act: PaneActions): Contro
 /** Black or white lettering on this card. */
 function inkControls(editor: Editor): Control[] {
   const { doc, info } = editor;
-  return ([["titleInk", "Title lettering", "The title and the types", info?.title.light], ["textInk", "Text lettering", info?.width === LANDSCAPE_W ? "The rules text, the credits and the set icon" : "The rules text", info?.text.light]] as const).map(([key, label, title, light]) => {
+  return ([["titleInk", "Title lettering", "The title and the types", info?.title.light], ["textInk", "Text lettering", shapeOf(doc) === "landscape" ? "The rules text, the credits and the set icon" : "The rules text", info?.text?.light]] as const).filter(([key]) => key === "titleInk" ? shapeOf(doc) !== "mat" || info?.title.stops.length !== 1 : hasText(doc) && shapeOf(doc) !== "full-art").map(([key, label, title, light]) => {
     const put = (v: string) => editor.change(v === "auto" ? "Automatic lettering" : label, (d) => {
       if (v === "auto") delete d[key];
       else d[key] = v as Ink;
@@ -497,6 +527,45 @@ function inkControls(editor: Editor): Control[] {
       options: [["auto", doc[key] ? "Auto" : `Auto (${light ? "white" : "black"})`], ["black", "Black"], ["white", "White"]], set: put, reset: () => put("auto"),
     };
   });
+}
+
+/** Lettering on the art itself: its color, a shadow that sets it off, and where it stands. */
+function fullArtControls(editor: Editor, types: string[]): Control[] {
+  const { doc } = editor, white = doc.textInk === "white";
+  return [{
+    id: "textInk", type: "segments", label: "Color", title: "Of the text; symbols and their numbers stay as they are", value: white ? "white" : "black", options: [["black", "Black"], ["white", "White"]],
+    set: (v) => editor.change("Text lettering", (d) => {
+      if (v === "white") d.textInk = "white";
+      else delete d.textInk;
+    }),
+  }, {
+    id: "textShadow", type: "segments", label: "Shadow", title: `Sets the text off from the art, in ${white ? "black" : "white"}`, value: doc.textShadow ? "on" : "off", options: [["off", "Off"], ["on", "On"]],
+    set: (v) => editor.change("Text shadow", (d) => {
+      if (v === "on") d.textShadow = true;
+      else delete d.textShadow;
+    }),
+  }, {
+    id: "textAt", type: "select", label: "Place", title: "Where the text stands. It can also be moved on the card, like any text box", value: doc.textAt ?? "auto", own: doc.textAt !== undefined,
+    options: [["auto", `Auto (${autoTextPlace(types)})`], ["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]],
+    set: (v) => editor.change("Text place", (d) => {
+      if (v === "auto") delete d.textAt;
+      else d.textAt = v as TextPlace;
+    }),
+    reset: () => editor.change("Automatic text place", (d) => delete d.textAt),
+  }];
+}
+
+/** The outline that tells whose mat it is. */
+function outlineControls(editor: Editor): Control[] {
+  const { doc } = editor, known = PLAYER_COLORS.some(([, c]) => c === doc.outline);
+  const put = (v: string) => editor.change("Outline", (d) => {
+    if (v) d.outline = v;
+    else delete d.outline;
+  }, "outline");
+  return [{
+    id: "outline", type: "select", label: "Outline", title: "In the color of a player, as on the Tavern mats. The Favors mats have none", value: !doc.outline ? "" : known ? doc.outline : "custom",
+    options: [["", "None"], ...PLAYER_COLORS.map(([name, c]): [string, string] => [c, name]), ["custom", "Custom"]], set: (v) => put(v === "custom" ? "#8a5a3c" : v),
+  }, ...(doc.outline && !known ? [{ id: "outline.color", type: "color" as const, label: "Outline color", value: doc.outline, set: (v: string) => put(v.toLowerCase()) }] : [])];
 }
 
 /** The color, with the rest folded away: a second color, the text box and the lettering. */
@@ -519,6 +588,14 @@ function colorSection(editor: Editor, types: string[], act: PaneActions, portrai
       ...(mine ? [{ id: `${id}.tune`, type: "buttons" as const, buttons: [{ does: "adjust-color" as const, label: `Adjust ${mine[1]}…`, title: "Change this color, on every card of the set that has it", on: () => act.tuneColor(chosen) }] }] : []),
     ];
   };
+  if (shapeOf(doc) === "mat") return { title: "Color", controls: inkControls(editor) };
+  if (shapeOf(doc) === "pile-marker") {
+    return {
+      title: "Color",
+      controls: slot("color1", "Color", "Of the metal and its plates", "way", [["auto", "Auto (blue)"]], known(doc.color1) !== "auto", (d, v) => (d.color1 = v as EditorDoc["color1"])),
+      more: { label: "More color options", controls: inkControls(editor) },
+    };
+  }
   if (!portrait) {
     const type = landscapeType(types) ?? doc.plate ?? "event";
     const given = colorTypes(doc).map((t) => act.style.types?.[t.toLowerCase()]).find((k) => k !== undefined);
@@ -541,12 +618,12 @@ function colorSection(editor: Editor, types: string[], act: PaneActions, portrai
           // with a color chosen for the whole card, automatic means no second one
           (d, v) => (d.color2 = v === "auto" && alone ? "none" : (v as EditorDoc["color2"]))),
         // on one color, or Night's black box, it would do nothing
-        ...(now.box2 && !now.night ? [{
+        ...(now.box2 && !now.night && shapeOf(doc) === "portrait" ? [{
           id: "box", type: "select" as const, label: "Two colors", title: "How two colors share the text box", value: doc.boxStyle, own: doc.boxStyle !== "auto",
           options: [["auto", "Auto"], ["half", "Half and half"], ["edges", "Edges"]],
           set: (v: string) => editor.change("Two-color style", (d) => (d.boxStyle = v as BoxStyleChoice)), reset: () => editor.change("Automatic two-color style", (d) => (d.boxStyle = "auto")),
         } satisfies Control] : []),
-        nightControl(editor, types, act),
+        ...(shapeOf(doc) === "portrait" ? [nightControl(editor, types, act)] : []),
         ...inkControls(editor),
       ],
     },

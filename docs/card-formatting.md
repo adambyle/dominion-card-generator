@@ -16,6 +16,9 @@ The numbers in use are the constants in the code, which are medians over hundred
 | Text, credits, Heirloom and Study banner | Times New Roman, regular / bold / italic |
 | Numbers in coins and debt | Minion Std Black. Two digits are 5.5 % smaller and nearly touch: "10" is 115 px wide in a 141 px coin |
 
+Player mats have faces of their own, which the app doesn't have and replaces with those of cards: the text looks like Barbedor (Linotype; Bold on the English Favors and Coffers mats, about Medium on the German Exile mat),
+compared by eye with samples; the title is another one, with flat serifs, not identified.
+
 Printed text uses curly quotes and apostrophes; only Devil's Workshop has a straight one in its title.
 
 ## Portrait
@@ -100,6 +103,35 @@ alone. `*` and `+` are small marks at the number's upper right. Details are at t
   right one, 97 px, with a narrower text box (x 155–1873).
 - **Studies** are white on purple: title, ribbon, text, credits and set icon.
 - States carry no set icon.
+
+## Full art
+
+As on the basic cards of 2016. Constants are in [formats.ts](../src/render/formats.ts).
+
+| Part | Where and how |
+|---|---|
+| Art | x 40–1220, y 225–1765, behind the frame's uneven edges |
+| Title | 114 px, centered on x 631, baseline 206, up to 1010 px wide; 780 between Treasure values |
+| Type | 79 px, baseline 1836; centered on x 630, Treasure on 667 |
+| Cost, corner values | 141 px coins, centered on (137, 1814), (137, 173) and (1114, 173) |
+| Large value | Coin 482 px, its number 83 % of the usual; VP shield 360 px, number 480 px. At the top, a Curse's at the bottom |
+| Text | up to 1010 px wide, y 340–1637 |
+
+## Pile markers
+
+As the Bane marker: 2016 × 1260 px. Art x 380–1625, y 208–1069. The title stands on both sides, 136 px, up to 500 px long, read upward at x 156 and downward at x 1862, both centered on y 631. The frame's blue is `#758aa7`.
+
+## Player mats
+
+Real ones are about 125 × 81 mm, with rounded corners; drawn 2952 × 1912 px.
+
+| Part | Where and how |
+|---|---|
+| Title | 226 px, centered on x 1476, baseline 317; its banner 1478 px wide |
+| Text | 108 px, 420–2546 px across, ending at y 1800. Longer text makes the banner higher, upward to y 560 |
+| Outline | 88 px (3.7 mm) on all sides. The six colors of the real ones, with purple and white added, are `PLAYER_COLORS` in `model.ts` |
+
+Some mats have an outline (Coffers, Exile, Tavern), some none (Favors); the Tavern mat has neither title nor text.
 
 ## Sets that differ
 

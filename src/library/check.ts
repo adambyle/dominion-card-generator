@@ -2,7 +2,7 @@
 
 import { pref } from "../editor/prefs";
 import { OVERPAY } from "../editor/shortcuts";
-import { cardTypes, cornerNodes, isEmpty, plain, shapeOf, type EditorDoc, type FieldId } from "../editor/model";
+import { cardTypes, cornerNodes, isEmpty, isPlain, lies, plain, shapeOf, type EditorDoc, type FieldId } from "../editor/model";
 import type { RenderInfo } from "../render/info";
 import { NO_COST } from "./realcards";
 import { DPMM, notInSupply } from "./sheet";
@@ -28,6 +28,12 @@ export function missing(doc: EditorDoc): { name: string; at: Issue["at"] }[] {
   const types = cardTypes(doc);
   const out: { name: string; at: Issue["at"] }[] = [];
   const need = (ok: boolean, name: string, at: Issue["at"]) => void (ok || out.push({ name, at }));
+  // a mat can do without title and text (Tavern)
+  if (isPlain(doc)) {
+    need(shapeOf(doc) === "mat" || !!plain(doc.title).trim(), "title", "title");
+    need(!!doc.art, "art", "art");
+    return out;
+  }
   need(!!plain(doc.title).trim(), "title", "title");
   need(types.length > 0, "types", "types");
   need(doc.cost.length > 0 || !hasCost(doc, types), "cost", "cost");
@@ -154,10 +160,10 @@ export function checkCard(doc: EditorDoc, drawn?: { info: RenderInfo; art?: { wi
   const gone = missing(doc);
   if (gone.length && pref("missing")) out.push({ text: `Missing: ${gone.map((g) => g.name).join(", ")}`, at: gone[0]!.at });
 
-  if (shapeOf(doc) === "portrait" && pref("types")) out.push(...questions(doc));
+  if (lies(doc) === "portrait" && !doc.randomizer && pref("types")) out.push(...questions(doc));
   if (!drawn) return out;
   const { info, art } = drawn;
-  if (info.text.layout && !info.text.layout.fits) out.push({ text: "The text doesn't fit its box", at: "text" });
+  if (info.text?.layout && !info.text.layout.fits) out.push({ text: "The text doesn't fit its box", at: "text" });
   if (art && info.picture) {
     const { rect } = info.picture;
     const dpi = (DPI * art.width) / (rect.x1 - rect.x0);

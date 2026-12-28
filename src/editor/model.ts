@@ -7,12 +7,14 @@
 // rendered glyphs back to caret positions.
 
 import type { CardDoc, ScrollKind } from "../render/card";
+import { TEXT_PLACES, type FormatDoc, type TextPlace } from "../render/formats";
+import { isShape, SHAPES, sideOf, type Cut, type Shape, type Side } from "../render/shapes";
 import { resolveColors, type CardColors, type ColorKey, type ColorName, type TypeColors } from "../render/colors";
 import { isOwnColor, type ColorLook, type Ink, type Looks } from "../render/recolor";
 import type { ValuePiece } from "../render/cost";
 import type { SymbolSizes } from "../text/paint";
 import type { Rect } from "../render/info";
-import { CARD_LOOKS, LANDSCAPE_LAYOUT, LANDSCAPE_TYPES, landscapeType, type LandscapeDoc, type LandscapeType } from "../render/landscape";
+import { CARD_LOOKS, LANDSCAPE_LAYOUT, LANDSCAPE_LOOKS, LANDSCAPE_TYPES, landscapeType, type LandscapeDoc, type LandscapeType } from "../render/landscape";
 import { englishType, FOREIGN_BOLD } from "./languages";
 import type { ArtPlacement, FieldPart, PartLayout, Tweak } from "../render/tweak";
 import { isOwnSym, isVanilla, numbered, parseMarkup, type BigPart, type Block, type OwnSym, type Run, type Sym } from "../text/markup";
@@ -49,7 +51,7 @@ export interface TextElement {
   align?: "left";
 }
 
-export type Shape = "portrait" | "landscape";
+export { isShape, SHAPES, TEXT_PLACES, type Shape, type Side, type TextPlace };
 export type BoxStyleChoice = "auto" | "half" | "edges";
 /** A color forced by hand; an own color the set no longer has counts as "auto". */
 export type ColorChoice = "auto" | ColorKey | LandscapeType;
@@ -90,7 +92,7 @@ export interface EditorDoc {
   back?: string;
   /** The back of a Shadow card: how the card's art sits there, and the text on the banner. Absent = automatic. */
   shadowBack?: ArtPlacement & { text?: string };
-  /** Portrait or landscape by hand; absent = by the types. */
+  /** By hand; absent = portrait or landscape by the types. What a shape doesn't show (a marker's text) stays in the document. */
   shape?: Shape;
   /** The frame of a landscape card whose types have none. */
   plate?: LandscapeType;
@@ -120,6 +122,13 @@ export interface EditorDoc {
   /** Lettering of the title and types, and of the rules text; absent = by the colors. */
   titleInk?: Ink;
   textInk?: Ink;
+  /** Full art: a shadow behind the rules text, and where the text stands; absent = none, and by the types. */
+  textShadow?: boolean;
+  textAt?: TextPlace;
+  /** It is the Randomizer of the split pile that it is linked with (library/randomizer.ts), and has that back. */
+  randomizer?: true;
+  /** Mats: the outline in a player's color, "#rrggbb"; absent = none. */
+  outline?: string;
 }
 
 export type FieldId = "title" | "types" | "cost" | "cornerLeft" | "cornerRight" | "creditLeft" | "creditRight" | "heirloom";
@@ -224,6 +233,15 @@ export function setArrow(doc: EditorDoc, on: boolean): void {
 
 const autoShape = (doc: EditorDoc): Shape => (landscapeType(cardTypes(doc)) ? "landscape" : "portrait");
 export const shapeOf = (doc: EditorDoc): Shape => doc.shape ?? autoShape(doc);
+/** Which way it lies. */
+export const lies = (doc: EditorDoc): Side => sideOf(shapeOf(doc));
+/** What a card is cut to: everything that is printed or shown at one size goes together. */
+export const cutOf = (doc: EditorDoc): Cut => (shapeOf(doc) === "mat" ? "mat" : lies(doc));
+export const isWide = (doc: EditorDoc): boolean => lies(doc) === "landscape";
+/** Pile markers and mats have no types, cost, icon or credits, and are no cards of a pile. */
+export const isPlain = (doc: EditorDoc): boolean => shapeOf(doc) === "pile-marker" || shapeOf(doc) === "mat";
+/** Pile markers have a title and art only. */
+export const hasText = (doc: EditorDoc): boolean => shapeOf(doc) !== "pile-marker";
 /** The types as the card names them ("action" → "Action"). */
 export const shownTypes = (doc: EditorDoc): string[] => typesOf(doc).map((t) => t[0]!.toUpperCase() + t.slice(1));
 /** Types as the renderers know them, in English whatever the card's language ("Aktion" → "Action"). */
@@ -242,6 +260,11 @@ export function setShadowBack(doc: EditorDoc, change: NonNullable<EditorDoc["sha
   if (Object.keys(next).length) doc.shadowBack = next;
   else delete doc.shadowBack;
 }
+
+/** The outlines that players' mats have (the first six of the real ones). */
+export const PLAYER_COLORS: [name: string, color: string][] = [
+  ["Red", "#e0492f"], ["Orange", "#fa7d0c"], ["Yellow", "#f2cf1f"], ["Green", "#1dab47"], ["Blue", "#35b2d6"], ["Black", "#17161a"], ["Purple", "#7b4a9e"], ["White", "#f2efe8"],
+];
 
 export function setShape(doc: EditorDoc, shape: Shape): void {
   if (shape === autoShape(doc)) delete doc.shape;
@@ -585,10 +608,13 @@ export const colorTypes = (doc: EditorDoc): string[] => [...new Set([...cardType
 
 /** The colors a card shows, whoever chose them. */
 export function colorsShown(doc: EditorDoc, style: SetStyle): string[] {
-  if (shapeOf(doc) === "portrait") {
+  const shape = shapeOf(doc);
+  if (shape === "portrait" || shape === "full-art") {
     const c = colorsOf(doc, cardTypes(doc), style);
-    return [...new Set([c.banner1, c.banner2, c.box1, c.box2])].filter((k) => k !== null);
+    return [...new Set(shape === "portrait" ? [c.banner1, c.banner2, c.box1, c.box2] : [c.banner1, c.banner2])].filter((k) => k !== null);
   }
+  if (shape === "mat") return [];
+  if (shape === "pile-marker") return isOwnColor(doc.color1) && style.looks[doc.color1] ? [doc.color1] : [];
   const look = tintOf(doc, style);
   const own = Object.keys(style.looks).find((k) => style.looks[k] === look);
   return own ? [own] : [];
@@ -596,6 +622,13 @@ export function colorsShown(doc: EditorDoc, style: SetStyle): string[] {
 
 /** The keys of the user's own colors on a card. */
 export const ownColorsOf = (doc: EditorDoc): string[] => [...new Set([doc.color1, doc.color2])].filter(isOwnColor);
+
+/** The color of a pile marker's frame, if one was chosen: its types, which it doesn't show, have no say. */
+export function markerColor(doc: EditorDoc, looks: Looks): string | undefined {
+  const c = doc.color1;
+  if (c === "auto") return undefined;
+  return (isOwnColor(c) ? looks[c] : isLandscapeColor(c) ? LANDSCAPE_LOOKS[c] : CARD_LOOKS[c])?.banner;
+}
 
 /** What colors a landscape card: a type, or a look; undefined = as its frame is. */
 export function tintOf(doc: EditorDoc, { looks, types }: SetStyle = PLAIN): LandscapeType | ColorLook | undefined {
@@ -634,7 +667,7 @@ export function colorOverrides(doc: EditorDoc, types: string[], { looks, types: 
 /** Several symbols of a value stand level, unless the user wants them as printed or a real printing is copied. */
 export const isLevel = (doc: Pick<EditorDoc, "level" | "printing">): boolean => doc.level ?? !doc.printing;
 
-export function toCardDoc(doc: EditorDoc, style: SetStyle = PLAIN): CardDoc & LandscapeDoc {
+export function toCardDoc(doc: EditorDoc, style: SetStyle = PLAIN): CardDoc & LandscapeDoc & FormatDoc {
   const types = cardTypes(doc);
   return {
     title: plain(doc.title),
@@ -671,6 +704,11 @@ export function toCardDoc(doc: EditorDoc, style: SetStyle = PLAIN): CardDoc & La
     symbolSizes: style.symbols,
     titleInk: doc.titleInk,
     textInk: doc.textInk,
+    shape: shapeOf(doc),
+    textShadow: doc.textShadow,
+    textAt: doc.textAt,
+    marker: markerColor(doc, style.looks),
+    outline: doc.outline,
     boxStyle: doc.boxStyle === "half" ? "fill" : doc.boxStyle === "edges" ? "edge" : undefined,
   };
 }

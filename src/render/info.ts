@@ -44,6 +44,8 @@ export interface LineField {
   part: PartInfo;
   /** Drawn in white (Night banners, the portrait credit margin). */
   light?: boolean;
+  /** Empty, and on the art itself: a mat without a title. */
+  bare?: boolean;
 }
 
 /** A value row: cost, Treasure corner values. */
@@ -64,22 +66,25 @@ export interface TextAreaInfo {
   style: TextBoxStyle;
   /** Drawn in white. */
   light: boolean;
+  /** On the art itself, for hints about what is empty. */
+  bare?: boolean;
 }
 
 export interface RenderInfo {
   width: number;
   height: number;
   title: LineField;
-  types: LineField;
-  creditLeft: LineField;
-  creditRight: LineField;
-  cost: ValueField;
+  /** What a pile marker or a mat doesn't have is absent. */
+  types?: LineField;
+  creditLeft?: LineField;
+  creditRight?: LineField;
+  cost?: ValueField;
   cornerLeft?: ValueField;
   cornerRight?: ValueField;
   /** The Heirloom scroll's text (portrait). */
   heirloom?: LineField;
   icon?: { rect: Rect; part: PartInfo };
-  text: TextAreaInfo;
+  text?: TextAreaInfo;
   art: Rect;
   /** The window the art shows through, and where the whole picture lies behind it. */
   picture?: { window: Rect; rect: Rect };

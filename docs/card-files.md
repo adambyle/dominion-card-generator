@@ -58,10 +58,13 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `travellerArrow` | The arrow, by hand |
 | `icon` | A built-in icon's key (`SET_ICONS`), or `{ file, name }` |
 | `art` | `file`; `zoom`, and `x`, `y`: the point of the picture in the middle of the window, 0 to 1 |
-| `shape`, `plate` | `portrait` or `landscape`; the frame of a landscape without a type of its own |
+| `shape`, `plate` | `portrait`, `landscape`, `full-art`, `pile-marker` or `mat`; the frame of a landscape without a type of its own |
 | `color1`, `color2`, `boxStyle` | Colors by hand; an own color is written out with its name and values (`ColorLook`) |
 | `blackBox` | `true` or `false`: Night's black text box, by hand |
 | `titleInk`, `textInk` | `black` or `white` lettering, by hand: title and types, rules text (on landscapes also the credits and a built-in set icon) |
+| `textShadow`, `textPlace` | Full art: `true` for a shadow behind the text in the opposite color; where the text stands: `top`, `middle` or `bottom` |
+| `outline` | Mats: the color of the outline, `#rrggbb` |
+| `randomizer` | `true` on the [Randomizer of a split pile](editor.md#randomizers-of-split-piles); its pile is what it is linked with |
 | `textSize`, `layout` | Sizes and places by hand, as in `EditorDoc` |
 | `symbols` | The user's own symbols, by the name the texts have for them: `{ "pearl": { file, name, holdsNumber, size } }` |
 | `typeColors` | Colors the set gives the card's types: a built-in color's name, or an own one written out. Not in a set's cards, as `set.json` has them |
@@ -123,8 +126,8 @@ The cards go into the open set, and always as new ones, since they have no id.
 - **Pictures** are links. Each is loaded straight from its site, which must allow it (CORS); no proxy is used. Art keeps its position and zoom.
   A page lists the pictures that couldn't be loaded, with their links, and the ones that were files on the user's computer
   (`[local image]`), which are not in the file.
-- **Not drawn here**: custom symbols (`§` stays in the text), and an Heirloom's banner on a landscape (its text becomes a paragraph). Base cards become
-  ordinary portrait cards. Double cards, pile markers and mats are left out, and listed.
+- **Not drawn here**: custom symbols (`§` stays in the text), and an Heirloom's banner on a landscape (its text becomes a paragraph). Double cards
+  are left out, and listed. Base cards become full art; pile markers and mats keep their shape.
 
 ## Code
 

@@ -4,7 +4,7 @@ import { px } from "./faces";
 import type { PdfPage } from "./pdf";
 import { counted, dominionBack, layOut, pictureFiles, SERVICE_SIZE, type Job } from "./print";
 
-const job = (name: string, copies: number, land = false, back = dominionBack(land)): Job => ({ name, front: `card:${name}`, back, land, copies });
+const job = (name: string, copies: number, land = false, back = dominionBack(land ? "landscape" : "portrait")): Job => ({ name, front: `card:${name}`, back, cut: land ? "landscape" : "portrait", copies });
 const PT = 72 / 25.4;
 
 /** The pictures on a page: the box in mm from the top left, and where the top of the picture points. */
@@ -45,7 +45,7 @@ describe("printed cards", () => {
           expect(b.y).toBeCloseTo(f.y, 2);
           expect([f.w, f.h].sort((a, c) => a - c).map((v) => Math.round(v * 100) / 100)).toEqual(bleed ? [61, 93] : [59, 91]);
           // the same end of the card is up on both sides
-          expect([f.top, b.top]).toEqual(j.land === g.lying ? ["up", "up"] : ["right", "left"]);
+          expect([f.top, b.top]).toEqual((j.cut === "landscape") === g.lying ? ["up", "up"] : ["right", "left"]);
           expect(f.w > f.h).toBe(g.lying);
         });
       }

@@ -101,13 +101,20 @@ describe("cards of shardofhonor's generator", () => {
   });
 
   it("leaves out what isn't a card here", () => {
-    const { cards, left } = read({ title: "A" }, { title: "B", size: "2" }, { title: "Base", size: "3" }, { title: "Bane", size: "4" }, { size: "5" });
-    expect(cards.map((c) => c.name)).toEqual(["A", "Base"]);
-    expect(left).toEqual([{ name: "B", kind: "double card" }, { name: "Bane", kind: "pile marker" }, { name: "Untitled card", kind: "player mat" }]);
+    const { cards, left } = read({ title: "A" }, { title: "B", size: "2" }, { title: "C" });
+    expect(cards.map((c) => c.name)).toEqual(["A", "C"]);
+    expect(left).toEqual([{ name: "B", kind: "double card" }]);
+  });
+
+  it("reads base cards, pile markers and mats", () => {
+    const [base, marker, mat] = read({ title: "Gold", type: "Treasure", description: "3$", size: "3", preview: "3$", color0: "1" }, { title: "Bane", size: "4", color0: "4" }, { title: "Tavern", size: "5", description: "Hello" }).cards.map((c) => c.read.doc);
+    expect([base, marker, mat].map((d) => shapeOf(d!))).toEqual(["full-art", "pile-marker", "mat"]);
+    expect([base!.color1, base!.textAt, base!.elements[0]!.kind]).toEqual(["auto", "middle", "value"]);
+    expect([marker!.color1, texts(mat!)]).toEqual(["duration", ["Hello"]]);
   });
 
   it("puts the art where it was", () => {
-    const place = (x: number, y: number, zoom: number) => ({ wide: false, place: { x, y, zoom } });
+    const place = (x: number, y: number, zoom: number) => ({ shape: "portrait" as const, place: { x, y, zoom } });
     expect(oldPlace({ width: 1150, height: 835 }, place(1, 1, 1))).toEqual({ zoom: 1, x: 0.5, y: 0.5 }); // nowhere to go
     expect(oldPlace({ width: 1150, height: 835 }, place(1, -1, 2))).toEqual({ zoom: 2, x: 0.25, y: 0.75 }); // its left and lower edge
     expect(oldPlace({ width: 2300, height: 835 }, place(-0.5, 0.5, 0.4))).toEqual({ zoom: 1, x: 0.625, y: 0.5 });

@@ -95,6 +95,7 @@ Data only; the scripts are in `tools/`.
 | `printings.json`, `wiki_versions.txt` | yes | Chosen printings; all versions on the wiki |
 | `previews.json` | yes | Previewed cards of a coming set |
 | `ref/` | no | The scans in use (≈ 840, 560 MB) |
+| `ref_formats/` | no | The Bane marker and real player mats, from the wiki |
 | `ref_old/` | no | Scans that were replaced by a better printing |
 | `ref_history/` | no | All full-size printings of the base-set cards |
 | `ref_lowres/` | no | Low-resolution scans that were replaced |

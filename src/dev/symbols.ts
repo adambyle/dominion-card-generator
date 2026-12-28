@@ -135,9 +135,9 @@ export function measureCorners(ours: Px, scan: Px, info: RenderInfo): { value: s
 }
 
 export function measureSymbols(ours: Px, scan: Px, info: RenderInfo, white: boolean): Measured[] {
-  const L = info.text.layout;
+  const L = info.text!.layout;
   if (!L) return [];
-  const st = L.style ?? info.text.style;
+  const st = L.style ?? info.text!.style;
   return L.items.flatMap((it) => {
     if (it.kind !== "sym") return [];
     const line = L.lines[it.line!]!, texts = L.items.filter((o) => o.kind === "text" && o.line === it.line);

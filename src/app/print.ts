@@ -1,6 +1,7 @@
 // Printing: a PDF with sheets to cut out at home, or a ZIP with a picture of each side for a printing service.
 
-import { CARD_MM, gridFor, PAPERS, perPage, type Paper } from "../library/sheet";
+import type { Cut, Side } from "../render/shapes";
+import { CARD_MM, gridFor, MAT_MM, PAPERS, perPage, type Paper } from "../library/sheet";
 import { EncoderPool } from "./encoder";
 import { px, turned } from "./faces";
 import { fileName } from "./files";
@@ -30,8 +31,9 @@ export interface PrintOptions {
 export interface Job {
   name: string;
   front: string;
+  /** "" for none. */
   back: string;
-  land: boolean;
+  cut: Cut;
   copies: number;
 }
 /** Cards to choose from: a randomizer is a job too, but only printed if asked for. */
@@ -42,7 +44,7 @@ export interface Scope {
 }
 export const RANDOMIZER_BACK = "dominion:randomizer";
 /** The side with the usual back. */
-export const dominionBack = (land: boolean): string => `dominion:${land ? "landscape" : "portrait"}`;
+export const dominionBack = (side: Side): string => `dominion:${side}`;
 /** Draws a side as a whole card, upright. */
 export type DrawFace = (side: string, bleed: number) => Promise<HTMLCanvasElement>;
 
@@ -114,15 +116,19 @@ export function askPrint(scopes: readonly Scope[], at: number, game = "As in the
       return [...counted(s.jobs, now.copies), ...(now.randomizers ? s.randomizers : [])];
     };
     const update = () => {
-      const now = read(), all = jobs(now), n = all.reduce((a, j) => a + j.copies, 0), per = perPage(gridFor({ paper: now.paper, bleed: now.bleed ? HOME_BLEED : 0 }));
-      const land = all.reduce((a, j) => a + (j.land ? j.copies : 0), 0);
+      const now = read(), all = jobs(now), n = all.reduce((a, j) => a + j.copies, 0), mats = all.reduce((a, j) => a + (j.cut === "mat" ? j.copies : 0), 0), cards = n - mats;
+      const on = (count_: number, what: string, piece?: typeof MAT_MM) => {
+        const per = perPage(gridFor({ paper: now.paper, bleed: now.bleed ? HOME_BLEED : 0 }, piece));
+        return count_ ? [`${count(count_, what)} on ${count(Math.ceil(count_ / per), "sheet")}, ${per} to a sheet`] : [];
+      };
+      const land = all.reduce((a, j) => a + (j.cut === "landscape" ? j.copies : 0), 0);
       randomizersRow.hidden = !scopes[what.selectedIndex]!.randomizers.length;
       home.hidden = now.way !== "home";
       service.hidden = now.way !== "service";
       submit.textContent = now.way === "home" ? "Save PDF" : "Save ZIP";
       submit.disabled = !n;
-      sum.textContent = !n ? "No cards" : now.way === "home" ? `${count(n, "card")} on ${count(Math.ceil(n / per), "sheet")}, ${per} to a sheet`
-        : `${count(n, "card")}${land && land < n ? `, ${count(land, "landscape")} among them` : ""}, ${CARD_MM.w} × ${CARD_MM.h} mm`;
+      sum.textContent = !n ? "No cards" : now.way === "home" ? [...on(cards, "card"), ...on(mats, "mat", MAT_MM)].join("; then ") + (mats && cards ? ". Print the pages with mats by themselves, on other paper." : "")
+        : [...(cards ? [`${count(cards, "card")}${land && land < cards ? `, ${count(land, "landscape")} among them` : ""}, ${CARD_MM.w} × ${CARD_MM.h} mm`] : []), ...(mats ? [`${count(mats, "mat")}, ${MAT_MM.w} × ${MAT_MM.h} mm`] : [])].join("; ");
     };
     const d = h("dialog", { className: "export-dialog print-dialog", data: { keepFocus: "" } }, form);
     d.setAttribute("aria-labelledby", "print-title");
@@ -177,15 +183,22 @@ export function sheets(jobs: readonly Job[], g: ReturnType<typeof gridFor>): Pla
  *
  *  The paper is always upright, so printers turn it over at its long edge, like the page of a book: left and right change
  *  places, up stays up. A card on its side has its top to the right on the front, and so to the left on the back: then a
- *  card turned over like a page has both sides upright. */
+ *  card turned over like a page has both sides upright.
+ *
+ *  Mats are larger and go on other paper, so they have sheets of their own after those of the cards. */
 export function layOut(jobs: readonly Job[], o: Pick<PrintOptions, "paper" | "marks" | "bleed" | "backs">, picture: (side: string) => number): PdfPage[] {
-  const b = o.bleed ? HOME_BLEED : 0, g = gridFor({ paper: o.paper, bleed: b }), fronts: PdfPage[] = [], backs: PdfPage[] = [];
+  const mats = jobs.filter((j) => j.cut === "mat"), cards = jobs.filter((j) => j.cut !== "mat");
+  return [...(cards.length ? layOutAlike(cards, o, picture, CARD_MM) : []), ...(mats.length ? layOutAlike(mats, o, picture, MAT_MM) : [])];
+}
+
+function layOutAlike(jobs: readonly Job[], o: Pick<PrintOptions, "paper" | "marks" | "bleed" | "backs">, picture: (side: string) => number, piece: { w: number; h: number }): PdfPage[] {
+  const b = o.bleed ? HOME_BLEED : 0, g = gridFor({ paper: o.paper, bleed: b }, piece), fronts: PdfPage[] = [], backs: PdfPage[] = [];
   for (const places of sheets(jobs, g)) {
     const [front, back] = [new PdfPage(g.w, g.h), new PdfPage(g.w, g.h)];
     for (const { job, x, y } of places) {
-      const j = jobs[job]!, side = j.land !== g.lying, w = g.card.w + 2 * b, high = g.card.h + 2 * b;
+      const j = jobs[job]!, side = (j.cut === "landscape") !== g.lying, w = g.card.w + 2 * b, high = g.card.h + 2 * b;
       front.image(picture(j.front), x - w / 2, y - high / 2, w, high, side ? 1 : 0);
-      if (o.backs !== "none") back.image(picture(j.back), g.w - x - w / 2, y - high / 2, w, high, side ? -1 : 0);
+      if (o.backs !== "none" && j.back) back.image(picture(j.back), g.w - x - w / 2, y - high / 2, w, high, side ? -1 : 0);
     }
     if (o.marks) {
       const [x0, x1, y0, y1] = [g.xs[0]! - b, g.xs.at(-1)! + g.card.w + b, g.ys[0]! - b, g.ys.at(-1)! + g.card.h + b];
@@ -195,7 +208,9 @@ export function layOut(jobs: readonly Job[], o: Pick<PrintOptions, "paper" | "ma
     fronts.push(front);
     backs.push(back);
   }
-  return o.backs === "none" ? fronts : o.backs === "after" ? [...fronts, ...backs] : fronts.flatMap((p, i) => [p, backs[i]!]);
+  // nothing on any back: only the fronts. For two-sided printing a sheet then has an empty page, or the next front would be behind it
+  const none = o.backs === "none" || (jobs.every((j) => !j.back) && (o.backs === "after" || fronts.length === 1));
+  return none ? fronts : o.backs === "after" ? [...fronts, ...backs] : fronts.flatMap((p, i) => [p, backs[i]!]);
 }
 
 /** Makes the file; null when stopped. */
@@ -204,7 +219,7 @@ export async function makePrint(jobs: readonly Job[], o: PrintOptions, draw: Dra
 }
 
 async function makeSheets(jobs: readonly Job[], o: PrintOptions, draw: DrawFace, step: (done: number, of: number) => boolean): Promise<Blob | null> {
-  const names = [...new Set(jobs.flatMap((j) => (o.backs === "none" ? [j.front] : [j.front, j.back])))];
+  const names = [...new Set(jobs.flatMap((j) => (o.backs === "none" || !j.back ? [j.front] : [j.front, j.back])))];
   const drawn = await drawSides(names, (s) => draw(s, o.bleed ? HOME_BLEED : 0), step);
   if (!drawn) return null;
   const pictures: Picture[] = [];
@@ -216,18 +231,29 @@ async function makeSheets(jobs: readonly Job[], o: PrintOptions, draw: DrawFace,
 }
 
 /** The files for a service, by name, and which side is in each. All are upright; a landscape lies on its side as on a
- *  sheet. One back for all cards is one file. */
-export function pictureFiles(jobs: readonly Job[], each: boolean): { name: string; side: string; turn: 0 | 1 | -1 }[] {
+ *  sheet. One back for all cards is one file. Mats are another product, so they are in a folder of their own, as they are held. */
+export function pictureFiles(jobs: readonly Job[], each: boolean): PictureFile[] {
+  const mats = jobs.filter((j) => j.cut === "mat"), cards = jobs.filter((j) => j.cut !== "mat");
+  return [...(cards.length ? filesAlike(cards, each) : []), ...(mats.length ? filesAlike(mats, each).map((f) => ({ ...f, name: `mats/${f.name}` })) : [])];
+}
+
+interface PictureFile {
+  name: string;
+  side: string;
+  turn: 0 | 1 | -1;
+}
+
+function filesAlike(jobs: readonly Job[], each: boolean): PictureFile[] {
   const list = each ? jobs.flatMap((j) => Array.from({ length: j.copies }, () => ({ ...j, copies: 1 }))) : jobs;
   const digits = String(list.length).length;
   const names = uniqueNames(list.map((j, i) => `${String(i + 1).padStart(digits, "0")} ${fileName(j.name, "card")}${j.copies > 1 ? `, ${j.copies} copies` : ""}`), ".jpg");
-  const turn = (j: Job, dir: 1 | -1) => (j.land ? dir : 0) as 0 | 1 | -1;
+  const turn = (j: Job, dir: 1 | -1) => (j.cut === "landscape" ? dir : 0) as 0 | 1 | -1;
   // the usual back is one picture, also when a landscape has it
-  const back = (j: Job) => (j.back === dominionBack(true) ? { side: dominionBack(false), turn: 0 as const } : { side: j.back, turn: turn(j, -1) });
+  const back = (j: Job) => (j.back === dominionBack("landscape") ? { side: dominionBack("portrait"), turn: 0 as const } : { side: j.back, turn: turn(j, -1) });
   const one = new Set(list.map((j) => JSON.stringify(back(j)))).size === 1;
   return [
     ...list.map((j, i) => ({ name: `fronts/${names[i]!}`, side: j.front, turn: turn(j, 1) })),
-    ...(one ? [{ name: "back.jpg", ...back(list[0]!) }] : list.map((j, i) => ({ name: `backs/${names[i]!}`, ...back(j) }))),
+    ...(one && list[0]!.back ? [{ name: "back.jpg", ...back(list[0]!) }] : list.flatMap((j, i) => (j.back ? [{ name: `backs/${names[i]!}`, ...back(j) }] : []))),
   ];
 }
 

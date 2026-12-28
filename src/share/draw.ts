@@ -1,17 +1,17 @@
 // Draws the cards of a shared set, with the same code as the editor. One at a time: a phone has little memory.
 
-import { landscapePlates, loadFonts, loadIcons, loadOverlays, loadPlates, loadSymbols } from "../assets/browser";
+import { landscapePlates, loadFonts, loadFormats, loadIcons, loadOverlays, loadPlates, loadSymbols } from "../assets/browser";
 import type { SymbolPicture } from "../app/ruleline";
-import { ownIconId, ownSymbolsOf, shapeOf, toCardDoc, type EditorDoc, type SetStyle } from "../editor/model";
+import { drawDoc, drawnSize, type AllResources } from "../editor/draw";
+import { ownIconId, ownSymbolsOf, type EditorDoc, type SetStyle } from "../editor/model";
 import { memoryStore } from "../library/db";
 import { Library, symbolKey } from "../library/library";
-import { frames, renderCard, type Resources } from "../render/card";
+import { frames } from "../render/card";
 import type { RenderInfo } from "../render/info";
-import { LANDSCAPE_H, LANDSCAPE_W, renderLandscape, type LandscapeResources } from "../render/landscape";
-import { CARD_H, CARD_W, PlateCompositor } from "../render/plates";
+import { PlateCompositor } from "../render/plates";
 import { numeralSize, SYMBOL_ASPECT } from "../text/layout";
 import { isOwnSym, numbered, type Sym } from "../text/markup";
-import { drawSymbol, ownSymbol } from "../text/paint";
+import { drawSymbol, ownSymbol, type SymbolImages } from "../text/paint";
 import type { SharedSet } from "./load";
 
 export interface Artist {
@@ -48,22 +48,22 @@ export async function makeArtist({ set, picture }: Pick<SharedSet, "set" | "pict
   if (innerWidth < 900) frames.most = 6;
   const style: SetStyle = lib.styleOf("shared");
   for (const s of set.symbols ?? []) if (s.number) numbered.add(symbolKey(s.id));
-  const res: Resources = { compositor: new PlateCompositor(plates), symbols, overlays, icons };
-  const land: LandscapeResources = { plate: landscapePlates(), symbols, icons };
+  const res: AllResources = { portrait: { compositor: new PlateCompositor(plates), symbols, overlays, icons }, landscape: { plate: landscapePlates(), symbols, icons }, formats: loadFormats(symbols, icons) };
+  const images: SymbolImages = symbols;
 
   const needSymbols = (list: readonly Sym[]) => Promise.all(list.map(async (s) => {
-    if (!isOwnSym(s) || res.symbols[s]) return;
+    if (!isOwnSym(s) || images[s]) return;
     const b = await icon(s.slice(4));
-    if (b) res.symbols[s] = b;
+    if (b) images[s] = b;
   }));
   const pictures = new Map<string, SymbolPicture>();
   return {
     card: async (doc, before, after) => {
       const [art] = await Promise.all([doc.art ? bitmap(doc.art.id) : undefined, needSymbols(ownSymbolsOf(doc))]);
-      const c = document.createElement("canvas"), g = c.getContext("2d")!, wide = shapeOf(doc) === "landscape";
-      [c.width, c.height] = wide ? [LANDSCAPE_W, LANDSCAPE_H] : [CARD_W, CARD_H];
+      const c = document.createElement("canvas"), g = c.getContext("2d")!;
+      [c.width, c.height] = drawnSize(doc);
       before?.(g);
-      const info = await (wide ? renderLandscape(g, toCardDoc(doc, style), land, art) : renderCard(g, toCardDoc(doc, style), res, art));
+      const info = await drawDoc(g, doc, style, res, art);
       after?.(info, art);
       art?.close();
       return c;
@@ -73,10 +73,10 @@ export async function makeArtist({ set, picture }: Pick<SharedSet, "set" | "pict
       let p = pictures.get(key);
       if (!p) {
         await needSymbols([sym]);
-        const { aspect, size } = isOwnSym(sym) ? ownSymbol(res.symbols, style.symbols, sym) : { aspect: SYMBOL_ASPECT[sym], size: 1 };
+        const { aspect, size } = isOwnSym(sym) ? ownSymbol(images, style.symbols, sym) : { aspect: SYMBOL_ASPECT[sym], size: 1 };
         const H = 96, c = document.createElement("canvas");
         [c.width, c.height] = [Math.max(1, Math.round(H * aspect)), H];
-        if (res.symbols[sym]) drawSymbol(c.getContext("2d")!, res.symbols, sym, value, c.width / 2, H / 2, c.width, H, value ? numeralSize(sym, H) : 0);
+        if (images[sym]) drawSymbol(c.getContext("2d")!, images, sym, value, c.width / 2, H / 2, c.width, H, value ? numeralSize(sym, H) : 0);
         pictures.set(key, (p = { src: c.toDataURL(), height: 1.45 * size }));
       }
       return p;

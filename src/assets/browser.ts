@@ -3,7 +3,10 @@ import { FONT_FILES } from "../render/fonts";
 import type { IconSource } from "../render/card";
 import { bitmapOf } from "../render/bitmap";
 import type { LandscapeType } from "../render/landscape";
-import { frameKey, recolorLandscape, type ColorLook } from "../render/recolor";
+import type { CardColors, ColorName } from "../render/colors";
+import type { FormatResources } from "../render/formats";
+import { CARD_LOOKS } from "../render/landscape";
+import { bannerColor, frameKey, isOwnColor, recolorLandscape, recolorPlate, rgbOf, type ColorLook, type Looks } from "../render/recolor";
 import type { PlateSource, PlateSpec, SmallImage } from "../render/plates";
 import { ASSET_BASE, FONT_BASE } from "./paths";
 
@@ -77,6 +80,56 @@ export function landscapePlates(dir = `${ASSET_BASE}/landscape`): (t: LandscapeT
     return p;
   };
 }
+
+/** The first places of a map that makes what is asked for and keeps the last few. */
+function recent<T>(most: number, make: (key: string) => Promise<T>): (key: string) => Promise<T> {
+  const kept = new Map<string, Promise<T>>();
+  return (key) => {
+    let p = kept.get(key);
+    if (p) kept.delete(key);
+    else (p = make(key)).catch(() => kept.delete(key));
+    kept.set(key, p);
+    if (kept.size > most) kept.delete(kept.keys().next().value!);
+    return p;
+  };
+}
+
+/** Where the two colors of a card with full art meet: the ribbons leave a gap there. */
+const FULL_SPLIT = 1000;
+/** The frames of full art, pile markers and mats; each image loads when a card first needs it. */
+export function loadFormats(symbols: FormatResources["symbols"], icons: IconSource, dir = ASSET_BASE): FormatResources {
+  const image = once((file) => pixels(`${dir}/${file}`)), bitmap = once((file) => loadBitmap(`${dir}/${file}`));
+  const own = ["treasure", "victory", "curse"];
+  const full = recent(8, async (key) => {
+    const looks = JSON.parse(key) as (string | ColorLook)[];
+    const [alpha, masks] = await Promise.all([image("full/alpha.png"), image("full/masks.png")]), { width, height } = alpha;
+    const parts = await Promise.all(looks.map(async (l) => {
+      const name = typeof l === "string" ? l : own.includes(l.texture) ? l.texture : "treasure", plate = (await image(`full/${name}.jpg`)).data;
+      if (typeof l === "string") return plate;
+      return recolorPlate(plate, plate, masks.data, bannerColor(plate, masks.data), l, width, () => [], [0, 0]);
+    }));
+    const out = new Uint8ClampedArray(parts[0]!), at = FULL_SPLIT * width * 4;
+    if (parts[1]) out.set(parts[1].subarray(at), at);
+    for (let i = 0; i < out.length; i += 4) out[i + 3] = alpha.data[i]!;
+    return bitmapOf(out, width, height);
+  });
+  const marker = recent(8, async (color) => {
+    const { data, width, height } = await image("marker/frame.webp"), out = new Uint8ClampedArray(data), to = rgbOf(color).map((c) => c / MARKER_LIGHT);
+    for (let i = 0; i < out.length; i += 4) for (let c = 0; c < 3; c++) out[i + c] = data[i + c]! * to[c]!;
+    return bitmapOf(out, width, height);
+  });
+  return {
+    symbols, icons, marker, banner: (name) => bitmap(`mat/${name}.webp`),
+    fullArt: ({ banner1, banner2 }: CardColors, looks?: Looks) => full(JSON.stringify([banner1, banner2].flatMap((c) => {
+      if (c === null) return [];
+      if (own.includes(c)) return [c];
+      const look = isOwnColor(c) ? looks?.[c] : CARD_LOOKS[c as ColorName];
+      return [look ? (JSON.parse(JSON.stringify({ texture: look.texture, banner: look.banner, grain: look.grain, metal: look.metal })) as ColorLook) : "treasure"];
+    }))),
+  };
+}
+/** The light of a pile marker's plates in frame.webp, which come out in the chosen color. */
+const MARKER_LIGHT = 210;
 
 /** Symbol images for costs and the text box. */
 export async function loadSymbols() {

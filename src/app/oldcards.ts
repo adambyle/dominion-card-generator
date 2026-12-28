@@ -109,7 +109,7 @@ export function showLost(opened: number, { cards, left }: OldCards, lost: readon
     ] : []),
     ...(left.length ? [
       h("h3", {}, "Not imported"),
-      p("This app only makes upright and landscape cards."),
+      p("This app doesn’t make double cards. Two cards of a split pile can be linked instead."),
       list(left.map((l) => h("li", {}, `${l.name} (${l.kind})`))),
     ] : []),
   ], "help lost");

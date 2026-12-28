@@ -23,7 +23,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, plain, setArtPlace, setPieceMove, setTextBox, setTweak, settleKind, tweakOf, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, plain, setArtPlace, setPieceMove, setTextBox, setTweak, hasText, settleKind, shapeOf, tweakOf, type Shape, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 ownSymbolsOf,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
@@ -71,6 +71,8 @@ const FIELDS: FieldId[] = ["title", "cornerLeft", "cornerRight", "types", "cost"
 const PLACEHOLDER: Partial<Record<FieldId, string>> = {
   title: "Card Name", types: "Types", creditLeft: "Illustration credit", creditRight: "Copyright", heirloom: "Heirloom: …",
 };
+
+const PLAIN_TITLE: Partial<Record<Shape, string>> = { "pile-marker": "Title", mat: "Title (optional)" };
 
 /** Screen-px sizes of the editing chrome. */
 const BORDER = 7;
@@ -578,8 +580,8 @@ export class Editor {
     const corners = !!this.info?.cornerLeft && (cornerNodes(this.doc, "cornerLeft").length > 0 || cornerNodes(this.doc, "cornerRight").length > 0 || cardTypes(this.doc).includes("Treasure"));
     return [
       field("title"), ...(corners ? [field("cornerLeft"), field("cornerRight")] : []), { kind: "art" },
-      ...(elements.length ? elements.map((e): Area => ({ kind: "el", id: e.id })) : [{ kind: "text" } as const]),
-      ...(this.info?.heirloom ? [field("heirloom")] : []), field("cost"), field("types"), ...(this.info?.icon ? [{ kind: "icon" } as const] : []), field("creditLeft"), field("creditRight"),
+      ...(!this.info?.text ? [] : elements.length ? elements.map((e): Area => ({ kind: "el", id: e.id })) : [{ kind: "text" } as const]),
+      ...(this.info?.heirloom ? [field("heirloom")] : []), ...(this.info?.cost ? [field("cost"), field("types")] : []), ...(this.info?.icon ? [{ kind: "icon" } as const] : []), ...(this.info?.creditLeft ? [field("creditLeft"), field("creditRight")] : []),
     ];
   }
 
@@ -649,6 +651,7 @@ export class Editor {
   /** A dividing line at the caret (which splits the paragraph), under the selected element, or at the end.
    *  Typing goes on below it. */
   addRule(): void {
+    if (!hasText(this.doc)) return;
     this.record("Add dividing line");
     const els = this.doc.elements, cur = this.element, rule = newElement("rule");
     const { st } = this;
@@ -760,6 +763,7 @@ export class Editor {
   }
 
   private addText(at: "start" | "end"): void {
+    if (!hasText(this.doc)) return;
     this.record("Add text");
     const el = newElement();
     if (at === "start") this.doc.elements.unshift(el);
@@ -804,7 +808,7 @@ export class Editor {
       m = "pieces" in f ? valueFieldStops(f, isCorner(t.id) ? cornerNodes(this.doc, t.id) : this.doc[t.id]) : lineFieldStops(f);
     } else {
       const bi = this.doc.elements.findIndex((e) => e.id === t.id);
-      const layout = info.text.layout;
+      const layout = info.text?.layout;
       const el = this.doc.elements[bi];
       if (!layout || !el || layout.blocks.length !== this.doc.elements.length) return null;
       m = elementStops(layout, bi, el.nodes, this.measure);
@@ -816,8 +820,8 @@ export class Editor {
   /** Each element's box: full text-area width, stacked, split halfway between neighbours. */
   private slots(): { id: number; rect: Rect }[] {
     const info = this.info;
-    const layout = info?.text.layout;
-    if (!info || !layout || layout.blocks.length !== this.doc.elements.length) return [];
+    const layout = info?.text?.layout;
+    if (!info?.text || !layout || layout.blocks.length !== this.doc.elements.length) return [];
     const b = layout.blocks;
     const { x0, x1 } = info.text.rect;
     return this.doc.elements.map((e, i) => {
@@ -845,7 +849,7 @@ export class Editor {
   private partFrame(id: PartId): { rect: Rect; edges: Edge[]; part: PartInfo | null } | null {
     const info = this.info;
     if (!info) return null;
-    if (id === "text") return { rect: info.text.rect, edges: ["nw", "ne", "sw", "se", "n", "s", "w", "e"], part: null };
+    if (id === "text") return info.text ? { rect: info.text.rect, edges: ["nw", "ne", "sw", "se", "n", "s", "w", "e"], part: null } : null;
     const f = info[id];
     if (!f) return null;
     const { part } = f;
@@ -891,7 +895,7 @@ export class Editor {
       const el = this.el(sl.id);
       return { kind: "el", id: sl.id, border: border || el?.kind === "rule" };
     }
-    if (inside(info.text.rect)) {
+    if (info.text && inside(info.text.rect)) {
       const first = slots[0]?.rect.y0 ?? Infinity;
       return { kind: "area", at: y < first ? "start" : "end" };
     }
@@ -904,7 +908,7 @@ export class Editor {
     }
     if (!through && info.icon && inside(info.icon.rect, 4)) return { kind: "part", id: "icon" };
     // just outside the text box: the box itself
-    if (!through && inside(info.text.rect, BORDER / s)) return { kind: "part", id: "text" };
+    if (!through && info.text && inside(info.text.rect, BORDER / s)) return { kind: "part", id: "text" };
     if (inside(info.art)) return { kind: "art" };
     return null;
   }
@@ -955,8 +959,7 @@ export class Editor {
       case "part": {
         const again = this.frame === h.id;
         if (this.part !== h.id || this.pieceAt !== null) this.selectPart(h.id);
-        const { x0, y0 } = info.text.box, a = info.text.autoBox;
-        const own = h.id === "text" ? { dx: x0 - a.x0, dy: y0 - a.y0 } : tweakOf(this.doc, h.id);
+        const own = h.id === "text" ? { dx: info.text!.box.x0 - info.text!.autoBox.x0, dy: info.text!.box.y0 - info.text!.autoBox.y0 } : tweakOf(this.doc, h.id);
         const rect = this.partFrame(h.id)!.rect;
         this.drag = {
           kind: "part", id: h.id, x, y, dx: own.dx ?? 0, dy: own.dy ?? 0, ink: inkOfPart(info, h.id) ?? rect,
@@ -967,7 +970,7 @@ export class Editor {
       case "partHandle": {
         const { rect, part } = this.partFrame(h.id)!;
         if (double) return this.automaticSize(h.id, h.edge);
-        this.drag = { kind: "partSize", id: h.id, edge: h.edge, x, y, rect: h.id === "text" ? info.text.box : rect, part, lines: snapLines(info, h.id), moved: false };
+        this.drag = { kind: "partSize", id: h.id, edge: h.edge, x, y, rect: h.id === "text" ? info.text!.box : rect, part, lines: snapLines(info, h.id), moved: false };
         return;
       }
       case "handle": {
@@ -1104,7 +1107,7 @@ export class Editor {
     this.guides = m.guides;
     const dx = Math.round(d.dx + m.dx), dy = Math.round(d.dy + m.dy);
     if (d.id === "text") {
-      const r = d.ink, a = this.info!.text.autoBox;
+      const r = d.ink, a = this.info!.text!.autoBox;
       const [mx, my] = [dx - d.dx, dy - d.dy];
       setTextBox(this.doc, { x0: r.x0 + mx, y0: r.y0 + my, x1: r.x1 + mx, y1: r.y1 + my }, a);
     } else setTweak(this.doc, d.id, { dx, dy });
@@ -1127,7 +1130,7 @@ export class Editor {
     this.guides = [];
     const r = { ...d.rect };
     if (d.id === "text") {
-      const auto = this.info!.text.autoBox;
+      const auto = this.info!.text!.autoBox;
       for (const [on, key, by, axis] of [["w", "x0", x - d.x, "x"], ["e", "x1", x - d.x, "x"], ["n", "y0", y - d.y, "y"], ["s", "y1", y - d.y, "y"]] as const) {
         if (!d.edge.includes(on)) continue;
         const s = snapEdge(r[key] + by, axis, auto[key], d.lines, reach);
@@ -1160,7 +1163,7 @@ export class Editor {
   private automaticSize(id: PartId, edge: Edge): void {
     this.change(`Automatic ${partName(id)} size`, (d) => {
       if (id !== "text") return setTweak(d, id, edge === "w" || edge === "e" ? { w: undefined } : { size: undefined });
-      const { box, autoBox } = this.info!.text;
+      const { box, autoBox } = this.info!.text!;
       const r = { ...box };
       for (const [on, key] of [["w", "x0"], ["e", "x1"], ["n", "y0"], ["s", "y1"]] as const) if (edge.includes(on)) r[key] = autoBox[key];
       setTextBox(d, r, autoBox);
@@ -1414,7 +1417,7 @@ export class Editor {
     }
     this.change(`Move ${partName(id)}`, (d) => {
       if (id === "text") {
-        const { box: b, autoBox } = this.info!.text;
+        const { box: b, autoBox } = this.info!.text!;
         setTextBox(d, { x0: b.x0 + dx, y0: b.y0 + dy, x1: b.x1 + dx, y1: b.y1 + dy }, autoBox);
       } else {
         const t = tweakOf(d, id);
@@ -1628,7 +1631,7 @@ export class Editor {
 
   /** The text sizes in effect: the automatic ones, or the card's own. */
   textSizes(): { body: number; lead: number; pitch: number } {
-    if (!this.info) return { body: 82.4, lead: 84.5, pitch: 1.1165 };
+    if (!this.info?.text) return { body: 82.4, lead: 84.5, pitch: 1.1165 };
     const { style, layout } = this.info.text;
     const st = layout?.style ?? style, k = layout?.scale ?? 1;
     return { body: st.bodySize * k, lead: st.vanillaSize * Math.sqrt(k), pitch: st.bodyPitch };
@@ -1720,9 +1723,9 @@ export class Editor {
     const d = this.drag;
     if (d?.kind === "move" && d.moved && d.drop !== null) {
       const slots = this.slots();
-      const y = d.drop < slots.length ? slots[d.drop]!.rect.y0 : (slots[slots.length - 1]?.rect.y1 ?? info.text.rect.y0);
+      const y = d.drop < slots.length ? slots[d.drop]!.rect.y0 : (slots[slots.length - 1]?.rect.y1 ?? info.text!.rect.y0);
       ctx.fillStyle = ACCENT;
-      ctx.fillRect(info.text.rect.x0, y - px, info.text.rect.x1 - info.text.rect.x0, 2 * px);
+      ctx.fillRect(info.text!.rect.x0, y - px, info.text!.rect.x1 - info.text!.rect.x0, 2 * px);
     }
 
     ctx.fillStyle = GUIDE;
@@ -1760,7 +1763,7 @@ export class Editor {
       else if (h.kind === "el" || h.kind === "handle") put(`el:${h.id}`, this.targetRect({ kind: "el", id: h.id }), h.kind === "el" && h.border ? "hover strong" : "hover", 1);
       else if (h.kind === "part") put(h.id === "text" ? "area" : `field:${h.id}`, this.partFrame(h.id)?.rect ?? null, "hover strong", 1);
       else if (h.kind === "piece") put(`piece:${h.src}`, this.pieceBox(h.id, h.src), "hover", 1);
-      else if (h.kind === "area") put("area", info.text.rect, "hover", 1);
+      else if (h.kind === "area") put("area", info.text?.rect ?? null, "hover", 1);
       else if (h.kind === "art") put("art", info.art, "hover", 1);
     }
     if (this.focus) {
@@ -1821,12 +1824,14 @@ export class Editor {
 
   /** Hints in empty parts (overlay only, never in the PNG). */
   private drawPlaceholders(ctx: CanvasRenderingContext2D): void {
-    const info = this.info!;
+    const info = this.info!, mat = shapeOf(this.doc) === "mat";
     for (const id of ["title", "types", "creditLeft", "creditRight", "heirloom"] as const) {
       if (this.doc[id].length) continue;
       const focused = this.focus?.kind === "field" && this.focus.id === id;
       const hovered = this.hover?.kind === "field" && this.hover.id === id;
-      if ((id === "creditLeft" || id === "creditRight") && !focused && !hovered) continue;
+      // what most cards do without; over art it would only be in the way
+      const optional = id === "creditLeft" || id === "creditRight" || (mat && this.host.hasArt());
+      if (optional && !focused && !hovered) continue;
       const f = info[id];
       if (!f) continue; // no scroll
       const l = f.lines[0]!;
@@ -1836,21 +1841,26 @@ export class Editor {
       ctx.translate(l.x, l.y);
       ctx.rotate(l.angle);
       ctx.font = credit || id === "heirloom" ? `italic 400 ${size}px "${FONTS.times}"` : `700 ${size}px "${FONTS.trajan}"`;
-      const light = f.light || (credit && info.width < info.height);
+      const light = f.light || f.bare || (credit && info.width < info.height);
       ctx.fillStyle = light ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.28)";
       ctx.textBaseline = "alphabetic";
       ctx.textAlign = id === "creditLeft" ? "left" : id === "creditRight" ? "right" : "center";
-      ctx.fillText(id === "heirloom" && scrollOf(this.doc) === "study" ? "Study: …" : PLACEHOLDER[id]!, f.stops[0]!.x, 0);
+      ctx.fillText(id === "heirloom" && scrollOf(this.doc) === "study" ? "Study: …" : (id === "title" && PLAIN_TITLE[shapeOf(this.doc)]) || PLACEHOLDER[id]!, f.stops[0]!.x, 0);
       ctx.restore();
     }
-    if (!this.doc.elements.length) {
+    if (info.text && !this.doc.elements.length && (!mat || !this.host.hasArt() || this.hover?.kind === "area" || (this.hover?.kind === "part" && this.hover.id === "text") || this.part === "text")) {
       const r = info.text.rect;
       ctx.save();
       ctx.font = `italic 400 ${info.text.style.bodySize * 0.8}px "${FONTS.times}"`;
-      ctx.fillStyle = "rgba(0,0,0,0.25)";
+      if (info.text.bare) {
+        // readable on any art
+        ctx.shadowColor = "#000";
+        ctx.shadowBlur = 6;
+      }
+      ctx.fillStyle = info.text.bare ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.25)";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("Click to add text", (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
+      ctx.fillText(mat ? "Text (optional)" : "Click to add text", (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2);
       ctx.restore();
     }
     // no art: the words "No art", title-sized
@@ -1866,7 +1876,7 @@ export class Editor {
       ctx.restore();
     }
     // empty cost: a faint grey coin
-    if (!this.doc.cost.length && this.greyCoin) {
+    if (info.cost && !this.doc.cost.length && this.greyCoin) {
       const e = info.cost.empty;
       const dh = e.h / 0.8;
       const dw = dh * (this.greyCoin.width / this.greyCoin.height);
@@ -1917,7 +1927,7 @@ export class Editor {
           tag(o, stop.u - px, top);
         }
       } else {
-        const r = part === "art" ? info.art : part === "text" ? info.text.rect : t && this.targetRect(t);
+        const r = part === "art" ? info.art : part === "text" ? info.text?.rect : t && this.targetRect(t);
         if (r) {
           ctx.strokeStyle = o.color;
           ctx.lineWidth = 2 * px;

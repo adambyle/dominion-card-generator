@@ -1,7 +1,7 @@
 // Galleries: the cards of a set side by side in one picture, for posting. Only the arithmetic; share.ts draws it.
 
-import { LANDSCAPE_H, LANDSCAPE_W } from "../render/landscape";
 import { CARD_H, CARD_W } from "../render/plates";
+import { CUTS, DRAWN, type Cut } from "../render/shapes";
 
 export interface Tiling {
   rows: number;
@@ -22,19 +22,20 @@ export interface Gallery {
   places: { card: number; x: number; y: number; w: number; h: number }[];
 }
 
-/** Lays the cards out in as many galleries as they need. `lands`: for each card, whether it is a landscape. Landscapes come
- *  last, in galleries of their own with rows and columns exchanged, so all cards have one size and all galleries hold as many. */
-export function galleries(lands: readonly boolean[], { rows, columns }: Tiling): Gallery[] {
+/** Lays the cards out in as many galleries as they need. `cuts`: what each card is cut to. Landscapes and
+ *  then mats come last, in galleries of their own with rows and columns exchanged, so all cards have one size and all galleries hold
+ *  as many. Mats are made as wide as a landscape. */
+export function galleries(cuts: readonly Cut[], { rows, columns }: Tiling): Gallery[] {
   // the places in the fullest gallery: a set of a few cards gets larger ones
-  const most = Math.max(1, ...[false, true].map((land) => {
-    const n = lands.filter((l) => l === land).length, across = land ? rows : columns;
+  const most = Math.max(1, ...CUTS.map((cut) => {
+    const land = cut !== "portrait", n = cuts.filter((c) => c === cut).length, across = land ? rows : columns;
     return Math.min(across, n) * Math.min(land ? columns : rows, Math.ceil(n / across));
   }));
   const k = Math.min(1, Math.sqrt(PIXELS / (most * CARD_W * CARD_H))), gap = Math.round(CARD_W * k * GAP);
-  return [false, true].flatMap((land) => {
-    const cards = lands.flatMap((l, i) => (l === land ? [i] : []));
+  return CUTS.flatMap((cut) => {
+    const land = cut !== "portrait", cards = cuts.flatMap((c, i) => (c === cut ? [i] : []));
     const across = land ? rows : columns, each = rows * columns;
-    const [w, h] = (land ? [LANDSCAPE_W, LANDSCAPE_H] : [CARD_W, CARD_H]).map((v) => Math.round(v * k)) as [number, number];
+    const [w, h] = (cut === "mat" ? [CARD_H, (CARD_H * DRAWN.mat[1]) / DRAWN.mat[0]] : DRAWN[cut]).map((v) => Math.round(v * k)) as [number, number];
     return Array.from({ length: Math.ceil(cards.length / each) }, (_, p): Gallery => {
       const on = cards.slice(p * each, (p + 1) * each), wide = Math.min(across, on.length);
       const width = gap + wide * (w + gap);
