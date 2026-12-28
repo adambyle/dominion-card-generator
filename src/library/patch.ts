@@ -90,7 +90,7 @@ function docOf(lib: Library, setId: string, json: Raw, pictures: ReadonlySet<str
     if (colors[slot]) doc[slot] = ownColorKey(colors[slot].id);
   }
   const has = (id: string) => {
-    if (!pictures.has(id)) throw new Refused(`There is no picture "${id}" in this set. Only pictures that are in the set already can be used, by their ids. The user adds new ones in the card generator.`);
+    if (!pictures.has(id)) throw new Refused(`There is no picture "${id}" in this set. Only pictures that are in the set already can be used, by their ids. add_pictures adds new ones, once the user has agreed.`);
     return id;
   };
   if (read.art) {
@@ -201,7 +201,7 @@ export async function patchSet(lib: Library, setId: string, patch: Raw, pictures
   const set = lib.set(setId)!, change: Partial<SetRecord> = {};
   const has = (v: unknown, what: string): string => {
     const id = isRaw(v) ? v.file : v;
-    if (typeof id !== "string" || !pictures.has(id)) throw new Refused(`"${what}" needs { "file": id } with a picture that is in the set already. The user adds new ones in the card generator.`);
+    if (typeof id !== "string" || !pictures.has(id)) throw new Refused(`"${what}" needs { "file": id } with a picture that is in the set already. add_pictures adds new ones, once the user has agreed.`);
     return id;
   };
   if (patch.name !== undefined) {

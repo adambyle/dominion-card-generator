@@ -8,6 +8,7 @@ import { body, Fail, isRaw, json, log, me, random, same, sha256, sign, type Cont
 import { tellRoom } from "./rooms";
 import { isOn } from "./sets";
 import { whyNot } from "./shares";
+import { takeFile } from "./uploads";
 
 const HOUR = 3_600_000, MINUTE = 60_000;
 export const AGENTS = {
@@ -45,6 +46,7 @@ export function forPrograms(method: string, path: string): ((c: Context) => Prom
     // the page does the rest: whoever comes here is a person
     if (path === "/api/agents/authorize") return (c) => new Response(null, { status: 302, headers: { location: `/connect.html${c.url.search}` } });
   }
+  if (method === "PUT" && path === "/api/agents/picture") return takeFile;
   if (method === "POST" && path === "/api/agents/token") return giveKeys;
   if (method === "POST" && path === "/api/agents/register") return register;
   return null;
@@ -113,6 +115,12 @@ async function readSmall(r: Response): Promise<string | null> {
   }
 }
 
+/** Only a real site on the web: no bare numbers, names inside a network, other ports, or this site itself. */
+export function webAddress(c: Pick<Context, "url">, address: string): URL | null {
+  const u = readUrl(address);
+  return u && u.protocol === "https:" && !u.username && !u.password && !u.port && u.hostname !== c.url.hostname && /^([a-z0-9-]+\.)+[a-z][a-z0-9-]*$/.test(u.hostname) && !/\.(local|internal|localhost|test)$/.test(u.hostname) ? u : null;
+}
+
 const unknown = () => new Fail(400, "client", "This agent can’t be recognized. Start connecting again from the agent.");
 /** An id is the address of a document about the agent ("Client ID Metadata Document"), or was given by `register`. */
 async function clientOf(c: Context, id: string): Promise<Client> {
@@ -121,9 +129,8 @@ async function clientOf(c: Context, id: string): Promise<Client> {
     if (!same(await sign(c, `agent:${said}`), signature) || !Array.isArray(v)) throw unknown();
     return { name: v[0] as string, back: v.slice(1) as string[] };
   }
-  const u = readUrl(id);
-  // only a real site on the web: no bare numbers, names inside a network, other ports, or this site itself
-  if (!u || u.href !== id || u.username || u.password || u.hash || u.port || u.pathname === "/" || u.hostname === c.url.hostname || !/^([a-z0-9-]+\.)+[a-z][a-z0-9-]*$/.test(u.hostname) || /\.(local|internal|localhost|test)$/.test(u.hostname)) throw unknown();
+  const u = webAddress(c, id);
+  if (!u || u.href !== id || u.hash || u.pathname === "/") throw unknown();
   try {
     const r = await c.fetch(id, { headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(5000) });
     const text = r.status === 200 ? await readSmall(r) : null, v = text === null ? null : (JSON.parse(text) as unknown);

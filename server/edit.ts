@@ -97,7 +97,7 @@ async function asked<T>(f: () => Promise<T>): Promise<T> {
 }
 
 /** Does something to a set, and brings what is different then into its room: all of it, or nothing. */
-async function change(c: Context, agent: Agent, set: unknown, f: (o: Opened) => Promise<void>): Promise<Opened> {
+export async function change(c: Context, agent: Agent, set: unknown, f: (o: Opened) => Promise<void>): Promise<Opened> {
   if (!c.env.ROOMS) throw roomless();
   const o = await open(c, set), before = stateOf(o), u = me(c), was = (await c.db.prepare("SELECT doc_seq FROM sets WHERE owner = ? AND id = ?").bind(u.id, o.id).first<{ doc_seq: number }>())!.doc_seq;
   await asked(() => f(o));

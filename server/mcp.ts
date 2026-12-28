@@ -12,6 +12,7 @@ import { aboutSet, addCards, deleteCards, EDIT_LIMITS, editCards, editSet, listV
 import { checkCards, findRealCards, FOUND, listRealCards, lookUpRules, PAGE, readSkill, RULED } from "./knowledge";
 import { answerMcp, type Tool } from "./rpc";
 import { setStats } from "./stats";
+import { addPictures, UPLOADS } from "./uploads";
 
 const HOUR = 3_600_000;
 export const AGENT_LIMITS = {
@@ -103,7 +104,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "edit_cards", title: "Edit cards", annotations: { title: "Edit cards", ...WRITES, idempotentHint: true },
-    description: `Changes cards, up to ${EDIT_LIMITS.cards} at once: all of them, or none if something is wrong. Each has its id and the fields to change, as read_cards tells them; other fields stay. null makes a field automatic or empty again. "text" is given whole, a paragraph for each entry. Only pictures that are in the set already can be used, by their ids; "art" also takes "zoom" (1 = fills the window, up to 20) and "x", "y" (0 to 1: which part of the picture shows, 0.5 = the middle). "check" in the answer has what the app asks about the cards as they are now: put it right, or leave it if the card is meant so.${FIELDS}`,
+    description: `Changes cards, up to ${EDIT_LIMITS.cards} at once: all of them, or none if something is wrong. Each has its id and the fields to change, as read_cards tells them; other fields stay. null makes a field automatic or empty again. "text" is given whole, a paragraph for each entry. Only pictures that are in the set already can be used, by their ids (add_pictures adds new ones); "art" also takes "zoom" (1 = fills the window, up to 20) and "x", "y" (0 to 1: which part of the picture shows, 0.5 = the middle). "check" in the answer has what the app asks about the cards as they are now: put it right, or leave it if the card is meant so.${FIELDS}`,
     inputSchema: { type: "object", required: ["set", "cards"], additionalProperties: false, properties: { set: SET, cards: { type: "array", minItems: 1, maxItems: EDIT_LIMITS.cards, items: { type: "object", required: ["id"], properties: { id: { type: "string" }, ...CARD } } } } },
   },
   {
@@ -123,6 +124,15 @@ const TOOLS: Tool[] = [
     name: "add_cards", title: "Add cards", annotations: { title: "Add cards", ...WRITES, destructiveHint: false },
     description: `Adds up to ${EDIT_LIMITS.cards} new cards to a set, with the fields that edit_cards takes. They start with the icon and credits that the set gives to new cards. Tells their ids, and "check" as edit_cards does.`,
     inputSchema: { type: "object", required: ["set", "cards"], additionalProperties: false, properties: { set: SET, cards: { type: "array", minItems: 1, maxItems: EDIT_LIMITS.cards, items: { type: "object", properties: CARD } }, after: AFTER } },
+  },
+  {
+    name: "add_pictures", title: "Add pictures", annotations: { title: "Add pictures", ...WRITES, destructiveHint: false, openWorldHint: true },
+    description: `Adds art, symbols, icons or backs to a set, up to ${UPLOADS.most} at once. **Ask the user in the chat first, and wait for their yes**: say which pictures, where they come from and what they are for. A request for exactly these pictures is a yes. Use only pictures that the user may use: their own, ones you drew, or ones whose license allows it. Each picture comes as "svg" (a drawing you write), as "url" (a public https address of the file itself), or as a file: without either of them the answer has an address to send the file to. Each is put in its place at once: "art" on its "card", in place of the art there; "back" on one "card" or, with "shape", on all cards of the set; "symbol" and "icon" in the set's lists under their "name". A symbol or icon loses its margins and the white around it, and the answer tells how to "use" a symbol in texts. Look at the cards with see_cards then; "zoom", "x" and "y" of art are changed with edit_cards.`,
+    inputSchema: { type: "object", required: ["set", "pictures"], additionalProperties: false, properties: { set: SET, pictures: { type: "array", minItems: 1, maxItems: UPLOADS.most, items: { type: "object", required: ["as"], additionalProperties: false, properties: {
+      as: { enum: ["art", "symbol", "icon", "back"] }, svg: { type: "string", description: "A whole <svg> with a viewBox. No pictures from elsewhere in it, and only usual fonts. Symbols are printed small: few, bold shapes" }, url: { type: "string", description: "JPEG, PNG, WebP or SVG, up to 5 MB" },
+      card: { type: "string", description: "The id of the card, for art or its own back" }, name: { type: "string", description: "For a symbol or icon" }, holds_number: { type: "boolean", description: "The symbol shows a number in it, as a coin does" },
+      credit: { type: "string", description: 'For art: the artist, printed at the bottom left, such as "Illustration: Ada Lane"' }, shape: { enum: ["portrait", "landscape"], description: "For the back of all cards of this shape" },
+    } } } } },
   },
   {
     name: "delete_cards", title: "Delete cards", annotations: { title: "Delete cards", ...WRITES },
@@ -190,7 +200,7 @@ async function readCards(c: Context, args: Raw): Promise<unknown> {
 const CALLS: Record<string, (c: Context, args: Raw, agent: Agent) => Promise<unknown>> = {
   read_skill: async (_, args) => readSkill(args), look_up_rules: async (_, args) => lookUpRules(args), list_real_cards: async (_, args) => listRealCards(args), find_real_cards: (_, args) => findRealCards(args), check_cards: checkCards,
   list_sets: listSets, read_set: readSet, read_cards: readCards, see_cards: seeCards, set_stats: setStats, list_versions: listVersions,
-  edit_cards: (c, args, agent) => editCards(c, agent, args), add_cards: (c, args, agent) => addCards(c, agent, args), delete_cards: (c, args, agent) => deleteCards(c, agent, args),
+  edit_cards: (c, args, agent) => editCards(c, agent, args), add_cards: (c, args, agent) => addCards(c, agent, args), add_pictures: (c, args, agent) => addPictures(c, agent, args), delete_cards: (c, args, agent) => deleteCards(c, agent, args),
   replace_text: (c, args, agent) => replaceText(c, agent, args), move_cards: (c, args, agent) => moveCards(c, agent, args), edit_set: (c, args, agent) => editSet(c, agent, args), restore_version: (c, args, agent) => restoreVersion(c, agent, args),
 };
 

@@ -8,7 +8,7 @@ import * as google from "./google";
 import * as mail from "./mail";
 import { Fail, json, type Context } from "./http";
 import * as pictures from "./pictures";
-import { drawingPicture, readDrawing } from "./drawing";
+import { drawingPicture, making, readDrawing } from "./drawing";
 import { mcp } from "./mcp";
 import { joinRoom } from "./rooms";
 import * as sets from "./sets";
@@ -63,6 +63,9 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["POST", /^agents\/allow$/, agents.allowAgent],
   ["DELETE", /^agents\/([^/]+)$/, agents.endAgent],
   ["GET", /^drawing$/, readDrawing],
+  ["GET", /^drawing\/make$/, making],
+  ["GET", /^drawing\/make\/(\d+)$/, making],
+  ["PUT", /^drawing\/make\/(\d+)$/, making],
   ["GET", /^drawing\/([^/]+)$/, drawingPicture],
   ["GET", /^shared$/, shares.readShared],
   ["GET", /^shared\/mine$/, shares.sharedWithMe],

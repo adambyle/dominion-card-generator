@@ -84,6 +84,16 @@ export function inkBounds(px: Uint8ClampedArray, w: number, h: number): { x: num
   return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
+/** A drawing as a picture, for art and backs: on white, as large as a card needs. */
+export async function makeFlat(file: Blob): Promise<Blob> {
+  const img = await read(file), k = 2000 / Math.max(img.naturalWidth || SIDE, img.naturalHeight || SIDE);
+  const c = new OffscreenCanvas(Math.max(1, Math.round((img.naturalWidth || SIDE) * k)), Math.max(1, Math.round((img.naturalHeight || SIDE) * k))), ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  return c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+}
+
 /** `symbol`: for the text, in its own colors, instead of a set icon. */
 export async function makeIcon(file: Blob, symbol = false): Promise<Blob> {
   const img = await read(file);

@@ -283,7 +283,7 @@ describe("the protocol", () => {
       return { status: r.status, ...((await r.json()) as { result?: Record<string, any>; error?: { code: number; data?: unknown } }) };
     };
     expect(await go("server/discover")).toMatchObject({ status: 200, result: { resultType: "complete", supportedVersions: expect.arrayContaining(["2026-07-28"]), capabilities: { tools: {} }, ttlMs: expect.any(Number), cacheScope: "public" } });
-    expect((await go("tools/list")).result!.tools).toHaveLength(18);
+    expect((await go("tools/list")).result!.tools).toHaveLength(19);
     expect((await go("tools/call", { name: "list_sets" }, { "mcp-name": "list_sets" })).result).toMatchObject({ resultType: "complete" });
     expect((await go("tools/call", { name: "list_sets" }, { "mcp-name": `=?base64?${btoa("list_sets")}?=` })).status).toBe(200);
     for (const [params, headers] of [[{ name: "list_sets" }, {}], [{ name: "list_sets" }, { "mcp-name": "read_set" }], [{ name: "list_sets" }, { "mcp-name": "list_sets", "mcp-method": "tools/list" }], [{ name: "list_sets" }, { "mcp-name": "list_sets", "mcp-protocol-version": "2025-11-25" }]] as const)

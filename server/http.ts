@@ -66,7 +66,7 @@ export async function body(c: Context, max: number): Promise<Raw> {
 
 const encoder = new TextEncoder();
 const hex = (b: ArrayBuffer): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-export const sha256 = async (s: string): Promise<string> => hex(await crypto.subtle.digest("SHA-256", encoder.encode(s)));
+export const sha256 = async (s: string | ArrayBuffer): Promise<string> => hex(await crypto.subtle.digest("SHA-256", typeof s === "string" ? encoder.encode(s) : s));
 export async function sign(c: Pick<Context, "secret">, what: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", encoder.encode(c.secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, encoder.encode(what)));

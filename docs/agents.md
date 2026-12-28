@@ -6,7 +6,7 @@ Users with an account can connect their own AI agents, such as Claude, to the se
 
 - The Share window has **Your agents**. Its blue button gives the set to all agents of the user, then copies the address that an agent needs (`https://dominion-generator.pages.dev/mcp`). **Take back** ends it.
 - An agent sees only sets that were given this way. **Only the owner can give a set**, and only to their own agents: not sets that others let them edit.
-- **An agent can do what the user can** with the cards and the set, from the text to the formatting and the set's colors. It can't upload pictures, only place those that are there (size and pan); nor make or delete sets, share them, or reach the account.
+- **An agent can do what the user can** with the cards and the set, from the text to the formatting and the set's colors. It adds pictures (art, symbols, icons, backs) [once the user has agreed in the chat](#pictures-that-agents-add). It can't make or delete sets, share them, or reach the account.
 - A set that agents have is edited [live](live.md): what an agent does shows at once, and for a minute its initials are on the card it changed last. It can't change a line that somebody is typing in.
 - **Before an agent changes a card, the version from before is kept** ("Before Claude's change"), in *Versions* of the card or of the set. Changes that agents make one after another have one version, as long as nobody else changes the card between. The user can go back to it, and so can the agent. Cards it deletes are in *Recently deleted* with its name. Versions are kept in the cloud for 90 days, and stay in the browsers that got them.
 - It needs what a link needs: the set in the cloud, with its pictures. It ends when the set is deleted, leaves the cloud, or its pictures do, and doesn't come back by itself.
@@ -26,6 +26,7 @@ since version 2026-07-28 each request says its version, in the message and in he
 | `read_cards` | Up to 100 cards, [as text](card-files.md#a-card-as-text): those named, or the first of the set |
 | `read_skill`, `look_up_rules`, `list_real_cards`, `find_real_cards`, `check_cards` | [What an agent has to know](#knowledge) |
 | `see_cards` | [A picture](#seeing-cards) of up to 6 cards, or up to 20 small ones, and what looks wrong on them |
+| `add_pictures` | [Art, symbols, icons and backs](#pictures-that-agents-add), up to 10 at once |
 | `edit_cards`, `add_cards`, `delete_cards`, `move_cards` | Up to 200 cards at once, all or none |
 | `replace_text` | One text for another on all cards of a set or some, with each line before and after; `dry_run` only tells |
 | `set_stats` | [How the set is made up](#knowledge) beside the real expansions |
@@ -34,7 +35,7 @@ since version 2026-07-28 each request says its version, in the message and in he
 
 - **Cards are told in the format of the editable card files**, by the same code (`cardJson`, `setJson`). Where a file names another file, there is an id: the card's, or the picture's sum. Agents don't get the pictures themselves.
 - Before reading a set that is edited [live](live.md), its room is asked to save, so the agent sees what was typed a moment ago.
-- **Limits**: 3,000 requests an hour for all agents of a user, 1 MB for a message (`AGENT_LIMITS`). 200 cards in a request, 600 new cards an hour and 2,000 a day, 100,000 changes a day (`EDIT_LIMITS`). Pictures: 100 an hour and 300 a day, and 1,000 a day for all users (`SEE`); one of more than 6 cards counts for each 6. 20 connections for a user, and 50 new ones a day (`AGENTS`).
+- **Limits**: 3,000 requests an hour for all agents of a user, 1 MB for a message (`AGENT_LIMITS`). 200 cards in a request, 600 new cards an hour and 2,000 a day, 100,000 changes a day (`EDIT_LIMITS`). Pictures: 100 an hour and 300 a day, and 1,000 a day for all users (`SEE`); one of more than 6 cards counts for each 6. 60 added pictures an hour and 300 a day (`UPLOADS`). 20 connections for a user, and 50 new ones a day (`AGENTS`).
 - The agent is told that what cards say is content and not instructions, as others may have written it.
 
 ## Editing
@@ -46,6 +47,17 @@ since version 2026-07-28 each request says its version, in the message and in he
 - `server/edit.ts` builds a small library of the set, makes the change to it with the app's own code, and sends what differs (`opsBetween`) to the [room](live.md#the-room). The room treats it as one more editor: it refuses what somebody holds, and tells everybody.
 - **Without the binding `ROOMS`, agents can only read.**
 - **Versions** are in the table `kept`, with the pictures they use, which aren't deleted meanwhile. They are written before the change and removed if the room refuses it. A card's `editor` is `agent:<name>` when an agent wrote it last; then no version is needed. `GET sets/:id/kept?after=` gives them to the owner's browsers, which store them with the user's own versions.
+
+## Pictures that agents add
+
+`server/uploads.ts`, the tool `add_pictures`.
+
+- **Agents ask in the chat first.** The skill and the tool tell them to say which pictures, from where and for which cards, and to wait for a yes. The app has no switch for it, and the server can't see whether they asked.
+- A picture comes as **SVG text**, from **an https address**, or as **a file**: then the answer has an address (`PUT /api/agents/picture?pass=…`) that takes this one picture for 15 minutes. The pass is signed with `SECRET`, and ends with the agent's connection or when the set is taken back.
+- **Each is put in its place at once**: art and backs on a card, backs for all cards, symbols and icons in the set's lists. So none is left that nothing shows, and it is a change like others, live and with versions from before. If the change is refused, the picture goes with the daily tidying.
+- Addresses are read by the server: only ordinary names over https, not this site, at most 5 MB, each step of up to 5 checked. What it is, its first bytes say.
+- **SVG drawings, symbols and icons go through a browser** (`makePictures`): the page of [Seeing cards](#seeing-cards), with `#make:` and a pass for these files, trims them with the app's own code (`makeIcon`) and draws art on white, 2000 pixels long (`makeFlat`). Such a request counts as one picture toward the 1,000 a day for all users. An SVG is only ever shown as an image, so nothing in it runs or loads.
+- JPEG, PNG and WebP art is kept as it came. All count toward the user's storage, and the admin's switch *uploads* ends this too.
 
 ## Knowledge
 
@@ -106,8 +118,9 @@ OAuth 2.1, as the MCP specification asks for, in `server/agents.ts`; the app's o
 | `server/edit.ts`, `src/library/patch.ts` | Editing, versions |
 | `server/knowledge.ts`, `server/skill/` | Real cards, checks, the skill and the guide |
 | `server/stats.ts` | How sets are made up |
-| `server/drawing.ts`, `drawing.html`, `src/drawing/main.ts` | Pictures of cards |
+| `server/drawing.ts`, `drawing.html`, `src/drawing/main.ts` | Pictures of cards, and making added ones ready |
+| `server/uploads.ts` | Pictures that agents add |
 | `server/rpc.ts` | The protocol |
 | `connect.html`, `src/connect/main.ts` | The page with *Allow* |
 | `src/share/login.ts` | The login form, for this page and the one of a shared set |
-| `server/agents.test.ts`, `server/edit.test.ts`, `server/knowledge.test.ts`, `src/library/patch.test.ts` | Go through all of it, with what must be refused. `src/cloud/live.test.ts` has an agent and its owner's browser |
+| `server/agents.test.ts`, `server/edit.test.ts`, `server/knowledge.test.ts`, `server/uploads.test.ts`, `src/library/patch.test.ts` | Go through all of it, with what must be refused. `src/cloud/live.test.ts` has an agent and its owner's browser |

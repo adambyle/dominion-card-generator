@@ -1,12 +1,12 @@
-import { usage } from "./accounts";
+import { quotaOf, usage } from "./accounts";
 import { ceilings, DAY, LIMITS } from "./db";
-import { body, Fail, json, type Context } from "./http";
+import { body, Fail, json, sha256, type Context, type User } from "./http";
 import { dropUnused, full, isOn, OF_SET, placeOf, type Place } from "./sets";
 
 const HASH = /^[0-9a-f]{64}$/;
 
 /** What a picture is, by its first bytes. */
-function typeOf(b: Uint8Array): string | null {
+export function typeOf(b: Uint8Array): string | null {
   const at = (i: number, s: string) => [...s].every((ch, k) => b[i + k] === ch.charCodeAt(0));
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
   if (b[0] === 0x89 && at(1, "PNG\r\n\x1a\n")) return "image/png";
@@ -34,7 +34,24 @@ export async function putPicture(c: Context, hash: string): Promise<Response> {
   const data = await c.request.arrayBuffer(), type = typeOf(new Uint8Array(data, 0, Math.min(16, data.byteLength)));
   if (data.byteLength > LIMITS.picture) throw large();
   if (!type) throw new Fail(400, "type", "Only JPEG, PNG and WebP pictures can be kept in the cloud.");
-  if (await c.db.prepare("SELECT 1 FROM pictures WHERE owner = ? AND hash = ?").bind(owner, hash).first()) return json({});
+  await keep(c, { owner, quota, own }, hash, type, data);
+  return json({});
+}
+
+/** Keeps a picture that an agent of the user adds. Tells its sum. */
+export async function storePicture(c: Context, user: User, data: ArrayBuffer): Promise<string> {
+  const hash = await sha256(data), type = typeOf(new Uint8Array(data, 0, Math.min(16, data.byteLength)));
+  if (!type || data.byteLength > LIMITS.picture) throw new Fail(400, "type", "That picture can't be kept in the cloud.");
+  // one that nothing shows any more counts as new again
+  await c.db.prepare("UPDATE pictures SET created = ? WHERE owner = ? AND hash = ?").bind(c.now, user.id, hash).run();
+  await keep(c, { owner: user.id, quota: quotaOf(user), own: true }, hash, type, data).catch((e: unknown) => {
+    throw e instanceof Fail && e.code === "full" ? new Fail(413, "full", "The user's cloud storage is full.") : e;
+  });
+  return hash;
+}
+
+async function keep(c: Context, { owner, quota, own }: Pick<Place, "owner" | "quota" | "own">, hash: string, type: string, data: ArrayBuffer): Promise<void> {
+  if (await c.db.prepare("SELECT 1 FROM pictures WHERE owner = ? AND hash = ?").bind(owner, hash).first()) return;
   const fits = async () => (await usage(c, owner)).bytes + data.byteLength <= quota;
   if (!(await fits())) {
     await dropUnused(c, owner, DAY / 24); // art that was replaced; else it goes with the daily tidying
@@ -55,7 +72,6 @@ export async function putPicture(c: Context, hash: string): Promise<Response> {
     await c.pictures.delete(key);
     throw full(own);
   }
-  return json({});
 }
 
 export const everything = async (c: Context): Promise<number> => (await c.db.prepare("SELECT value FROM settings WHERE key = 'bytes'").first<{ value: number }>())!.value;
