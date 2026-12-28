@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { newDoc } from "../src/editor/model";
 import { readText } from "../src/library/cardtext";
+import { flat, nameSays, ROLES } from "./names";
 import { CARD_RULINGS, FOUND, PAGE, RULED, RULE_PAGES, RULES_FOUND, SECTIONS } from "./knowledge";
 import { testAgent, testServer, testUser } from "./testing";
 
@@ -51,9 +52,9 @@ describe("real cards", () => {
     await ada.call("POST", "sets/one", { create: true, set: { base: 1e9, doc: { name: "One", created: 1, order: [] } }, cards: [] });
     await ada.call("POST", "sets/one/agents");
     const { cards } = await claude("find_real_cards", { names: ["Fortune", "Pixie", "Ironworks", "Gardens", "Way of the Ox", "Mandarin"] });
-    const { added } = await claude("add_cards", { set: "one", cards: cards.map(({ set: _, ...c }: Record<string, unknown>) => c) });
+    const { added } = await claude("add_cards", { set: "one", cards: cards.map(({ set: _, role: _r, ...c }: Record<string, unknown>) => c) });
     const back = await claude("read_cards", { set: "one", cards: added.map((x: { id: string }) => x.id) });
-    expect(back.cards).toMatchObject(cards.map(({ set: _, ...c }: Record<string, unknown>) => c));
+    expect(back.cards).toMatchObject(cards.map(({ set: _, role: _r, ...c }: Record<string, unknown>) => c));
   });
 });
 
@@ -66,7 +67,7 @@ describe("checks", () => {
     const all = await claude("check_cards", { set: "one" }), of = (r: Record<string, any>, id: string) => r.cards.find((x: { id: string }) => x.id === id)?.says as { says: string; key?: string }[];
     expect(all.checked).toBe(3);
     expect(of(all, "a").map((x) => x.says)).toEqual(expect.arrayContaining([expect.stringMatching(/^Missing: art/), expect.stringMatching(/^Wording: "Each opponent" is "Each other player"/), "Another card has this name."]));
-    expect(of(all, "b").map((x) => x.says)).toEqual(expect.arrayContaining([expect.stringMatching(/Is it an Attack/), "A real card has this name."]));
+    expect(of(all, "b").map((x) => x.says)).toEqual(expect.arrayContaining([expect.stringMatching(/Is it an Attack/), expect.stringContaining("A real card has this name")]));
     const key = of(all, "b").find((x) => x.key)!.key!;
     await claude("edit_cards", { set: "one", cards: [{ id: "b", ignoreHints: [key] }] });
     const again = await claude("check_cards", { set: "one", cards: ["b", "nope"] });
@@ -85,6 +86,44 @@ describe("an edit", () => {
     const edited = await claude("edit_cards", { set: "one", cards: [{ id, text: ["Draw until you have 10 cards in hand. Discard 2 cards.", "---", "You can't buy this if you have any Coppers in play."] }] });
     expect(edited.check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the cost have a *?"), key: "cost:*" }] }]);
     expect(await claude("edit_cards", { set: "one", cards: [{ id, cost: "{coin:7*}" }] })).toEqual({ cards: [{ id, cost: "{coin:7*}" }] });
+  });
+});
+
+describe("all real cards", () => {
+  it("have roles", () => {
+    const { cards } = JSON.parse(readFileSync("assets/cards.json", "utf8")) as { cards: { name: string; text: string; text2?: string }[] };
+    expect(cards.filter((c) => !ROLES.has(flat(c.name))).map((c) => c.name)).toEqual([]);
+    expect(ROLES.size).toBe(cards.length);
+    // what roles claim is in the texts
+    const claims: [RegExp, RegExp][] = [[/\bvillage\b/, /\+[2-6] Action|\+1 Action|play an Action/], [/\+Buy/, /\+\d Buy|double your|buys?/i], [/\bVillagers?\b/, /Villager/], [/\bCoffers\b/, /Coffers/], [/\bdebt\b/, /debt/], [/^cantrip\b/, /\+1 Card|Enlight/], [/\bcursers?\b/, /Curse/], [/\bBoon\b/, /Boon|\+|discard|trash|gain|look/i]];
+    for (const c of cards) for (const [role, text] of claims) if (role.test(ROLES.get(flat(c.name))!)) expect(`${c.text} ${c.text2 ?? ""}`.replace(/\*/g, ""), c.name).toMatch(text);
+  });
+
+  it("are listed with roles, or with texts in parts", async () => {
+    const { claude } = await agent(), all = await claude("list_real_cards");
+    expect(all).toMatchObject({ count: 828, part: 1, parts: 1 });
+    expect(all.cards).toContain("Junk Dealer: cantrip trasher with coin");
+    expect(all.alsoTaken).toContain("Woodcutter");
+    const first = await claude("list_real_cards", { texts: true }), rest = [];
+    for (let part = 2; part <= first.parts; part++) rest.push((await claude("list_real_cards", { texts: true, part })).cards);
+    const lines = [first.cards, ...rest].join("\n").split("\n").filter((l) => !l.startsWith("## "));
+    expect(lines).toHaveLength(828);
+    expect(lines).toContain("Grand Market | Prosperity | $6* | +1 Card / +1 Action / +1 Buy / +$2 / --- / You can’t buy this if you have any Coppers in play.");
+    expect([first.cards, ...rest].every((p) => p.length <= PAGE)).toBe(true);
+    expect((await claude("list_real_cards", { types: ["Night", "Duration"], sets: ["Nocturne"] })).cards).toMatch(/^## Night - Duration\n[^]*Den of Sin: /);
+    expect((await claude("list_real_cards", { part: 9 })).failed).toContain("only part 1");
+  });
+
+  it("keep their names to themselves", async () => {
+    for (const n of ["Smithy", "smithy", "Smithys", "Smithey", "The Village", "Villages", "Room Throne", "Woodcutter", "Kings Court", "Smithery", "Fisher"]) expect(nameSays(n), n).toBeTruthy();
+    for (const n of ["Grand Library", "Fishing Hamlet", "Mountain Witch", "Glassblower", "Untitled", ""]) expect(nameSays(n), n).toBeUndefined();
+    const { ada, claude } = await agent();
+    await ada.call("POST", "sets/one", { create: true, set: { base: 1e9, doc: { name: "One", created: 1, order: [] } }, cards: [] });
+    await ada.call("POST", "sets/one/agents");
+    const made = await claude("add_cards", { set: "one", cards: [{ title: "Labratory", types: "Action", cost: 5, text: ["+2 Cards", "+1 Action"] }] }), id = made.added[0].id;
+    expect(made.check[0].says[0].says).toContain('"Laboratory" (non-terminal draw)');
+    expect(await claude("edit_cards", { set: "one", cards: [{ id, cost: 4 }] })).not.toHaveProperty("check");
+    expect((await claude("edit_cards", { set: "one", cards: [{ id, title: "Village" }] })).check[0].says[0].says).toContain("A real card has this name");
   });
 });
 

@@ -1,7 +1,6 @@
 // What agents can look up (mcp.ts): the real cards, the rules, what the app's checks say about the user's cards, and a skill for designing cards,
 // with the Fan Card Creation Guide. The texts are in server/skill.
 
-import data from "../assets/cards.json";
 import { cardTypes } from "../src/editor/model";
 import { cardJson } from "../src/library/cardfile";
 import { memoryStore } from "../src/library/db";
@@ -11,6 +10,7 @@ import { cleanText, docFor, type RealCards } from "../src/library/realcards";
 import { EDIT_LIMITS, open } from "./edit";
 import { Fail, type Context, type Raw } from "./http";
 import { looked } from "./looked";
+import { flat, FORMER, nameSays, REAL, ROLES } from "./names";
 import GUIDE from "./skill/guide.txt";
 import RULINGS from "./skill/rulings.txt";
 import RULES from "./skill/rules.txt";
@@ -22,17 +22,14 @@ export const RULED = 10;
 /** Characters of the guide or the rules in one answer: agents take only so much at once. */
 export const PAGE = 60_000;
 
-const REAL = data as unknown as RealCards;
 const EMPTY = new Library(memoryStore()), FOLDER = new ById(EMPTY);
-/** For comparing: without accents, case and curly quotes. */
-const flat = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'").toLowerCase();
 const strings = (v: unknown, most = 100): string[] => (typeof v === "string" ? [v] : Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, most) : []).map((s) => flat(s.slice(0, 100)).trim()).filter(Boolean);
 
 type Real = RealCards["cards"][number];
 async function told(rec: Real): Promise<Raw> {
   const doc = docFor({ ...rec, text: cleanText(rec.text ?? ""), text2: rec.text2 ? cleanText(rec.text2) : rec.text2 });
   const { title, types, cost, text, scroll } = await cardJson(FOLDER, EMPTY, { id: "real", setId: "real", doc } as CardRecord, true);
-  return { title, set: REAL.sets[rec.set] ?? rec.set, types, ...(cost ? { cost } : {}), ...(text ? { text } : {}), ...(scroll ? { scroll } : {}) };
+  return { title, set: REAL.sets[rec.set] ?? rec.set, types, role: ROLES.get(flat(rec.name)), ...(cost ? { cost } : {}), ...(text ? { text } : {}), ...(scroll ? { scroll } : {}) };
 }
 /** What is searched: symbols as people write them. */
 const words = new Map<Real, string>();
@@ -51,33 +48,76 @@ export const CARD_RULINGS: ReadonlyMap<string, string> = new Map(RULINGS.split(/
   return [flat(part.slice(3, end).trim()), part.slice(end + 1).trim()];
 }));
 
+/** The names of sets that somebody asks for, or an error that lists them. */
+function setsOf(v: unknown): string[] {
+  const sets = strings(v, 30), unknown = sets.filter((s) => !Object.entries(REAL.sets).some(([k, n]) => k === s || flat(n) === s));
+  if (unknown.length) throw new Fail(400, "sets", `There is no set "${unknown.join('", "')}". There is: ${Object.values(REAL.sets).join(", ")}.`);
+  return sets;
+}
+const inSets = (r: Real, sets: readonly string[]) => !sets.length || sets.includes(r.set) || sets.includes(flat(REAL.sets[r.set] ?? ""));
+const hasTypes = (r: Real, types: readonly string[]) => types.every((t) => r.types.some((x) => flat(x) === t));
+
+/** A card in one line, as short as it can be understood. */
+function line(r: Real): string {
+  const c = r.cost, cost = c ? [c.coin || !(c.debt || c.potion) ? `$${c.coin}${c.extra ?? ""}` : "", c.debt ? `${c.debt} debt` : "", c.potion ? "Potion" : ""].filter(Boolean).join(" ") : "";
+  const text = [r.text, r.text2].filter(Boolean).join("\n---\n").replace(/\*\*?|'''/g, "").replace(/\{(?:coin|cost):([+]?)([^}]*)\}/g, "$1$$$2").replace(/\{vp:?([^}]*)\}/g, "$1 VP").replace(/\{debt:([+]?)([^}]*)\}/g, "$1$2 debt").replace(/\{br\}|[ \n]*\n[ \n]*/g, " / ").replace(/\{(\w+):?([^}]*)\}/g, "$2$1");
+  return `${r.name} | ${[REAL.sets[r.set], cost, text].filter(Boolean).join(" | ")}`;
+}
+
+/** All real cards at once, by their types: names with roles, or the whole texts, in parts. */
+export function listRealCards(args: Raw): unknown {
+  const types = strings(args.types, 10), sets = setsOf(args.sets), texts = args.texts === true;
+  const cards = REAL.cards.filter((r) => hasTypes(r, types) && inSets(r, sets)), groups = new Map<string, string[]>();
+  for (const r of cards) {
+    const k = r.types.join(" - "), l = texts ? line(r) : `${r.name}: ${ROLES.get(flat(r.name))}`;
+    groups.set(k, [...(groups.get(k) ?? []), l]);
+  }
+  const parts = [""];
+  for (const [k, lines] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
+    let head = `## ${k}\n`;
+    for (const l of lines) {
+      if (parts.at(-1)!.length + head.length + l.length > PAGE) {
+        parts.push("");
+        head = `## ${k}\n`;
+      }
+      parts[parts.length - 1] += `${head}${l}\n`;
+      head = "";
+    }
+  }
+  const part = args.part === undefined ? 1 : Number(args.part);
+  if (!Number.isInteger(part) || part < 1 || part > parts.length) throw new Fail(400, "part", `There ${parts.length > 1 ? `are parts 1 to ${parts.length}` : "is only part 1"}.`);
+  return {
+    count: cards.length, cards: parts[part - 1]!.trim(), part, parts: parts.length,
+    ...(texts ? { note: "Written short: / is a new line, --- the dividing line. find_real_cards has the texts as they are written on cards here." } : {}),
+    ...(!texts && !types.length && !sets.length ? { alsoTaken: `Names of cards that only first editions have: ${FORMER.join(", ")}.` } : {}),
+  };
+}
+
 export async function findRealCards(args: Raw): Promise<unknown> {
-  const names = strings(args.names), has = strings(args.words, 10), types = strings(args.types, 10), sets = strings(args.sets, 30);
+  const names = strings(args.names), has = strings(args.words, 10), types = strings(args.types, 10), sets = setsOf(args.sets);
   const cost = typeof args.cost === "number" ? args.cost : undefined;
   if (!names.length && !has.length && !types.length && !sets.length && cost === undefined) throw new Fail(400, "what", "Say what to look for: names, words, types, sets or cost.");
-  const unknown = sets.filter((s) => !Object.entries(REAL.sets).some(([k, n]) => k === s || flat(n) === s));
-  if (unknown.length) throw new Fail(400, "sets", `There is no set "${unknown.join('", "')}". There is: ${Object.values(REAL.sets).join(", ")}.`);
   const found = REAL.cards.filter((r) =>
-    (!names.length || names.includes(flat(r.name))) && has.every((w) => wordsOf(r).includes(w)) && types.every((t) => r.types.some((x) => flat(x) === t))
-    && (!sets.length || sets.includes(r.set) || sets.includes(flat(REAL.sets[r.set] ?? ""))) && (cost === undefined || (r.cost?.coin === cost && !r.cost.potion && !r.cost.debt)));
+    (!names.length || names.includes(flat(r.name))) && has.every((w) => wordsOf(r).includes(w)) && hasTypes(r, types)
+    && inSets(r, sets) && (cost === undefined || (r.cost?.coin === cost && !r.cost.potion && !r.cost.debt)));
   const missing = names.filter((n) => !REAL.cards.some((r) => flat(r.name) === n));
   const most = args.rulings === true ? RULED : FOUND, shown = found.slice(0, most), cards = await Promise.all(shown.map(told));
   if (args.rulings === true) shown.forEach((r, i) => (cards[i]!.rulings = CARD_RULINGS.get(flat(r.name)) ?? "None are known."));
-  return { found: found.length, cards, ...(args.rulings === true ? { credit: RULES_CREDIT } : {}), ...(found.length > most ? { note: `Only the first ${most}. Look for something narrower.` } : {}), ...(missing.length ? { missing } : {}) };
+  return { found: found.length, cards, ...(args.rulings === true ? { credit: RULES_CREDIT } : {}), ...(found.length > most ? { note: `Only the first ${most}. Look for something narrower, or take list_real_cards.` } : {}), ...(missing.length ? { missing } : {}) };
 }
 
 export async function checkCards(c: Context, args: Raw): Promise<unknown> {
   const only = args.cards === undefined ? undefined : Array.isArray(args.cards) ? [...new Set(args.cards.filter((x): x is string => typeof x === "string"))] : [];
   if (only && (!only.length || only.length > EDIT_LIMITS.cards)) throw new Fail(400, "cards", `Name 1 to ${EDIT_LIMITS.cards} cards by their ids, or none for the whole set.`);
   const { lib, id } = await open(c, args.set, only), cards = lib.cardsOf(id), seen = new Map<string, string[]>();
-  const real = new Set(REAL.cards.map((r) => flat(r.name)));
   for (const x of cards) {
     const name = flat(cardName(x.doc));
     seen.set(name, [...(seen.get(name) ?? []), x.id]);
   }
   const out = cards.flatMap((x) => {
     const title = cardName(x.doc), name = flat(title), says = looked(x.doc);
-    if (real.has(name)) says.push({ says: "A real card has this name." });
+    const taken = x.doc.title.length ? nameSays(title) : undefined;
+    if (taken) says.push({ says: taken });
     if (x.doc.title.length && seen.get(name)!.length > 1) says.push({ says: "Another card has this name." });
     return says.length ? [{ id: x.id, title, types: cardTypes(x.doc).join(" - "), says }] : [];
   });

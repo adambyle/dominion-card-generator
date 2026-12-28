@@ -1,0 +1,899 @@
+# dominion
+Artisan: gainer to hand (up to $5), topdecks a card
+Bandit: Gold gainer, trashing attack on Treasures
+Bureaucrat: Silver gainer, topdecking attack on Victory cards
+Cellar: non-terminal sifter
+Chapel: strong trasher (4 cards)
+Copper: basic Treasure
+Council Room: big draw, +Buy, helps the others
+Curse: junk
+Duchy: basic Victory
+Estate: basic Victory
+Festival: village with coins and +Buy
+Gardens: alt VP for a big deck
+Gold: basic Treasure
+Harbinger: cantrip, topdecks from discard pile
+Laboratory: non-terminal draw
+Library: draw to 7, skips Actions
+Market: cantrip with coin and +Buy
+Merchant: cantrip, bonus for Silver
+Militia: handsize attack, terminal coins
+Mine: Treasure remodeler to hand
+Moat: draw, Attack immunity
+Moneylender: Copper trasher for coins
+Poacher: cantrip with coin, discards for empty piles
+Province: basic Victory
+Remodel: remodeler (+$2)
+Sentry: cantrip trasher and deck inspector
+Silver: basic Treasure
+Smithy: terminal draw
+Throne Room: throne (plays an Action twice)
+Vassal: terminal coins, plays Actions from the deck
+Village: plain village
+Witch: curser with draw
+Workshop: gainer (up to $4)
+# intrigue
+Baron: Estate discard for coins, +Buy
+Bridge: cost reducer, +Buy
+Conspirator: coins, cantrip after 3 Actions
+Courtier: choices by types of a revealed card
+Courtyard: terminal draw, topdecks a card
+Diplomat: draw, village with a small hand, Reaction to Attacks
+Duke: alt VP for Duchies
+Farm: Treasure and Victory in one
+Ironworks: gainer with bonus by type
+Lurker: gains Actions from trash, trashes from Supply
+Masquerade: draw, passes cards left, trasher
+Mill: cantrip Victory, discards for coins
+Mining Village: village, one-shot coins
+Minion: coins or new hand, handsize attack
+Nobles: draw or village, Victory
+Patrol: draw, collects Victory cards
+Pawn: cheap choice of two small bonuses
+Replace: remodeler, topdecks gains, curser
+Secret Passage: non-terminal draw, buries a card
+Shanty Town: village, draw without Actions in hand
+Steward: choice of draw, coins or trashing
+Swindler: trashing attack that swaps cards, coins
+Torturer: draw, attack with a choice (discard or Curse)
+Trading Post: trasher (2 cards) for a Silver
+Upgrade: cantrip remodeler (exactly +$1)
+Wishing Well: cantrip, draw by naming the top card
+# seaside
+Astrolabe: Duration Treasure, +Buy on both turns
+Bazaar: village with coin
+Blockade: gainer for next turn, curser on copies
+Caravan: cantrip, draw next turn
+Corsair: coins, trashing attack on Silver and Gold
+Cutpurse: coins, Copper discard attack
+Fishing Village: Duration village with coins
+Haven: cantrip, saves a card for next turn
+Island: Victory, sets a card aside until the end
+Lighthouse: Duration coins, Attack immunity
+Lookout: non-terminal trasher from the deck
+Merchant Ship: Duration coins
+Monkey: draw when the neighbor gains
+Native Village: village, stores cards on a mat
+Outpost: extra turn with 3 cards
+Pirate: Treasure gainer to hand next turn, Reaction to Treasures
+Sailor: plays gained Durations, coins and trashing next turn
+Salvager: trash for coins, +Buy
+Sea Chart: cantrip, draw for copies in play
+Sea Witch: curser with draw, Duration sifter
+Smugglers: gains what the neighbor gained
+Tactician: discards the hand for a double turn
+Tide Pools: draw now, discard next turn
+Treasure Map: pair of one-shots for 4 Golds
+Treasury: cantrip with coin, topdecks itself
+Warehouse: non-terminal sifter
+Wharf: strong Duration draw, +Buy
+# alchemy
+Alchemist: non-terminal draw, topdecks itself
+Apothecary: cantrip, collects Coppers and Potions
+Apprentice: trash for cards by cost
+Familiar: cantrip curser
+Golem: plays 2 Actions from the deck
+Herbalist: +Buy and coin, topdecks a Treasure
+Philosopher's Stone: Treasure worth more with a big deck
+Possession: takes a turn with the neighbor's deck
+Potion: basic Treasure for Potion costs
+Scrying Pool: draws all Actions, deck inspection attack
+Transmute: remodeler by type
+University: village, Action gainer
+Vineyard: alt VP for Actions
+# prosperity
+Anvil: Treasure that gains cards (up to $4) for a discarded Treasure
+Bank: Treasure worth more per Treasure in play
+Bishop: trash for VP tokens
+Charlatan: curser, coins, Curses become Treasures
+City: village that grows with empty piles
+Clerk: coins, topdecking handsize attack, plays itself
+Collection: Treasure, +Buy, VP tokens for Actions gained
+Colony: basic Victory above Province
+Crystal Ball: Treasure, inspects, trashes or plays the top card
+Expand: remodeler (+$3)
+Forge: trashes any number into one card
+Grand Market: strong cantrip with coins and +Buy, not with Coppers
+Hoard: Treasure, Golds for bought Victory cards
+Investment: Treasure, trasher, one-shot VP tokens for variety
+King's Court: throne (three times)
+Magnate: draw per Treasure in hand
+Mint: copies a Treasure from hand, trashes Treasures when gained
+Monument: coins and VP token
+Peddler: cantrip with coin, cheaper per Action in play
+Platinum: basic Treasure above Gold
+Quarry: Treasure, cost reducer for Actions
+Rabble: draw, deck order attack
+Tiara: Treasure throne, +Buy, topdecks gains
+Vault: draw, discards for coins
+War Chest: Treasure that gains cards (up to $5), neighbor forbids some
+Watchtower: draw to 6, trashes or topdecks gains
+Worker's Village: village with +Buy
+# cornucopia-guilds
+Advisor: non-terminal draw, neighbor discards one
+Baker: cantrip with Coffers
+Butcher: Coffers, remodeler paid with Coffers
+Candlestick Maker: +Buy and Coffers
+Carnival: draw of different cards from the top
+Coronet: throne for Actions and Treasures (Reward)
+Courser: choice of two strong bonuses (Reward)
+Demesne: village, +Buys, Gold gainer, alt VP for Golds (Reward)
+Fairgrounds: alt VP for variety
+Farmhands: village, plays a card next turn when gained
+Farrier: cantrip with +Buy, overpay for cards at end of turn
+Ferryman: non-terminal sifter, brings a cheap extra pile
+Footpad: Coffers, handsize attack, draw for gains in Action phase
+Hamlet: cantrip, discards for Action and Buy
+Herald: cantrip, plays Actions from the deck, overpay to topdeck
+Horn of Plenty: Treasure that gains cards, dearer with variety in play
+Housecarl: draw for variety of Actions (Reward)
+Huge Turnip: Treasure, Coffers payload (Reward)
+Hunting Party: cantrip, draws a card not in hand
+Infirmary: draw and trasher, overpay to repeat
+Jester: coins, curser or copier
+Journeyman: draw 3, skips a named card
+Joust: cantrip with coin, Province for a Reward
+Menagerie: draw for a hand of different cards
+Merchant Guild: +Buy, coin, Coffers for buys
+Plaza: village, Treasure discard for Coffers
+Remake: remodeler of 2 cards (exactly +$1)
+Renown: +Buy, cost reducer (Reward)
+Shop: draw and coin, plays a new Action
+Soothsayer: Gold gainer, curser that draws
+Stonemason: splits a card into 2 cheaper ones, overpay for Actions
+Young Witch: curser with draw, blocked by a Bane pile
+# hinterlands
+Berserker: gainer, handsize attack, plays itself when gained
+Border Village: village, gains a cheaper card when gained
+Cartographer: cantrip deck inspector (4 cards)
+Cauldron: Treasure, +Buy, curser on the third Action gained
+Crossroads: draw per Victory card in hand, first one a village
+Develop: remodeler into one dearer and one cheaper, topdecks
+Farmland: Victory, remodels when gained
+Fool's Gold: Treasure better in numbers, Gold for a Province gained
+Guard Dog: draw with a small hand, plays itself against Attacks
+Haggler: coins, cheaper card with each buy
+Highway: cantrip cost reducer
+Inn: village sifter, shuffles Actions back when gained
+Jack of All Trades: Silver, draw to 5, small trasher
+Margrave: draw, +Buy, handsize attack
+Nomads: coins and +Buy, coins when gained or trashed
+Oasis: cantrip with coin, discards
+Scheme: cantrip, topdecks an Action from play
+Souk: big coins less per card in hand, +Buy, trashes when gained
+Spice Merchant: Treasure trasher for cards or coins
+Stables: Treasure discard for draw
+Trader: trash for Silvers, turns gains into Silver
+Trail: cantrip that plays itself when gained, trashed or discarded
+Tunnel: Victory, Gold when discarded
+Weaver: gainer or 2 Silvers, plays itself when discarded
+Wheelwright: cantrip, discards to gain an Action
+Witch's Hut: big draw with discard, curser for 2 Actions discarded
+# dark-ages
+Abandoned Mine: junk (Ruins), a coin
+Altar: trasher, gainer (up to $5)
+Armory: gainer onto deck (up to $4)
+Band of Misfits: plays a cheaper Action from the Supply
+Bandit Camp: village, Spoils gainer
+Beggar: Coppers to hand, Silvers against Attacks
+Catacombs: draw 3 or look for a better 3
+Count: choice of coins, Duchy or trashing the hand, with a drawback
+Counterfeit: Treasure throne that trashes, +Buy
+Cultist: draw, Ruins junker, chains
+Dame Anna: trashing attack, trasher
+Dame Josephine: trashing attack, Victory
+Dame Molly: trashing attack, village
+Dame Natalie: trashing attack, gainer
+Dame Sylvia: trashing attack, coins
+Death Cart: one-shot or trash an Action for big coins, comes with Ruins
+Feodum: alt VP for Silvers
+Forager: non-terminal trasher, +Buy, coins for Treasures in trash
+Fortress: village that can't be trashed
+Graverobber: gains from trash, Action remodeler
+Hermit: trasher from discard pile or hand, gainer, becomes Madman
+Hovel: starting card (Shelter), leaves with a Victory gain
+Hunting Grounds: big draw, Victory cards when trashed
+Ironmonger: cantrip with bonus by the top card's type
+Junk Dealer: cantrip trasher with coin
+Knights: pile of different trashing attacks
+Madman: one-shot village that doubles the hand
+Marauder: Spoils gainer, Ruins junker
+Market Square: cantrip with +Buy, Gold when a card is trashed
+Mercenary: trasher for cards and coins, handsize attack
+Mystic: non-terminal coins, draw by naming the top card
+Necropolis: starting village (Shelter)
+Overgrown Estate: starting card (Shelter), draws when trashed
+Pillage: one-shot, 2 Spoils, discard attack that picks the card
+Poor House: big coins less per Treasure in hand
+Procession: throne that upgrades the Action
+Rats: cantrip trasher that multiplies
+Rebuild: Victory card remodeler from the deck
+Rogue: coins, gains from trash, trashing attack
+Ruined Library: junk (Ruins), a card
+Ruined Market: junk (Ruins), a Buy
+Ruined Village: junk (Ruins), an Action
+Sage: finds the next card costing $3 or more
+Scavenger: coins, topdecks from discard pile
+Sir Bailey: trashing attack, cantrip
+Sir Destry: trashing attack, draw
+Sir Martin: trashing attack, +Buys
+Sir Michael: trashing attack, handsize attack
+Sir Vander: trashing attack, Gold when trashed
+Spoils: one-shot Treasure
+Squire: choice of village, Buys or Silver, Attack when trashed
+Storeroom: sifter, then discards for coins, +Buy
+Survivors: junk (Ruins), looks at 2 cards
+Urchin: cantrip, light handsize attack, becomes Mercenary
+Vagrant: cantrip, collects junk from the top
+Wandering Minstrel: village, sorts Actions to the top
+# adventures
+Alms: gainer without Treasures in play
+Amulet: Duration choice of coin, trash or Silver
+Artificer: cantrip with coin, discards for a gain
+Ball: 2 gains for a lost coin next turn
+Bonfire: Copper trasher from play
+Borrow: +Buy and coin for a card less next hand
+Bridge Troll: Duration cost reducer, +Buy, coin attack
+Caravan Guard: cantrip, coin next turn, plays itself against Attacks
+Champion: permanent Actions and Attack immunity (end of Page line)
+Coin of the Realm: Reserve Treasure, called as a village
+Disciple: throne that copies (Peasant line)
+Distant Lands: Reserve Victory, worth VP on the mat
+Dungeon: Duration sifter
+Duplicate: Reserve, copies a gain
+Expedition: 2 more cards next hand
+Ferry: cost reducer token on a pile
+Fugitive: non-terminal sifter (Peasant line)
+Gear: draw, saves 2 cards for next turn
+Giant: coins, trashing or Curse attack every second play
+Guide: Reserve cantrip, called for a new hand
+Haunted Woods: draw next turn, buyers topdeck their hand
+Hero: coins, Treasure gainer (Page line)
+Hireling: permanent draw each turn
+Inheritance: Estates become an Action
+Lost Arts: token, +1 Action on a pile
+Lost City: draw and village, others draw when gained
+Magpie: cantrip, draws Treasures, multiplies
+Messenger: coins, +Buy, gives everyone a card when gained
+Miser: stores Coppers on a mat for coins
+Mission: extra turn without buying cards
+Page: cantrip, start of the Traveller line to Champion
+Pathfinding: token, +1 Card on a pile
+Peasant: +Buy and coin, start of the Traveller line to Teacher
+Pilgrimage: copies 3 cards in play every second time
+Plan: token, trashes with gains from a pile
+Port: village that comes in pairs
+Quest: discards for a Gold
+Raid: Silvers per Silver, card attack
+Ranger: +Buy, 5 cards every second play
+Ratcatcher: Reserve cantrip, called to trash
+Raze: non-terminal trasher, looks for a card by cost
+Relic: Treasure, attack on the next hand
+Royal Carriage: Reserve throne
+Save: +Buy, keeps a card for next hand
+Scouting Party: +Buy, sorts the top 5 cards
+Seaway: Action gainer, token with +1 Buy on a pile
+Soldier: coins, discard attack (Peasant line)
+Storyteller: non-terminal, turns coins into cards
+Swamp Hag: coins next turn, Curses for buyers
+Teacher: Reserve, puts bonus tokens on piles (end of Peasant line)
+Trade: trashes 2 cards for Silvers
+Training: token, +$1 on a pile
+Transmogrify: Reserve remodeler to hand
+Travelling Fair: +Buys, topdecks gains
+Treasure Hunter: Silvers for the neighbor's gains (Page line)
+Treasure Trove: Treasure, gains Gold and Copper
+Warrior: draw, trashing attack from decks (Page line)
+Wine Merchant: big coins and +Buy, waits on the mat
+# empires
+Advance: Action remodeler (up to $6)
+Annex: Duchy, shuffles the discard pile back
+Aqueduct: VP for Victory cards after Treasures
+Archive: Duration, spreads 3 cards over 3 turns
+Arena: VP for discarding an Action each turn
+Bandit Fort: VP loss for Silver and Gold
+Banquet: cheap $5 gain with 2 Coppers
+Basilica: VP for gaining with coins left
+Baths: VP for turns without a gain
+Battlefield: VP for gaining Victory cards
+Bustling Village: strong village, fetches Settlers
+Capital: big Treasure with +Buy, debt afterwards
+Castles: pile of different, growing Victory cards
+Catapult: trash for Curse and handsize attack
+Chariot Race: cantrip that compares cards for coin and VP
+Charm: Treasure, coins and +Buy or a second gain
+City Quarter: village, draws per Action in hand
+Colonnade: VP for gaining copies of Actions in play
+Conquest: 2 Silvers and VP per Silver gained
+Crown: throne for Actions or Treasures
+Crumbling Castle: Victory, VP and Silver when gained or trashed
+Defiled Shrine: VP for buying a Curse
+Delve: Silver without using up the Buy
+Dominate: Province with extra VP, very dear
+Donate: trashes any part of the whole deck
+Emporium: cantrip with coin, VP when gained with 5 Actions
+Encampment: draw and village, leaves without Gold or Plunder
+Enchantress: attack that blanks the first Action, draw next turn
+Engineer: gainer, one-shot second gain
+Farmers' Market: +Buy, growing coins, then VP
+Fortune: Treasure that doubles coins, +Buy
+Forum: non-terminal sifter, +Buy when gained
+Fountain: VP for 10 Coppers
+Gladiator: coins by comparing with the neighbor, uncovers Fortune
+Grand Castle: Victory, VP for Victory cards when gained
+Groundskeeper: cantrip, VP for Victory cards gained
+Haunted Castle: Victory, Gold and topdecking attack when gained
+Humble Castle: Treasure, VP per Castle
+Keep: VP for the most of each Treasure
+King's Castle: VP per Castle
+Labyrinth: VP for a second gain in a turn
+Legionary: coins, strong handsize attack with a Gold
+Mountain Pass: one auction for VP with debt
+Museum: VP for variety
+Obelisk: VP for one chosen Action pile
+Opulent Castle: discards Victory cards for coins
+Orchard: VP for three copies of Actions
+Overlord: plays an Action from the Supply (up to $5)
+Palace: VP for sets of Copper, Silver, Gold
+Patrician: cantrip, draws dear cards
+Plunder: Treasure with VP token
+Ritual: Curse, trash for VP
+Rocks: Treasure, Silver when gained or trashed
+Royal Blacksmith: big draw, discards Coppers
+Sacrifice: trasher with bonus by type
+Salt the Earth: VP, trashes Victory cards from the Supply
+Settlers: cantrip, fetches a Copper
+Small Castle: trashes a Castle to gain the next one
+Sprawling Castle: Victory, more Victory cards when gained
+Tax: debt on a pile
+Temple: trasher of different cards, growing VP
+Tomb: VP for trashing
+Tower: VP for cards of empty piles
+Triumph: Estate, VP for gains in a turn
+Triumphal Arch: VP for the second most common Action
+Villa: village with +Buy and coin, returns to the Action phase
+Wall: VP loss for big decks
+Wedding: Gold with VP token
+Wild Hunt: draw, growing VP
+Windfall: 3 Golds with an empty deck
+Wolf Den: VP loss for single copies
+# nocturne
+Bad Omens: Hex, topdecks 2 Coppers
+Bard: coins with a Boon
+Bat: one-shot trasher, turns into Vampire
+Blessed Village: village, Boon when gained
+Cemetery: Victory, trashes 4 cards when gained
+Changeling: one-shot copy of a card in play
+Cobbler: gainer to hand next turn
+Conclave: coins, plays a new Action
+Crypt: saves Treasures for later turns
+Cursed Gold: starting Treasure (Heirloom) that gains Curses
+Cursed Village: village, draw to 6, Hex when gained
+Deluded: State, no Actions bought in a turn
+Delusion: Hex, gives Deluded
+Den of Sin: draw next turn, gained to hand
+Devil's Workshop: gainer by number of gains this turn
+Druid: +Buy, choice of 3 fixed Boons
+Envious: State, weak Silver and Gold in a turn
+Envy: Hex, gives Envious
+Exorcist: trashes a card for a Spirit
+Faithful Hound: draw, returns when discarded
+Famine: Hex, loses Actions from the top
+Fear: Hex, discards an Action or Treasure
+Fool: 3 Boons for who hasn't had them last
+Ghost: throne next turn for an Action from the deck
+Ghost Town: village for next turn, gained to hand
+Goat: starting Treasure (Heirloom) that trashes
+Greed: Hex, Copper onto deck
+Guardian: Attack immunity, coin next turn, gained to hand
+Haunted Mirror: starting Treasure (Heirloom), Ghost when trashed
+Haunting: Hex, topdecks a card
+Idol: Treasure, Boon or curser in turns
+Imp: draw, plays a new Action
+Leprechaun: Gold gainer with Hex, Wish with exactly 7 cards in play
+Locusts: Hex, trashes the top card for a worse one
+Lost in the Woods: State, discards a card for a Boon each turn
+Lucky Coin: starting Treasure (Heirloom) that gains Silvers
+Magic Lamp: starting Treasure (Heirloom), 3 Wishes for variety in play
+Miserable: State, VP loss
+Misery: Hex, VP loss
+Monastery: trasher per card gained this turn
+Necromancer: plays Actions from the trash
+Night Watchman: deck inspector (5 cards), gained to hand
+Pasture: starting Treasure (Heirloom), alt VP for Estates
+Pixie: cantrip, one-shot double Boon
+Plague: Hex, Curse to hand
+Pooka: Treasure trasher for big draw
+Pouch: starting Treasure (Heirloom) with +Buy
+Poverty: Hex, discard down to 3
+Raider: coins next turn, discard attack on cards you have in play
+Sacred Grove: coins, +Buy, shared Boon
+Secret Cave: cantrip, discards 3 for coins next turn
+Shepherd: discards Victory cards for draw
+Skulk: +Buy, Hex attack, Gold when gained
+The Earth's Gift: Boon, Treasure discard for a gain
+The Field's Gift: Boon, Action and coin
+The Flame's Gift: Boon, trasher
+The Forest's Gift: Boon, Buy and coin
+The Moon's Gift: Boon, topdecks from discard pile
+The Mountain's Gift: Boon, Silver
+The River's Gift: Boon, a card at end of turn
+The Sea's Gift: Boon, a card
+The Sky's Gift: Boon, discards 3 for a Gold
+The Sun's Gift: Boon, inspects 4 cards
+The Swamp's Gift: Boon, gains Will-o'-Wisp
+The Wind's Gift: Boon, sifter
+Tormentor: coins, Imp gainer or Hex attack
+Tracker: coin, topdecks gains, Boon
+Tragic Hero: draw, +Buy, dies for a Treasure with a big hand
+Twice Miserable: State, bigger VP loss
+Vampire: Hex attack, gainer (up to $5), turns into Bat
+War: Hex, trashes a card costing $3 or $4
+Werewolf: draw by day, Hex attack by night
+Will-o'-Wisp: cantrip, draws cheap cards
+Wish: one-shot gainer to hand (up to $6)
+Zombie Apprentice: Action trasher for draw (from the trash)
+Zombie Mason: top card remodeler (from the trash)
+Zombie Spy: cantrip deck inspector (from the trash)
+# renaissance
+Academy: Villagers for Actions gained
+Acting Troupe: one-shot Villagers
+Barracks: an Action each turn
+Border Guard: non-terminal draw from the top 2, takes Artifacts
+Canal: permanent cost reducer
+Capitalism: Actions with coins become Treasures
+Cargo Ship: coins, saves a gain for next turn
+Cathedral: forced trashing each turn
+Citadel: replays the first Action each turn
+City Gate: draw and topdeck each turn
+Crop Rotation: Victory discard for draw each turn
+Ducat: Treasure with Coffers and +Buy, Copper trasher when gained
+Experiment: one-shot non-terminal draw that comes in pairs
+Exploration: Coffers and Villager for not gaining
+Fair: a Buy each turn
+Flag: Artifact, a card more each hand
+Flag Bearer: coins, takes the Flag
+Fleet: extra round at the end
+Guildhall: Coffers for Treasures gained
+Hideout: village trasher, Curse for Victory cards
+Horn: Artifact, topdecks Border Guard
+Improve: coins, upgrades an Action from play
+Innovation: plays an Action gained each turn
+Inventor: gainer, cost reducer
+Key: Artifact, a coin each turn
+Lackeys: draw, Villagers when gained
+Lantern: Artifact, better Border Guards
+Mountain Village: village, fetches from discard pile
+Old Witch: curser with draw, lets others trash Curses
+Pageant: coin into Coffers each turn
+Patron: coins, Villager, Coffers when revealed
+Piazza: plays an Action from the top each turn
+Priest: trasher, coins for more trashing
+Recruiter: draw, trash for Villagers
+Research: trash for cards next turn
+Road Network: draw when others gain Victory cards
+Scepter: Treasure that replays an Action, or coins
+Scholar: discards the hand for 7 cards
+Sculptor: gainer to hand, Villager for Treasures
+Seer: cantrip, draws cards costing $2 to $4
+Sewers: extra trashing with trashing
+Silk Merchant: draw, +Buy, Coffers and Villager when gained or trashed
+Silos: Copper sifter each turn
+Sinister Plot: stores tokens for a big draw
+Spices: Treasure with +Buy, Coffers when gained
+Star Chart: picks the top card when shuffling
+Swashbuckler: draw, Coffers, takes the Treasure Chest
+Treasure Chest: Artifact, a Gold each turn
+Treasurer: coins, trashes or fetches Treasures, takes the Key
+Villain: Coffers, discard attack on cards of $2 or more
+# menagerie
+Alliance: one of each basic card
+Animal Fair: big coins, Buys for empty piles, can be paid with an Action
+Banish: Exiles copies from hand
+Bargain: gainer (up to $5), Horses for the others
+Barge: draw and +Buy now or next turn
+Black Cat: draw, Reaction to Victory gains as a curser
+Bounty Hunter: non-terminal Exile thinner for coins
+Camel Train: Exile gainer, a Gold when gained
+Cardinal: coins, Exile attack on decks
+Cavalry: Horse gainer, returns to the Action phase when gained
+Commerce: Golds for different gains
+Coven: coins, Curses through Exile
+Delay: plays an Action next turn
+Demand: Horse and gainer onto deck
+Desperation: Curse for coins and +Buy
+Destrier: non-terminal draw, cheaper per gain
+Displace: remodeler through Exile
+Enclave: Gold, Exiles a Duchy
+Enhance: remodeler (+$2) for non-Victory cards
+Falconer: gainer to hand, plays itself at gains with 2 types
+Fisherman: cantrip with coin, cheaper with an empty discard pile
+Gamble: +Buy, plays the top card
+Gatekeeper: coins next turn, Exiles the others' gains
+Goatherd: non-terminal trasher, draw for the neighbor's trashing
+Groom: gainer with bonus by type
+Horse: one-shot non-terminal draw
+Hostelry: village, Treasures into Horses when gained
+Hunting Lodge: village, new hand of 5
+Invest: bets on an Action pile, draws when others gain it
+Kiln: coins, copies the next card played
+Livery: coins, Horses for dear gains
+March: plays an Action from the discard pile
+Mastermind: throne next turn (three times)
+Paddock: coins, Horses, Actions for empty piles
+Populate: one of every Action pile
+Pursue: +Buy, looks for a named card
+Reap: Gold played next turn
+Ride: a Horse
+Sanctuary: cantrip with +Buy, Exile thinner
+Scrap: trash for different small bonuses by cost
+Seize the Day: extra turn once per game
+Sheepdog: draw, plays itself at your gains
+Sleigh: Horse gainer, moves a gain to hand or deck
+Snowy Village: one big village with +Buy, ends +Actions
+Stampede: 5 Horses for a small turn
+Stockpile: big Treasure with +Buy that Exiles itself
+Supplies: Treasure, Horse onto deck
+Toil: +Buy, plays an Action
+Transport: Exiles an Action, later topdecks it
+Village Green: village now or next turn, plays itself when discarded
+Way of the Butterfly: upgrades the card
+Way of the Camel: Exiles a Gold
+Way of the Chameleon: swaps cards and coins
+Way of the Frog: topdecks the card
+Way of the Goat: trasher
+Way of the Horse: one-shot non-terminal draw
+Way of the Mole: new hand of 3
+Way of the Monkey: Buy and coin
+Way of the Mouse: plays a set-aside cheap Action
+Way of the Mule: Action and coin
+Way of the Otter: draw
+Way of the Owl: draw to 6
+Way of the Ox: village
+Way of the Pig: cantrip
+Way of the Rat: Treasure discard for a copy
+Way of the Seal: coin, topdecks gains
+Way of the Sheep: coins
+Way of the Squirrel: 2 cards at end of turn
+Way of the Turtle: saves the card for next turn
+Way of the Worm: Exiles an Estate
+Wayfarer: draw, Silver gainer, costs what was last gained
+# allies
+Acolyte: trash for a Gold, trashes itself for the next Augur
+Archer: coins, discard attack that picks the card
+Architects' Guild: Favors for cheaper extra gains
+Augurs: rotating split pile
+Band of Nomads: Favor for a small bonus with a gain
+Barbarian: coins, trashing attack that downgrades
+Battle Plan: cantrip, draw with an Attack, rotates piles
+Bauble: Treasure, choice of two small bonuses, Favors
+Blacksmith: choice of draw to 6, 2 cards or cantrip
+Broker: trash for cards, Actions, coins or Favors by cost
+Capital City: village, trades cards and coins
+Carpenter: gainer, remodeler with empty piles
+Cave Dwellers: Favors for sifting each turn
+Circle of Witches: Favors for Curses to the others
+City-state: Favors to play gained Actions
+Clashes: rotating split pile
+Coastal Haven: Favors to keep cards
+Conjurer: gainer that returns to hand each turn
+Contract: Treasure with Favor, plays an Action next turn
+Courier: coin, plays from the discard pile
+Crafters' Guild: Favors for a gain onto deck
+Desert Guides: Favors for a new hand
+Distant Shore: non-terminal draw Victory, gains Estates
+Elder: coins, plays an Action with an extra choice
+Emissary: draw, Favors for shuffling
+Family of Inventors: Favors make piles cheaper
+Fellowship of Scribes: Favors for draw with a small hand
+Forest Dwellers: Favors to inspect the deck
+Forts: rotating split pile
+Galleria: coins, Buys for gains of $3 or $4
+Gang of Pickpockets: handsize loss unless paid with Favors
+Garrison: coins, draw next turn per gain
+Guildmaster: coins, Favors for gains
+Herb Gatherer: +Buy, plays a Treasure from the deck
+Highwayman: attack that blanks the first Treasure, draw next turn
+Hill Fort: gainer to hand or with cantrip
+Hunter: draws one Action, Treasure and Victory card
+Importer: gainer next turn (up to $5), starts with Favors
+Innkeeper: choice of cantrip or two sizes of sifting
+Island Folk: Favors for an extra turn
+League of Bankers: coins for kept Favors
+League of Shopkeepers: bonuses for kept Favors
+Lich: huge draw and village, skips a turn
+Market Towns: Favors to play Actions in the Buy phase
+Marquis: doubles the hand, +Buy
+Merchant Camp: village with coin, topdecks itself
+Miller: finds the best of 4 cards
+Modify: remodeler, or trasher with cantrip
+Mountain Folk: Favors for 3 cards
+Odysseys: rotating split pile
+Old Map: cantrip sifter
+Order of Astrologers: Favors to pick top cards when shuffling
+Order of Masons: Favors to leave cards out of a shuffle
+Peaceful Cult: Favors to trash
+Plateau Shepherds: Favors for VP with $2 cards
+Royal Galley: plays an Action now and next turn
+Sentinel: trasher from the top 5 cards
+Sibyl: strong non-terminal draw, puts 2 cards back
+Skirmisher: cantrip with coin, handsize attack when gaining Attacks
+Sorcerer: cantrip curser, others guess their top card
+Sorceress: draw, curser by naming the top card
+Specialist: throne or copier of the card played
+Stronghold: coins or draw next turn, Victory
+Student: non-terminal trasher, Favors for Treasures
+Sunken Treasure: Treasure that gains new Actions
+Swap: cantrip, exchanges an Action in hand
+Sycophant: discards 3 for coins, Favors
+Tent: coins, topdecks itself
+Territory: alt VP for different Victory cards, Golds for empty piles
+Town: village or coins with +Buy
+Town Crier: choice of coins, Silver or cantrip
+Townsfolk: rotating split pile
+Trappers' Lodge: Favors to topdeck gains
+Underling: cantrip with Favor
+Voyage: extra turn with 3 cards played
+Warlord: draw next turn, limits the others' copies of Actions
+Wizards: rotating split pile
+Woodworkers' Guild: Favors to swap Actions
+# plunder
+Abundance: Treasure, coins and +Buy for the next Action gained
+Amphora: Loot, coins and +Buy now or next turn
+Avoid: +Buy, leaves cards out of a shuffle
+Buried Treasure: coins and +Buy next turn, plays itself when gained
+Bury: +Buy, puts a card to the bottom
+Cabin Boy: cantrip, coins next turn or becomes a Duration
+Cage: stores 4 cards until a Victory gain
+Cheap: Trait, costs less
+Crew: draw, topdecks itself next turn
+Crucible: Treasure, trash for coins by cost
+Cursed: Trait, Loot and Curse with a gain
+Cutthroat: handsize attack, Loot for a big Treasure gained
+Deliver: +Buy, gains to hand at end of turn
+Doubloons: Loot, Gold when gained
+Endless Chalice: Loot, permanent coin and Buy
+Enlarge: Duration remodeler (+$2 on both turns)
+Fated: Trait, placed when shuffling
+Fawning: Trait, comes with a Province
+Figurehead: Loot, draw next turn
+Figurine: Treasure that draws, Action discard for coin and +Buy
+First Mate: plays copies of an Action, then draws to 6
+Flagship: coins, replays the next Action
+Foray: discards 3 different cards for a Loot
+Fortune Hunter: coins, plays a Treasure from the top 3
+Friendly: Trait, multiplies when discarded
+Frigate: coins, handsize attack after Actions
+Gondola: coins now or next turn, plays an Action when gained
+Grotto: non-terminal sifter for next turn
+Hammer: Loot, gainer (up to $4)
+Harbor Village: village, coin with a coin Action
+Hasty: Trait, gains are played next turn
+Inherited: Trait, in the starting deck
+Insignia: Loot, topdecks gains
+Inspiring: Trait, plays a new Action afterwards
+Invasion: Attack, Duchy, Action and Loot in one, very dear
+Jewelled Egg: Treasure with +Buy, Loot when trashed
+Jewels: Loot with +Buy that returns to the deck
+Journey: extra turn with the same cards in play
+King's Cache: Treasure throne (three times)
+Landing Party: draw and village, topdecks itself later
+Launch: returns to the Action phase
+Longship: village, draw next turn
+Looting: a Loot
+Maelstrom: trasher of 3, trashing attack on hands
+Mapmaker: draws the best 2 of 4, plays itself at Victory gains
+Maroon: trash for cards by number of types
+Mining Road: non-terminal coins, +Buy, plays a gained Treasure
+Mirror: +Buy, copies the next Action gained
+Nearby: Trait, +Buy with a gain
+Orb: Loot, plays from the discard pile or coins and +Buy
+Patient: Trait, saved for next turn
+Pendant: Treasure for variety of Treasures
+Peril: Action trasher for a Loot
+Pickaxe: Treasure, trasher, Loot for dear cards
+Pilgrim: big draw, topdecks a card
+Pious: Trait, trashes with a gain
+Prepare: plays the hand next turn
+Prize Goat: Loot, +Buy, trasher
+Prosper: Loot and one of each Treasure
+Puzzle Box: Loot, +Buy, keeps a card
+Quartermaster: permanent gainer or store of cards
+Reckless: Trait, twice the effect, then leaves
+Rich: Trait, Silver with a gain
+Rope: Treasure, +Buy, card and trashing next turn
+Rush: +Buy, plays the next Action gained
+Sack of Loot: Treasure, +Buy, gains a Loot
+Scrounge: trasher, or Estate from the trash for a gain
+Search: coins, Loot when a pile empties
+Secluded Shrine: coin, trashes 2 at the next Treasure gained
+Sextant: Loot, +Buy, inspects 5 cards
+Shaman: non-terminal trasher, everyone gains from the trash
+Shield: Loot, +Buy, Attack immunity
+Shy: Trait, discarded for 2 cards
+Silver Mine: Treasure that gains Treasures to hand
+Siren: curser, draw to 8 next turn, costs an Action
+Spell Scroll: Loot, one-shot gainer that plays the card
+Staff: Loot, +Buy, plays an Action
+Stowaway: draw next turn, plays itself at Duration gains
+Swamp Shacks: village, draw per 3 cards in play
+Sword: Loot, +Buy, handsize attack
+Taskmaster: non-terminal coin, repeats with a $5 gain
+Tireless: Trait, returns to the deck
+Tools: Treasure that copies a card in play
+Trickster: curser, keeps a Treasure
+Wealthy Village: village, Loot for 3 Treasures in play
+# rising-sun
+Alley: cantrip that discards, Shadow
+Amass: Action gainer without Actions in play
+Approaching Army: Prophecy, coins for Attacks
+Aristocrat: changing bonus by copies in play
+Artist: draw per single card in play
+Asceticism: coins for trashing
+Biding Time: Prophecy, keeps the hand for next turn
+Bureaucracy: Prophecy, Copper with each gain
+Change: coins with debt, otherwise remodeler for debt
+Continue: gains and plays an Action, returns to the Action phase
+Craftsman: gainer (up to $5) for debt
+Credit: gainer (up to $8) for debt
+Daimyo: cantrip that replays the next Action
+Divine Wind: Prophecy, replaces the whole Kingdom
+Enlightenment: Prophecy, Treasures become cantrips
+Fishmonger: coin and +Buy, Shadow
+Flourishing Trade: Prophecy, cheaper cards, Actions as Buys
+Foresight: finds an Action for next hand
+Gather: three gains of $3, $4 and $5
+Gold Mine: cantrip with +Buy, Gold for debt
+Good Harvest: Prophecy, coins and Buys for different Treasures
+Great Leader: Prophecy, an Action after each Action
+Growth: Prophecy, cheaper card with each Treasure
+Harsh Winter: Prophecy, debt on piles
+Imperial Envoy: big draw, +Buy, debt
+Kind Emperor: Prophecy, Action to hand each turn
+Kintsugi: trasher, remodeler once you have gained a Gold
+Kitsune: choice of village, coins, Curses or Silver, Omen
+Litter: draw and village for debt
+Mountain Shrine: coins, trasher, draw, Omen
+Ninja: handsize attack, Shadow
+Panic: Prophecy, Buys for Treasures that leave
+Poet: cantrip, draws cheap cards, Omen
+Practice: throne
+Progress: Prophecy, gains go onto the deck
+Rapid Expansion: Prophecy, gains are played next turn
+Receive Tribute: 3 Actions after 3 gains
+Rice: Treasure for variety of types, +Buy
+Rice Broker: trash for draw by type
+River Shrine: trasher of 2, gain for not buying, Omen
+Riverboat: plays a set-aside $5 Action next turn
+Ronin: draw to 7, Shadow
+Root Cellar: strong non-terminal draw for debt
+Rustic Village: village, discards for a card, Omen
+Samurai: handsize attack, permanent coins
+Sea Trade: draw per Action in play, trasher
+Sickness: Prophecy, Curse or discard each turn
+Snake Witch: cantrip, one-shot curser for a hand of different cards
+Tanuki: remodeler (+$2), Shadow
+Tea House: cantrip with coins, Omen
+# arcana
+Archivist: non-terminal sifter, Learning
+Art of Memory: Study, discards return next turn
+Banking: fetches Coppers each turn
+Bourg: village or Cart gainer
+Cairn: draw for trashing
+Carriage House: non-terminal trasher for a Cart, Carts for draw
+Cart: cantrip with coin
+Chemistry: trashes a Treasure for a card each turn
+Coinage: Buys for Silvers
+Expertise: draw for Actions of empty piles
+Footman: choice of Buy, trash or Silver, Learning
+Forestry: VP per Victory card
+Frontier: alt VP for variety of types, returns when trashed
+Gallery: sets a card aside each turn, alt VP for types
+Gambler: non-terminal coins, Cart with a small hand, Learning
+Geology: Gold with the first Treasure gained each turn
+Herb Garden: starting Victory for decks without Silver and Gold
+Hunting: Study, draw for cheap Actions
+Lab Rats: draw and trasher, plays itself when trashed
+Lecture Hall: discards the hand for an Action each turn
+Mathematics: Study, doubles coins and Buys
+Piper: draws until a card that doesn't cost $4
+Potter: gainer (up to $4), Learning
+Pottery: Study, cost reducer in the Action phase
+Quadrangle: stores cards and plays them together
+Retriever: plays from the discard pile, plays itself at your gains
+Scribe: cantrip with +Buy, draw after a gain
+Settlement: cantrip, village after the first Province
+Statue Garden: alt VP for $4 cards
+Storage: one-shot coins and +Buy
+Survey: one-shot strong draw, returns with Victory gains
+Transportation: Cart with dear gains
+Trinkets: Treasure, Carts when gained or trashed
+Witch's Apprentice: curser with draw and +Buy, changes the starting deck
+Witch's Tower: starting Action, sifter with an Attack
+# promo
+Avanto: draw, chains with Sauna
+Black Market: coins, buys from a deck of unused cards
+Captain: plays Actions from the Supply on both turns
+Church: saves 3 cards for next turn, trasher
+Dismantle: trashes a card into a cheaper one and a Gold
+Envoy: big draw, neighbor discards one
+Governor: draw, Gold or remodeling, others get less
+Marchland: alt VP for Victory cards, discards for coins when gained
+Prince: plays a cheap Action every turn
+Sauna: cantrip, trashes with Silvers, chains with Avanto
+Stash: Treasure placed anywhere when shuffling
+Summon: Action gainer that plays it next turn
+Walled Village: village, topdecks itself in small turns
+# first editions
+Adventurer
+Chancellor
+Feast
+Spy
+Thief
+Woodcutter
+Coppersmith
+Great Hall
+Harem
+Saboteur
+Scout
+Secret Chamber
+Tribute
+Ambassador
+Embargo
+Explorer
+Ghost Ship
+Navigator
+Pearl Diver
+Pirate Ship
+Sea Hag
+Contraband
+Counting House
+Goons
+Loan
+Mountebank
+Royal Seal
+Talisman
+Trade Route
+Venture
+Doctor
+Farming Village
+Fortune Teller
+Harvest
+Horse Traders
+Masterpiece
+Taxman
+Tournament
+Bag of Gold
+Diadem
+Followers
+Princess
+Trusty Steed
+Cache
+Duchess
+Embassy
+Ill-Gotten Gains
+Mandarin
+Noble Brigand
+Nomad Camp
+Oracle
+Silk Road

@@ -14,6 +14,7 @@ import { count } from "./accounts";
 import { DAY, LIMITS } from "./db";
 import { Fail, isRaw, me, type Context, type Raw } from "./http";
 import { looked } from "./looked";
+import { nameSays } from "./names";
 import { changeInRoom, isLive, tellRoom } from "./rooms";
 
 const HOUR = 3_600_000;
@@ -141,10 +142,11 @@ async function told({ lib, folder }: Opened, id: string, patch: Raw): Promise<Ra
   return { id, ...Object.fromEntries(Object.keys(patch).filter((k) => k !== "id" && k in now).map((k) => [k, now[k]])) };
 }
 
-/** Questions about cards as they are now, so that an agent hears of what a change asks for elsewhere on the card, such as a * on the cost. */
-function asks({ lib }: Opened, ids: readonly string[]): Raw {
+/** Questions about cards as they are now, so that an agent hears of what a change asks for elsewhere on the card, such as a * on the cost, and of new names that real cards have. */
+function asks({ lib }: Opened, ids: readonly string[], named: readonly string[]): Raw {
   const cards = ids.flatMap((id) => {
-    const says = looked(lib.card(id)!.doc).filter((x) => x.key);
+    const doc = lib.card(id)!.doc, taken = named.includes(id) && doc.title.length ? nameSays(cardName(doc)) : undefined;
+    const says = [...looked(doc).filter((x) => x.key), ...(taken ? [{ says: taken }] : [])];
     return says.length ? [{ id, says }] : [];
   });
   return cards.length ? { check: cards } : {};
@@ -160,7 +162,7 @@ export async function editCards(c: Context, agent: Agent, args: Raw): Promise<un
       await about(card.id, async () => lib.saveDoc(card.id, await patchDoc(lib, card, patch, pictures)));
     }
   });
-  return { cards: await Promise.all(list.map((p) => told(o, p.id as string, p))), ...asks(o, list.map((p) => p.id as string)) };
+  return { cards: await Promise.all(list.map((p) => told(o, p.id as string, p))), ...asks(o, list.map((p) => p.id as string), list.filter((p) => "title" in p).map((p) => p.id as string)) };
 }
 
 /** Where cards go: behind a card, or first with null. */
@@ -185,7 +187,7 @@ export async function addCards(c: Context, agent: Agent, args: Raw): Promise<unk
     }
     if (at !== Infinity) await lib.moveCards(ids, id, at);
   });
-  return { added: ids.map((id) => ({ id, title: cardName(o.lib.card(id)!.doc) })), ...asks(o, ids) };
+  return { added: ids.map((id) => ({ id, title: cardName(o.lib.card(id)!.doc) })), ...asks(o, ids, ids) };
 }
 
 export async function deleteCards(c: Context, agent: Agent, args: Raw): Promise<unknown> {

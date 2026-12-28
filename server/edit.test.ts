@@ -37,7 +37,7 @@ const titles = (r: Record<string, any>) => r.cards.map((x: { title: string }) =>
 describe("agents edit", () => {
   it("cards through the room of the set, and tell what they are now", async () => {
     const { s, claude, cards } = await start();
-    expect(await claude("edit_cards", { set: "one", cards: [{ id: "a", title: "Pixie", cost: "4", art: { zoom: 3 } }, { id: "c", text: ["+1 Card"] }] })).toEqual({ cards: [{ id: "a", title: "Pixie", cost: "{coin:4}", art: { file: ART, zoom: 3 } }, { id: "c", text: ["**+1 Card**"] }] });
+    expect(await claude("edit_cards", { set: "one", cards: [{ id: "a", title: "Pixie", cost: "4", art: { zoom: 3 } }, { id: "c", text: ["+1 Card"] }] })).toEqual({ cards: [{ id: "a", title: "Pixie", cost: "{coin:4}", art: { file: ART, zoom: 3 } }, { id: "c", text: ["**+1 Card**"] }], check: [{ id: "a", says: [{ says: expect.stringContaining("A real card has this name") }] }] });
     const [a, b] = await cards();
     expect([a!.doc.doc.art, a!.doc.link, a!.editor, b!.editor]).toEqual([{ id: ART, zoom: 3 }, "l1", "agent:Claude", null]);
     expect(titles(await claude("read_set", { set: "one" }))).toBe("Pixie, Card b, Card c");
