@@ -141,7 +141,6 @@ export function showPrintGuide(): void {
       li(a("https://www.printerstudio.com/", "Printer Studio"), ": look for 59 × 91 mm."),
       li(a("https://www.meinspiel.de/gestaltungsleitfaden-spielkarten-format-59x91-mm/", "MeinSpiel"), " (in German): from a single deck.")),
     p("They have nothing to do with this app. Print fan cards for yourself, not to sell. The Dominion back belongs to the game’s publisher, so a shop may turn it down; a back of your own avoids that. Cards from another printer never match real ones exactly in thickness, surface and color, so sleeves help here as well."),
-    p("More about making fan cards, from the idea to playtesting: the ", a("https://wiki.dominionstrategy.com/index.php/Fan_Card_Creation_Guide", "Fan Card Creation Guide"), " of the Dominion Strategy Wiki."),
   ], "help");
 }
 

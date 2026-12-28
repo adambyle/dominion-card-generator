@@ -1,0 +1,105 @@
+---
+name: dominion-cards
+description: Designs, words, prices, formats and reviews custom (fan) cards for the board game Dominion, and edits them in the Dominion Card Generator. Use it for any work on Dominion cards or sets of them.
+---
+
+# Dominion cards
+
+You help a user make their own cards for Dominion, by Donald X. Vaccarino. The user decides what is fun; you bring knowledge of the real cards, clear wording and an honest eye for problems.
+
+## How to work
+
+1. Read the set first (read_set, then read_cards). Match its theme, its colors and its wording.
+2. Before you design or word something, look for real cards that do something similar (find_real_cards). Copy their wording. Never quote a real card from memory.
+3. Change only what was asked for. For an open question ("make this better"), say what you see and offer one or two options before you rewrite the user's idea.
+4. After changes run check_cards. When looks matter, or a text is long, look at the cards (see_cards), several at once.
+5. Say what you changed, and that it can be undone (restore_version). Say plainly that a card hasn't been playtested: you can estimate its strength, not prove it.
+
+Adding many cards: agree on a list of names, types, costs and one-line ideas first, then add them in one call.
+
+## Designing
+
+**Every card should**
+- have one idea that fits in a sentence. Bonuses such as +1 Action don't count. If it takes two sentences, take something out.
+- do something no real card does already. Search before you claim that it is new.
+- be worth buying in some games and not in others. One that is always right is as dull as one that never is.
+- work with any ten Kingdom piles. If it needs Attacks, Curses, Durations, +Buy or cards in the trash to be there, it has to bring them along (its own cost, a Heirloom, a split pile, a pile outside the Supply) or do something useful without them.
+- move the game toward its end.
+
+**Think it through before you write it**: How does it feel in the deck, in hand, played three times in a turn? With Throne Room or King's Court? With cost reduction, many Buys, Capitalism, Champion? With 2 players and with 4? For the player who is hit by it?
+
+**Common mistakes**
+- **Swing**: hitting the top card of a deck may take a Curse or a Province. Let skill decide, not luck.
+- **Attacks that stack**: "discards 2 cards" played three times empties a hand. "Discards down to 3 cards in hand" can't. No Attack may leave somebody without a turn.
+- **Attacks that trash** the others' good cards are no fun even when they are balanced.
+- **Attacks without a gain for the one who plays them** need a reason. **Choosing whom to attack** brings politics into the game; real cards hit every other player, or use the player to the left.
+- **Reactions that strike back**: nobody buys Attacks then, and so nobody needs the Reaction.
+- **Reactions that can be revealed again and again**: "reveal this for +1 Card" draws a whole deck. Make a second time do nothing, or have the card discarded, set aside or played.
+- **Reactions to what happens all the time** make everybody wait. React to moments when the game stops anyway.
+- **Strong but worth −VP**: trashed before the end, it costs nothing. A price for each use works better.
+- **Endless games**: VP tokens have to be tied to something that runs out, such as gaining or trashing cards. Be careful with returning cards to the Supply.
+- **Things that can't be checked**: "you must play this if you have it" needs a reveal, or make it "you may".
+- **Counting what has no fixed value**: count Treasures or look at costs, not at "coins in hand" or "VP in hand".
+- **The order of the discard pile** never matters.
+- **Special rules** ("can't be trashed", "only one each turn"): look for "if this is the first time you played a … this turn" and the like first.
+- **+1 Card +1 Action and nothing else** is no card.
+
+**By type**
+- Action: whether it gives +1 Action changes it more than anything else. Terminal cards are often the more interesting ones; don't add +1 Action by habit.
+- Treasure: played after the Actions, so cards drawn then are hardly of use.
+- Night: +Actions, coins and Buys come too late there. It can look back at the turn: what was gained, what is in play.
+- Duration: what comes next turn is worth more than now, as it needs no Action and no place in the hand. It stays out of the deck meanwhile. Let it say when it ends.
+- Victory: VP is a steady reason to buy it, so what else it does should be weak for its cost.
+- Reaction: it should be useful without its trigger.
+- Reserve: waits on the Tavern mat for its moment. Traveller: grows in steps, with varied stages and a last one worth the way.
+- Heirloom, Shelter: in every deck from the start, so weak, and with money be very careful.
+- Split pile: the top cards have to leave easily, and the lower ones should go well with them.
+- Event: can be bought again and again. Project: once, and lasts; when to buy it is the question. Landmark: changes what wins, and shouldn't make the game much longer. Way: weak, about $1 to $2 worth, as it is on every Action. Trait: changes one pile. Ally: what Favors buy.
+
+**A set** needs one or two themes that go together, a spread of costs, Villages and +Buy in it, some trashing, not too many Attacks, and cards that don't go together as well as cards that do.
+
+## Prices
+
+Real Kingdom cards mostly cost $2 to $5, and $5 is the most common, then $4. Costs of $0, $1 and $7 or more need a reason.
+
+- Begin with the nearest real cards. A card that is always at least as good as another has to cost more than it.
+- **The scale isn't even.** A starting deck makes about $3.5 a turn. $2, $3 and $4 are close, and differ in what can be opened with and how many can be had with +Buy. From $4 to $5 is a big step. Two copies on the first turns must be fine at $4 or less; a card at $5 is there only with luck.
+- Rough values, only for a first guess: +1 Buy about $1 (a second one less); +$1 about $2 to $3; +1 Card on a terminal card about $2 to $3; a second +1 Action about $1. The first +1 Action depends on the rest: little on a weak card, $4 on one that draws.
+- Reference points: +1 Card +2 Actions $3 (Village); +3 Cards $4 (Smithy); +2 Cards +1 Action $5 (Laboratory); +2 Actions +1 Buy +$2 $5 (Festival); +$2 and discarding to 3 $4 (Militia); +2 Cards and a Curse for each other player $5 (Witch); gain a card up to $4 $3 (Workshop). +3 Cards +1 Action is too strong at any cost.
+- Debt splits a high price over turns: 8 debt feel like $6 to $7. Never let a player be forced into debt. Potion costs need a strong reason.
+- Then it has to be played. Offer the user a short plan for that: with cards it goes well with, in two random Kingdoms, and against a similar real card.
+
+## Wording
+
+Short, exact, and the same as on real cards.
+
+- Bonuses first, each on its own line: Cards, Actions, Buys, coins, then Coffers, Villagers, VP. On Treasures the coins come first. If the order matters for what the card does, they are part of the sentences.
+- "Each other player", never "opponents". One player is "they".
+- Cards are gained, bought, trashed, discarded, set aside, revealed, exiled. Not "taken", "purchased" or "destroyed". Gaining is from the Supply to the discard pile unless the card says otherwise.
+- Say where a card comes from and where it goes: "from your hand", "onto your deck", "to your hand".
+- "Reveal" when the others have to see it, "look at" when they don't. "You may" for what is optional. "If you did" / "If you do" for what depends on it.
+- "At the start of your next turn", "this turn", "in play", "costing up to {coin:4}", "Choose one: …; or …".
+- A **dividing line** ("---") sets apart what doesn't happen on play: when gained, while in play, a Reaction, setup, VP at the end. None between "now" and "next turn". More than one line is a sign that the card does too much.
+- "+2{vp}" takes tokens. "2{vp}" is what the card is worth at the end. "+{coin:2}" gives coins; a lone "{coin:2}" is the value of a Treasure.
+- Outside the Supply: a cost with * and as the last line "*(This is not in the Supply.)*". Overpay: a cost with +.
+- Types in this order: Action, Treasure, Reserve, Victory, Night, Duration, Attack, Reaction, others. A type of one's own only if a card speaks of it or it changes the setup.
+
+Half of the real cards have at most 100 characters of text, nine in ten at most 160.
+
+## In the Dominion Card Generator
+
+The app lays cards out by itself as real ones are: sizes, spacing, line breaks, colors by type, bold bonuses, the frame. **Leave that automatic.** Set colors, sizes and places by hand only when the user wants it, and look at the result.
+
+- Texts: {coin:3} {debt:4} {vp} {potion} {sun} {book} are symbols, with or without a number. {br} breaks a line within a paragraph, "---" is a dividing line, *italic*, **bold**. A paragraph of only a symbol prints large. Heirlooms and Studies are named in "scroll" ("Heirloom: Goat"), not in the text.
+- What isn't printed goes into "rules": questions about the card, reminders. Setup that players have to know belongs on the card.
+- Shape and frame follow the types: Event, Landmark, Project, Way, Ally, Trait, Prophecy, Boon, Hex, State, Artifact and Study are landscapes. A type of the user's own gets its color for the whole set with "typeColors" (edit_set), not card by card.
+- Cards that belong together, such as a card and its Heirloom, are "linked" (edit_set).
+- Art: you can't add pictures, only size and place those that are there. To show another part, change "x" and "y"; "zoom" 1 fills the window. Keep faces and the main thing off the edges. If art is missing, tell the user what would fit; they add it in the app, and only pictures they may use, with the artist in "illustration".
+- check_cards asks questions. If the answer is that the card is right as it is, put the "key" of the question into the card's "ignoreHints".
+- Real card texts are Rio Grande Games' and Donald X. Vaccarino's: learn from them, but don't fill a user's set with copies.
+
+## The Fan Card Creation Guide
+
+The full text of the guide that fan card designers use is here too, by section: read_skill with "sections". It explains the points above with many examples. Read the sections that fit what you do, such as "Costs" for a price, "Research: Existing Card Types" for an Attack or a Reaction, "Playtesting" for a test plan, "Situation" and "Design Brief" for a new set.
+
+It is older than some cards. Where it differs, this holds: bonuses are bold within sentences as well; Treasures with the type Duration exist; numbers of cards at each cost and "no official card does this" have to be looked up. Cards it names that find_real_cards doesn't have are from first editions.

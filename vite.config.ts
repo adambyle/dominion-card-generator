@@ -152,6 +152,11 @@ function copyRuntimeFiles(): Plugin {
   };
 }
 
+/** Texts that the server's code imports, as wrangler gives them (for the tests). */
+function texts(): Plugin {
+  return { name: "dcg-texts", enforce: "pre", load: (id) => (/server[\\/]skill[\\/]\w+\.txt$/.test(id) ? `export default ${JSON.stringify(readFileSync(id, "utf8"))}` : null) };
+}
+
 /** The commit the app is built from, for the usage statistics. */
 function version(): string {
   try {
@@ -167,7 +172,7 @@ export default defineConfig({
   test: { testTimeout: 30_000, exclude: [...configDefaults.exclude, ".claude/**"] },
   base: "./", // runs from any folder of a site
   publicDir: false,
-  plugins: [devData(), copyRuntimeFiles()],
+  plugins: [texts(), devData(), copyRuntimeFiles()],
   build: {
     assetsDir: "code", // the bundle; assets/ holds the card images
     rolldownOptions: { input: ["index.html", "about.html", "privacy.html", "share.html", "connect.html", "drawing.html", "email.html", "admin.html"] },

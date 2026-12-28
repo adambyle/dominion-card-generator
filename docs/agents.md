@@ -24,6 +24,7 @@ since version 2026-07-28 each request says its version, in the message and in he
 | `list_sets` | The sets the agents have: id, name, number of cards, last change |
 | `read_set` | What [`set.json`](card-files.md#a-set-as-text) says, with a line for each card (id, title, types, cost) |
 | `read_cards` | Up to 100 cards, [as text](card-files.md#a-card-as-text) |
+| `read_skill`, `find_real_cards`, `check_cards` | [What an agent has to know](#knowledge) |
 | `see_cards` | [A picture](#seeing-cards) of up to 6 cards, and what looks wrong on them |
 | `edit_cards`, `add_cards`, `delete_cards`, `move_cards` | Up to 200 cards at once, all or none |
 | `edit_set` | Name, links, double-sided cards, colors, icons, symbols, type colors, pile sizes, backs, what new cards start with |
@@ -41,6 +42,16 @@ since version 2026-07-28 each request says its version, in the message and in he
 - `server/edit.ts` builds a small library of the set, makes the change to it with the app's own code, and sends what differs (`opsBetween`) to the [room](live.md#the-room). The room treats it as one more editor: it refuses what somebody holds, and tells everybody.
 - **Without the binding `ROOMS`, agents can only read.**
 - **Versions** are in the table `kept`, with the pictures they use, which aren't deleted meanwhile. They are written before the change and removed if the room refuses it. A card's `editor` is `agent:<name>` when an agent wrote it last; then no version is needed. `GET sets/:id/kept?after=` gives them to the owner's browsers, which store them with the user's own versions.
+
+## Knowledge
+
+`server/knowledge.ts`, with its texts in `server/skill`.
+
+- **`read_skill`** gives the skill (`skill.txt`, in the form of a `SKILL.md`): how to work on a set, design, prices, wording, and what the app does by itself. Agents are told to read it first, so users have nothing to install.
+- **The full Fan Card Creation Guide** is in `guide.txt`, and `read_skill` gives it by sections, at most 60,000 characters at once (`PAGE`). The skill has its takeaways in our own words, and says where the guide is older than the cards. Nothing links to the wiki. Its origin and license are in [sources.md](sources.md#the-fan-card-creation-guide).
+- **`find_real_cards`** searches `assets/cards.json` by names, words, types, sets and cost, and tells up to 40 cards in the format of the user's cards.
+- **`check_cards`** says what the [Check section](editor.md#checks) says about the words of cards, and which names exist already. How a card comes out, only `see_cards` knows.
+- The server shares this code with the app, but has no Vite: `import.meta.env` isn't there. A test looks for it.
 
 ## Seeing cards
 
@@ -84,8 +95,9 @@ OAuth 2.1, as the MCP specification asks for, in `server/agents.ts`; the app's o
 | `server/agents.ts` | Connecting, keys, giving sets |
 | `server/mcp.ts` | The tools |
 | `server/edit.ts`, `src/library/patch.ts` | Editing, versions |
+| `server/knowledge.ts`, `server/skill/` | Real cards, checks, the skill and the guide |
 | `server/drawing.ts`, `drawing.html`, `src/drawing/main.ts` | Pictures of cards |
 | `server/rpc.ts` | The protocol |
 | `connect.html`, `src/connect/main.ts` | The page with *Allow* |
 | `src/share/login.ts` | The login form, for this page and the one of a shared set |
-| `server/agents.test.ts`, `server/edit.test.ts`, `src/library/patch.test.ts` | Go through all of it, with what must be refused. `src/cloud/live.test.ts` has an agent and its owner's browser |
+| `server/agents.test.ts`, `server/edit.test.ts`, `server/knowledge.test.ts`, `src/library/patch.test.ts` | Go through all of it, with what must be refused. `src/cloud/live.test.ts` has an agent and its owner's browser |

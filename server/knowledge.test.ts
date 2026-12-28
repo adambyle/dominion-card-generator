@@ -1,0 +1,103 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { newDoc } from "../src/editor/model";
+import { readText } from "../src/library/cardtext";
+import { FOUND, PAGE, SECTIONS } from "./knowledge";
+import { testAgent, testServer, testUser } from "./testing";
+
+const names = (r: Record<string, any>) => r.cards.map((c: { title: string }) => c.title);
+async function agent() {
+  const s = testServer(), ada = await testUser(s, "Ada", "1.1.1.1");
+  s.live();
+  return { s, ada, claude: testAgent(s, "Ada") };
+}
+
+describe("the server's code", () => {
+  it("starts without Vite, whose variables it doesn't have", () => {
+    const seen = new Set<string>(), wrong: string[] = [];
+    const walk = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const code = readFileSync(file, "utf8");
+      if (/import\.meta\.env\./.test(code)) wrong.push(file);
+      for (const [, type, from] of code.matchAll(/^(?:import|export)\s+(type\s)?[^;]*?from "(\.[^"]+)"/gm)) {
+        const to = [from!, `${from}.ts`].map((f) => resolve(dirname(file), f)).find((f) => existsSync(f) && f.endsWith(".ts"));
+        if (to && !type) walk(to);
+      }
+    };
+    for (const f of ["functions/api/[[path]].ts", "rooms/index.ts"]) walk(resolve(f));
+    expect(seen.size).toBeGreaterThan(30);
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("real cards", () => {
+  it("are found by name, words, types, set and cost", async () => {
+    const { claude } = await agent(), find = (args: Record<string, unknown>) => claude("find_real_cards", args);
+    expect(await find({ names: ["militia", "Philosopher’s Stone", "Nonsense"] })).toMatchObject({ found: 2, missing: ["nonsense"], cards: [{ title: "Militia", set: "Dominion", types: "Action - Attack", cost: "{coin:4}", text: ["**+{coin:2}**", "Each other player discards down to 3 cards in hand."] }, { cost: expect.stringContaining("{potion}") }] });
+    expect(names(await find({ words: ["each other player gains a curse", "+2 Cards"], types: ["Attack"], cost: 5 }))).toContain("Witch");
+    expect(names(await find({ words: ["+$2", "+1 buy"], sets: ["dominion"] }))).toContain("Festival");
+    expect(names(await find({ words: ["costing up to $4"], cost: 3 }))).toContain("Workshop");
+    const events = await find({ types: ["Event"], sets: ["Adventures", "empires"] });
+    expect(events.found).toBeGreaterThan(20);
+    const all = await find({ types: ["Action"] });
+    expect([all.cards.length, all.note]).toEqual([FOUND, expect.stringContaining("narrower")]);
+    for (const wrong of [{}, { sets: ["Nowhere"] }, { words: [""] }]) expect(await find(wrong)).toHaveProperty("failed");
+  });
+
+  it("can all be told, in a text that can be given back", async () => {
+    const { ada, claude } = await agent();
+    await ada.call("POST", "sets/one", { create: true, set: { base: 1e9, doc: { name: "One", created: 1, order: [] } }, cards: [] });
+    await ada.call("POST", "sets/one/agents");
+    const { cards } = await claude("find_real_cards", { names: ["Fortune", "Pixie", "Ironworks", "Gardens", "Way of the Ox", "Mandarin"] });
+    const { added } = await claude("add_cards", { set: "one", cards: cards.map(({ set: _, ...c }: Record<string, unknown>) => c) });
+    const back = await claude("read_cards", { set: "one", cards: added.map((x: { id: string }) => x.id) });
+    expect(back.cards).toMatchObject(cards.map(({ set: _, ...c }: Record<string, unknown>) => c));
+  });
+});
+
+describe("checks", () => {
+  it("say what the app says, and can be answered", async () => {
+    const { ada, claude } = await agent(), doc = { ...newDoc(), types: readText("Action"), cost: readText("{coin:4}") };
+    const card = (id: string, title: string, text: string) => ({ id, base: 1e9, doc: { created: 1, modified: 1, doc: { ...doc, title: readText(title), elements: [{ id: 1, kind: "para", nodes: readText(text, true) }] } } });
+    await ada.call("POST", "sets/one", { create: true, set: { base: 1e9, doc: { name: "One", created: 1, order: ["a", "b", "c"] } }, cards: [card("a", "Pixie Lord", "Each opponent gains a Curse."), card("b", "Village", "Each other player gains a Curse."), card("c", "Pixie lord", "+1 Card")] });
+    await ada.call("POST", "sets/one/agents");
+    const all = await claude("check_cards", { set: "one" }), of = (r: Record<string, any>, id: string) => r.cards.find((x: { id: string }) => x.id === id)?.says as { says: string; key?: string }[];
+    expect(all.checked).toBe(3);
+    expect(of(all, "a").map((x) => x.says)).toEqual(expect.arrayContaining([expect.stringMatching(/^Missing: art/), expect.stringMatching(/^Wording: "Each opponent" is "Each other player"/), "Another card has this name."]));
+    expect(of(all, "b").map((x) => x.says)).toEqual(expect.arrayContaining([expect.stringMatching(/Is it an Attack/), "A real card has this name."]));
+    const key = of(all, "b").find((x) => x.key)!.key!;
+    await claude("edit_cards", { set: "one", cards: [{ id: "b", ignoreHints: [key] }] });
+    const again = await claude("check_cards", { set: "one", cards: ["b", "nope"] });
+    expect([again.checked, again.missing, of(again, "b").some((x) => x.key === key)]).toEqual([1, ["nope"], false]);
+    expect(await claude("check_cards", { set: "two" })).toHaveProperty("failed");
+  });
+});
+
+describe("the skill", () => {
+  it("names tools and sections that exist, and links nowhere", async () => {
+    const { claude } = await agent(), { skill, guide } = await claude("read_skill"), mcp = readFileSync("server/mcp.ts", "utf8");
+    expect(skill).toMatch(/^---\nname: dominion-cards\ndescription: .+\n---\n/);
+    for (const [tool] of (skill as string).matchAll(/\b[a-z]+_[a-z_]+\b/g)) expect(mcp, tool).toContain(`name: "${tool}"`);
+    for (const t of ["Costs", "Research: Existing Card Types", "Playtesting", "Situation", "Design Brief"]) expect(guide.sections).toContain(t);
+    for (const text of [skill, ...SECTIONS.values(), mcp]) expect(text).not.toMatch(/https?:|dominionstrategy\.com/);
+  });
+
+  it("names real cards with the costs and texts they have", async () => {
+    const { claude } = await agent(), { cards } = await claude("find_real_cards", { names: ["Village", "Smithy", "Laboratory", "Festival", "Militia", "Witch", "Workshop"] });
+    expect(Object.fromEntries(cards.map((c: Record<string, any>) => [c.title, c.cost]))).toEqual({ Village: "{coin:3}", Smithy: "{coin:4}", Laboratory: "{coin:5}", Festival: "{coin:5}", Militia: "{coin:4}", Witch: "{coin:5}", Workshop: "{coin:3}" });
+  });
+
+  it("has all of the guide, in parts", async () => {
+    const { claude } = await agent(), { guide } = await claude("read_skill"), whole = readFileSync("server/skill/guide.txt", "utf8");
+    expect([...SECTIONS.values()].join("").replace(/\s/g, "").length).toBeGreaterThan(whole.replace(/\s/g, "").length - 60);
+    const costs = await claude("read_skill", { sections: ["costs", "Wording"] });
+    expect(costs.credit).toMatch(/rinkworks.*NonCommercial-ShareAlike/);
+    expect(costs.guide).toMatch(/^### Costs[^]*### Wording/);
+    const much = await claude("read_skill", { sections: guide.sections });
+    expect(much.guide.length).toBeLessThanOrEqual(PAGE + 1000);
+    expect(much.later.length).toBeGreaterThan(0);
+    expect((await claude("read_skill", { sections: ["Nothing"] })).failed).toContain("Costs");
+  });
+});

@@ -23,6 +23,11 @@ never edit it from here.**
   the app to it, so a new set or type goes in here first and the test then names what the app lacks.
 - `data/raw/wiki-images.json`: file names, URLs and sizes of the wiki's images.
 
+## The Fan Card Creation Guide
+
+`server/skill/guide.txt` is the whole text of the wiki's guide by rinkworks, Aquila and others, as of 24 December 2026, for the user's [agents](agents.md#knowledge). It is used with permission. The wiki's license is Creative Commons
+Attribution-NonCommercial-ShareAlike, so its authors and that license are named wherever the text is given, and it stays apart from our own. It was converted to Markdown without links and pictures; no word was changed. To renew it, the user passes the wiki's bot check in a browser.
+
 ## Scans: the Dominion Strategy Wiki
 
 Full card scans, normally 1260 × 2016, from `wiki.dominionstrategy.com`.
