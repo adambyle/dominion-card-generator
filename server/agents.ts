@@ -5,6 +5,7 @@
 import { count } from "./accounts";
 import { DAY, LIMITS } from "./db";
 import { body, Fail, isRaw, json, log, me, random, same, sha256, sign, type Context, type Raw, type User } from "./http";
+import { tellRoom } from "./rooms";
 import { isOn } from "./sets";
 import { whyNot } from "./shares";
 
@@ -263,15 +264,15 @@ async function giveKeys(c: Context): Promise<Response> {
 }
 
 /** Who a request to the MCP server acts for. Without a good key, the answer says where to get one. */
-export async function agentOf(c: Context): Promise<{ user: User; agent: string } | Response> {
+export async function agentOf(c: Context): Promise<{ user: User; agent: { id: string; name: string } } | Response> {
   if (!(await isOn(c, "agents"))) return json({ code: "closed", message: closed().message }, 503);
   const key = /^Bearer +(\S+)$/i.exec(c.request.headers.get("authorization") ?? "")?.[1];
-  const row = key && (await c.db.prepare("SELECT u.*, a.id AS agent, a.seen AS agent_seen FROM agents a JOIN users u ON u.id = a.user AND u.status = 'active' WHERE a.key = ? AND a.until > ?").bind(await sha256(key), c.now).first<User & { agent: string; agent_seen: number }>());
+  const row = key && (await c.db.prepare("SELECT u.*, a.id AS agent, a.name AS agent_name, a.seen AS agent_seen FROM agents a JOIN users u ON u.id = a.user AND u.status = 'active' WHERE a.key = ? AND a.until > ?").bind(await sha256(key), c.now).first<User & { agent: string; agent_name: string; agent_seen: number }>());
   if (!row) return new Response(null, { status: 401, headers: { "www-authenticate": `Bearer ${key ? 'error="invalid_token", ' : ""}resource_metadata="${c.url.origin}/.well-known/oauth-protected-resource/mcp", scope="${SCOPE}"` } });
-  const { agent, agent_seen, ...user } = row;
+  const { agent, agent_name, agent_seen, ...user } = row;
   // the user is there too, in a way
   if (agent_seen < c.now - DAY) await c.db.batch([c.db.prepare("UPDATE agents SET seen = ? WHERE id = ?").bind(c.now, agent), c.db.prepare("UPDATE users SET seen = ? WHERE id = ?").bind(c.now, user.id)]);
-  return { user, agent };
+  return { user, agent: { id: agent, name: agent_name } };
 }
 
 // --- in the account and Share windows --------------------------------------------------------------------
@@ -299,5 +300,6 @@ export async function giveSet(c: Context, id: string): Promise<Response> {
 }
 export async function takeSetBack(c: Context, id: string): Promise<Response> {
   await c.db.prepare("DELETE FROM agent_sets WHERE owner = ? AND set_id = ?").bind(me(c).id, id).run();
+  await tellRoom(c, me(c).id, id, "check"); // it may not be edited live any more
   return readAgentSet(c, id);
 }

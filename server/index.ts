@@ -8,6 +8,7 @@ import * as google from "./google";
 import * as mail from "./mail";
 import { Fail, json, type Context } from "./http";
 import * as pictures from "./pictures";
+import { drawingPicture, readDrawing } from "./drawing";
 import { mcp } from "./mcp";
 import { joinRoom } from "./rooms";
 import * as sets from "./sets";
@@ -47,6 +48,7 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["POST", /^sets\/([^/]+)\/restore$/, sets.restoreSet],
   ["GET", /^sets\/([^/]+)\/storage$/, sets.storageOf],
   ["GET", /^sets\/([^/]+)\/live$/, joinRoom],
+  ["GET", /^sets\/([^/]+)\/kept$/, sets.readKept],
   ["GET", /^sets\/([^/]+)\/link$/, shares.readShare],
   ["POST", /^sets\/([^/]+)\/link$/, shares.makeShare],
   ["DELETE", /^sets\/([^/]+)\/link$/, shares.endShare],
@@ -60,6 +62,8 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["GET", /^agents\/ask$/, agents.askedFor],
   ["POST", /^agents\/allow$/, agents.allowAgent],
   ["DELETE", /^agents\/([^/]+)$/, agents.endAgent],
+  ["GET", /^drawing$/, readDrawing],
+  ["GET", /^drawing\/([^/]+)$/, drawingPicture],
   ["GET", /^shared$/, shares.readShared],
   ["GET", /^shared\/mine$/, shares.sharedWithMe],
   ["DELETE", /^shared\/([^/]+)$/, shares.hideShared],

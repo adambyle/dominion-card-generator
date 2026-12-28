@@ -233,7 +233,7 @@ export function showShare(set: Shared): void {
   const options = h("fieldset", {},
     link ? kind("link", "Link", "Anyone who has it can look at all the cards and their rules, on a phone too, without an account.") : null,
     link ? kind("people", "People", "Only those you name, by username or email address. They look at it, or edit it with you. They have to log in.") : null,
-    link ? kind("agents", "Your agents", "AI agents that you have connected, such as Claude. They can read its cards, but not change them.") : null,
+    link ? kind("agents", "Your agents", "AI agents that you have connected, such as Claude. They can read its cards and edit them. What they change has a version from before.") : null,
     kind("gallery", `Gallery images${link ? "" : " (recommended)"}`, `The cards side by side, several in each image.${both ? " Landscapes get images of their own." : ""}`), tiles,
     kind("cards", "Card images", "Each card by itself, at full size."));
 
@@ -350,7 +350,7 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     button.textContent = where === "out" ? "Log in…" : where === "here" ? "Keep the set in the cloud" : bare ? "Keep its pictures in the cloud" : given ? "Copy address" : "Give it to my agents";
     say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to be shared this way." : bare ? "The pictures of this set aren’t in the cloud. To share it this way, they have to be."
       : !mine ? "" : !given ? `${names ? `Connected: ${names}. ` : ""}Your agents see only the sets that you give them.`
-      : names ? `${names} can read this set. To connect another agent, give it this address.`
+      : names ? `${names} can edit this set. To connect another agent, give it this address.`
       : "No agent is connected yet. In Claude, open the settings for connectors and add a custom connector with this address. It works with any agent that takes MCP servers. Then you are asked here to allow it.");
   };
   const doing = async (f: () => Promise<unknown>): Promise<void> => {

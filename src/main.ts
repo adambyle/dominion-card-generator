@@ -424,7 +424,9 @@ function linkOf(id: string): LinkSharing {
         await flush();
         await cloud.settle(id);
       }
-      return cloud.api.call(on ? "POST" : "DELETE", `sets/${encodeURIComponent(id)}/agents`);
+      const now = await cloud.api.call<Awaited<ReturnType<LinkSharing["giveAgents"]>>>(on ? "POST" : "DELETE", `sets/${encodeURIComponent(id)}/agents`);
+      void cloud.look(); // it is edited live from now on, or not any more
+      return now;
     },
   };
 }
@@ -1704,6 +1706,7 @@ function makeCloud(): void {
       if (copy) toast(`You can’t edit ${name} by ${by} any more. What you changed last is in a set of your own.`, { label: "Open it", on: () => run(openFirst(copy.id)) });
       else toast(`You can’t edit ${name} by ${by} any more.`, { label: "OK", on: () => {} });
     },
+    versions: () => void loadVersions(),
     pictures: () => {
       channel?.postMessage("pictures");
       picturesCame();

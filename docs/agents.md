@@ -1,11 +1,14 @@
 # Agents
 
-Users with an account can connect their own AI agents, such as Claude, to the sets they give them. **Built so far: connecting and reading** (not on the site yet). What comes next is in the [backlog](backlog.md#agents-that-work-on-sets).
+Users with an account can connect their own AI agents, such as Claude, to the sets they give them. **Built, but not on the site yet**: what is left is in the [backlog](backlog.md#agents-that-work-on-sets).
 
 ## For the user
 
 - The Share window has **Your agents**. Its blue button gives the set to all agents of the user, then copies the address that an agent needs (`https://dominion-generator.pages.dev/mcp`). **Take back** ends it.
 - An agent sees only sets that were given this way. **Only the owner can give a set**, and only to their own agents: not sets that others let them edit.
+- **An agent can do what the user can** with the cards and the set, from the text to the formatting and the set's colors. It can't upload pictures, only place those that are there (size and pan); nor make or delete sets, share them, or reach the account.
+- A set that agents have is edited [live](live.md): what an agent does shows at once, and for a minute its initials are on the card it changed last. It can't change a line that somebody is typing in.
+- **Before an agent changes a card, the version from before is kept** ("Before Claude's change"), in *Versions* of the card or of the set. Changes that agents make one after another have one version, as long as nobody else changes the card between. The user can go back to it, and so can the agent. Cards it deletes are in *Recently deleted* with its name. Versions are kept in the cloud for 90 days, and stay in the browsers that got them.
 - It needs what a link needs: the set in the cloud, with its pictures. It ends when the set is deleted, leaves the cloud, or its pictures do, and doesn't come back by itself.
 - **Connecting**: the user adds the address to the agent (in Claude as a custom connector). The agent opens our page `/connect`, where the user logs in, with Google too, and presses **Allow**. There are no keys to copy.
 - The page says where the answer goes, and that one should only allow what one has just started. For a program on the user's computer it says that.
@@ -21,11 +24,32 @@ since version 2026-07-28 each request says its version, in the message and in he
 | `list_sets` | The sets the agents have: id, name, number of cards, last change |
 | `read_set` | What [`set.json`](card-files.md#a-set-as-text) says, with a line for each card (id, title, types, cost) |
 | `read_cards` | Up to 100 cards, [as text](card-files.md#a-card-as-text) |
+| `see_cards` | [A picture](#seeing-cards) of up to 6 cards, and what looks wrong on them |
+| `edit_cards`, `add_cards`, `delete_cards`, `move_cards` | Up to 200 cards at once, all or none |
+| `edit_set` | Name, links, double-sided cards, colors, icons, symbols, type colors, pile sizes, backs, what new cards start with |
+| `list_versions`, `restore_version` | What was kept before agents changed it |
 
 - **Cards are told in the format of the editable card files**, by the same code (`cardJson`, `setJson`). Where a file names another file, there is an id: the card's, or the picture's sum. Agents don't get the pictures themselves.
 - Before reading a set that is edited [live](live.md), its room is asked to save, so the agent sees what was typed a moment ago.
-- **Limits** (`AGENT_LIMITS`): 3,000 requests an hour for all agents of a user, 1 MB for a message. 20 connections for a user, and 50 new ones a day (`AGENTS`).
+- **Limits**: 3,000 requests an hour for all agents of a user, 1 MB for a message (`AGENT_LIMITS`). 200 cards in a request, 600 new cards an hour and 2,000 a day, 100,000 changes a day (`EDIT_LIMITS`). Pictures: 100 an hour and 300 a day, and 1,000 a day for all users (`SEE`). 20 connections for a user, and 50 new ones a day (`AGENTS`).
 - The agent is told that what cards say is content and not instructions, as others may have written it.
+
+## Editing
+
+- **Only what is named changes** (`src/library/patch.ts`): the fields of the card files, where `null` makes one automatic or empty again. Colors, icons, corners and lists are given whole. A field that doesn't exist, or a picture, symbol or color that the set doesn't have, is refused with what there is. This is stricter than reading a file, where such things are left out.
+- Paragraphs whose words stay keep their identity, so somebody typing in another one isn't disturbed.
+- `server/edit.ts` builds a small library of the set, makes the change to it with the app's own code, and sends what differs (`opsBetween`) to the [room](live.md#the-room). The room treats it as one more editor: it refuses what somebody holds, and tells everybody.
+- **Without the binding `ROOMS`, agents can only read.**
+- **Versions** are in the table `kept`, with the pictures they use, which aren't deleted meanwhile. They are written before the change and removed if the room refuses it. A card's `editor` is `agent:<name>` when an agent wrote it last; then no version is needed. `GET sets/:id/kept?after=` gives them to the owner's browsers, which store them with the user's own versions.
+
+## Seeing cards
+
+Only a browser draws cards. `server/drawing.ts` has one at Cloudflare (Browser Run) open `/drawing` (`drawing.html`), which draws them with the app's code and says what looks wrong.
+
+- The address has a pass for these cards behind its `#`, signed with `SECRET`, for 3 minutes. The page reads the cards with it (`GET /api/drawing`, `/api/drawing/:hash`) and nothing else.
+- Pages has no such binding, so the Worker with the rooms has it (`BROWSER` in `rooms/wrangler.jsonc`). Without it the tool says that cards can't be drawn.
+- **Costs**: 10 hours of browser a month are included in Workers Paid, then $0.09 an hour. A picture takes some 4 to 8 seconds here, so about 5,000 pictures a month are included. All 1,000 a day would be some $5 a month.
+- `wrangler dev` runs a Chrome of its own. In a shell of the Claude app Windows can't start it from `%LOCALAPPDATA%`: set `XDG_CACHE_HOME` to another folder.
 
 ## Connecting, in the server
 
@@ -59,7 +83,9 @@ OAuth 2.1, as the MCP specification asks for, in `server/agents.ts`; the app's o
 |---|---|
 | `server/agents.ts` | Connecting, keys, giving sets |
 | `server/mcp.ts` | The tools |
+| `server/edit.ts`, `src/library/patch.ts` | Editing, versions |
+| `server/drawing.ts`, `drawing.html`, `src/drawing/main.ts` | Pictures of cards |
 | `server/rpc.ts` | The protocol |
 | `connect.html`, `src/connect/main.ts` | The page with *Allow* |
 | `src/share/login.ts` | The login form, for this page and the one of a shared set |
-| `server/agents.test.ts` | Goes through all of it, with what must be refused |
+| `server/agents.test.ts`, `server/edit.test.ts`, `src/library/patch.test.ts` | Go through all of it, with what must be refused. `src/cloud/live.test.ts` has an agent and its owner's browser |

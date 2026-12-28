@@ -76,6 +76,8 @@ export interface LiveHost {
   /** Tells whether there were any. */
   sendPictures(): Promise<boolean>;
   getPictures(): Promise<void>;
+  /** Versions may have been kept on the server. */
+  getKept(): void;
   /** Keeps what was changed here as a version, as somebody else's change takes its place. */
   keepVersion(card: CardRecord): Promise<void>;
   held(who: string): void;
@@ -360,6 +362,7 @@ export class LiveSet {
       this.host.failed(null);
       this.moved();
       this.pictures(true);
+      this.host.getKept();
       this.scan();
     } else if (m.t === "people") this.setPeople(m.people.filter((p) => p.client !== this.client));
     else if (m.t === "pictures") this.pictures(false);
@@ -368,6 +371,7 @@ export class LiveSet {
       if (!this.on) return;
       if (m.was !== this.host.known().seq) return this.hello(); // something is missing
       await this.host.alone(() => (m.client === this.client && m.n === this.flying?.n ? this.confirmed(m) : this.theirs(m)));
+      if (m.agent) this.host.getKept();
       this.scan();
     }
     this.host.changed();

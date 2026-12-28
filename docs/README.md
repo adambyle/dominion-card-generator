@@ -21,7 +21,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [setup.md](setup.md) | **For the owner**: setting up the database, statistics and accounts, step by step |
 | [telemetry.md](telemetry.md) | Usage statistics: what is counted, the cookie, the report, and how Claude reads them |
 | [live.md](live.md) | Live editing of sets that several people can edit: the rooms, what counts when two change the same, running it |
-| [agents.md](agents.md) | Agents such as Claude that reach the user's sets: connecting them, the MCP server |
+| [agents.md](agents.md) | Agents such as Claude that work on the user's sets: connecting them, the MCP server, editing, versions, pictures of cards |
 | [accounts-and-sharing.md](accounts-and-sharing.md) | The Support window (costs of the server, contributions), and the **proposal** for collaboration |
 
 ## Status

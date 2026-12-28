@@ -1,6 +1,6 @@
 # Live editing
 
-A set that somebody else may edit ([sharing.md](sharing.md#people-who-can-edit)) saves through the **live server**, always, also while its owner is alone in it. All other sets save as described in
+A set that somebody else may edit ([sharing.md](sharing.md#people-who-can-edit)) saves through the **live server**, always, also while its owner is alone in it. So does one that the owner's [agents](agents.md) have. All other sets save as described in
 [server.md](server.md#syncing) and never use it. Live since 2026-12-27.
 
 ## For the user
@@ -37,6 +37,7 @@ So a change is always in a lasting place: the browser that made it, the room, or
 - While others may edit a set, normal saving is refused (409, `live`). What still gets past the room, such as deleting the set or taking its pictures out, first has the room write everything, and then look again who may be there.
 - The room looks again at who may edit whenever the server changes it (`tellRoom`, `checkRoomOf`).
 - Limits: those of the cloud, and 200 messages from a browser in 10 seconds.
+- [Agents](agents.md#editing) have no connection: the app's server hands their changes to the room (`change`), which checks and orders them as others. They are among those who are there for a minute (`AGENT_STAYS`) after a change.
 - **Without the binding `ROOMS` there are no rooms**: such sets then save normally, and the open one asks for news every 4 seconds. Taking the binding away turns live editing off.
 
 ### Who is there

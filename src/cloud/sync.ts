@@ -5,14 +5,14 @@
 // A set of another user that this one may edit works the same, but its record says which grant leads to it (`via`).
 // While several people may edit a set, it is saved by its connection to a room instead (live.ts).
 
-import { cleanSetParts, SET_PARTS } from "../library/clean";
+import { SET_PARTS } from "../library/clean";
 import type { Write } from "../library/db";
 import { renew, type CardRecord, type Library, type SetRecord, type TrashRecord, type VersionRecord } from "../library/library";
 import { CloudError, type About, type Api, type CloudUser } from "./api";
 import { browserTools, LiveSet, type Base, type LiveHost, type LiveTools } from "./live";
 import type { Person, Place } from "./ops";
 import { applyToSet, diffSet, mergeCard, mergeOrder } from "./ops";
-import { cleanCloudCard, cleanCloudSet, picturesIn, type CloudCard, type CloudSet } from "./records";
+import { cardToCloud as cloudCard, cleanCloudCard, cleanCloudSet, picturesIn, setToCloud as cloudSet, type CloudCard, type CloudSet } from "./records";
 
 /** What the server had of a set. */
 export interface Known {
@@ -38,6 +38,8 @@ export interface Known {
   live?: true;
   set?: CloudSet;
   bases?: Record<string, CloudCard>;
+  /** The number of the last version that came from the server: those it keeps before an agent changes a card. */
+  kept?: number;
 }
 
 /** What changed in a set on the server; a card without a document is deleted, `by` somebody other than its owner if it says so. */
@@ -65,6 +67,8 @@ export interface CloudEntry {
   closed?: number;
   /** It is edited live. */
   live?: boolean;
+  /** The number of the last version that the server kept. */
+  kept?: number | null;
 }
 
 /** What a set takes up, in bytes, and the account as a whole. */
@@ -88,6 +92,8 @@ export interface CloudHooks {
   removed(name: string): void;
   /** The user can't edit another user's set any more, and it left the library. `copy`: what wasn't saved yet is in this new set. */
   ended(name: string, by: string, copy: SetRecord | null): void;
+  /** Cards have more versions than before. */
+  versions(): void;
   /** Pictures arrived for cards that are here already. */
   pictures(): void;
   /** Puts what others changed in the library (`Library.receive`) and on show. It is quicker than `applied`. */
@@ -134,11 +140,9 @@ function cardSum(c: Pick<CardRecord, "doc" | "link" | "reverse">): string {
   if (!s) docSums.set(c.doc, (s = sumOf(JSON.stringify(c.doc))));
   return `${s} ${c.link ?? ""} ${c.reverse ?? ""}`;
 }
-const cloudCard = ({ doc, link, reverse, created, modified }: CardRecord): CloudCard => ({ doc, ...(link ? { link } : {}), ...(reverse ? { reverse } : {}), created, modified });
 /** Whether two cards say the same, whatever the order they say it in. */
 const plainCard = (c: CloudCard): string => JSON.stringify({ ...cleanCloudCard(c), created: 0, modified: 0 });
 const sameCard = (a: CloudCard, b: CloudCard): boolean => plainCard(a) === plainCard(b);
-const cloudSet = (s: SetRecord, order: string[]): CloudSet => ({ name: s.name, created: s.created, ...cleanSetParts({ ...s }, () => true), order, ...(s.noPictures ? { noPictures: true as const } : {}) });
 const partSums = (s: CloudSet): Record<string, string> => Object.fromEntries(PARTS.map((k) => [k, sumOf(JSON.stringify(s[k]) ?? "")]));
 
 /** The sum of a part when they last met. A record from before there was such a part has none: it was empty. */
@@ -413,8 +417,27 @@ export class Cloud {
         failed = e; // one set doesn't keep the others
       }
     }
+    for (const k of ask ? [...this.known.values()] : []) if (this.has(k.id) && !k.via && (this.entryOf(k)?.kept ?? 0) > (k.kept ?? 0)) await this.getKept(k);
     if (failed) throw failed;
     if (ask) await this.dropOrphans();
+  }
+
+  /** Gets the versions that the server kept before the user's agents changed cards. They are versions like others then. */
+  private async getKept(k: Known): Promise<void> {
+    for (let more = true; more; ) {
+      const r = await this.api.call<{ more: boolean; kept: { n: number; card: string; name: string; time: number; doc: unknown }[] }>("GET", `${this.path(k)}/kept?after=${k.kept ?? 0}`);
+      ({ more } = r);
+      if (!r.kept.length || !this.lib.set(k.id)) return;
+      await this.alone(async () => {
+        const put: NonNullable<Write["put"]> = r.kept.flatMap(({ n, card, name, time, doc }) => {
+          const was = this.lib.card(card)?.setId === k.id ? cleanCloudCard(doc) : null; // the set's own have no card
+          return was ? [["versions", { id: `kept-${n}-${k.id}`, cardId: card, name, time, doc: was.doc } as VersionRecord]] : [];
+        });
+        k.kept = r.kept.at(-1)!.n;
+        await this.lib.store.write({ put: [...put, ["cloud", k]] });
+        if (put.length) this.hooks.versions();
+      });
+    }
   }
 
   /** After all sets were looked at. */
@@ -552,6 +575,9 @@ export class Cloud {
       shrink: (cards) => this.shrink(known(), cards),
       sendPictures: () => this.syncPictures(known(), false),
       getPictures: () => this.getPictures(known()),
+      getKept: () => {
+        if (!known().via) void this.getKept(known()).catch((e: unknown) => console.error(e)); // the next sync tries again
+      },
       keepVersion: async (c) => {
         await this.lib.store.write({ put: [["versions", { id: crypto.randomUUID(), cardId: c.id, name: CONFLICT_NAME, time: Date.now(), doc: c.doc } as VersionRecord]] });
         this.hooks.conflicts([c.id]);

@@ -118,6 +118,7 @@ const ROBOTS = `User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /admin
+Disallow: /drawing
 
 Sitemap: ${SITE}/sitemap.xml
 `;
@@ -169,7 +170,7 @@ export default defineConfig({
   plugins: [devData(), copyRuntimeFiles()],
   build: {
     assetsDir: "code", // the bundle; assets/ holds the card images
-    rolldownOptions: { input: ["index.html", "about.html", "privacy.html", "share.html", "connect.html", "email.html", "admin.html"] },
+    rolldownOptions: { input: ["index.html", "about.html", "privacy.html", "share.html", "connect.html", "drawing.html", "email.html", "admin.html"] },
   },
   server: { port: 5180, proxy: { "/api": { target: "http://127.0.0.1:8788", ws: true }, "^/(mcp$|\\.well-known/oauth-)": "http://127.0.0.1:8788" } }, // the second is `npm run server`; without it there are no accounts,
 });

@@ -26,7 +26,7 @@ async function computer(b: Pick<Browser, "fetch">, shrink: (b: Blob) => Promise<
     return down ? Promise.reject(new TypeError("no network")) : b.fetch(p, i);
   });
   const api: Api = { ...real };
-  const cloud = new Cloud(lib, api, { came: (w) => lib.receive(w), held: () => {}, fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: (c) => told.conflicts.push(...c), removed: (n) => told.removed.push(n), ended: (n, by, copy) => told.ended.push(`${n} by ${by}${copy ? `, kept as ${copy.name}` : ""}`), pictures: () => told.pictures++, shrink });
+  const cloud = new Cloud(lib, api, { came: (w) => lib.receive(w), held: () => {}, fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: (c) => told.conflicts.push(...c), removed: (n) => told.removed.push(n), ended: (n, by, copy) => told.ended.push(`${n} by ${by}${copy ? `, kept as ${copy.name}` : ""}`), versions: () => {}, pictures: () => told.pictures++, shrink });
   await cloud.start();
   const names = (id: string) => lib.cardsOf(id).map((c) => cardName(c.doc)).join(" ");
   const find = (id: string, title: string) => lib.cardsOf(id).find((c) => cardName(c.doc) === title)!.id;

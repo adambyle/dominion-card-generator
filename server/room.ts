@@ -8,7 +8,9 @@ import { applyToCard, applyToSet, cleaned, cleanPlace, fullOrder, HOLD, linesOf,
 import { cleanCloudCard, cleanCloudSet, isId, picturesIn, type CloudCard, type CloudSet } from "../src/cloud/records";
 import { same } from "../src/editor/changes";
 import { ceilings, LIMITS, type Database, type Env, type Statement } from "./db";
-import type { Visitor } from "./rooms";
+import { draw, type Sheet } from "./drawing";
+import { LIVE, type Changed, type Visitor } from "./rooms";
+import { EDITOR } from "./sets";
 
 export interface RoomSocket {
   send(data: string): void;
@@ -64,10 +66,14 @@ interface Meta {
   op: string;
   /** The owner's storage is full: no new cards. */
   full: boolean;
+  /** Agents that changed something a moment ago, and where. They have no connection, so it is here. */
+  agents?: (Person & { until: number })[];
 }
 
 /** From a change until it is in the database; from the last person's leaving until the room is empty; and after a failure. */
 export const FLUSH = 3000, EMPTY = 30_000, AGAIN = 20_000;
+/** So long after its last change an agent counts as there. */
+export const AGENT_STAYS = 60_000;
 /** Cards in one transaction with the database, and roughly the size of one message. */
 const CHUNK = 40, PART = 400_000;
 /** Messages that one browser may send in ten seconds, and how often it may say where the user is. */
@@ -98,8 +104,10 @@ export class RoomOfSet {
 
   // --- coming and going -----------------------------------------------------------------------------------
 
-  async fetch(request: { url: string; headers: Headers }): Promise<Response> {
+  async fetch(request: { url: string; headers: Headers; text(): Promise<string> }): Promise<Response> {
     const v = JSON.parse(decodeURIComponent(request.headers.get("x-room") ?? "{}")) as Visitor, what = new URL(request.url).pathname.slice(1);
+    if (what === "draw") return draw(this.env, JSON.parse(await request.text()) as Sheet);
+    if (what === "change") return Response.json(await this.change(v, JSON.parse(await request.text()) as SetOp[]));
     if (what !== "join") {
       if (!this.there()) return Response.json({}); // nobody is in it
       if (!(await this.flush())) return Response.json({}, { status: 503 });
@@ -138,7 +146,7 @@ export class RoomOfSet {
       cards.length = 0;
       const first = await this.setRow(owner, set);
       for (let after = -1, page: typeof cards; ; after = page.at(-1)!.seq) {
-        page = (await this.db.prepare(`SELECT id, doc, seq, bytes, editor, (SELECT name FROM users WHERE id = editor) AS "by" FROM cards WHERE owner = ? AND set_id = ? AND seq > ? ORDER BY seq LIMIT 200`).bind(owner, set, after).all<CardRow & { bytes: number }>()).results;
+        page = (await this.db.prepare(`SELECT id, doc, seq, bytes, editor, ${EDITOR} AS "by" FROM cards WHERE owner = ? AND set_id = ? AND seq > ? ORDER BY seq LIMIT 200`).bind(owner, set, after).all<CardRow & { bytes: number }>()).results;
         cards.push(...page);
         if (page.length < 200) break;
       }
@@ -226,14 +234,35 @@ export class RoomOfSet {
 
   private move(ws: RoomSocket, guest: Guest, at: Place | null): void {
     if (same(at, guest.at ?? null)) return;
-    const others = this.guests().filter((g) => g.ws !== ws && g.guest.color !== undefined).map((g) => g.guest);
-    let color = guest.color ?? others.find((g) => g.user === guest.user)?.color ?? 0;
-    if (guest.color === undefined && !others.some((g) => g.user === guest.user)) while (others.some((g) => g.color === color)) color++;
+    const color = guest.color ?? this.guests().find((g) => g.ws !== ws && g.guest.color !== undefined && g.guest.user === guest.user)?.guest.color ?? this.freeColor();
     ws.serializeAttachment({ ...guest, at, color });
     this.tellPeople();
   }
+  private freeColor(): number {
+    const taken = [...this.guests().map((g) => g.guest.color), ...(this.meta!.agents ?? []).map((a) => a.color)];
+    let color = 0;
+    while (taken.includes(color)) color++;
+    return color;
+  }
+  /** An agent did something, on this card if it was about one. */
+  private sees(client: string, name: string, card: string | undefined): void {
+    const meta = this.meta!, was = meta.agents?.find((a) => a.client === client);
+    meta.agents = [...(meta.agents ?? []).filter((a) => a !== was), { client, name, color: was?.color ?? this.freeColor(), at: card ? { card } : {}, until: this.tools.now() + AGENT_STAYS }];
+    this.keep();
+    this.tellPeople();
+  }
+  /** Agents that haven't done anything for a while are gone. */
+  private agentsLeave(): void {
+    const { agents } = this.meta!, stay = agents?.filter((a) => a.until > this.tools.now());
+    if (!agents || stay!.length === agents.length) return;
+    if (stay!.length) this.meta!.agents = stay;
+    else delete this.meta!.agents;
+    this.keep();
+    this.tellPeople();
+  }
   private people(without?: RoomSocket): Person[] {
-    return this.guests().flatMap(({ ws, guest: { client, name, color, at } }) => (ws !== without && client && at ? [{ client, name, color: color ?? 0, at }] : [])).sort((a, b) => a.color - b.color);
+    const people = this.guests().flatMap(({ ws, guest: { client, name, color, at } }) => (ws !== without && client && at ? [{ client, name, color: color ?? 0, at }] : []));
+    return [...people, ...(this.meta!.agents ?? []).map(({ until: _, ...a }) => a)].sort((a, b) => a.color - b.color);
   }
   private tellPeople(without?: RoomSocket): void {
     const people = this.people(without);
@@ -274,25 +303,38 @@ export class RoomOfSet {
   }
 
   private async take(ws: RoomSocket, guest: Guest, m: ToRoom & { t: "op" }): Promise<void> {
+    const out = await this.make(guest, m);
+    if (out instanceof No) this.send(ws, { t: "no", n: m.n, code: out.code, message: out.message, ...out.more });
+  }
+  /** Makes a change and tells everybody, or says why not. */
+  private async make(guest: Guest, m: ToRoom & { t: "op" }): Promise<No | (FromRoom & { t: "op" })> {
     let out: FromRoom & { t: "op" };
     const before = this.meta;
     try {
       out = this.state.storage.transactionSync(() => this.apply(guest, m));
     } catch (e) {
       this.meta = before;
-      const no = e instanceof No ? e : new No("bad", "The server can’t read this change.");
       if (!(e instanceof No)) console.error(e);
-      return this.send(ws, { t: "no", n: m.n, code: no.code, message: no.message, ...no.more });
+      return e instanceof No ? e : new No("bad", "The server can’t read this change.");
     }
     // it is stored: Cloudflare holds messages back until it is
-    for (const g of this.guests()) if (g.guest.client) this.send(g.ws, out);
+    this.tell(null, out);
     await this.soon(FLUSH);
+    return out;
+  }
+  /** A change of an agent. The server has looked whether it may make it. */
+  private async change(v: Visitor, ops: SetOp[]): Promise<Changed> {
+    await this.open(v.owner, v.set);
+    const client = `agent:${v.agent}`, out = await this.make({ ...v, client }, { t: "op", n: 1, ops });
+    if (out instanceof No) return { code: out.code, message: out.message, ...out.more };
+    this.sees(client, v.name, out.ops.flatMap((o) => ("id" in o && o.do !== "gone" ? [o.id] : [])).at(-1));
+    return { at: out.at, ...(out.set === undefined ? {} : { set: out.set }) };
   }
 
   /** Makes a change, all of it or nothing. */
   private apply(guest: Guest, m: ToRoom & { t: "op" }): FromRoom & { t: "op" } {
     if (!Array.isArray(m.ops) || !m.ops.length || typeof m.n !== "number") throw new No("bad", "The server can’t read this change.");
-    const own = guest.user === this.meta!.owner, client = guest.client!, now = this.tools.now();
+    const own = guest.user === this.meta!.owner && !guest.agent, client = guest.client!, now = this.tools.now();
     for (const [line, h] of this.held) if (h.until < now) this.held.delete(line);
     const lines = m.ops.flatMap(linesOf), taken = lines.filter((l) => this.held.has(l) && this.held.get(l)!.client !== client);
     if (taken.length) throw new No("held", "Somebody else is typing there.", { lines: taken.map((line) => ({ line, who: this.held.get(line)!.who })) });
@@ -313,7 +355,7 @@ export class RoomOfSet {
         if (!card) throw new No("bad", "A card can't be read.", { cards: [op.id] });
         if (!read(op.id)) {
           fresh++;
-          if (meta.full) throw new No("full", own ? "Your cloud storage is full. Everything is still saved in this browser." : "The cloud storage of the set’s owner is full. What you change is still saved in this browser.", { cards: [op.id] });
+          if (meta.full) throw new No("full", guest.agent ? "The user’s cloud storage is full." : own ? "Your cloud storage is full. Everything is still saved in this browser." : "The cloud storage of the set’s owner is full. What you change is still saved in this browser.", { cards: [op.id] });
         }
         cards.set(op.id, card);
         ops.push({ ...op, card });
@@ -348,13 +390,13 @@ export class RoomOfSet {
       const doc = card && JSON.stringify(card);
       if (doc && doc.length > LIMITS.record) throw new No("large", "A card is too large for the cloud.", { cards: [id] });
       at[id] = ++meta.seq;
-      this.put(id, doc, meta.seq, own ? null : guest);
+      this.put(id, doc, meta.seq, own ? null : guest.agent ? { user: `agent:${guest.name}`, name: guest.name } : guest);
     }
     if (ofSet) meta.docSeq = ++meta.seq;
     this.meta = meta;
     this.keep();
     for (const l of lines) this.held.set(l, { client, who: guest.name, until: now + HOLD });
-    return { t: "op", was, seq: meta.seq, at, ...(ofSet ? { set: meta.docSeq } : {}), client, n: m.n, who: guest.name, own, ops };
+    return { t: "op", was, seq: meta.seq, at, ...(ofSet ? { set: meta.docSeq } : {}), client, n: m.n, who: guest.name, own, ...(guest.agent ? { agent: true as const } : {}), ops };
   }
   private put(id: string, doc: string | null, seq: number, by: { user: string; name: string } | null): void {
     this.sql(`INSERT INTO cards (id, doc, seq, editor, "by", dirty) VALUES (?1, ?2, ?3, ?4, ?5, 1) ON CONFLICT (id) DO UPDATE SET doc = ?2, seq = ?3, editor = ?4, "by" = ?5, dirty = 1`, id, doc, seq, by?.user ?? null, by?.name ?? null);
@@ -372,7 +414,11 @@ export class RoomOfSet {
     if (!this.there()) return;
     if (!(await this.flush().catch((e: unknown) => void console.error(e)))) return this.soon(AGAIN);
     await this.check();
-    if (!this.guests().length && this.there() && !this.waiting()) await this.empty();
+    if (!this.there()) return;
+    this.agentsLeave();
+    const until = this.meta!.agents?.map((a) => a.until) ?? [];
+    if (until.length) return this.soon(Math.max(0, Math.min(...until) - this.tools.now()));
+    if (!this.guests().length && !this.waiting()) await this.empty();
   }
   private waiting(): boolean {
     return this.meta!.docSeq > this.meta!.saved || this.sql("SELECT 1 FROM cards WHERE dirty = 1 LIMIT 1").length > 0;
@@ -428,7 +474,7 @@ export class RoomOfSet {
   private async absorb(): Promise<void> {
     const { owner, set, saved } = this.meta!, row = await this.setRow(owner, set);
     if (!row) return this.close();
-    const { results } = await this.db.prepare(`SELECT id, doc, seq, bytes, editor, (SELECT name FROM users WHERE id = editor) AS "by" FROM cards WHERE owner = ? AND set_id = ? AND seq > ?`).bind(owner, set, saved).all<CardRow & { bytes: number }>();
+    const { results } = await this.db.prepare(`SELECT id, doc, seq, bytes, editor, ${EDITOR} AS "by" FROM cards WHERE owner = ? AND set_id = ? AND seq > ?`).bind(owner, set, saved).all<CardRow & { bytes: number }>();
     if (!this.there()) return;
     const mine = row.op === this.meta!.op, ops: SetOp[] = [], at: Record<string, number> = {};
     let out: FromRoom | null = null;
@@ -464,10 +510,9 @@ export class RoomOfSet {
     if (!this.there()) return;
     const { owner, set } = this.meta!, guests = this.guests();
     const [state, ok, tokens, room] = await this.db.batch([
-      this.db.prepare(`SELECT 1 FROM sets s JOIN users o ON o.id = s.owner AND o.status = 'active' WHERE s.owner = ?1 AND s.id = ?2 AND s.deleted IS NULL
-        AND EXISTS (SELECT 1 FROM grants WHERE owner = ?1 AND set_id = ?2 AND edit = 1) AND (SELECT value FROM settings WHERE key = 'shares') = 1`).bind(owner, set),
+      this.db.prepare(`SELECT 1 FROM sets s JOIN users o ON o.id = s.owner AND o.status = 'active' WHERE s.owner = ?1 AND s.id = ?2 AND s.deleted IS NULL AND ${LIVE}`).bind(owner, set),
       this.db.prepare(`SELECT u.id FROM users u WHERE u.id IN (SELECT value FROM json_each(?3)) AND u.status = 'active'
-        AND (u.id = ?1 OR EXISTS (SELECT 1 FROM grants g WHERE g.owner = ?1 AND g.set_id = ?2 AND g.edit = 1 AND (g.user = u.id OR g.email = u.email)))`).bind(owner, set, JSON.stringify(guests.map((g) => g.guest.user))),
+        AND (u.id = ?1 OR (SELECT value FROM settings WHERE key = 'shares') = 1 AND EXISTS (SELECT 1 FROM grants g WHERE g.owner = ?1 AND g.set_id = ?2 AND g.edit = 1 AND (g.user = u.id OR g.email = u.email)))`).bind(owner, set, JSON.stringify(guests.map((g) => g.guest.user))),
       this.db.prepare("SELECT token FROM sessions WHERE token IN (SELECT value FROM json_each(?))").bind(JSON.stringify(guests.map((g) => g.guest.token))),
       this.db.prepare("SELECT quota, (SELECT COALESCE(SUM(bytes), 0) FROM pictures WHERE owner = ?1) + (SELECT COALESCE(SUM(bytes), 0) FROM sets WHERE owner = ?1) AS used FROM users WHERE id = ?1").bind(owner),
     ]);

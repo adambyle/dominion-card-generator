@@ -13,6 +13,10 @@ export interface Tool {
   inputSchema: Raw;
   annotations: Raw;
 }
+/** An answer with a picture. */
+export class Pictured {
+  constructor(readonly said: unknown, readonly image: { data: string; type: string }) {}
+}
 export interface McpServer {
   info: { name: string; title: string; version: string };
   instructions?: string;
@@ -67,6 +71,7 @@ export async function answerMcp(request: Request, server: McpServer): Promise<Re
   if (!server.tools.some((t) => t.name === params.name)) return wrong(id, -32602, "There is no such tool.", modern ? 400 : 200);
   try {
     const answer = await server.call(params.name as string, isRaw(params.arguments) ? params.arguments : {});
+    if (answer instanceof Pictured) return right({ content: [{ type: "text", text: JSON.stringify(answer.said) }, { type: "image", data: answer.image.data, mimeType: answer.image.type }] });
     return right({ content: [{ type: "text", text: JSON.stringify(answer) }] });
   } catch (e) {
     if (!(e instanceof Fail)) console.error(e);

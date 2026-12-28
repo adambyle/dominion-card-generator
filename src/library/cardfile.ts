@@ -61,7 +61,7 @@ function writeCorners(doc: EditorDoc, names: SymbolNames): unknown {
   return left === right && !doc.cornersApart ? left : { left, right };
 }
 
-const slug = (name: string): string =>
+export const slug = (name: string): string =>
   name.normalize("NFKD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || "card";
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", "image/bmp": "bmp", "image/svg+xml": "svg" };
 const typeOf = (name: string): string => {
@@ -267,7 +267,7 @@ function parse(text: string, name: string): unknown {
 type Find = (file: string) => Blob | undefined;
 const readIcon = (v: unknown, find: Find) => (isRaw(v) && str(v.file) ? { file: str(v.file), blob: find(str(v.file)), name: str(v.name) || "Your icon" } : undefined);
 const builtIn = (v: unknown): string => SET_ICONS.find(([k]) => k === v)?.[0] ?? "";
-const readColor = (v: unknown) => (isRaw(v) ? cleanColors([{ id: "new", name: v.name, look: v }])[0] : undefined);
+export const readColor = (v: unknown) => (isRaw(v) ? cleanColors([{ id: "new", name: v.name, look: v }])[0] : undefined);
 
 const readSymbol = (v: unknown, find: Find): ReadSymbol | undefined => {
   if (!isRaw(v) || !str(v.file)) return undefined;
@@ -437,7 +437,7 @@ async function typeColorsIn(lib: Library, setId: string, list: readonly ReadType
 }
 
 /** The key of a color in a set, which gets it if it hasn't one just like it. */
-async function colorIn(lib: Library, setId: string, name: string, look: ColorLook) {
+export async function colorIn(lib: Library, setId: string, name: string, look: ColorLook) {
   const key = (l: ColorLook) => JSON.stringify(Object.entries(l).sort(([a], [b]) => (a < b ? -1 : 1)));
   let color = lib.set(setId)?.colors?.find((c) => c.name === name && key(c.look) === key(look));
   if (!color) await lib.putColor(setId, (color = { id: crypto.randomUUID(), name, look }));

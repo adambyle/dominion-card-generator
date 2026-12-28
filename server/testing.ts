@@ -133,7 +133,7 @@ export function memoryRooms(env: () => Env, now: () => number) {
     rooms,
     binding: { idFromName: (n: string) => n, get: (id: unknown) => {
       const name = id as string, o = rooms.get(name) ?? rooms.set(name, make()).get(name)!;
-      return { fetch: (url: string, init?: { headers?: Record<string, string> }) => o.room.fetch({ url, headers: new Headers(init?.headers) }) };
+      return { fetch: (url: string, init?: { headers?: Record<string, string>; body?: string }) => o.room.fetch({ url, headers: new Headers(init?.headers), text: async () => init?.body ?? "" }) };
     } },
     /** Rings all alarms that are set. */
     ring: async () => {
@@ -211,11 +211,24 @@ export async function testUser(s: TestServer, name: string, ip?: string) {
 }
 export const keyOf = (password: string): string => createHash("sha256").update(password).digest("hex");
 
+/** Makes a database as it was before agents could change sets. */
+export const BEFORE_KEPT = "DROP TRIGGER kept_gone; DROP TABLE kept";
 /** Makes a database as it was before agents. */
-export const BEFORE_AGENTS = "DROP TRIGGER agent_sets_trash; DROP TRIGGER agent_sets_gone; DROP TRIGGER agent_sets_bare; DROP TABLE agent_sets; DROP TABLE agents; DELETE FROM settings WHERE key = 'agents'";
+export const BEFORE_AGENTS = `${BEFORE_KEPT}; DROP TRIGGER agent_sets_trash; DROP TRIGGER agent_sets_gone; DROP TRIGGER agent_sets_bare; DROP TABLE agent_sets; DROP TABLE agents; DELETE FROM settings WHERE key = 'agents'`;
 /** Makes a database as it was before people could be let edit a set. */
 export const BEFORE_EDITORS = `${BEFORE_AGENTS}; ALTER TABLE grants DROP COLUMN edit; ALTER TABLE cards DROP COLUMN editor`;
 /** Makes a database as it was before contributions. */
 export const BEFORE_SUPPORT = `${BEFORE_EDITORS}; DROP TABLE support; DROP TABLE support_costs`;
 /** Makes a database as it was before sets could be shared with people. */
 export const BEFORE_GRANTS = `${BEFORE_SUPPORT}; DROP TRIGGER grants_trash; DROP TRIGGER grants_gone; DROP TRIGGER grants_bare; DROP TABLE grants; ALTER TABLE users DROP COLUMN notify`;
+/** Connects an agent of a user without going through the pages. */
+export function testAgent(s: TestServer, user: string, name = "Claude") {
+  const id = createHash("sha256").update(name).digest("hex").slice(0, 32), key = `key-${name}`;
+  s.db.sql.prepare("INSERT INTO agents (id, user, name, client, back, challenge, code, key, refresh, until, created, seen) SELECT ?, id, ?, 'x', 'x', 'x', id || name, ?, ?, ?, ?, ? FROM users WHERE name = ?").run(id, name, keyOf(key), keyOf(`${key} renew`), s.now + 1e12, s.now, s.now, user);
+  /** What a tool answers, or why it failed; a picture is under `image`. */
+  return async (tool: string, args: Record<string, unknown> = {}): Promise<Record<string, any>> => {
+    const r = await s.browser().fetch("/mcp", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: args } }) });
+    const { result } = (await r.json()) as { result: { content: { text?: string; data?: string }[]; isError?: boolean } }, [first, image] = result.content;
+    return result.isError ? { failed: first!.text } : { ...(JSON.parse(first!.text!) as object), ...(image ? { image } : {}) };
+  };
+}

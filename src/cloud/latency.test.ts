@@ -37,7 +37,7 @@ async function computer(b: Pick<Browser, "fetch">, net: Net = {}) {
     if (net.lose?.(method, p)) throw new TypeError("the connection broke");
     return r;
   });
-  const cloud = new Cloud(lib, api, { came: (w) => lib.receive(w), held: () => {}, fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: (c) => told.conflicts.push(...c), removed: () => {}, ended: () => {}, pictures: () => {}, shrink: async () => null });
+  const cloud = new Cloud(lib, api, { came: (w) => lib.receive(w), held: () => {}, fresh: () => lib.load(), applied: () => lib.load(), changed: () => {}, conflicts: (c) => told.conflicts.push(...c), removed: () => {}, ended: () => {}, versions: () => {}, pictures: () => {}, shrink: async () => null });
   await cloud.start();
   return { lib, cloud, told, net, names: (id: string) => lib.cardsOf(id).map((c) => cardName(c.doc)).join(" ") };
 }

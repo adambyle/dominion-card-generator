@@ -61,8 +61,8 @@ function ask(a: Asked): void {
     ? "The request comes from a program on this computer. Only allow it if you have just started connecting from there."
     : `The answer goes to ${a.to}. Only allow it if you have just started connecting from there.`;
   const form = h("form", { className: "login" },
-    h("h1", {}, `Allow ${a.name} to read your card sets?`),
-    h("p", {}, "It sees only the sets that you give to your agents: in the app, under Share. You can end the connection at any time in your account."),
+    h("h1", {}, `Allow ${a.name} to edit your card sets?`),
+    h("p", {}, "It can see and change only the sets that you give to your agents: in the app, under Share. Before it changes a card, a version is kept. You can end the connection at any time in your account."),
     h("p", {}, a.site || a.local ? from : `${from} The name is what it calls itself.`),
     error, h("div", { className: "answers" }, yes, no),
     h("p", { className: "muted" }, `You are logged in as ${a.user}.`));

@@ -103,7 +103,7 @@ Pictures are the limit for accounts in all: 50 GB is 5,000 users with 10 MB each
 | `server/sets.ts`, `pictures.ts` | Saving and reading; the daily tidying of a user's data |
 | `server/shares.ts` | [Sharing sets](sharing.md) |
 | `server/rooms.ts`, `room.ts`, `rooms/` | [Live editing](live.md): the way to a set's room, the room, and its Worker |
-| `server/agents.ts`, `mcp.ts`, `rpc.ts`, `src/connect/` | [Agents](agents.md): connecting them, their tools, the protocol |
+| `server/agents.ts`, `mcp.ts`, `rpc.ts`, `src/connect/` | [Agents](agents.md): connecting them, their tools, the protocol. `edit.ts` and `drawing.ts`: how they edit and see cards |
 | `server/admin.ts`, `src/admin/main.ts`, `usage.ts` | The admin page; its [usage dashboard](telemetry.md#the-dashboard) |
 | `server/support.ts`, `src/app/support.ts` | [Costs and contributions](accounts-and-sharing.md#support-phase-5). Works without accounts |
 | `server/usage.ts` | [Usage statistics](telemetry.md): counting, the report, the connector. Works without accounts |

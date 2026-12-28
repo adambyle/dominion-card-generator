@@ -26,7 +26,12 @@ export interface Bucket {
 /** Durable Objects: one room for each set that is edited live (room.ts). */
 export interface Rooms {
   idFromName(name: string): unknown;
-  get(id: unknown): { fetch(url: string, init?: { headers?: Record<string, string> }): Promise<Response> };
+  get(id: unknown): { fetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<Response> };
+}
+
+/** Browser Run: a browser at Cloudflare, that takes pictures of cards for agents (picture.ts). Only the Worker with the rooms has it. */
+export interface Browser {
+  quickAction(what: "screenshot" | "snapshot", options: Record<string, unknown>): Promise<Response>;
 }
 
 /** Bindings and settings of the Pages project (docs/server.md). Without DB, PICTURES and SECRET there are no accounts. */
@@ -35,6 +40,7 @@ export interface Env {
   PICTURES?: Bucket;
   /** Without it, sets that others can edit are saved as all others are. */
   ROOMS?: Rooms;
+  BROWSER?: Browser;
   /** Goes into every stored password and signature, and is never in the database. */
   SECRET?: string;
   TURNSTILE_KEY?: string;
@@ -68,7 +74,7 @@ const SCHEMA = [
   // op marks the last save, so that the parts of a save can tell that it goes ahead (sets.ts)
   `CREATE TABLE IF NOT EXISTS sets (owner TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL, seq INTEGER NOT NULL, doc_seq INTEGER NOT NULL, bytes INTEGER NOT NULL, count INTEGER NOT NULL,
     pics TEXT NOT NULL, modified INTEGER NOT NULL, deleted INTEGER, op TEXT NOT NULL, PRIMARY KEY (owner, id))`,
-  // a deleted card stays as an empty row, so that other computers notice. editor: who changed it last, if that wasn't the owner
+  // a deleted card stays as an empty row, so that other computers notice. editor: who changed it last, if that wasn't the owner: a user's id, or "agent:" and the name of the owner's agent
   `CREATE TABLE IF NOT EXISTS cards (owner TEXT NOT NULL, set_id TEXT NOT NULL, id TEXT NOT NULL, doc TEXT, seq INTEGER NOT NULL, bytes INTEGER NOT NULL, pics TEXT NOT NULL, editor TEXT, PRIMARY KEY (owner, set_id, id))`,
   `CREATE INDEX IF NOT EXISTS cards_seq ON cards (owner, set_id, seq)`,
   `CREATE TABLE IF NOT EXISTS pictures (owner TEXT NOT NULL, hash TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (owner, hash))`,
@@ -110,6 +116,11 @@ const SCHEMA = [
   `CREATE TRIGGER IF NOT EXISTS agent_sets_gone AFTER DELETE ON sets BEGIN DELETE FROM agent_sets WHERE owner = OLD.owner AND set_id = OLD.id; END`,
   `CREATE TRIGGER IF NOT EXISTS agent_sets_bare AFTER UPDATE OF doc ON sets WHEN json_extract(NEW.doc, '$.noPictures') AND json_extract(OLD.doc, '$.noPictures') IS NULL
     BEGIN DELETE FROM agent_sets WHERE owner = NEW.owner AND set_id = NEW.id; END`,
+  // versions of cards, kept before an agent of the owner changes them (edit.ts); of the set's own document with no card. seq: the card's number while it is as
+  // agents left it: until somebody else changes it, no other version is needed. op marks those of one change
+  `CREATE TABLE IF NOT EXISTS kept (n INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, set_id TEXT NOT NULL, card TEXT NOT NULL, name TEXT NOT NULL, time INTEGER NOT NULL, doc TEXT NOT NULL, pics TEXT NOT NULL, seq INTEGER NOT NULL, op TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS kept_card ON kept (owner, set_id, card, n)`,
+  `CREATE TRIGGER IF NOT EXISTS kept_gone AFTER DELETE ON sets BEGIN DELETE FROM kept WHERE owner = OLD.owner AND set_id = OLD.id; END`,
   // costs and contributions in US cents (support.ts). A cost goes on until the next one. amount is after fees; a correction has no gross
   `CREATE TABLE IF NOT EXISTS support_costs (month INTEGER PRIMARY KEY, amount INTEGER NOT NULL)`,
   `INSERT OR IGNORE INTO support_costs VALUES (202612, 500)`,
@@ -130,7 +141,7 @@ const ready = new WeakMap<Database, Promise<unknown>>();
 export function prepareTables(db: Database): Promise<unknown> {
   let p = ready.get(db);
   if (!p) {
-    p = db.prepare("SELECT u.notify, g.edit, p.id, k.editor, s.owner FROM users u LEFT JOIN agent_sets s ON s.owner = '' LEFT JOIN grants g ON g.id = '' LEFT JOIN support p ON p.id = '' LEFT JOIN cards k ON k.owner = '' LIMIT 1").all().catch(async () => {
+    p = db.prepare("SELECT u.notify, g.edit, p.id, k.editor, s.owner, v.n FROM users u LEFT JOIN kept v ON v.n = -1 LEFT JOIN agent_sets s ON s.owner = '' LEFT JOIN grants g ON g.id = '' LEFT JOIN support p ON p.id = '' LEFT JOIN cards k ON k.owner = '' LIMIT 1").all().catch(async () => {
       await db.batch(SCHEMA.map((s) => db.prepare(s)));
       for (const s of ADDED) await db.prepare(s).run().catch(() => {});
     });
@@ -181,5 +192,8 @@ export const LIMITS = {
   peoplePerDay: 50,
   sessionDays: 60,
   trashDays: 30,
+  /** How long the server has the versions that were kept before an agent's changes, and how many of a set. */
+  keptDays: 90,
+  kept: 5000,
   eventDays: 90,
 };

@@ -35,8 +35,9 @@ export type ToRoom =
 export type FromRoom =
   /** What the browser missed, in parts. */
   | { t: "news"; more: boolean; seq: number; set: { seq: number; doc: CloudSet } | null; cards: { id: string; seq: number; doc: unknown; by?: string }[] }
-  /** A change. `was` and `seq`: the set's number before and after it, `at`: those of its cards; `client` and `n`: who sent it. */
-  | { t: "op"; was: number; seq: number; at: Record<string, number>; set?: number; client: string; n: number; who: string; own: boolean; ops: SetOp[] }
+  /** A change. `was` and `seq`: the set's number before and after it, `at`: those of its cards; `client` and `n`: who sent it.
+   *  `own`: the owner did it; `agent`: one of the owner's agents, and versions may have been kept (server/edit.ts). */
+  | { t: "op"; was: number; seq: number; at: Record<string, number>; set?: number; client: string; n: number; who: string; own: boolean; agent?: true; ops: SetOp[] }
   /** A change that isn't taken. `lines`: somebody else is typing there; `cards`: what it is about. */
   | { t: "no"; n: number; code: string; message: string; lines?: { line: string; who: string }[]; cards?: string[] }
   | { t: "pictures" }
@@ -197,6 +198,22 @@ export function mergeCard(id: string, base: CloudCard, mine: CloudCard, theirs: 
   if (!op) return theirs;
   const merged = applyToCard(theirs, op);
   return diffCard(id, theirs, merged) ? merged : theirs;
+}
+
+/** What makes the set `b` of `a`. Both may have only some of the cards; those that only `a` has are deleted. */
+export function opsBetween(a: { set: CloudSet; cards: ReadonlyMap<string, CloudCard> }, b: { set: CloudSet; cards: ReadonlyMap<string, CloudCard> }): SetOp[] {
+  const ops: SetOp[] = [...a.cards.keys()].filter((id) => !b.cards.has(id)).map((id) => ({ do: "gone", id }));
+  const both = (order: readonly string[]) => order.filter((id) => a.cards.has(id) && b.cards.has(id));
+  for (const m of movesOf(both(a.set.order), both(b.set.order))) ops.push({ do: "move", ...m });
+  ops.push(...diffSet(a.set, b.set));
+  let after: string | null = null;
+  for (const id of b.set.order) {
+    const card = b.cards.get(id), was = a.cards.get(id);
+    const op: SetOp | null = !card ? null : was ? diffCard(id, was, card) : { do: "card", id, card, after };
+    if (op) ops.push(op);
+    after = id;
+  }
+  return ops;
 }
 
 /** Whether a card is as the app would clean it. */

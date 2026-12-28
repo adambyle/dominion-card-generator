@@ -33,9 +33,9 @@ export async function address(c: Context): Promise<string> {
 }
 
 /** Counts something in a period, and says how often it has happened in it now. */
-export async function count(c: Context, key: string, period: number): Promise<number> {
-  const r = await c.db.prepare(`INSERT INTO limits VALUES (?1, 1, ?2) ON CONFLICT (key) DO UPDATE SET
-    count = CASE WHEN until < ?3 THEN 1 ELSE count + 1 END, until = CASE WHEN until < ?3 THEN ?2 ELSE until END RETURNING count`).bind(key, c.now + period, c.now).first<{ count: number }>();
+export async function count(c: Context, key: string, period: number, by = 1): Promise<number> {
+  const r = await c.db.prepare(`INSERT INTO limits VALUES (?1, ?4, ?2) ON CONFLICT (key) DO UPDATE SET
+    count = CASE WHEN until < ?3 THEN ?4 ELSE count + ?4 END, until = CASE WHEN until < ?3 THEN ?2 ELSE until END RETURNING count`).bind(key, c.now + period, c.now, by).first<{ count: number }>();
   return r!.count;
 }
 
@@ -269,5 +269,5 @@ export async function removeUser(c: Context, id: string): Promise<void> {
     if (objects.length) await c.pictures.delete(objects.map((o) => o.key));
     if (!truncated) break;
   }
-  await c.db.batch([...["pictures", "cards", "sets"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), ...["agents", "links"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(id)), c.db.prepare("DELETE FROM grants WHERE user = ?").bind(id), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
+  await c.db.batch([...["pictures", "cards", "sets", "kept"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), ...["agents", "links"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(id)), c.db.prepare("DELETE FROM grants WHERE user = ?").bind(id), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
 }

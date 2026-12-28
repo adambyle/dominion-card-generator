@@ -6,7 +6,7 @@
 import { cleanCloudCard, cleanCloudSet, isId, picturesIn } from "../src/cloud/records";
 import { quotaOf, usage } from "./accounts";
 import { ceilings, DAY, LIMITS, type Statement } from "./db";
-import { isLive, tellRoom } from "./rooms";
+import { isLive, LIVE, tellRoom } from "./rooms";
 import { body, Fail, isRaw, json, me, random, type Context, type User } from "./http";
 
 interface SetRow {
@@ -52,24 +52,34 @@ export async function listSets(c: Context): Promise<Response> {
   const u = me(c);
   const what = "s.id, json_extract(s.doc, '$.name') AS name, s.seq, s.bytes, s.count, s.modified, s.deleted";
   const [own, shared, on] = await c.db.batch([
-    c.db.prepare(`SELECT ${what}, (SELECT COUNT(*) FROM grants g WHERE g.owner = s.owner AND g.set_id = s.id AND g.edit = 1) AS editors FROM sets s WHERE s.owner = ?`).bind(u.id),
+    c.db.prepare(`SELECT ${what}, (SELECT COUNT(*) FROM grants g WHERE g.owner = s.owner AND g.set_id = s.id AND g.edit = 1) AS editors, ${LIVE} AS live, (SELECT MAX(n) FROM kept WHERE owner = s.owner AND set_id = s.id) AS kept FROM sets s WHERE s.owner = ?`).bind(u.id),
     c.db.prepare(`SELECT ${what}, MIN(g.id) AS via, o.name AS by, o.status <> 'active' AS closed FROM grants g JOIN sets s ON s.owner = g.owner AND s.id = g.set_id AND s.deleted IS NULL JOIN users o ON o.id = g.owner
       WHERE g.edit = 1 AND (g.user = ?1 OR g.email = ?2) GROUP BY g.owner, g.set_id`).bind(u.id, u.email),
     c.db.prepare("SELECT value FROM settings WHERE key = 'shares'"),
   ]);
   if (u.tidied < c.now - DAY) c.later(tidy(c, u.id));
   const sharing = !!on!.results[0]?.value, rooms = !!c.env.ROOMS && sharing;
-  return json({ sets: own!.results.map((s) => ({ ...s, live: rooms && !s.deleted && !!s.editors })), shared: sharing ? shared!.results.map((s) => ({ ...s, live: rooms && !s.closed })) : null });
+  return json({ sets: own!.results.map((s) => ({ ...s, live: !!c.env.ROOMS && !s.deleted && !!s.live })), shared: sharing ? shared!.results.map((s) => ({ ...s, live: rooms && !s.closed })) : null });
 }
 
+/** The name of who changed a card last, if that wasn't the owner. */
+export const EDITOR = "CASE WHEN editor LIKE 'agent:%' THEN SUBSTR(editor, 7) ELSE (SELECT name FROM users WHERE id = editor) END";
+
 const PAGE = 100;
+/** The versions that were kept of a set's cards before agents changed them, for the owner: those after a number, in parts. */
+export async function readKept(c: Context, id: string): Promise<Response> {
+  const after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0));
+  const { results } = await c.db.prepare("SELECT n, card, name, time, doc FROM kept WHERE owner = ? AND set_id = ? AND n > ? ORDER BY n LIMIT ?").bind(me(c).id, id, after, PAGE).all<{ n: number; card: string; name: string; time: number; doc: string }>();
+  return json({ more: results.length === PAGE, kept: results.map((k) => ({ ...k, doc: JSON.parse(k.doc) as unknown })) });
+}
+
 /** What changed in a set after a number, in parts. */
 export async function readSet(c: Context, id: string): Promise<Response> {
   const p = await placeOf(c, id), after = Math.max(0, Math.floor(Number(c.url.searchParams.get("after")) || 0));
   const [s, r] = await c.db.batch([
     c.db.prepare("SELECT doc, seq, doc_seq, deleted FROM sets WHERE owner = ? AND id = ?").bind(p.owner, p.set),
     // for a deleted card, also who else deleted it
-    c.db.prepare("SELECT id, seq, doc, CASE WHEN doc IS NULL THEN (SELECT name FROM users WHERE id = cards.editor) END AS by FROM cards WHERE owner = ? AND set_id = ? AND seq > ? ORDER BY seq LIMIT ?").bind(p.owner, p.set, after, PAGE),
+    c.db.prepare(`SELECT id, seq, doc, CASE WHEN doc IS NULL THEN ${EDITOR} END AS by FROM cards WHERE owner = ? AND set_id = ? AND seq > ? ORDER BY seq LIMIT ?`).bind(p.owner, p.set, after, PAGE),
   ]);
   const set = s!.results[0] as unknown as SetRow | undefined, cards = r!.results as unknown as (CardRow & { by: string | null })[];
   if (!set || set.deleted) throw gone();
@@ -225,7 +235,8 @@ export async function restoreSet(c: Context, id: string): Promise<Response> {
  *  pictures stay in the browser. Deleted sets count, as they can come back. */
 export const OF_SET = `SELECT p.value FROM cards, json_each(cards.pics) p WHERE cards.owner = ?1 AND cards.set_id = ?2 UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1 AND sets.id = ?2`;
 const IN_USE = `SELECT p.value FROM cards, json_each(cards.pics) p WHERE cards.owner = ?1 AND cards.set_id NOT IN (SELECT id FROM sets WHERE owner = ?1 AND json_extract(doc, '$.noPictures'))
-  UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1 AND json_extract(sets.doc, '$.noPictures') IS NULL`;
+  UNION SELECT p.value FROM sets, json_each(sets.pics) p WHERE sets.owner = ?1 AND json_extract(sets.doc, '$.noPictures') IS NULL
+  UNION SELECT p.value FROM kept, json_each(kept.pics) p WHERE kept.owner = ?1 AND kept.set_id NOT IN (SELECT id FROM sets WHERE owner = ?1 AND json_extract(doc, '$.noPictures'))`;
 
 const removeFiles = async (c: Context, owner: string, hashes: string[]): Promise<void> => {
   for (let i = 0; i < hashes.length; i += 1000) await c.pictures.delete(hashes.slice(i, i + 1000).map((h) => `${owner}/${h}`));
@@ -257,6 +268,7 @@ export async function tidy(c: Context, owner: string): Promise<void> {
     c.db.prepare("UPDATE users SET tidied = ? WHERE id = ?").bind(c.now, owner),
     c.db.prepare("DELETE FROM cards WHERE owner = ?1 AND set_id IN (SELECT id FROM sets WHERE owner = ?1 AND deleted < ?2)").bind(owner, old),
     c.db.prepare("DELETE FROM sets WHERE owner = ? AND deleted < ?").bind(owner, old),
+    c.db.prepare("DELETE FROM kept WHERE time < ?").bind(c.now - LIMITS.keptDays * DAY),
     c.db.prepare("DELETE FROM sessions WHERE seen < ?").bind(c.now - LIMITS.sessionDays * DAY),
     c.db.prepare("DELETE FROM agents WHERE seen < ? OR (refresh IS NULL AND until < ?)").bind(c.now - LIMITS.sessionDays * DAY, c.now),
     c.db.prepare("DELETE FROM limits WHERE until < ?").bind(c.now),

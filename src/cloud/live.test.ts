@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { testServer, testUser, type TestServer, type TestSocket } from "../../server/testing";
+import { testAgent, testServer, testUser, type TestServer, type TestSocket } from "../../server/testing";
 import { chars, newDoc, newElement, plain, type EditorDoc } from "../editor/model";
 import { memoryStore, type Store } from "../library/db";
 import { cardName, Library } from "../library/library";
@@ -67,7 +67,7 @@ async function computer(b: Browser, name: string, store = storeOf(), { held, cha
     return p;
   };
   cloud = new Cloud(lib, makeApi((p, i) => (down.has(name) ? Promise.reject(new TypeError("no network")) : b.fetch(p, i))), {
-    fresh: async () => {}, applied: async () => {}, came: (w) => lib.receive(w), held: (w) => told.held.push(w), changed: () => {}, conflicts: () => told.conflicts++, removed: (n) => told.removed.push(n), pictures: () => {}, shrink: async () => null,
+    fresh: async () => {}, applied: async () => {}, came: (w) => lib.receive(w), held: (w) => told.held.push(w), changed: () => {}, conflicts: () => told.conflicts++, removed: (n) => told.removed.push(n), versions: () => {}, pictures: () => {}, shrink: async () => null,
     ended: (n, by, copy) => told.ended.push(`${n} by ${by}${copy ? `, kept as ${copy.name}` : ""}`),
   }, lock, tools);
   // without copies in the hooks, the library is read again after what the cloud writes past it
@@ -395,6 +395,44 @@ describe("a set that is edited live", () => {
     await until(() => ada.names(id) === "Alpha Past C");
     await calm(id, ada, bob);
     expect(inDatabase(id)).toBe("Alpha C Past");
+  });
+
+  it("brings what an agent does to its owner, who has versions from before and can bring back what it deleted", async () => {
+    const adaBrowser = await testUser(s, "Ada", "1.1.1.1"), ada = await computer(adaBrowser, "ada"), { id } = await ada.lib.addSet("Court"), claude = testAgent(s, "Ada");
+    for (const t of ["Pixie", "Goat"]) await ada.lib.addCard(id, doc(t));
+    await ada.cloud.keep(id);
+    await adaBrowser.call("POST", `sets/${id}/agents`);
+    await ada.cloud.look();
+    await until(() => ada.cloud.isLive(id) && ada.cloud.stateOf(id) === "saved");
+    const pixie = ada.find(id, "Pixie").id, goat = ada.find(id, "Goat").id;
+    await claude("edit_cards", { set: id, cards: [{ id: pixie, title: "Pixies" }] });
+    await until(() => !!ada.find(id, "Pixies"));
+    expect(ada.cloud.peopleIn(id)).toMatchObject([{ name: "Claude", at: { card: pixie } }]);
+    await vi.waitFor(async () => expect(await ada.lib.versions(pixie)).toMatchObject([{ name: "Before Claude’s change", doc: { title: chars("Pixie") } }]));
+    // both at once: each has their own
+    await Promise.all([ada.change(pixie, (d) => void (d.cost = [{ t: "s", s: "coin", v: "4" }])), claude("edit_cards", { set: id, cards: [{ id: pixie, types: "Night" }] })]);
+    await until(() => plain(ada.lib.card(pixie)!.doc.types) === "Night" && ada.cloud.stateOf(id) === "saved");
+    expect(ada.lib.card(pixie)!.doc.cost).toHaveLength(1);
+    expect((await claude("read_cards", { set: id, cards: [pixie] })).cards[0]).toMatchObject({ title: "Pixies", types: "Night", cost: "{coin:4}" });
+
+    await claude("delete_cards", { set: id, cards: [goat] });
+    await until(() => !ada.lib.card(goat));
+    expect(await ada.lib.trash()).toMatchObject([{ by: "Claude", bundle: { cards: [{ id: goat }] } }]);
+    await claude("restore_version", { set: id, version: (await claude("list_versions", { set: id, card: goat })).versions[0].version });
+    await until(() => !!ada.lib.card(goat));
+    expect(await ada.lib.trash()).toEqual([]);
+    // it leaves after a while, and the set is saved as others when it is taken back
+    s.now += 61_000;
+    await rooms.ring();
+    await until(() => !ada.cloud.peopleIn(id).length);
+    await adaBrowser.call("DELETE", `sets/${id}/agents`);
+    await until(() => !ada.cloud.isLive(id));
+    expect((await claude("read_set", { set: id })).failed).toBeTruthy();
+    // another computer gets the versions too
+    const other = await computer(adaBrowser, "ada2");
+    await other.cloud.download(id);
+    await other.cloud.sync();
+    expect((await other.lib.versions(pixie)).length).toBeGreaterThan(0);
   });
 
   it("takes no harm from messages that make no sense", async () => {
