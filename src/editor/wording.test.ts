@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkCard } from "../library/check";
 import { cleanText, docFor, type RealCard } from "../library/realcards";
-import { chars, elementsFromMarkup, newDoc, plain } from "./model";
+import { cardTypes, chars, elementsFromMarkup, newDoc, plain, type EditorDoc } from "./model";
 import { readPrefs, writePrefs } from "./prefs";
 import { applyHints, wordingHints } from "./wording";
 
@@ -107,6 +107,31 @@ describe("card check", () => {
     expect(asked("Action", "+2 Cards\n---\n")).toEqual([]);
   });
 
+  it("asks for a ? in the corners of Treasures whose coins vary, as real ones have", () => {
+    const bare = realDocs.filter((d) => cardTypes(d).includes("Treasure")).map((d) => ({ ...d, cornerLeft: [], cornerRight: [] })), name = (d: EditorDoc) => plain(d.title);
+    const printed = realDocs.filter((d) => d.cornerLeft.some((n) => n.t === "s" && n.v === "?")).map(name);
+    expect(printed).toHaveLength(15);
+    expect(bare.filter((d) => checkCard(d).some((i) => i.key === "corners:?")).map(name)).toEqual(printed);
+    const q = ["corners:?"];
+    expect(asked("Treasure", "{cost:1}\n{coin:+1} per Action you have in play.")).toEqual(q); // a fixed part, and more
+    expect(asked("Treasure", "You may discard a card for {coin:+2}.")).toEqual(q);
+    for (const t of ["{cost:2}", "**+1 Buy**\n{coin:+2}", "+1 Buy and {coin:+2}.", "{cost:1}\n---\nWhen you gain this, {coin:+1} per card you have in play.", "Gain a card costing up to {cost:4}."]) expect(asked("Treasure", t), t).toEqual([]);
+    expect(asked("Treasure - Duration", "At the start of your next turn, {coin:+3}.")).toEqual([]);
+    expect(asked("Action", "{coin:+1} per Action you have in play.")).toEqual([]);
+    expect(asked("Treasure", "You may discard a card for {coin:+2}.", "4", q)).toEqual([]);
+  });
+
+  it("asks for a list where options stand on their own lines", () => {
+    // the real lists, without what makes them lists
+    const lists = realDocs.filter((d) => d.elements.some((e) => e.align)), flat = lists.map((d) => ({ ...d, elements: d.elements.map(({ align: _, ...e }) => e) }));
+    expect(lists.map((d) => plain(d.title)).sort()).toEqual(["Aristocrat", "Ironmonger", "Ironworks", "Sacrifice", "Transmute"]);
+    for (const d of flat) expect(checkCard(d).map((i) => i.key), plain(d.title)).toContain("text:list");
+    const q = ["text:list"];
+    for (const t of ["Choose one:\n+2 Cards\n+2 Actions\nGain a Silver.", "Choose one:{br}+2 Cards;{br}+2 Actions", "Count your Coppers. 1 or 2: +1 Card; 3 or 4: +2 Cards; 5 or more: +3 Cards.",
+      "Reveal a card. If it's an Action, +1 Card. If it's a Treasure, +1 Buy. If it's a Victory, gain a Silver."]) expect(asked("Action", t), t).toEqual(q);
+    for (const t of ["Choose one:\n> +2 Cards;{br}+2 Actions", "Choose one: +2 Cards; or +2 Actions; or gain a Silver.", "Now and at the start of your next turn, if you like:\n+1 Card", "Trash a card. If it's an Action, +1 Card."]) expect(asked("Action", t), t).toEqual([]);
+  });
+
   it("asks only what is turned on", () => {
     readPrefs('["types","missing","wording","nonsense"]');
     expect(checkCard({ ...text("+2 Favors, graveyard"), types: chars("Action") })).toEqual([]);
@@ -119,5 +144,8 @@ describe("card check", () => {
   it("names what is missing", () => {
     expect(checkCard({ ...newDoc(), title: chars("Mill"), types: chars("Event") })[0]!.text).toBe("Missing: cost, text, art");
     expect(checkCard({ ...newDoc(), title: chars("X"), types: chars("Way") })[0]!.text).toBe("Missing: text, art");
+    // a landscape of the user's own type may have no cost
+    expect(checkCard({ ...newDoc(), title: chars("X"), types: chars("Mummer"), shape: "landscape" })[0]!.text).toBe("Missing: text, art");
+    expect(checkCard({ ...newDoc(), title: chars("X"), types: chars("Mummer") })[0]!.text).toBe("Missing: cost, text, art");
   });
 });

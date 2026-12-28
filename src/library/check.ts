@@ -2,7 +2,7 @@
 
 import { pref } from "../editor/prefs";
 import { OVERPAY } from "../editor/shortcuts";
-import { cardTypes, isEmpty, plain, shapeOf, type EditorDoc, type FieldId } from "../editor/model";
+import { cardTypes, cornerNodes, isEmpty, plain, shapeOf, type EditorDoc, type FieldId } from "../editor/model";
 import type { RenderInfo } from "../render/info";
 import { NO_COST } from "./realcards";
 import { DPMM, notInSupply } from "./sheet";
@@ -20,6 +20,9 @@ const DPI = DPMM * 25.4;
 /** Below this a picture looks soft at the size of a real card. */
 const MIN_DPI = 200;
 
+/** Landscapes have a cost only if they are bought; those of a type of the user's own mostly aren't. */
+const hasCost = (doc: EditorDoc, types: readonly string[]) => (shapeOf(doc) === "landscape" ? types.some((t) => t === "Event" || t === "Project") : !types.some((t) => NO_COST.has(t)));
+
 /** What a card still needs, as names of parts. */
 export function missing(doc: EditorDoc): { name: string; at: Issue["at"] }[] {
   const types = cardTypes(doc);
@@ -27,7 +30,7 @@ export function missing(doc: EditorDoc): { name: string; at: Issue["at"] }[] {
   const need = (ok: boolean, name: string, at: Issue["at"]) => void (ok || out.push({ name, at }));
   need(!!plain(doc.title).trim(), "title", "title");
   need(types.length > 0, "types", "types");
-  need(doc.cost.length > 0 || types.some((t) => NO_COST.has(t)), "cost", "cost");
+  need(doc.cost.length > 0 || !hasCost(doc, types), "cost", "cost");
   need(doc.elements.some((e) => e.kind !== "rule" && !isEmpty(e)), "text", "text");
   need(!!doc.art, "art", "art");
   if (doc.art) need(!!plain(doc.creditLeft).trim(), "illustration credit", "creditLeft");
@@ -70,6 +73,31 @@ function bonusesInOrder(doc: EditorDoc): boolean {
   return true;
 }
 
+/** Whether options or cases stand on lines of their own, or several cases are strung together, without being a list aligned left, as on Ironworks and Aristocrat.
+ *  "Choose one: …; or …" within a sentence is as real cards have it, and so are the centered lines of Broker ("or…") and Devil's Workshop ("2+, …"). */
+function wantsList(doc: EditorDoc): boolean {
+  const lines = doc.elements.flatMap((e) => (e.kind === "rule" ? ["---"] : plain(e.nodes).split("\n").map((l) => (e.align ? "> " : "") + l.trim()))).filter(Boolean);
+  const stands = lines.some((lead, i) => {
+    if (!/\b(?:choose|if|depending|based on)\b.*(?::|…|\.\.\.)$/i.test(lead) || lead.startsWith("> ")) return false;
+    const rest = lines.slice(i + 1), end = rest.findIndex((l) => /^(?:---|\(|> )/.test(l)), options = end < 0 ? rest : rest.slice(0, end);
+    return options.length > 1 && !options.some((l) => /^or\b/i.test(l)) && !/^\d+\+?, /.test(options[0]!);
+  });
+  // "1 or 5: +3 Actions; 2 or 6: +3 Cards; …", or "If it's an Action, … If it's a Treasure, … If it's a Victory, …"
+  const strung = lines.some((l) => !l.startsWith("> ") && (l.split(/[;.] */).filter((s) => /^(?:.*(?::|…) )?[^:;,]{1,24}: \S/.test(s)).length > 2 || (l.match(/(?:^|[.;] )If (?:it|that card|the card)(?:['’]s| is| was) an? /g) ?? []).length > 2));
+  return stands || strung;
+}
+
+/** Whether playing a Treasure gives coins that its text makes depend on something: "+$1 per…", "for +$2", "If…, +$1". Not what only comes later or when
+ *  something else happens (Buried Treasure), nor lines of plain bonuses, which are the same each time. */
+function coinsVary(doc: EditorDoc): boolean {
+  const end = doc.elements.findIndex((e) => e.kind === "rule"), onPlay = end < 0 ? doc.elements : doc.elements.slice(0, end);
+  const text = onPlay.filter((e) => e.kind === "para").map((e) => e.nodes.map((n) => (n.t === "c" ? n.c : n.s === "coin" ? "$" : "¤")).join("")).join("\n");
+  return text.split(/(?<=\.)\s+|\n/).some((s) => /\+ ?\$|\bworth \$/i.test(s) && !/^\(?(?:at the start of|at the end of|the (?:next|first|second|third) time|when|this turn, when)\b/i.test(s.trim())
+    && s.replace(/\+ ?(?:\$|\d+ \p{L}+)|\band\b|[\s,.;]/gu, "") !== "");
+}
+/** The corners say that the value isn't fixed: a ?, or ×2 as on Fortune. */
+const cornersOpen = (doc: EditorDoc) => (["cornerLeft", "cornerRight"] as const).some((k) => cornerNodes(doc, k).some((n) => n.t === "s" && n.s === "coin" && !/^\d*$/.test(n.v)));
+
 /** What the card says about its own cost or about buying it. The real cards with a * that are in the Supply all do (Grand Market, Peddler). */
 const OWN_COST = /\b(?:can(?:['’]t|not) buy this|this costs|this has the same cost|this card['’]s cost)\b/i;
 
@@ -107,6 +135,8 @@ function questions(doc: EditorDoc): Issue[] {
     if (has("vp", true) && !types.includes("Curse")) ask("Victory", "It is worth VP.");
   }
   if (!types.includes("Treasure") && !bonusesInOrder(doc)) out.push({ text: "Should the bonuses be in the usual order? Real cards have Cards, Actions, Buys, then coins.", at: "text", key: "bonuses:order" });
+  if (types.includes("Treasure") && coinsVary(doc) && !cornersOpen(doc)) out.push({ text: "Should its corners show a ? as the value? How many coins it gives isn’t always the same.", at: "cornerLeft", key: "corners:?" });
+  if (wantsList(doc)) out.push({ text: "Should the options be a list, aligned left? Real cards set cases that way, one on each line, as on Ironworks.", at: "text", key: "text:list" });
   const line = needlessLine(doc);
   if (line) out.push({ text: `Should the dividing line go? ${line}`, at: "text", key: "line:needless" });
   // a plain number of coins, without a mark

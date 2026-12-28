@@ -4,7 +4,7 @@ import { cardJson } from "./cardfile";
 import { readText } from "./cardtext";
 import { memoryStore } from "./db";
 import { Library } from "./library";
-import { ById, patchDoc, patchSet, picturesOfSet } from "./patch";
+import { ById, patchDoc, patchSet, picturesOfSet, symbolName } from "./patch";
 
 const ART = "a".repeat(64), LEAF = "b".repeat(64), MARK = "c".repeat(64);
 
@@ -48,6 +48,20 @@ describe("changing a card by its text", () => {
     expect((await patch({ color1: null })).color1).toBe("auto");
     await patch({ color1: "Rust" });
     expect(await patch({ title: "Other" })).toMatchObject({ color1: `own:${rust}` });
+  });
+
+  it("takes a symbol by its bare name, and refuses tags that don't exist", async () => {
+    const { lib, set, patch, card } = await start(), leaf = [{ s: `own:${LEAF}` }];
+    expect((await patch({ cost: "{leaf}" })).cost).toMatchObject(leaf);
+    expect((await patch({ text: ["{Leaf}", { text: "Take {leaf 2}.", above: 4 }], rules: ["- One {leaf:3}"] })).elements[0]!.nodes).toMatchObject(leaf);
+    expect((await patch({ text: ["Print \\{leaf} and {plain}+1 Card{/plain}.{br}{coin:2 dx=3}"] })).elements[0]!.nodes).toEqual(expect.arrayContaining([{ t: "c", c: "{" }, expect.objectContaining({ s: "coin", dx: 3 })]));
+    const before = structuredClone(card.doc);
+    for (const p of [{ text: ["{star}"] }, { text: [{ text: "a {coin 3}" }] }, { rules: ["{symbol:}"] }, { cost: "{coins:3}" }, { title: "Open {" }, { corners: { left: "{x}" } }]) await expect(patch(p), JSON.stringify(p)).rejects.toThrow(/no symbol or tag "\{.*\{symbol:leaf\}/);
+    expect(card.doc).toEqual(before);
+    // two of one name are told apart by their ids
+    await lib.updateSet(set, { symbols: [{ id: LEAF, name: "Leaf" }, { id: MARK, name: "leaf" }] });
+    expect(lib.set(set)!.symbols!.map((s) => symbolName(s, lib.set(set)!.symbols!))).toEqual([LEAF, MARK]);
+    expect((await patch({ cost: `{symbol:${MARK}}` })).cost).toMatchObject([{ s: `own:${MARK}` }]);
   });
 
   it("keeps one corner when the other changes", async () => {

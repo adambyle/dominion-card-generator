@@ -66,12 +66,17 @@ describe("checks", () => {
     await ada.call("POST", "sets/one/agents");
     const all = await claude("check_cards", { set: "one" }), of = (r: Record<string, any>, id: string) => r.cards.find((x: { id: string }) => x.id === id)?.says as { says: string; key?: string }[];
     expect(all.checked).toBe(3);
-    expect(of(all, "a").map((x) => x.says)).toEqual(expect.arrayContaining([expect.stringMatching(/^Missing: art/), expect.stringMatching(/^Wording: "Each opponent" is "Each other player"/), "Another card has this name."]));
+    expect(all.stillNeed).toEqual({ art: "all of them" });
+    expect(of(all, "a").map((x) => x.says)).toEqual(expect.arrayContaining([expect.stringMatching(/^Wording: "Each opponent" is "Each other player"/), "Another card has this name."]));
     expect(of(all, "b").map((x) => x.says)).toEqual(expect.arrayContaining([expect.stringMatching(/Is it an Attack/), expect.stringContaining("A real card has this name")]));
     const key = of(all, "b").find((x) => x.key)!.key!;
     await claude("edit_cards", { set: "one", cards: [{ id: "b", ignoreHints: [key] }] });
     const again = await claude("check_cards", { set: "one", cards: ["b", "nope"] });
     expect([again.checked, again.missing, of(again, "b").some((x) => x.key === key)]).toEqual([1, ["nope"], false]);
+    // what is only missing is no question
+    await claude("edit_cards", { set: "one", cards: [{ id: "c", title: "Pixie Queen", cost: null }] });
+    const quiet = await claude("check_cards", { set: "one", cards: ["c"] });
+    expect(quiet).toMatchObject({ cards: [], stillNeed: { cost: ["c"], art: ["c"] }, note: expect.stringContaining("no card raised a question") });
     expect(await claude("check_cards", { set: "two" })).toHaveProperty("failed");
   });
 });
@@ -86,9 +91,37 @@ describe("an edit", () => {
     const edited = await claude("edit_cards", { set: "one", cards: [{ id, text: ["Draw until you have 10 cards in hand. Discard 2 cards.", "---", "You can't buy this if you have any Coppers in play."] }] });
     expect(edited.check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the cost have a *?"), key: "cost:*" }] }]);
     expect(await claude("edit_cards", { set: "one", cards: [{ id, cost: "{coin:7*}" }] })).toEqual({ cards: [{ id, cost: "{coin:7*}" }] });
+    const coins = await claude("edit_cards", { set: "one", cards: [{ id, types: "Treasure", text: ["+{coin:1} per Action card you have in play."] }] });
+    expect(coins.check).toEqual([{ id, says: [{ says: expect.stringContaining("Should its corners show a ?"), key: "corners:?" }] }]);
+    expect(await claude("edit_cards", { set: "one", cards: [{ id, corners: "{coin:?}" }] })).toEqual({ cards: [{ id, corners: "{coin:?}" }] });
+    await claude("edit_cards", { set: "one", cards: [{ id, types: "Action", corners: null }] });
+    const cases = ["Gain a card costing up to {coin:4}. If it's an…", "Action card, +1 Action{br}Treasure card, +{coin:1}{br}Victory card, +1 Card"];
+    expect((await claude("edit_cards", { set: "one", cards: [{ id, text: cases }] })).check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the options be a list"), key: "text:list" }] }]);
+    const listed = await claude("edit_cards", { set: "one", cards: [{ id, text: [cases[0], `> ${cases[1]}`] }] });
+    expect([listed.check, listed.cards[0].text[1]]).toEqual([undefined, "> Action card, **+1 Action**{br}Treasure card, **+{coin:1}**{br}Victory card, **+1 Card**"]);
     const reminder = "*(This is not in the Supply.)*", lined = await claude("edit_cards", { set: "one", cards: [{ id, text: ["+2 Cards", "---", reminder] }] });
     expect(lined.check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the dividing line go?"), key: "line:needless" }] }]);
     expect(await claude("edit_cards", { set: "one", cards: [{ id, text: ["+2 Cards", reminder] }] })).not.toHaveProperty("check");
+  });
+});
+
+describe("how a set is made up", () => {
+  it("is told of the expansions, and of a set beside them", async () => {
+    const { ada, claude } = await agent(), { expansions, set: none } = await claude("set_stats");
+    expect([none, Object.keys(expansions).length]).toEqual([undefined, 18]);
+    // counted by hand: Chapel, Mine, Moneylender, Remodel, Sentry trash
+    expect(expansions.Dominion).toMatchObject({ kingdomCards: 26, does: { villages: 2, buys: 3, draw: 6, trashers: 5, gainers: 6 }, types: { Attack: 4 }, landscapes: {} });
+    expect(expansions["Rising Sun"]).toMatchObject({ types: { Omen: 6 }, landscapes: { Prophecy: 15, Event: 10 } });
+    expect(expansions.Nocturne.does.trashers).toBeLessThan(8);
+    await ada.call("POST", "sets/one", { create: true, set: { base: 1e9, doc: { name: "One", created: 1, order: [] } }, cards: [] });
+    await ada.call("POST", "sets/one/agents");
+    const { added } = await claude("add_cards", { set: "one", cards: [
+      { title: "Moon Hamlet", types: "Action", cost: 3, text: ["+1 Card", "+2 Actions"] }, { title: "Moon Bath", types: "Action - Omen", cost: "{debt:8}", text: ["Trash a card from your hand. Gain a Silver."] },
+      { title: "Moonbeam", types: "Action", cost: "{coin:0*}", text: ["+2 Cards", "*(This is not in the Supply.)*"] }, { title: "Dark Side", types: "Action", cost: 3, text: ["+1 Buy"] }, { title: "Full", types: "Mummer", shape: "landscape", text: ["+1 Buy"] }] });
+    await claude("edit_set", { set: "one", doubleSided: [[added[0].id, added[3].id]] });
+    const r = await claude("set_stats", { set: "one" });
+    expect(r.set).toEqual({ kingdomCards: 2, costs: { $3: 1, "8D": 1 }, does: { villages: 1, buys: 0, draw: 0, trashers: 1, gainers: 1 }, types: { Action: 2, Omen: 1 }, landscapes: { Mummer: 1 } });
+    expect(r.usual).toMatchObject({ kingdomCards: 2, types: { Action: 1.7 } });
   });
 });
 

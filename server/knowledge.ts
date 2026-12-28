@@ -4,6 +4,7 @@
 import { cardTypes } from "../src/editor/model";
 import { cardJson } from "../src/library/cardfile";
 import { memoryStore } from "../src/library/db";
+import { missing } from "../src/library/check";
 import { cardName, Library, type CardRecord } from "../src/library/library";
 import { ById } from "../src/library/patch";
 import { cleanText, docFor, type RealCards } from "../src/library/realcards";
@@ -114,15 +115,21 @@ export async function checkCards(c: Context, args: Raw): Promise<unknown> {
     const name = flat(cardName(x.doc));
     seen.set(name, [...(seen.get(name) ?? []), x.id]);
   }
+  // the same on many cards, and mostly not for the agent to do: told by part, apart from the questions
+  const needs = new Map<string, string[]>();
+  for (const x of cards) for (const { name } of missing(x.doc)) needs.set(name, [...(needs.get(name) ?? []), x.id]);
   const out = cards.flatMap((x) => {
-    const title = cardName(x.doc), name = flat(title), says = looked(x.doc);
+    const title = cardName(x.doc), name = flat(title), says = looked(x.doc).filter((s) => s.key);
     const taken = x.doc.title.length ? nameSays(title) : undefined;
     if (taken) says.push({ says: taken });
     if (x.doc.title.length && seen.get(name)!.length > 1) says.push({ says: "Another card has this name." });
     return says.length ? [{ id: x.id, title, types: cardTypes(x.doc).join(" - "), says }] : [];
   });
-  const missing = only?.filter((x) => !lib.card(x));
-  return { checked: cards.length, cards: out, ...(missing?.length ? { missing } : {}), note: "Only the words were checked. see_cards tells whether the text fits and the art is sharp." };
+  const unknown = only?.filter((x) => !lib.card(x));
+  return {
+    checked: cards.length, cards: out, ...(needs.size ? { stillNeed: Object.fromEntries([...needs].map(([part, ids]) => [part, ids.length > 1 && ids.length === cards.length ? "all of them" : ids])) } : {}), ...(unknown?.length ? { missing: unknown } : {}),
+    note: `Types, marks on the cost, corners of Treasures, dividing lines, lists, wording and names were checked: ${out.length ? "cards that aren't listed raised no question" : "no card raised a question"}. see_cards tells whether the text fits and the art is sharp.`,
+  };
 }
 
 /** The guide by its headings, each with what is under it. */

@@ -58,6 +58,49 @@ describe("agents edit", () => {
     expect(await claude("edit_cards", { set: "one", cards: [{ id: "a", title: "x" }] })).toHaveProperty("failed");
   });
 
+  it("one text on many cards, and tell each line", async () => {
+    const { claude, cards } = await start(), MASK = "d".repeat(64), all = ["a", "b", "c"];
+    await claude("edit_cards", { set: "one", cards: [
+      { id: "a", text: ["+1 Card", { text: "You can't take a \\{mask}. Take a Mask.", above: 9 }], rules: ["- A mask is a token."] },
+      { id: "b", text: ["Mask", "mask up"] }, { id: "c", text: ["Nothing."], art: { zoom: 2 } }] });
+    const before = await cards(), ask = (more: object) => claude("replace_text", { set: "one", ...more });
+    const dry = await ask({ find: "can't take a {mask}", replace: "can't have a mask", dry_run: true });
+    expect(dry).toMatchObject({ wouldChange: 1, cards: [{ id: "a", title: "Card a", changes: [{ field: "text", was: "You can’t take a \\{mask}. Take a Mask.", now: "You can’t have a mask. Take a Mask." }] }] });
+    expect(await cards()).toEqual(before);
+    expect(await ask({ find: "+1 Card", replace: "+2 Cards" })).toMatchObject({ changed: 1, cards: [{ changes: [{ was: "**+1 Card**", now: "**+2 Cards**" }] }] });
+    // a line that is empty then goes, and the case counts
+    expect((await ask({ find: "Mask", replace: "" })).cards.map((x: { id: string; changes: unknown[] }) => [x.id, x.changes])).toEqual([["a", [{ field: "text", was: expect.any(String), now: expect.stringMatching(/Take a \.$/) }]], ["b", [{ field: "text", was: ["Mask", "mask up"], now: ["mask up"] }]]]);
+    expect(await ask({ find: "mask", replace: "veil", cards: ["a"], fields: ["rules"] })).toMatchObject({ changed: 1, cards: [{ changes: [{ field: "rules", was: "- A mask is a token.", now: "- A veil is a token." }] }] });
+    const now = (await claude("read_cards", { set: "one" })).cards;
+    expect(now.map((x: { id: string }) => x.id)).toEqual(all);
+    expect(now[0].text[1]).toMatchObject({ above: 9 });
+    expect(now[2]).toMatchObject({ art: { zoom: 2 }, text: ["Nothing."] });
+    // $& and the like are only letters
+    expect((await ask({ find: "Nothing", replace: "$& $1" })).cards[0].changes[0].now).toBe("$& $1.");
+    const last = await cards();
+    expect(await ask({ find: "nowhere", replace: "x" })).toMatchObject({ changed: 0, note: expect.stringContaining("Nothing in text, rules") });
+    for (const wrong of [{ find: "", replace: "x" }, { find: "x" }, { find: "mask", replace: `{${MASK}}` }, { find: "mask", replace: "{star}", dry_run: true }, { find: "a", replace: "b", fields: ["art"] }, { find: "a", replace: "b", cards: ["nope"] }]) expect(await ask(wrong), JSON.stringify(wrong)).toHaveProperty("failed");
+    expect(await cards()).toEqual(last);
+  });
+
+  it("and read the texts of a whole set at once", async () => {
+    const { claude } = await start();
+    await claude("edit_cards", { set: "one", cards: [{ id: "a", text: ["+1 Card", "---", { text: "Discard it.", above: 5 }] }] });
+    const { cards } = await claude("read_set", { set: "one", texts: true });
+    expect([cards[0].text, "text" in cards[1]]).toEqual(["**+1 Card** / --- / Discard it.", false]);
+    expect((await claude("read_set", { set: "one" })).cards[0]).not.toHaveProperty("text");
+  });
+
+  it("see how each symbol of the set is written, and can give that back", async () => {
+    const { s, claude, cards } = await start();
+    await cards();
+    s.db.sql.prepare("UPDATE sets SET doc = json_set(doc, '$.symbols', json(?))").run(JSON.stringify([{ id: ART, name: "Mask", number: true }]));
+    const { symbols } = await claude("read_set", { set: "one" });
+    expect(symbols).toEqual([{ file: ART, name: "Mask", holdsNumber: true, use: "{symbol:mask 3}" }]);
+    expect((await claude("edit_cards", { set: "one", cards: [{ id: "a", text: ["Take {mask 2}."] }] })).cards[0].text).toEqual(["Take {symbol:mask 2}."]);
+    expect((await claude("edit_set", { set: "one", symbols: symbols.map((x: object) => ({ ...x, size: 1.2 })) })).symbols[0]).toMatchObject({ size: 1.2, use: "{symbol:mask 3}" });
+  });
+
   it("the set: new cards, their places, and what belongs to it", async () => {
     const { claude, cards } = await start();
     await claude("edit_set", { set: "one", name: "First", newCards: { icon: "empires" }, colors: [{ name: "Moss", banner: "#4a6b3c" }] });
@@ -181,6 +224,16 @@ describe("pictures of cards", () => {
     for (const wrong of ["", "x", `x${pass}`, `${pass.split(".")[0]!}.00`]) expect((await get("", wrong)).status).toBe(403);
     s.now += SEE.pass + 1;
     expect((await get("")).status).toBe(403);
+  });
+
+  it("are small when they are many, and count for more then", async () => {
+    const { s, claude, cards } = await start(), { added } = await claude("add_cards", { set: "one", cards: Array.from({ length: SEE.small }, () => ({})) }), ids = added.map((x: { id: string }) => x.id);
+    await cards();
+    s.env = { ...s.env, BROWSER: { quickAction: async () => Response.json({ success: true, result: { screenshot: "cGlj", content: `<script type="application/json" id="told">{"issues":{}}</script>` } }) } };
+    s.live();
+    expect((await claude("see_cards", { set: "one", cards: ids })).cards).toHaveLength(SEE.small);
+    expect(s.db.sql.prepare("SELECT count FROM limits WHERE key = 'agents see'").get()).toEqual({ count: Math.ceil(SEE.small / SEE.cards) });
+    expect(await claude("see_cards", { set: "one", cards: [...ids, "a"] })).toHaveProperty("failed");
   });
 
   it("are few, and missed when there is no browser", async () => {

@@ -22,19 +22,35 @@ function tell(issues: Record<string, string[]> | null): void {
   document.body.append(s);
 }
 
+/** At half its size, so that many cards take little memory. */
+function smaller(c: HTMLCanvasElement): HTMLCanvasElement {
+  const to = document.createElement("canvas"), g = to.getContext("2d")!;
+  [to.width, to.height] = [Math.round(c.width / 2), Math.round(c.height / 2)];
+  g.imageSmoothingQuality = "high";
+  g.drawImage(c, 0, 0, to.width, to.height);
+  c.width = c.height = 0;
+  return to;
+}
+
 async function start(): Promise<void> {
   const r = (await (await get("")).json()) as { order: string[]; set: unknown; cards: { id: string; doc: unknown }[] }, set = cleanCloudSet(r.set)!;
-  const artist = await makeArtist({ set, picture: (id) => get(`/${id}`).then((x) => x.blob()).catch(() => null) });
+  const load = (id: string) => get(`/${id}`).then((x) => x.blob()).catch(() => null), loading = new Map<string, ReturnType<typeof load>>();
+  const picture = (id: string) => loading.get(id) ?? loading.set(id, load(id)).get(id)!;
+  const cards = new Map(r.cards.map((c) => [c.id, cleanCloudCard(c.doc)])), many = r.order.length > 6;
+  for (const card of cards.values()) if (card?.doc.art) void picture(card.doc.art.id); // all at once, while the first ones are drawn
+  const artist = await makeArtist({ set, picture });
   const issues: Record<string, string[]> = {};
   document.body.classList.toggle("alone", r.order.length === 1);
+  document.body.classList.toggle("many", many);
   for (const id of r.order) {
-    const card = cleanCloudCard(r.cards.find((c) => c.id === id)?.doc);
+    const card = cards.get(id);
     if (!card) continue;
     const { doc } = card, before = checkCard(doc).map((i) => i.text);
-    const c = await artist.card(doc, undefined, (info, art) => {
+    let c = await artist.card(doc, undefined, (info, art) => {
       // only what the drawing shows: the words are checked by another tool
       issues[id] = checkCard(doc, { info, ...(art ? { art } : {}) }).map((i) => i.text).filter((t) => !before.includes(t));
     });
+    if (many) c = smaller(c);
     c.classList.toggle("wide", shapeOf(doc) === "landscape");
     document.body.append(c);
   }

@@ -181,6 +181,8 @@ export async function seed(lib: Library): Promise<void> {
   const coast = await set("Harbor Lights", "Finished");
   await add(coast, { title: "Pilot Boat", types: "Action - Duration", coin: 3, art: ["#79b3cf", "#2f5f78"], text: "+1 Action\n---\nAt the start of your next turn, +2 Cards." });
   await add(coast, { title: "Smuggled Goods", types: "Treasure", debt: 5, art: ["#b98b5a", "#4b3323"], text: "{coin:2}\n---\n+1 Buy" });
+  // its corners should show a ?: the Check section asks for it
+  await add(coast, { title: "Tide Chest", types: "Treasure", coin: 5, art: ["#5a8fb9", "#23384b"], text: "+{coin:1} per Action card you have in play." });
   await add(coast, { title: "Tide Pool", types: "Victory", coin: 4, art: ["#8fc7bd", "#356b5f"], text: "Worth 1 {vp} per 3 Action cards you have." });
 
   // --- unfinished work: something for the check to find, old costs, a long name ---

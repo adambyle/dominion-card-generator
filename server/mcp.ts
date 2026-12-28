@@ -8,9 +8,10 @@ import { count } from "./accounts";
 import { agentOf } from "./agents";
 import { Fail, me, type Context, type Raw } from "./http";
 import { seeCards, SEE } from "./drawing";
-import { aboutSet, addCards, deleteCards, EDIT_LIMITS, editCards, editSet, listVersions, moveCards, open, restoreVersion, type Agent } from "./edit";
-import { checkCards, findRealCards, FOUND, listRealCards, lookUpRules, readSkill, RULED } from "./knowledge";
+import { aboutSet, addCards, deleteCards, EDIT_LIMITS, editCards, editSet, listVersions, moveCards, open, replaceText, restoreVersion, SEARCHED, type Agent } from "./edit";
+import { checkCards, findRealCards, FOUND, listRealCards, lookUpRules, PAGE, readSkill, RULED } from "./knowledge";
 import { answerMcp, type Tool } from "./rpc";
+import { setStats } from "./stats";
 
 const HOUR = 3_600_000;
 export const AGENT_LIMITS = {
@@ -29,16 +30,16 @@ const AFTER = { type: ["string", "null"], description: "The id of the card they 
 const words = { type: ["string", "null"] }, thing = { type: ["object", "null"] }, flag = { type: ["boolean", "null"] };
 /** What a card's text has (docs/card-files.md). */
 const CARD = {
-  title: words, types: { ...words, description: "Action - Attack" }, cost: { type: ["string", "number", "null"], description: "{coin:5}, {coin:3}{potion}, {debt:8}, {coin:4+}, {coin:0*}" }, corners: { type: ["string", "boolean", "object", "null"], description: "The values in the corners of a Treasure; automatic from its text. false: none" },
-  text: { type: ["array", "null"], items: { type: ["string", "object"] }, description: 'Paragraphs from the top. "+1 Card" and the like get bold by themselves. {br} breaks a line, "---" is a dividing line, only between effects that happen at different times (never before a reminder such as "(This is not in the Supply.)"), "> " in front aligns left. { "text", "above", "below", "size", "small" } sets the space around it (pixels) and the size (1 = automatic) by hand' },
-  rules: { type: ["array", "null"], items: { type: "string" }, description: 'Rules and hints about the card that aren\'t printed on it; "- " in front makes a list' },
-  scroll: { type: ["string", "object", "null"], description: "Heirloom: Goat" }, travellerArrow: flag, symbols: thing, levelSymbols: flag,
+  title: words, types: { ...words, description: "Action - Attack" }, cost: { type: ["string", "number", "null"], description: "{coin:5}, {coin:3}{potion}, {debt:8}, {coin:4+}, {coin:0*}" }, corners: { type: ["string", "boolean", "object", "null"], description: "The values in the corners of a Treasure. Automatic only from a large value in its text ({coin:2} alone in a paragraph). When the coins it gives vary (+{coin:1} per…, a choice, an if), set \"{coin:?}\". false: none" },
+  text: { type: ["array", "null"], items: { type: ["string", "object"] }, description: 'Paragraphs from the top. "+1 Card" and the like get bold by themselves. {br} breaks a line, {coin:3} {debt:4} {vp} {potion} {sun} {book} are symbols, {symbol:name} one of the set\'s own (read_set has the names); a symbol alone in a paragraph prints large. "---" is a dividing line, only between effects that happen at different times (never before a reminder such as "(This is not in the Supply.)"), "> " in front makes a list, aligned left, with {br} between its lines, all in one entry: use it whenever cases or options stand on lines of their own ("> Action card, +1 Action{br}Treasure card, +{coin:1}{br}Victory card, +1 Card"). { "text", "above", "below", "size", "small" } sets the space around it (pixels) and the size (1 = automatic) by hand' },
+  rules: { type: ["array", "null"], items: { type: "string" }, description: 'Rules and hints about the card that aren\'t printed on it; "- " in front makes a bullet, and comes back that way' },
+  scroll: { type: ["string", "object", "null"], description: "Heirloom: Goat" }, travellerArrow: flag, symbols: { ...thing, description: "Only told: which of the set's own symbols the texts use. It follows from the texts" }, levelSymbols: flag,
   icon: { type: ["string", "object", "null"], description: "The set icon: a key such as dominion or empires, or { file: id, name }" }, art: { ...thing, description: "{ file, zoom, x, y }" }, illustration: { ...words, description: "The credit at the bottom left" }, copyright: { ...words, description: "The line at the bottom right" },
-  shape: { enum: ["portrait", "landscape", null] }, plate: { ...words, description: "The frame of a landscape whose types have none: event, landmark, project, way, ally, trait…" },
+  shape: { enum: ["portrait", "landscape", null], description: "Automatic from real types. A landscape of a type of the user's own needs \"landscape\"" }, plate: { ...words, description: "For a landscape whose types are all the user's own: which real type's frame it gets (event, landmark, project, way, ally, trait…; event without it). Its color comes from the set's typeColors" },
   color1: { type: ["string", "object", "null"], description: "action, treasure, victory, reaction, duration, reserve, night, ruins, shelter, curse, or the name of one of the set's own colors; automatic from the types" }, color2: { type: ["string", "object", "null"], description: "The second color, or none" },
   boxStyle: { enum: ["auto", "half", "edges", null] }, blackBox: flag, titleInk: { enum: ["black", "white", null] }, textInk: { enum: ["black", "white", null] },
   textSize: { ...thing, description: "{ body, lead, pitch }: sizes of the text in pixels and the distance of its lines (em)" }, layout: { ...thing, description: "Sizes and places by hand: { portrait: { parts: { title: { size, dx, dy, w } }, box: { x0, y0, x1, y1 } } }" },
-  copies: { type: ["integer", "null"] }, back: { type: ["string", "object", "null"], description: "dominion, self, set, or { file: id }" }, shadowBack: thing, printing: words, titleStyle: thing, ignoreHints: { type: ["array", "null"], items: { type: "string" } },
+  copies: { type: ["integer", "null"], description: "How many of this one card a game has. Automatic: 10, Victory 12, landscapes 1, two linked cards of a split pile 5 each; the set's counts change that for all cards" }, back: { type: ["string", "object", "null"], description: "dominion, self, set, or { file: id }" }, shadowBack: { ...thing, description: "The back of a Shadow card: { text, zoom, x, y }" }, printing: { ...words, description: "Whose printed sizes to follow, as an icon's key; for copies of real cards" }, titleStyle: { ...thing, description: "The lettering of a real landscape's title: { size, stretch, x, cy }. For sizes by hand use layout" }, ignoreHints: { type: ["array", "null"], items: { type: "string" }, description: "Keys of questions from check_cards that are answered with no" },
 };
 const FIELDS = " What isn't named here is automatic and mostly best left so.";
 const TEXTS = { type: "array", items: { type: "string" } };
@@ -79,31 +80,44 @@ const TOOLS: Tool[] = [
   },
   {
     name: "read_set", title: "Read a set", annotations: { title: "Read a set", ...READS },
-    description: "A set without the full cards: its name, a line for each card in order (id, title, types, cost), which cards are linked or on each other's backs, and the set's own colors, icons, symbols, type colors and pile sizes. Pictures are named by their id.",
-    inputSchema: { type: "object", required: ["set"], properties: { set: SET }, additionalProperties: false },
+    description: "A set without the full cards: its name, a line for each card in order (id, title, types, cost), which cards are linked or on each other's backs, and the set's own colors, icons, symbols (with \"use\", how to write each in a text), type colors and pile sizes. Pictures are named by their id. With \"texts\" each line has the card's text too, \" / \" between paragraphs: the way to look over a whole set.",
+    inputSchema: { type: "object", required: ["set"], properties: { set: SET, texts: { type: "boolean", description: "Also the text of each card" } }, additionalProperties: false },
   },
   {
     name: "read_cards", title: "Read cards", annotations: { title: "Read cards", ...READS },
     description: `Cards of a set with everything about them, up to ${AGENT_LIMITS.read} at once: title, types, cost, text, rules, credits, art and its place, colors, sizes set by hand. What is automatic is left out. In texts, {coin:2} {debt:4} {vp} {potion} are symbols, ** is bold, --- is a dividing line.`,
     inputSchema: {
-      type: "object", required: ["set", "cards"], additionalProperties: false,
-      properties: { set: SET, cards: { type: "array", minItems: 1, maxItems: AGENT_LIMITS.read, items: { type: "string" }, description: "Ids of cards, from read_set" } },
+      type: "object", required: ["set"], additionalProperties: false,
+      properties: { set: SET, cards: { type: "array", minItems: 1, maxItems: AGENT_LIMITS.read, items: { type: "string" }, description: "Ids of cards, from read_set; without it, the first of the set, and the ids of the others" } },
     },
   },
   {
     name: "see_cards", title: "See cards", annotations: { title: "See cards", ...READS },
-    description: `A picture of 1 to ${SEE.cards} cards as they are printed, side by side in the order asked for, and what looks wrong: text that doesn't fit its box, art that is too small. One card alone is drawn larger. It takes some seconds and there is a limit of ${SEE.hour} an hour, so look at several cards at once, and only when it matters how they look.`,
-    inputSchema: { type: "object", required: ["set", "cards"], additionalProperties: false, properties: { set: SET, cards: { type: "array", minItems: 1, maxItems: SEE.cards, items: { type: "string" }, description: "Ids of cards" } } },
+    description: `A picture of cards as they are printed, side by side in the order asked for, and what looks wrong: text that doesn't fit its box, art that is too small. Up to ${SEE.cards} cards can be read well, and one alone is drawn larger. ${SEE.cards + 1} to ${SEE.small} are drawn small, for the look of a set and to find what is wrong in it; that counts as several pictures. It takes some seconds and there is a limit of ${SEE.hour} an hour, so look at several cards at once, and only when it matters how they look.`,
+    inputSchema: { type: "object", required: ["set", "cards"], additionalProperties: false, properties: { set: SET, cards: { type: "array", minItems: 1, maxItems: SEE.small, items: { type: "string" }, description: "Ids of cards" } } },
   },
   {
     name: "check_cards", title: "Check cards", annotations: { title: "Check cards", ...READS },
-    description: "What the app's own checks say about cards, or the whole set: missing parts, types and marks that the text asks for, wording that differs from real cards, names that exist already. They are questions and may be answered with no; a \"key\" in the card's ignoreHints stops one.",
+    description: "What the app's own checks say about cards, or the whole set: types and marks that the text asks for, wording that differs from real cards, names that exist already; and under \"stillNeed\" which cards have no art, cost and so on. They are questions and may be answered with no; a \"key\" in the card's ignoreHints stops one.",
     inputSchema: { type: "object", required: ["set"], additionalProperties: false, properties: { set: SET, cards: { ...IDS, description: "Ids of cards; all without it" } } },
   },
   {
     name: "edit_cards", title: "Edit cards", annotations: { title: "Edit cards", ...WRITES, idempotentHint: true },
     description: `Changes cards, up to ${EDIT_LIMITS.cards} at once: all of them, or none if something is wrong. Each has its id and the fields to change, as read_cards tells them; other fields stay. null makes a field automatic or empty again. "text" is given whole, a paragraph for each entry. Only pictures that are in the set already can be used, by their ids; "art" also takes "zoom" (1 = fills the window, up to 20) and "x", "y" (0 to 1: which part of the picture shows, 0.5 = the middle). "check" in the answer has what the app asks about the cards as they are now: put it right, or leave it if the card is meant so.${FIELDS}`,
     inputSchema: { type: "object", required: ["set", "cards"], additionalProperties: false, properties: { set: SET, cards: { type: "array", minItems: 1, maxItems: EDIT_LIMITS.cards, items: { type: "object", required: ["id"], properties: { id: { type: "string" }, ...CARD } } } } },
+  },
+  {
+    name: "replace_text", title: "Replace text", annotations: { title: "Replace text", ...WRITES },
+    description: `Puts one text in place of another on all cards of a set, or some: for a new wording, name or symbol. It looks through the texts as read_cards tells them, {coin:2} and ** too, minds upper and lower case, and tells each line before and after. Up to ${EDIT_LIMITS.cards} cards are changed at once, all or none. With "dry_run" nothing is changed: use it first when the text is short or common.`,
+    inputSchema: { type: "object", required: ["set", "find", "replace"], additionalProperties: false, properties: {
+      set: SET, find: { type: "string", minLength: 1 }, replace: { type: "string", description: "May be empty" }, fields: { type: "array", minItems: 1, items: { enum: SEARCHED }, description: "Where to look; text and rules without it" },
+      cards: { type: "array", minItems: 1, items: { type: "string" }, description: "Ids of cards; all without it" }, dry_run: { type: "boolean" },
+    } },
+  },
+  {
+    name: "set_stats", title: "Compare a set with real ones", annotations: { title: "Compare a set with real ones", ...READS },
+    description: "How a set is made up beside every real expansion: Kingdom cards at each cost, villages, +Buy, draw, trashers, gainers, cards of each type, landscapes; and what as many real cards have on average. For planning a set and for finding what it lacks. Without a set, only the expansions.",
+    inputSchema: { type: "object", additionalProperties: false, properties: { set: SET } },
   },
   {
     name: "add_cards", title: "Add cards", annotations: { title: "Add cards", ...WRITES, destructiveHint: false },
@@ -122,7 +136,7 @@ const TOOLS: Tool[] = [
   },
   {
     name: "edit_set", title: "Edit a set", annotations: { title: "Edit a set", ...WRITES, idempotentHint: true },
-    description: 'Changes a set itself, with the fields that read_set tells. Lists and typeColors are given whole: what isn\'t in them any more goes. "linked": groups of cards that belong together, such as a card and its Heirloom. "doubleSided": [front, back] pairs. "colors": the set\'s own colors, { "name", "banner": "#rrggbb" } and more; keep the "id" of those that are there. "typeColors": the color of each type of the user\'s own, { "Spell": "Moss" }. "counts": how many of a card a game has. "newCards": what new cards start with. null empties a field.',
+    description: 'Changes a set itself, with the fields that read_set tells. Lists and typeColors are given whole: what isn\'t in them any more goes. "linked": groups of cards that belong together, such as a card and its Heirloom, or a split pile with its top card first. "doubleSided": [front, back] pairs, which links the two as well. "colors": the set\'s own colors, { "name", "banner": "#rrggbb" } and more; keep the "id" of those that are there. "typeColors": the color of each type of the user\'s own, { "Spell": "Moss" }. "symbols": [{ "file": id, "name", "holdsNumber", "size" }], size beside a coin\'s. "counts": how many of each card a game has, { "standard": 10, "victory": 12, "landscape": 1, "types": { "Dream": 6 } }, types being the user\'s own. "backs": { "portrait": { "file": id }, "landscape": … }. "newCards": what new cards start with, { "icon", "illustration", "copyright", "levelSymbols" }. null empties a field.',
     inputSchema: { type: "object", required: ["set"], additionalProperties: false, properties: { set: SET, name: { type: "string" }, linked: { type: ["array", "null"], items: IDS }, doubleSided: { type: ["array", "null"], items: IDS }, newCards: { type: ["object", "null"] }, icons: { type: ["array", "null"] }, colors: { type: ["array", "null"] }, typeColors: { type: ["object", "null"] }, symbols: { type: ["array", "null"] }, counts: { type: ["object", "null"] }, backs: { type: ["object", "null"] } } },
   },
   {
@@ -146,10 +160,22 @@ async function listSets(c: Context): Promise<unknown> {
 async function readSet(c: Context, args: Raw): Promise<unknown> {
   const o = await open(c, args.set), { lib, id } = o, cards = lib.cardsOf(id);
   const line = ({ id: card, doc }: (typeof cards)[number]) => ({ id: card, title: cardName(doc), types: writeText(doc.types), ...(doc.cost.length ? { cost: writeText(doc.cost) } : {}) });
-  return { ...(await aboutSet(o)), cards: cards.map(line) };
+  const about = await aboutSet(o), lines: Raw[] = cards.map(line);
+  if (args.texts !== true) return { ...about, cards: lines };
+  let size = 0, left = 0;
+  for (const [i, card] of cards.entries()) {
+    const { text = [] } = await cardJson(o.folder, lib, card, true), said = (text as (string | { text: string })[]).map((x) => (typeof x === "string" ? x : x.text)).join(" / ");
+    if ((size += said.length) > PAGE) left++;
+    else if (said) lines[i]!.text = said;
+  }
+  return { ...about, cards: lines, ...(left ? { note: `The set is long: the texts of ${left} cards are left out. read_cards has them.` } : {}) };
 }
 
 async function readCards(c: Context, args: Raw): Promise<unknown> {
+  if (args.cards === undefined) {
+    const o = await open(c, args.set), all = o.lib.cardsOf(o.id), later = all.slice(AGENT_LIMITS.read).map((x) => x.id);
+    return { cards: await Promise.all(all.slice(0, AGENT_LIMITS.read).map((x) => cardJson(o.folder, o.lib, x, true))), ...(later.length ? { later, note: "Ask for the later ones by their ids." } : {}) };
+  }
   const ids = Array.isArray(args.cards) ? [...new Set(args.cards.filter((x) => typeof x === "string"))] : [];
   if (!ids.length || ids.length > AGENT_LIMITS.read) throw new Fail(400, "cards", `Name 1 to ${AGENT_LIMITS.read} cards by their ids.`);
   const { lib, folder } = await open(c, args.set, ids), cards: Raw[] = [];
@@ -163,9 +189,9 @@ async function readCards(c: Context, args: Raw): Promise<unknown> {
 
 const CALLS: Record<string, (c: Context, args: Raw, agent: Agent) => Promise<unknown>> = {
   read_skill: async (_, args) => readSkill(args), look_up_rules: async (_, args) => lookUpRules(args), list_real_cards: async (_, args) => listRealCards(args), find_real_cards: (_, args) => findRealCards(args), check_cards: checkCards,
-  list_sets: listSets, read_set: readSet, read_cards: readCards, see_cards: seeCards, list_versions: listVersions,
+  list_sets: listSets, read_set: readSet, read_cards: readCards, see_cards: seeCards, set_stats: setStats, list_versions: listVersions,
   edit_cards: (c, args, agent) => editCards(c, agent, args), add_cards: (c, args, agent) => addCards(c, agent, args), delete_cards: (c, args, agent) => deleteCards(c, agent, args),
-  move_cards: (c, args, agent) => moveCards(c, agent, args), edit_set: (c, args, agent) => editSet(c, agent, args), restore_version: (c, args, agent) => restoreVersion(c, agent, args),
+  replace_text: (c, args, agent) => replaceText(c, agent, args), move_cards: (c, args, agent) => moveCards(c, agent, args), edit_set: (c, args, agent) => editSet(c, agent, args), restore_version: (c, args, agent) => restoreVersion(c, agent, args),
 };
 
 export async function mcp(c: Context): Promise<Response> {

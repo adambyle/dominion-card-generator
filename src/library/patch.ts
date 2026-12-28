@@ -5,10 +5,10 @@ import { applyChanges, changesOf, copy, isRaw, type Raw } from "../editor/change
 import { CARD_COLORS, isEmpty, ownIconKey, ownSymbolsOf, SET_ICONS, type EditorDoc, type TextElement } from "../editor/model";
 import { ownColorKey, type OwnColor } from "../render/recolor";
 import { cardJson, colorIn, Folder, readCardFile, readColor, slug } from "./cardfile";
-import { readText } from "./cardtext";
+import { mendTags, readText } from "./cardtext";
 import { cleanCounts, cleanDoc, cleanSymbols } from "./clean";
 import { takeSymbols } from "./setfile";
-import { picturesOf, sameType, setPictures, type CardDefaults, type CardRecord, type Library, type SetRecord, type TypeColor } from "./library";
+import { picturesOf, sameType, setPictures, type CardDefaults, type CardRecord, type Library, type OwnSymbol, type SetRecord, type TypeColor } from "./library";
 
 /** What was asked for doesn't work; the message says why. */
 export class Refused extends Error {}
@@ -42,6 +42,29 @@ function merge(was: unknown, patch: unknown): unknown {
     else out[k] = merge(out[k], v);
   }
   return out;
+}
+
+/** What a symbol of the set is called in the texts of its cards; its id, where its name can't tell it from others. */
+export function symbolName(s: OwnSymbol, all: readonly OwnSymbol[]): string {
+  const name = slug(s.name);
+  return /^[\w-]{1,64}$/.test(name) && !all.some((x) => x.id !== s.id && slug(x.name) === name) ? name : s.id;
+}
+
+/** Texts with symbols of the set written as {symbol:name}, also where only {name} was. A tag that doesn't exist is refused: it would be printed as it is. */
+function tagged(patch: Raw, symbols: readonly OwnSymbol[]): Raw {
+  const mend = (tag: string): string => {
+    const [, name, value] = /^\{([\w-]+)(?:[: ]([^]*))?\}$/.exec(tag) ?? [], own = name && symbols.map((s) => symbolName(s, symbols)).find((n) => sameType(n, name));
+    if (own) return `{symbol:${own}${value ? ` ${value}` : ""}}`;
+    const there = symbols.map((s) => `{symbol:${symbolName(s, symbols)}}`);
+    throw new Refused(`There is no symbol or tag "${tag.slice(0, 80)}". There is: {coin:3} {debt:4} {vp} {potion} {sun} {book} {br}${there.length ? `, and the set's own symbols ${there.join(" ")}` : ". The set has no symbols of its own; the user adds them in the card generator"}. A brace that is to be printed is written \\{.`);
+  };
+  const fix = (v: unknown, styled: boolean): unknown => {
+    if (typeof v === "string") return mendTags(v, styled, mend);
+    if (Array.isArray(v)) return v.map((x) => fix(x, styled));
+    return isRaw(v) ? { ...v, ...Object.fromEntries(["text", "left", "right"].filter((k) => k in v).map((k) => [k, fix(v[k], styled)])) } : v;
+  };
+  const texts = ["title", "types", "cost", "corners", "text", "rules", "scroll", "illustration", "copyright"].filter((k) => k in patch);
+  return { ...patch, ...Object.fromEntries(texts.map((k) => [k, fix(patch[k], k === "text" || k === "rules")])) };
 }
 
 /** The pictures of a set. */
@@ -105,8 +128,9 @@ function keepIds(was: readonly TextElement[], next: TextElement[]): void {
 const isPart = (v: unknown): v is Raw | undefined => v === undefined || isRaw(v);
 
 /** A card's document with some of its fields changed. Colors that it describes come into the set. */
-export async function patchDoc(lib: Library, card: CardRecord, patch: Raw, pictures: ReadonlySet<string>): Promise<EditorDoc> {
-  known(patch, CARD_FIELDS, "a card");
+export async function patchDoc(lib: Library, card: CardRecord, asked: Raw, pictures: ReadonlySet<string>): Promise<EditorDoc> {
+  known(asked, CARD_FIELDS, "a card");
+  const patch = tagged(asked, lib.set(card.setId)?.symbols ?? []);
   const json = await cardJson(new ById(lib), lib, card, true), next: Raw = { ...json };
   // equal corners are told as one
   if (isRaw(patch.corners) && typeof json.corners === "string") json.corners = { left: json.corners, right: json.corners };

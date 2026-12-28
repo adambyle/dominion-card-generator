@@ -9,7 +9,7 @@ import { cardJson, setJson } from "../src/library/cardfile";
 import { SET_PARTS } from "../src/library/clean";
 import { memoryStore, type Write } from "../src/library/db";
 import { cardName, Library, type CardRecord } from "../src/library/library";
-import { ById, idsOf, patchDoc, patchSet, picturesOfSet, Refused } from "../src/library/patch";
+import { ById, idsOf, patchDoc, patchSet, picturesOfSet, Refused, symbolName } from "../src/library/patch";
 import { count } from "./accounts";
 import { DAY, LIMITS } from "./db";
 import { Fail, isRaw, me, type Context, type Raw } from "./http";
@@ -86,16 +86,21 @@ async function keep(c: Context, set: string, agent: Agent, ops: readonly SetOp[]
 
 const roomless = () => new Fail(503, "closed", "Sets can't be changed by agents right now. Reading works.");
 
-/** Does something to a set, and brings what is different then into its room: all of it, or nothing. */
-async function change(c: Context, agent: Agent, set: unknown, f: (o: Opened) => Promise<void>): Promise<Opened> {
-  if (!c.env.ROOMS) throw roomless();
-  const o = await open(c, set), before = stateOf(o), u = me(c), was = (await c.db.prepare("SELECT doc_seq FROM sets WHERE owner = ? AND id = ?").bind(u.id, o.id).first<{ doc_seq: number }>())!.doc_seq;
+/** What a tool refuses, in its own words. */
+async function asked<T>(f: () => Promise<T>): Promise<T> {
   try {
-    await f(o);
+    return await f();
   } catch (e) {
     if (e instanceof Refused) throw new Fail(400, "bad", e.message);
     throw e;
   }
+}
+
+/** Does something to a set, and brings what is different then into its room: all of it, or nothing. */
+async function change(c: Context, agent: Agent, set: unknown, f: (o: Opened) => Promise<void>): Promise<Opened> {
+  if (!c.env.ROOMS) throw roomless();
+  const o = await open(c, set), before = stateOf(o), u = me(c), was = (await c.db.prepare("SELECT doc_seq FROM sets WHERE owner = ? AND id = ?").bind(u.id, o.id).first<{ doc_seq: number }>())!.doc_seq;
+  await asked(() => f(o));
   const ops = opsBetween(before, stateOf(o));
   if (!ops.length) return o;
   const fresh = ops.filter((x) => x.do === "card").length, all = new Set(ops.map((x) => ("id" in x ? x.id : ""))).size;
@@ -165,6 +170,49 @@ export async function editCards(c: Context, agent: Agent, args: Raw): Promise<un
   return { cards: await Promise.all(list.map((p) => told(o, p.id as string, p))), ...asks(o, list.map((p) => p.id as string), list.filter((p) => "title" in p).map((p) => p.id as string)) };
 }
 
+/** Fields that replace_text looks through. */
+export const SEARCHED = ["title", "types", "cost", "text", "rules", "scroll", "illustration", "copyright"];
+/** Finds a text as read_cards tells it: straight quotes find curly ones too, and a brace or star one that is only printed. */
+function finder(find: string): RegExp {
+  const literal = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+  return new RegExp((find.match(/\\[^]|[^]/gu) ?? []).map((c) => (/^['‘’]$/.test(c) ? "(?:\\\\'|['‘’])" : /^["“”]$/.test(c) ? '(?:\\\\"|["“”])' : c === "{" || c === "*" ? `\\\\?${literal(c)}` : literal(c))).join(""), "gu");
+}
+const lineOf = (v: unknown): string => (typeof v === "string" ? v : isRaw(v) && typeof v.text === "string" ? v.text : "");
+
+export async function replaceText(c: Context, agent: Agent, args: Raw): Promise<unknown> {
+  const { find, replace, fields = ["text", "rules"] } = args;
+  if (typeof find !== "string" || !find || find.length > 1000 || typeof replace !== "string" || replace.length > 1000) throw new Fail(400, "bad", '"find" and "replace" are texts of up to 1000 characters; "replace" may be empty.');
+  if (!Array.isArray(fields) || !fields.length || fields.some((f) => !SEARCHED.includes(f as string))) throw new Fail(400, "bad", `"fields" is a list of these: ${SEARCHED.join(", ")}.`);
+  const re = finder(find), swap = (s: string) => s.replace(re, () => replace);
+  const swapped = (v: unknown): unknown => {
+    if (typeof v === "string") return swap(v);
+    // a line that had nothing else goes
+    if (Array.isArray(v)) return v.map(swapped).filter((x, i) => lineOf(x) === lineOf(v[i]) || !/^(?:- |> )?\s*$/.test(lineOf(x)));
+    return isRaw(v) && typeof v.text === "string" ? { ...v, text: swap(v.text) } : v;
+  };
+  let cards: Raw[] = [];
+  const work = async ({ lib, id, folder }: Opened): Promise<void> => {
+    const pictures = picturesOfSet(lib, id), only = args.cards === undefined ? lib.cardsOf(id).map((x) => x.id) : idsOf(lib, id, args.cards, "cards");
+    cards = [];
+    for (const card of only.map((x) => lib.card(x)!)) {
+      const was = await cardJson(folder, lib, card, true), title = cardName(card.doc);
+      const patch = Object.fromEntries((fields as string[]).filter((f) => f in was).map((f) => [f, swapped(was[f])] as const).filter(([f, v]) => JSON.stringify(v) !== JSON.stringify(was[f])));
+      if (!Object.keys(patch).length) continue;
+      await about(`${title} (${card.id})`, async () => lib.saveDoc(card.id, await patchDoc(lib, card, patch, pictures)));
+      const now = await cardJson(folder, lib, lib.card(card.id)!, true);
+      cards.push({ id: card.id, title, changes: Object.keys(patch).flatMap((field): Raw[] => {
+        const [a, b] = [was[field], now[field]].map((v) => (Array.isArray(v) ? v : [v ?? ""]).map(lineOf)) as [string[], string[]];
+        return a.length === b.length ? a.flatMap((x, i) => (x === b[i] ? [] : [{ field, was: x, now: b[i] }])) : [{ field, was: a, now: b }];
+      }) });
+    }
+    many(cards.map((x) => x.id as string));
+  };
+  const dry = args.dry_run === true, o = dry ? await open(c, args.set) : await change(c, agent, args.set, work);
+  if (dry) await asked(() => work(o));
+  const ids = cards.map((x) => x.id as string);
+  return { [dry ? "wouldChange" : "changed"]: cards.length, cards, ...(cards.length ? asks(o, ids, fields.includes("title") ? ids : []) : { note: `Nothing in ${fields.join(", ")} has that text. Upper and lower case count, and a text is found only within one paragraph.` }) };
+}
+
 /** Where cards go: behind a card, or first with null. */
 function indexAfter(lib: Library, set: string, after: unknown, without: readonly string[]): number {
   if (after === undefined) return Infinity;
@@ -209,8 +257,9 @@ export async function moveCards(c: Context, agent: Agent, args: Raw): Promise<un
 
 export async function aboutSet({ lib, id, folder }: Opened): Promise<Raw> {
   const said = await setJson(folder, lib, id, new Map(lib.cardsOf(id).map((x) => [x.id, x.id])));
+  const symbols = lib.set(id)!.symbols ?? [], use = new Map(symbols.map((s) => [s.id, `{symbol:${symbolName(s, symbols)}${s.number ? " 3" : ""}}`]));
   // with their ids, so that cards keep them when they get another name or look
-  return { ...said, ...(said.colors ? { colors: lib.set(id)!.colors!.map((x) => ({ id: x.id, name: x.name, ...x.look })) } : {}) };
+  return { ...said, ...(said.symbols ? { symbols: (said.symbols as Raw[]).map((s) => ({ ...s, use: use.get(s.file as string) })) } : {}), ...(said.colors ? { colors: lib.set(id)!.colors!.map((x) => ({ id: x.id, name: x.name, ...x.look })) } : {}) };
 }
 
 export async function editSet(c: Context, agent: Agent, args: Raw): Promise<unknown> {

@@ -12,9 +12,10 @@ import { Pictured } from "./rpc";
 import { OF_SET } from "./sets";
 
 export const SEE = {
-  /** Cards in one picture. */
+  /** Cards in one picture: large enough to read, or small. */
   cards: 6,
-  /** Pictures for a user, an hour and a day; and for all users a day, as browsers cost money. */
+  small: 20,
+  /** Pictures for a user, an hour and a day; and for all users a day, as browsers cost money. A picture of small cards counts for each `cards` in it. */
   hour: 100,
   day: 300,
   all: 1000,
@@ -73,13 +74,14 @@ export async function drawingPicture(c: Context, hash: string): Promise<Response
 /** The tool. */
 export async function seeCards(c: Context, args: Raw): Promise<Pictured> {
   const ids = Array.isArray(args.cards) ? [...new Set(args.cards.filter((x) => typeof x === "string"))] : [], u = me(c);
-  if (!ids.length || ids.length > SEE.cards) throw new Fail(400, "cards", `Name 1 to ${SEE.cards} cards by their ids.`);
+  if (!ids.length || ids.length > SEE.small) throw new Fail(400, "cards", `Name 1 to ${SEE.small} cards by their ids.`);
   const { lib, id: set } = await open(c, args.set, ids), no = ids.filter((id) => !lib.card(id));
   if (no.length) throw new Fail(404, "cards", `There is no card "${no.join('", "')}" in this set.`);
   const off = () => new Fail(503, "closed", "Cards can't be drawn right now. Everything else works.");
   if (!c.env.ROOMS) throw off();
-  if ((await count(c, `agent sees:${u.id}`, 3_600_000)) > SEE.hour || (await count(c, `agent sees day:${u.id}`, DAY)) > SEE.day) throw new Fail(429, "slow", `That is over ${SEE.hour} pictures in an hour or ${SEE.day} in a day. Go on later.`);
-  if ((await count(c, "agents see", DAY)) > SEE.all) throw new Fail(429, "slow", "No more cards can be drawn today. Everything else works.");
+  const n = Math.ceil(ids.length / SEE.cards);
+  if ((await count(c, `agent sees:${u.id}`, 3_600_000, n)) > SEE.hour || (await count(c, `agent sees day:${u.id}`, DAY, n)) > SEE.day) throw new Fail(429, "slow", `That is over ${SEE.hour} pictures in an hour or ${SEE.day} in a day. Go on later.`);
+  if ((await count(c, "agents see", DAY, n)) > SEE.all) throw new Fail(429, "slow", "No more cards can be drawn today. Everything else works.");
 
   const said = pack({ owner: u.id, set, cards: ids, until: c.now + SEE.pass } satisfies Pass), alone = ids.length === 1 && shapeOf(lib.card(ids[0]!)!.doc) === "portrait";
   const sheet: Sheet = { url: `${c.url.origin}/drawing#${said}.${await sign(c, `drawing:${said}`)}`, width: alone ? 750 : ids.length === 1 ? 1200 : 1500 };

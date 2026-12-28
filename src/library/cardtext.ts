@@ -61,6 +61,16 @@ export function writeText(nodes: readonly Node[], styled = false, names?: Symbol
 
 const TOKEN = /^\{(\/?[a-z]+)(?::((?:\\[^]|[^\\}])*?))?((?: d[xy]=-?[\d.]+)*)\}/;
 
+const isTag = (name: string, value: string | undefined, styled: boolean) =>
+  Object.hasOwn(SYMS, name) || name === "br" || name === "card" || (name === "symbol" && /^[\w-]{1,64}(?: |$)/.test(value ?? "")) || (styled && /^\/?plain$/.test(name));
+/** Puts something else for each tag that doesn't exist, which readText would take as plain letters. One with a \ in front is meant so. */
+export function mendTags(text: string, styled: boolean, mend: (tag: string) => string): string {
+  return text.replace(/\\[^]|\{(?:\\[^]|[^\\{}])*\}?/g, (tag) => {
+    const m = TOKEN.exec(tag);
+    return tag[0] === "\\" || (m && isTag(m[1]!, m[2], styled)) ? tag : mend(tag);
+  });
+}
+
 export function readText(text: string, styled = false): Node[] {
   const out: Node[] = [], marks: ("bold" | "plain" | null)[] = [];
   let bold = false, italic = false, plain = false;

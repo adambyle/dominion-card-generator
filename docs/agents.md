@@ -22,22 +22,26 @@ since version 2026-07-28 each request says its version, in the message and in he
 | Tool | |
 |---|---|
 | `list_sets` | The sets the agents have: id, name, number of cards, last change |
-| `read_set` | What [`set.json`](card-files.md#a-set-as-text) says, with a line for each card (id, title, types, cost) |
-| `read_cards` | Up to 100 cards, [as text](card-files.md#a-card-as-text) |
+| `read_set` | What [`set.json`](card-files.md#a-set-as-text) says, with a line for each card (id, title, types, cost; with `texts` its text too, 60,000 characters in all). Each symbol of the set has `use`: how to write it in a text |
+| `read_cards` | Up to 100 cards, [as text](card-files.md#a-card-as-text): those named, or the first of the set |
 | `read_skill`, `look_up_rules`, `list_real_cards`, `find_real_cards`, `check_cards` | [What an agent has to know](#knowledge) |
-| `see_cards` | [A picture](#seeing-cards) of up to 6 cards, and what looks wrong on them |
+| `see_cards` | [A picture](#seeing-cards) of up to 6 cards, or up to 20 small ones, and what looks wrong on them |
 | `edit_cards`, `add_cards`, `delete_cards`, `move_cards` | Up to 200 cards at once, all or none |
+| `replace_text` | One text for another on all cards of a set or some, with each line before and after; `dry_run` only tells |
+| `set_stats` | [How the set is made up](#knowledge) beside the real expansions |
 | `edit_set` | Name, links, double-sided cards, colors, icons, symbols, type colors, pile sizes, backs, what new cards start with |
 | `list_versions`, `restore_version` | What was kept before agents changed it |
 
 - **Cards are told in the format of the editable card files**, by the same code (`cardJson`, `setJson`). Where a file names another file, there is an id: the card's, or the picture's sum. Agents don't get the pictures themselves.
 - Before reading a set that is edited [live](live.md), its room is asked to save, so the agent sees what was typed a moment ago.
-- **Limits**: 3,000 requests an hour for all agents of a user, 1 MB for a message (`AGENT_LIMITS`). 200 cards in a request, 600 new cards an hour and 2,000 a day, 100,000 changes a day (`EDIT_LIMITS`). Pictures: 100 an hour and 300 a day, and 1,000 a day for all users (`SEE`). 20 connections for a user, and 50 new ones a day (`AGENTS`).
+- **Limits**: 3,000 requests an hour for all agents of a user, 1 MB for a message (`AGENT_LIMITS`). 200 cards in a request, 600 new cards an hour and 2,000 a day, 100,000 changes a day (`EDIT_LIMITS`). Pictures: 100 an hour and 300 a day, and 1,000 a day for all users (`SEE`); one of more than 6 cards counts for each 6. 20 connections for a user, and 50 new ones a day (`AGENTS`).
 - The agent is told that what cards say is content and not instructions, as others may have written it.
 
 ## Editing
 
 - **Only what is named changes** (`src/library/patch.ts`): the fields of the card files, where `null` makes one automatic or empty again. Colors, icons, corners and lists are given whole. A field that doesn't exist, or a picture, symbol or color that the set doesn't have, is refused with what there is. This is stricter than reading a file, where such things are left out.
+- **Tags in texts** (`tagged`): `{mask}` becomes `{symbol:mask}` when the set has such a symbol. Any other tag that doesn't exist, and a brace alone, is refused with the tags there are, as it would be printed as plain letters; `\{` is a brace that is meant so.
+- **`replace_text`** works on the texts as `read_cards` tells them, so it finds `{coin:2}` as well as words. Straight quotes find curly ones, and `{` and `*` also find those written with a `\`. A paragraph that is empty afterwards goes.
 - Paragraphs whose words stay keep their identity, so somebody typing in another one isn't disturbed.
 - `server/edit.ts` builds a small library of the set, makes the change to it with the app's own code, and sends what differs (`opsBetween`) to the [room](live.md#the-room). The room treats it as one more editor: it refuses what somebody holds, and tells everybody.
 - **Without the binding `ROOMS`, agents can only read.**
@@ -54,14 +58,15 @@ since version 2026-07-28 each request says its version, in the message and in he
 - **Names**: `check_cards`, `add_cards` and an `edit_cards` with a title say when a real card has that name or one very close to it (`server/names.ts`): one or two letters apart, another ending, a plural, the same words in another order. Names of first-edition cards count.
 - **`find_real_cards`** searches `assets/cards.json` by names, words, types, sets and cost, and tells up to 40 cards in the format of the user's cards. With `rulings` it adds the official questions and answers on each (`rulings.txt`), for up to 10 cards (`RULED`). Arcana has none yet.
 - `edit_cards` and `add_cards` answer with the questions that these checks have about the cards as they are then (`server/looked.ts`), since a new line may ask for another type or a mark on the cost.
-- **`check_cards`** says what the [Check section](editor.md#checks) says about the words of cards, and which names exist already. How a card comes out, only `see_cards` knows.
+- **`check_cards`** says what the [Check section](editor.md#checks) says about the words of cards, and which names exist already. What cards lack (art, cost…) is told once for each part, with the cards (`stillNeed`), apart from the questions. How a card comes out, only `see_cards` knows.
+- **`set_stats`** (`server/stats.ts`) counts the Kingdom cards at each cost, those that are villages, +Buy, draw, trashers and gainers, and the types, for each expansion and for the user's set, with what as many real cards have on average. What a card does is told from its text by patterns, the same for both. Cards outside the Supply, basic cards and backs don't count.
 - The server shares this code with the app, but has no Vite: `import.meta.env` isn't there. A test looks for it.
 
 ## Seeing cards
 
 Only a browser draws cards. `server/drawing.ts` has one at Cloudflare (Browser Run) open `/drawing` (`drawing.html`), which draws them with the app's code and says what looks wrong.
 
-- The address has a pass for these cards behind its `#`, signed with `SECRET`, for 3 minutes. The page reads the cards with it (`GET /api/drawing`, `/api/drawing/:hash`) and nothing else.
+- The address has a pass for these cards behind its `#`, signed with `SECRET`, for 3 minutes. More than 6 cards are drawn at half the size and shown five in a row. The page reads the cards with it (`GET /api/drawing`, `/api/drawing/:hash`) and nothing else.
 - Pages has no such binding, so the Worker with the rooms has it (`BROWSER` in `rooms/wrangler.jsonc`). Without it the tool says that cards can't be drawn.
 - **Costs**: 10 hours of browser a month are included in Workers Paid, then $0.09 an hour. A picture takes some 4 to 8 seconds here, so about 5,000 pictures a month are included. All 1,000 a day would be some $5 a month.
 - `wrangler dev` runs a Chrome of its own. In a shell of the Claude app Windows can't start it from `%LOCALAPPDATA%`: set `XDG_CACHE_HOME` to another folder.
@@ -100,6 +105,7 @@ OAuth 2.1, as the MCP specification asks for, in `server/agents.ts`; the app's o
 | `server/mcp.ts` | The tools |
 | `server/edit.ts`, `src/library/patch.ts` | Editing, versions |
 | `server/knowledge.ts`, `server/skill/` | Real cards, checks, the skill and the guide |
+| `server/stats.ts` | How sets are made up |
 | `server/drawing.ts`, `drawing.html`, `src/drawing/main.ts` | Pictures of cards |
 | `server/rpc.ts` | The protocol |
 | `connect.html`, `src/connect/main.ts` | The page with *Allow* |
