@@ -3,6 +3,7 @@
 
 import { applyChanges, changesOf, copy, isRaw, type Raw } from "../editor/changes";
 import { CARD_COLORS, isEmpty, isShape, ownIconKey, ownSymbolsOf, SET_ICONS, SHAPES, TEXT_PLACES, type TextPlace, type EditorDoc, type TextElement } from "../editor/model";
+import { COLOR_SLOTS, type ColorSlot } from "../editor/cardcolors";
 import { ownColorKey, type OwnColor } from "../render/recolor";
 import { cardJson, colorIn, Folder, readCardFile, readColor, slug } from "./cardfile";
 import { mendTags, readText } from "./cardtext";
@@ -22,11 +23,11 @@ export class ById extends Folder {
 }
 
 /** What a card's text may say. */
-const CARD_FIELDS = ["title", "types", "cost", "levelSymbols", "corners", "text", "rules", "scroll", "travellerArrow", "symbols", "icon", "art", "illustration", "copyright", "shape", "plate", "color1", "color2", "boxStyle",
+const CARD_FIELDS = ["title", "types", "cost", "levelSymbols", "corners", "text", "rules", "scroll", "travellerArrow", "symbols", "icon", "art", "illustration", "copyright", "shape", "plate", "color1", "color2", "boxColor", "boxStyle",
   "blackBox", "titleInk", "textInk", "textShadow", "textPlace", "outline", "randomizer", "textSize", "layout", "copies", "back", "shadowBack", "printing", "titleStyle", "ignoreHints"];
 const SET_FIELDS = ["name", "linked", "doubleSided", "newCards", "icons", "colors", "typeColors", "symbols", "counts", "backs", "rules"];
 /** These are given whole; of other objects, only what is named changes. */
-const WHOLE = ["color1", "color2", "icon", "back"];
+const WHOLE = ["color1", "color2", "boxColor", "icon", "back"];
 
 function known(patch: Raw, fields: readonly string[], what: string): void {
   const no = Object.keys(patch).filter((k) => !fields.includes(k) && !["id", "format", "v"].includes(k));
@@ -74,8 +75,8 @@ export const picturesOfSet = (lib: Library, setId: string): Set<string> => new S
 /** The document that a card's text describes. */
 function docOf(lib: Library, setId: string, json: Raw, pictures: ReadonlySet<string>): EditorDoc {
   const set = lib.set(setId)!, text: Raw = { ...json, format: "dominion-card", v: 1 };
-  const colors: Partial<Record<"color1" | "color2", OwnColor>> = {};
-  for (const slot of ["color1", "color2"] as const) {
+  const colors: Partial<Record<ColorSlot, OwnColor>> = {};
+  for (const slot of COLOR_SLOTS) {
     const v = text[slot];
     if (v === undefined || v === "auto" || (slot === "color2" && v === "none")) continue;
     const own = typeof v === "string" ? set.colors?.find((c) => sameType(c.name, v)) : undefined;
@@ -89,7 +90,7 @@ function docOf(lib: Library, setId: string, json: Raw, pictures: ReadonlySet<str
   if (text.randomizer !== undefined && typeof text.randomizer !== "boolean") throw new Refused('"randomizer" is true or null. Only add_cards takes the id of a card of the pile.');
   if (text.outline !== undefined && !/^#[0-9a-f]{6}$/i.test(String(text.outline))) throw new Refused('"outline" is a color such as "#b3262b".');
   const read = readCardFile(JSON.stringify(text), () => undefined, "The card"), { doc } = read;
-  for (const slot of ["color1", "color2"] as const) {
+  for (const slot of COLOR_SLOTS) {
     const said = text[slot];
     if (typeof said === "string" && doc[slot] !== said) throw new Refused(`There is no color "${said}". There is: ${CARD_COLORS.join(", ")}, the types of landscapes, and the set's own colors by their names.`);
     if (colors[slot]) doc[slot] = ownColorKey(colors[slot].id);
@@ -155,7 +156,7 @@ export async function patchDoc(lib: Library, card: CardRecord, asked: Raw, pictu
   const out = copy(doc);
   applyChanges(out, changesOf(before, after));
   // the text has a color of the set as a whole, and says nothing of one that is gone
-  for (const slot of ["color1", "color2"] as const) {
+  for (const slot of COLOR_SLOTS) {
     const look = readColor(patch[slot]);
     Object.assign(out, { [slot]: patch[slot] === undefined ? doc[slot] : look ? await colorIn(lib, setId, look.name, look.look) : after[slot] });
   }

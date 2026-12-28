@@ -27,8 +27,9 @@ describe("changes of a card", () => {
           [
             () => e.splice(at, 0, para(1000 + i * 10 + k)), () => e.length > 1 && e.splice(at, 1), () => e.length && e.splice(rnd(e.length), 0, ...e.splice(at, 1)), () => e[at] && (e[at].k = 1 + rnd(3)), () => e[at] && delete e[at].k,
             () => (d.title = chars(`T${rnd(9)}`)), () => (d.art = { id: `a${rnd(4)}` }), () => delete d.art, () => (d.text = { body: rnd(5) + 1 }), () => delete d.text,
-            () => (d.layout = { portrait: { parts: { title: { dx: rnd(9) + 1 }, cost: { size: 9 } } } }), () => delete d.layout, () => (d.icon = `i${rnd(3)}`), () => (d.night = rnd(2) === 1),
-          ][rnd(14)]!();
+            () => (d.layout = { portrait: { parts: { title: { dx: rnd(9) + 1 }, cost: { size: 9 } } } }), () => delete d.layout, () => (d.icon = `i${rnd(3)}`), () => (d.night = rnd(2) === 1), () => (d.boxColor = rnd(2) ? "night" : "own:moss"), () => delete d.boxColor,
+            () => e[at] && (e[at].ink = rnd(2) ? "black" : "white"), () => e[at] && delete e[at].ink,
+          ][rnd(18)]!();
         }
       });
       const c = and(a, (d) => applyChanges(d, changesOf(a, b)));

@@ -8,7 +8,7 @@ import { backFromGoogle, setAccountActions, showAccount, showLogin } from "./app
 import { ControlPane } from "./app/controls";
 import { download, fileName, pickFiles, pickImage, remember, saveSetFile } from "./app/files";
 import { makeIcon } from "./app/icons";
-import { chooseColor, inspect, setScroll, showArrow, type RandomizerActions } from "./app/inspector";
+import { inspect, setScroll, showArrow, type RandomizerActions } from "./app/inspector";
 import { Sidebar } from "./app/sidebar";
 import { openPalette, type Entry } from "./app/palette";
 import { face } from "./app/faces";
@@ -23,6 +23,7 @@ import { showSets, showTrash, trashName, type SharedWithMe } from "./app/setlist
 import { showShare, type Allowed, type LinkSharing } from "./app/share";
 import { Panes } from "./app/panes";
 import { splitter } from "./app/splitter";
+import { keepColors, putColors, setColor, type AnyColor, type ColorSlot } from "./editor/cardcolors";
 import { simpleLook, Tuner } from "./app/tuner";
 import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, pickSymbol, rulesEditMenu, rulesInsertMenu, type MenuActions } from "./app/menus";
 import { RulesPage, type SymbolPicture } from "./app/rulespage";
@@ -65,7 +66,7 @@ import { drawDoc, drawnSize } from "./editor/draw";
 import type { Resources } from "./render/card";
 import type { FormatResources } from "./render/formats";
 import { CARD_H, CARD_W, PlateCompositor } from "./render/plates";
-import type { ColorKey, ColorName } from "./render/colors";
+import type { ColorName } from "./render/colors";
 import type { RenderInfo } from "./render/info";
 import { isOwnColor, ownColorKey, type OwnColor } from "./render/recolor";
 import { numeralSize, SYMBOL_ASPECT } from "./text/layout";
@@ -656,23 +657,25 @@ function freeColorName(want = "Custom color"): string {
   return name;
 }
 
-async function newColor(slot: "color1" | "color2", from: ColorKey | LandscapeType): Promise<void> {
-  const setId = setOf(), card = openId, { color1, color2 } = editor.doc, name = freeColorName();
+/** A new color for the open card, like the one it has. `type`: it is the color of that type from then on. */
+async function newColor(slot: ColorSlot, from: AnyColor, type?: string): Promise<void> {
+  const setId = setOf(), card = openId, was = keepColors(editor.doc), typesWere = lib.set(setId)?.typeColors ?? [], name = freeColorName(type);
   const like = isOwnColor(from) ? styleOf().looks[from]! : from in LANDSCAPE_LOOKS ? LANDSCAPE_LOOKS[from as LandscapeType] : await res.compositor.lookOf(from as ColorName);
   if (openId !== card) return;
-  const look = simpleLook(like.banner);
-  const color: OwnColor = { id: crypto.randomUUID(), name, look };
-  count("own", "color");
+  const color: OwnColor = { id: crypto.randomUUID(), name, look: simpleLook(like.banner) }, key = ownColorKey(color.id);
+  count("own", type ? "type-color" : "color");
   await lib.putColor(setId, color);
-  editor.change("New color", (d) => {
-    if (slot === "color1" && lies(d) === "portrait") chooseColor(d, ownColorKey(color.id));
-    else d[slot] = ownColorKey(color.id);
-  });
+  if (type) await lib.updateSet(setId, { typeColors: [...typesWere.filter((t) => !sameType(t.type, type)), { type, color: key }] });
+  editor.change("New color", (d) => setColor(d, slot, key, styleOf()));
   tune(color, true, () => {
-    editor.change("Cancel new color", (d) => Object.assign(d, { color1, color2 }));
-    run(lib.updateSet(setId, { colors: (lib.set(setId)?.colors ?? []).filter((c) => c.id !== color.id) }));
+    editor.change("Cancel new color", (d) => putColors(d, was));
+    run(lib.updateSet(setId, { colors: (lib.set(setId)?.colors ?? []).filter((c) => c.id !== color.id), ...(type ? { typeColors: typesWere } : {}) }));
   });
 }
+
+/** Custom types on the cards of the set that it has no color for. */
+const typesWithoutColor = (set: SetRecord, docs: readonly EditorDoc[]): string[] =>
+  [...new Set(docs.flatMap(colorTypes))].filter((t) => !KNOWN_TYPES.has(t) && !set.typeColors?.some((x) => sameType(x.type, t))).slice(0, 8);
 
 function tuneColor(key: string): void {
   const color = lib.set(setOf())?.colors?.find((c) => ownColorKey(c.id) === key);
@@ -2281,14 +2284,13 @@ function showSetPage(set: SetRecord): void {
   if (tab === "style") {
     overview.note = "";
     const style = styleOf(), shown = docs.map((d) => colorsShown(d, style)), types = docs.map(colorTypes);
-    const has = (t: string) => set.typeColors?.some((x) => sameType(x.type, t));
     stylePage.show({
       set, tuning: tuner?.now.id,
       uses: {
         color: (key) => shown.filter((k) => k.includes(key)).length, type: (t) => types.filter((ts) => ts.some((x) => sameType(x, t))).length,
         symbol: (id) => docs.filter((d) => ownSymbolsOf(d).includes(symbolKey(id))).length + Number(symbolsInRules(set.rules).includes(symbolKey(id))), icon: (id) => docs.filter((d) => d.icon === ownIconKey(id)).length,
       },
-      freeTypes: [...new Set(types.flat())].filter((t) => !KNOWN_TYPES.has(t) && !has(t)).slice(0, 8),
+      freeTypes: typesWithoutColor(set, docs),
     }, {
       picture: pictureUrl, newColor: () => run(colorForSet()), tuneColor: (id) => tuneColor(ownColorKey(id)),
       removeColor: (id) => {
@@ -2376,16 +2378,13 @@ function refresh(): void {
     if (tuner) pane.show(tuner.sections(cardsWith(ownColorKey(tuner.now.id)), lies(editor.doc) === "landscape"));
     else if (!all) pane.show(inspect(editor, {
       pickArt, linkArt: (u) => run(setArtFromUrl(u)),
-      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")), openStyle,
-      colors: lib.set(setId)?.colors ?? [], style: styleOf(), tuneColor,
+      icons: lib.iconsFor(setId, editor.doc.icon), addIcon: () => run(addIcon("card")),
+      colors: lib.set(setId)?.colors ?? [], typeColors: lib.set(setId)?.typeColors ?? [], freeTypes: () => typesWithoutColor(lib.set(setId)!, docsNow()), style: styleOf(), tuneColor,
       ...pileOf(openId), backSrc: detached ? "" : backSrc(openId), shadowBack: !detached && backKind(openId) === "shadow", showSides: () => run(showSides(openId)), backMenu: (at) => backMenu(openId, at),
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu, randomizer: randomizerActions(),
       art: shownArt, artAway: !detached && !!awayArt && editor.doc.art?.id === awayArt,
       redraw: refresh,
-      newColor: (slot, from) => {
-        pane.reset(); // the menu shows the color in use again
-        run(newColor(slot, from));
-      },
+      newColor: (slot, from, type) => run(newColor(slot, from, type)),
     }));
     placeGhost();
     sides?.();

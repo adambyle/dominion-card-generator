@@ -115,8 +115,8 @@ function nameField(key: string, label: string, value: string, set: (v: string) =
   return input;
 }
 
-function menuField(key: string, label: string, value: string, options: [value: string, label: string][], set: (v: string) => void): HTMLElement {
-  const sel = h("select", { data: { key } }, ...options.map(([v, t]) => new Option(t, v)));
+function menuField(key: string, label: string, value: string, options: ([value: string, label: string] | [group: string, options: [value: string, label: string][]])[], set: (v: string) => void): HTMLElement {
+  const sel = h("select", { data: { key } }, ...options.map(([v, t]) => (typeof t === "string" ? new Option(t, v) : h("optgroup", { label: v }, ...t.map(([k, name]) => new Option(name, k))))));
   sel.setAttribute("aria-label", label);
   sel.value = value;
   sel.addEventListener("change", () => {
@@ -136,7 +136,7 @@ export class StylePage {
   private readonly preview = h("canvas", { width: 1, height: 1 });
   private readonly previewGroup = h("div", { className: "group preview" }, this.preview);
   private readonly colors = new Table("list", ["", "Color", "", "", "Used on", ""]);
-  private readonly types = new Table("list", ["", "Type", "Color", "Custom color", "Used on", ""]);
+  private readonly types = new Table("list", ["", "Type", "Color", "Used on", ""]);
   private readonly symbols = new Table("list", ["", "Name", "Number inside", "Size %", "Used on", ""]);
   private readonly icons = new Table("list", ["", "Name", "", "", "Used on", ""]);
   private readonly free = h("div", { className: "free" });
@@ -198,15 +198,16 @@ export class StylePage {
       return [swatch(c.look.banner), h("strong", {}, c.name), null, adjust, usedOn(colorUses[i]!), remove(`cx${c.id}`, `Delete ${c.name}`, () => this.act.removeColor(c.id))];
     }));
 
-    const list = set.typeColors ?? [], typeUses = list.map((t) => uses.type(t.type)), CUSTOM = "custom", ADD = "+";
+    const list = set.typeColors ?? [], typeUses = list.map((t) => uses.type(t.type)), ADD = "+";
     this.types.show([list, typeUses, own], () => list.map((t, i) => {
       const mine = own.find((c) => ownColorKey(c.id) === t.color), gone = !mine && isOwnColor(t.color); // its color was deleted
       const change = (color: string) => this.act.setTypeColors(list.map((x) => (x === t ? { type: t.type, color: color as TypeColor["color"] } : x)));
       return [
         swatch(mine?.look.banner ?? "", t.color), h("strong", {}, t.type),
-        menuField(`t${t.type}`, `Color of ${t.type}`, mine ? CUSTOM : gone ? "" : t.color, [...(mine ? [[CUSTOM, "Custom"] as [string, string]] : gone ? [["", "None"] as [string, string]] : []), ...CARD_COLORS.map((c): [string, string] => [c, COLOR_NAMES[c]])], (v) => v && v !== CUSTOM && change(v)),
-        menuField(`tc${t.type}`, `Custom color of ${t.type}`, mine ? t.color : "", [["", "None"], ...own.map((c): [string, string] => [ownColorKey(c.id), c.name]), [ADD, "New color…"]],
-          (v) => (v === ADD ? this.act.newTypeColor(t.type) : v ? change(v) : mine && change("action"))),
+        menuField(`t${t.type}`, `Color of ${t.type}`, gone ? "" : t.color, [
+          ...(gone ? [["", "None"] as [string, string]] : []),
+          ["Custom colors", [...own.map((c): [string, string] => [ownColorKey(c.id), c.name]), [ADD, "New color…"]]], ["Dominion colors", CARD_COLORS.map((c): [string, string] => [c, COLOR_NAMES[c]])],
+        ], (v) => (v === ADD ? this.act.newTypeColor(t.type) : v && change(v))),
         usedOn(typeUses[i]!), remove(`tx${t.type}`, `Give ${t.type} cards their usual color again`, () => this.act.removeType(t.type)),
       ];
     }));

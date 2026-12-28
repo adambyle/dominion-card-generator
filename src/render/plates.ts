@@ -75,6 +75,8 @@ function smoothstep(v: number, a: number, b: number): number {
 const RIBBON_ROWS: [number, number] = [232, 950];
 /** Rows the text box lies in, with room to spare. */
 const BOX_ROWS: [number, number] = [1051, 1830];
+/** The light of Night's text box; what differs from it is its grain, which stays in another color. */
+const NIGHT_BOX = 60;
 /** Real colors whose text box has the usual tinted edges. */
 const EDGED: ColorName[] = ["treasure", "victory", "duration", "reaction"];
 
@@ -197,15 +199,15 @@ export class PlateCompositor {
 
   /**
    * How the ribbons of the second color are painted on plate 1 itself: on Night cards with one other color
-   * (grey), and where the plates' ribbons lie at different heights. Null where plate 2 can simply show.
+   * (grey, or in the color of the box), and where the plates' ribbons lie at different heights. Null where plate 2 can simply show.
    */
-  private async ribbons(k1: ColorKey, second: ColorKey, looks: Looks) {
+  private async ribbons(k1: ColorKey, second: ColorKey, looks: Looks, box?: string) {
     const texture = (c: ColorKey) => (isOwnColor(c) ? looks[c]!.texture : c);
     const paint = async (c: ColorKey) => (isOwnColor(c) ? rgbOf(looks[c]!.banner) : this.mean(c));
     const { alpha, dy } = this.src.spec.plates[texture(k1)]!;
     const low = alpha === "alpha_a.png", grey = second === "night";
     if (!grey && low && this.src.spec.plates[texture(second)]!.alpha === alpha) return null;
-    const [masks, from, to] = await Promise.all([!grey && low ? null : this.src.twirls(), paint(k1), paint(second)]);
+    const [masks, from, to] = await Promise.all([!grey && low ? null : this.src.twirls(), paint(k1), grey && box ? rgbOf(box) : paint(second)]);
     const channel = !grey ? 2 : low ? 0 : 1, light = Math.max(1, lightness(from));
     return {
       to: to.map((v) => v / light) as RGB,
@@ -228,7 +230,7 @@ export class PlateCompositor {
     ]);
 
     // one color all over: its plate as it is
-    if (!p2 && box1 === colors.banner1 && !box2 && (!colors.night || k1 === "night")) {
+    if (!p2 && box1 === colors.banner1 && !box2 && (!colors.night || k1 === "night") && !colors.box) {
       const out = new Uint8ClampedArray(p1);
       for (let y = 0, i = 0; y < CARD_H; y++) for (let x = 0; x < CARD_W; x++, i++) out[i * 4 + 3] = a1(x, y);
       return out;
@@ -240,14 +242,14 @@ export class PlateCompositor {
     const own = isOwnColor(k1) || (!!k2 && isOwnColor(k2));
 
     const second = k2 ?? (colors.night && k1 !== "night" ? "night" : null);
-    const ribbons = second ? await this.ribbons(k1, second, looks) : null;
+    const ribbons = second ? await this.ribbons(k1, second, looks, colors.box?.color) : null;
 
     // the parchment: a plate's own box where one color fills it, else Action (Night) plus tints
     let base: ArrayLike<number>;
     let t1: ReturnType<PlateCompositor["tint"]> = null;
     let t2: ReturnType<PlateCompositor["tint"]> = null;
     let style: BoxStyle | "plain" = "plain";
-    const night = colors.night || box1 === "night";
+    const night = colors.night || box1 === "night", boxed = night && colors.box ? rgbOf(colors.box.color) : null;
     if (night) {
       base = await this.src.plate("night");
       t1 = this.tint([box1, box2].find((c) => c && c !== "night" && c !== "action") ?? null, looks);
@@ -293,13 +295,14 @@ export class PlateCompositor {
             else add[c] = 0;
           }
         }
+        const paper = boxed && m > 0 ? 0.299 * base[p]! + 0.587 * base[p + 1]! + 0.114 * base[p + 2]! : 0;
         const g = painted ? painted.share(x, y) : 0;
         const l = g > 0 ? 0.299 * p1[p]! + 0.587 * p1[p + 1]! + 0.114 * p1[p + 2]! : 0;
         for (let c = 0; c < 3; c++) {
           let v = p1[p + c]!;
           if (g > 0) v += (l * painted!.to[c]! - v) * g;
           if (s > 0) v += (p2![p + c]! - v) * s;
-          if (m > 0) v += (base[p + c]! + add[c]! - v) * m;
+          if (m > 0) v += ((boxed ? boxed[c]! + paper - NIGHT_BOX : base[p + c]!) + add[c]! - v) * m;
           out[p + c] = v;
         }
         let a = a1(x, y);

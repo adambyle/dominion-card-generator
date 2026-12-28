@@ -13,6 +13,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [generator.md](generator.md) | The code: document → layout → paint, text markup, set styles, what is not drawn |
 | [editor.md](editor.md) | The editor: workspace, saving, code, what comes next |
 | [card-files.md](card-files.md) | Exported files: editable JSON (every field, the text syntax) and single files |
+| [writing.md](writing.md) | **Before writing any text of the app**: the rules for labels, tooltips, messages and pages |
 | [backlog.md](backlog.md) | What the user wants done next |
 | [dev-tools.md](dev-tools.md) | Dashboard, scores, reading layouts off scans, console tools, rewording the texts of the app |
 | [asset-pipeline.md](asset-pipeline.md) | Rebuilding the plates and icons from scans |

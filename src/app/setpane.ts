@@ -6,7 +6,7 @@ import { MAX_COPIES } from "../library/clean";
 import { sameType, type CardRecord, type Counts, type SetRecord } from "../library/library";
 import { COUNTS } from "../library/sheet";
 import { statsOf } from "../library/stats";
-import { choice, type Control, type Section } from "./controls";
+import { iconControls, type Control, type Section } from "./controls";
 import { LEVEL_HINT, LEVEL_OPTIONS } from "./inspector";
 import type { Tab } from "./overview";
 
@@ -77,10 +77,7 @@ function styleSections(set: SetRecord, cards: readonly CardRecord[], icons: [str
     set: (v) => change({ [key]: v ? chars(v.replace(/\(c\)/gi, "©")) : undefined }),
   });
   const icon: Control[] = [
-    ...choice({
-      id: "set.icon", label: "Set icon", customLabel: "Custom icon", value: d.icon ?? "", builtIn: [["", "None"], ...SET_ICONS], custom: icons, none: "", addLabel: "Add an icon…",
-      add: () => act.addIcon(), set: (v) => act.setIcon(v),
-    }),
+    ...iconControls({ id: "set.icon", title: "Icon on all cards of the set", value: d.icon ?? "", custom: icons, real: SET_ICONS, add: () => act.addIcon(), set: (v) => act.setIcon(v) }),
     { id: "set.icon.note", type: "note", text: "New cards get it, and cards change with it unless you gave them another one." },
   ];
   const defaults: Control[] = [

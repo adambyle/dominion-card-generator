@@ -43,6 +43,7 @@ function element(v: unknown): TextElement | null {
     ...present({ k: between(v.k, 0.2, 4) }),
     ...(v.small === true ? { small: true } : {}),
     ...(v.align === "left" ? { align: "left" as const } : {}),
+    ...(v.ink === "black" || v.ink === "white" ? { ink: v.ink } : {}),
   };
 }
 
@@ -204,6 +205,8 @@ export function cleanDoc(v: unknown): EditorDoc | null {
   if (isHex(v.outline)) doc.outline = v.outline.toLowerCase();
   doc.boxStyle = oneOf(v.boxStyle, ["auto", "half", "edges"] as const, "auto");
   doc.color1 = colorKey(v.color1) ?? LANDSCAPE_TYPES.find((t) => t === v.color1) ?? "auto";
+  const box = colorKey(v.boxColor) ?? LANDSCAPE_TYPES.find((t) => t === v.boxColor);
+  if (box) doc.boxColor = box;
   doc.color2 = v.color2 === "none" ? "none" : colorKey(v.color2) ?? "auto";
   return doc;
 }

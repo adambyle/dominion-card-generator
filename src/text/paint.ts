@@ -203,17 +203,20 @@ export function drawSymbol(
   drawNumber(ctx, value, numberSize, cx + w * off.dx, cy + h * off.dy);
 }
 
+const INKS = { black: "#000", white: "#fff" };
+
 export function paintText(ctx: CanvasRenderingContext2D, layout: TextLayout, images: SymbolImages, color: string): void {
   ctx.save();
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   for (const it of layout.items) {
+    const own = it.ink ? INKS[it.ink] : color;
     if (it.kind === "text") {
-      ctx.fillStyle = color;
+      ctx.fillStyle = own;
       ctx.font = timesFont(it.font);
       ctx.fillText(it.text, it.x, it.y);
     } else if (it.kind === "rule") {
-      ctx.fillStyle = color;
+      ctx.fillStyle = own;
       ctx.fillRect(it.x0, it.y - it.thickness / 2, it.x1 - it.x0, it.thickness);
     } else {
       drawSymbol(ctx, images, it.sym, it.value, it.cx, it.cy, it.w, it.h, it.numberSize, true);
@@ -225,21 +228,20 @@ export function paintText(ctx: CanvasRenderingContext2D, layout: TextLayout, ima
 /** Shadow behind lettering on a picture: how far it reaches (standard deviation) and is moved, in card pixels. */
 const TEXT_SHADOW = { blur: 9, move: 3, strength: 3 };
 
-/** Paints only the shadow of the text and lines (symbols have their own), as a picture: text that is written down as outlines stays above it. */
-export function paintTextShadow(ctx: CanvasRenderingContext2D, layout: TextLayout, color: string): void {
+/** Paints only the shadow of the text and lines (symbols have their own) in white behind black and black behind white, as a picture: text that is written down as outlines stays above it. */
+export function paintTextShadow(ctx: CanvasRenderingContext2D, layout: TextLayout, light: boolean): void {
   const { width, height } = ctx.canvas, c = document.createElement("canvas"), g = c.getContext("2d")!;
   [c.width, c.height] = [width, height];
   // the text itself is beside the canvas, its shadow on it
-  g.shadowColor = color;
   g.shadowBlur = 2 * TEXT_SHADOW.blur;
   g.shadowOffsetX = width + TEXT_SHADOW.move;
   g.shadowOffsetY = TEXT_SHADOW.move;
   g.translate(-width, 0);
   g.textAlign = "left";
   g.textBaseline = "alphabetic";
-  g.fillStyle = color;
   for (let i = 0; i < TEXT_SHADOW.strength; i++) {
     for (const it of layout.items) {
+      g.shadowColor = g.fillStyle = (it.ink ? it.ink === "white" : light) ? "#000" : "#fff";
       if (it.kind === "text") {
         g.font = timesFont(it.font);
         g.fillText(it.text, it.x, it.y);

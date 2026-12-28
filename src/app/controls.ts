@@ -21,6 +21,8 @@ export type Control =
   | (Base & { type: "segments"; value: string; options: [value: string, label: string][]; set: (v: string) => void })
   | { id: string; type: "buttons"; buttons: PaneButton[] }
   | (Base & { type: "text"; value: string; placeholder?: string; set: (v: string) => void })
+  /** A value that a menu of its own chooses. `color`: what it looks like. */
+  | (Base & { type: "pick"; value: string; color?: string; open: (at: HTMLElement) => void })
   /** "#rrggbb", or "" for no color. */
   | (Base & { type: "color"; value: string; set: (v: string) => void })
   /** Colors to pick from ("#rrggbb"). */
@@ -54,28 +56,19 @@ export interface Section {
 }
 
 type Options = [value: string, label: string][];
-const ADD = "+", CUSTOM = "custom", ALL = "all";
+/** In a menu of icons: adds one. */
+const ADD = "+";
 
-/** Two menus for one value: what the app comes with, and the user's own, with a way to add one. */
-export function choice(o: {
-  id: string; label: string; customLabel: string; title?: string; value: string; builtIn: Options; custom: readonly Options[number][];
-  /** The value when the user takes their own away again. */
-  none: string;
-  addLabel: string; add: () => void; set: (v: string) => void; own?: boolean; reset?: () => void;
-  /** The way to what the whole set has. */
-  all?: { label: string; on: () => void };
-}): Control[] {
-  const mine = o.custom.some(([k]) => k === o.value);
-  const state = (on: boolean) => ({ own: on && o.own, reset: on ? o.reset : undefined });
+/** The set icon: none, one of the user's own or a real set's, and which one that is. */
+export function iconControls(o: { id: string; title: string; value: string; custom: Options; real: Options; set: (v: string) => void; add: () => void }): Control[] {
+  const kind = !o.value ? "" : o.real.some(([k]) => k === o.value) ? "dominion" : "custom";
   return [
     {
-      id: o.id, type: "select", label: o.label, title: o.title, value: mine ? CUSTOM : o.value, ...state(!mine),
-      options: [...(mine ? [[CUSTOM, "Custom"]] satisfies Options : []), ...o.builtIn], set: (v) => v !== CUSTOM && o.set(v),
+      id: o.id, type: "select", label: "Set icon", title: o.title, value: kind, options: [["", "None"], ["custom", "Custom icon"], ["dominion", "Dominion icon"]],
+      set: (v) => (v === "dominion" ? o.set(o.real[0]![0]) : !v ? o.set("") : o.custom.length ? o.set(o.custom.at(-1)![0]) : o.add()),
     },
-    {
-      id: `${o.id}.custom`, type: "select", label: o.customLabel, title: "Custom set colors", value: mine ? o.value : "", ...state(mine),
-      options: [["", "None"], ...o.custom, [ADD, o.addLabel], ...(o.all ? [[ALL, o.all.label]] satisfies Options : [])], set: (v) => (v === ADD ? o.add() : v === ALL ? o.all!.on() : v ? o.set(v) : mine && o.set(o.none)),
-    },
+    ...(kind === "custom" ? [{ id: `${o.id}.custom`, type: "select" as const, label: "Custom icon", title: "Icon from this set", value: o.value, options: [...o.custom, [ADD, "Add icon…"]] as Options, set: (v: string) => (v === ADD ? o.add() : o.set(v)) }] : []),
+    ...(kind === "dominion" ? [{ id: `${o.id}.dominion`, type: "select" as const, label: "Dominion icon", title: "Icon of a Dominion set", value: o.value, options: o.real, set: o.set }] : []),
   ];
 }
 
@@ -407,6 +400,17 @@ export class ControlPane {
         if (document.activeElement !== input) input.value = (c as typeof first).value;
       });
       row.append(input);
+    } else if (first.type === "pick") {
+      const text = h("span"), chip = h("i"), b = h("button", { id, className: "opens pick" }, h("span", { className: "swatch wide" }, chip), text, icon("down"));
+      b.setAttribute("aria-haspopup", "menu");
+      b.addEventListener("click", () => (cur() as typeof first).open(b));
+      on((c) => {
+        const n = c as typeof first;
+        common(n);
+        text.textContent = n.value;
+        chip.style.background = n.color ?? "";
+      });
+      row.append(reset, b);
     } else if (first.type === "select") {
       const sel = h("select", { id }, ...first.options.map(([v, t]) => new Option(t, v)));
       sel.addEventListener("change", () => {

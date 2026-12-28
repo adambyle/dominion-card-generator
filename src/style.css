@@ -223,12 +223,15 @@ input[type="range"]::-moz-range-thumb { width: 8px; height: 16px; border: 0; bor
 .more > :not(summary) { margin-bottom: 6px; }
 .more > :last-child { margin-bottom: 0; }
 .row { display: flex; align-items: center; gap: 4px; min-height: 28px; }
-.row label { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+.row label { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); line-height: 1.25; text-overflow: ellipsis; }
 .row > .icon-button { width: 22px; }
 .row.own label { color: var(--own); font-weight: 600; }
 .row .scrub { cursor: ew-resize; touch-action: none; user-select: none; }
 .row .num { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
 .row select { flex: 0 0 56%; text-overflow: ellipsis; }
+.row .pick { flex: 0 0 56%; justify-content: flex-start; min-width: 0; padding: 0 6px; }
+.row .pick span:not(.swatch) { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; }
+.row .pick .icon { flex: none; }
 .row .hex { flex: none; width: 76px; font-variant-numeric: tabular-nums; }
 .row input[type="color"] { flex: none; width: 36px; height: 28px; padding: 2px; border: 1px solid var(--line); background: var(--field); cursor: pointer; }
 .row input[type="color"].none { opacity: 0.35; }
@@ -497,6 +500,7 @@ dialog .choices button:hover { background: var(--hover); }
 dialog .choices .check { width: 24px; text-align: center; }
 .menu:focus { outline: 0; }
 .menu button { background: none; }
+.menu .swatch { margin-right: 8px; }
 .menu button:focus { outline: 0; background: var(--on); }
 /* parts that fold open */
 .menu .folder .icon { margin: auto; }

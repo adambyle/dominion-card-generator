@@ -52,7 +52,7 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `cost` | Symbols, or a number for coins |
 | `corners` | The Treasure values by hand: one text for both, or `{ left, right }`; `false` = none |
 | `levelSymbols` | `false`: several symbols of a cost stand as printed, a debt a little higher than the coin. Without it, or `true`, they stand level |
-| `text` | A list of paragraphs, large values and dividing lines (`---`). One with settings is `{ text, above, below, size, small }`; `small` keeps lone symbols from being large |
+| `text` | A list of paragraphs, large values and dividing lines (`---`). One with settings is `{ text, above, below, size, small, ink }`; `ink` is its color, `black` or `white`; `small` keeps lone symbols from being large |
 | `rules` | Rules about the card, not printed on it: a list of lines, or one text with line breaks. A line that starts with `- ` is a bullet (`\- ` isn't). Markup as in `text` |
 | `scroll` | Text of the Heirloom or Study banner; `{ text, show }` when chosen by hand: `heirloom`, `study`, `none` |
 | `travellerArrow` | The arrow, by hand |
@@ -60,8 +60,9 @@ Only `format` and `v` are required. What is automatic is left out, and unknown f
 | `art` | `file`; `zoom`, and `x`, `y`: the point of the picture in the middle of the window, 0 to 1 |
 | `shape`, `plate` | `portrait`, `landscape`, `full-art`, `pile-marker` or `mat`; the frame of a landscape without a type of its own |
 | `color1`, `color2`, `boxStyle` | Colors by hand; an own color is written out with its name and values (`ColorLook`) |
+| `boxColor` | Color of the text box by hand, solid like Night's: `night`, or as in `color1` |
 | `blackBox` | `true` or `false`: Night's black text box, by hand |
-| `titleInk`, `textInk` | `black` or `white` lettering, by hand: title and types, rules text (on landscapes also the credits and a built-in set icon) |
+| `titleInk`, `textInk` | `black` or `white` lettering, by hand: title and types, rules text (on landscapes also the credits and a built-in set icon). The app now has them in colors and paragraphs (`ink`) and only keeps these |
 | `textShadow`, `textPlace` | Full art: `true` for a shadow behind the text in the opposite color; where the text stands: `top`, `middle` or `bottom` |
 | `outline` | Mats: the color of the outline, `#rrggbb` |
 | `randomizer` | `true` on the [Randomizer of a split pile](editor.md#randomizers-of-split-piles); its pile is what it is linked with |

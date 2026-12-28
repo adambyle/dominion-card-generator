@@ -157,7 +157,7 @@ export async function frameFor(res: Resources, colors: CardColors, boxStyle?: Bo
   // own colors by what they look like, so a change of theirs makes a new frame
   const names = [colors.banner1, colors.banner2, colors.box1, colors.box2];
   const own = names.map((c) => (c && looks?.[c] ? frameKey(looks[c]) : c));
-  const key = JSON.stringify([own, colors.night, boxStyle ?? null]);
+  const key = JSON.stringify([own, colors.night, boxStyle ?? null, colors.box?.color ?? null]);
   let bmp = frameCache.get(key);
   if (!bmp) {
     const px = await res.compositor.compose(colors, { boxStyle, looks });
@@ -375,7 +375,7 @@ export async function renderCard(
   const blocks = doc.blocks ?? (doc.text?.trim() ? parseMarkup(doc.text) : []);
   const layout = blocks.length ? layoutText(blocks, canvasMeasurer(ctx, res.symbols, doc.symbolSizes), textStyle) : null;
   // a second color leaves the middle of the box pale, unless the lettering is set by hand
-  const whiteText = doc.textInk ? doc.textInk === "white" : colors.night || (boxLook && (colors.box2 ? boxLook.textInk === "white" : boxInk(boxLook) === "white"));
+  const whiteText = doc.textInk ? doc.textInk === "white" : colors.box ? colors.box.ink === "white" : colors.night || (boxLook && (colors.box2 ? boxLook.textInk === "white" : boxInk(boxLook) === "white"));
   if (layout) paintText(ctx, layout, res.symbols, whiteText ? "#fff" : "#000");
 
   // credits: white Times in the black margin

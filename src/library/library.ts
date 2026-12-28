@@ -2,7 +2,7 @@
 // to the store; versions and art are read when needed. A card belongs to exactly one set. Art is
 // stored once per picture, under a hash of its bytes, and documents refer to it by that id.
 
-import { backPicture, colorTypes, newDoc, ownIconId, ownIconKey, ownSymbolsOf, plain, type EditorDoc, type Node, type SetStyle } from "../editor/model";
+import { backPicture, colorTypes, newDoc, ownColorsOf, ownIconId, ownIconKey, ownSymbolsOf, plain, type EditorDoc, type Node, type SetStyle } from "../editor/model";
 import type { ColorKey } from "../render/colors";
 import { isOwnColor, ownColorKey, type Looks, type OwnColor } from "../render/recolor";
 import type { OwnSym } from "../text/markup";
@@ -60,7 +60,7 @@ export function withoutNew(was: SetRecord, now: SetRecord, docs: readonly Editor
   return {
     icons: fresh(was.icons, now.icons, (id) => docs.some((d) => d.icon === ownIconKey(id))),
     symbols: fresh(was.symbols, now.symbols, (id) => docs.some((d) => ownSymbolsOf(d).includes(symbolKey(id)))),
-    colors: fresh(was.colors, now.colors, (id) => [...docs.flatMap((d) => [d.color1, d.color2]), ...(typeColors ?? []).map((t) => t.color)].includes(ownColorKey(id))),
+    colors: fresh(was.colors, now.colors, (id) => [...docs.flatMap(ownColorsOf), ...(typeColors ?? []).map((t) => t.color)].includes(ownColorKey(id))),
     typeColors,
   };
 }
@@ -337,7 +337,7 @@ export class Library {
    *  types. What it has already is used as it is there. */
   async takeLooks(docs: readonly EditorDoc[], from: SetRecord, setId: string): Promise<void> {
     for (const doc of docs) {
-      for (const k of [doc.color1, doc.color2]) {
+      for (const k of ownColorsOf(doc)) {
         const color = from.colors?.find((c) => ownColorKey(c.id) === k);
         if (color && !this.looksOf(setId)[k]) await this.putColor(setId, copy(color));
       }

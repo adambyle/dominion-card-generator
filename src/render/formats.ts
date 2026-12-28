@@ -142,7 +142,7 @@ export async function renderFullArt(ctx: CanvasRenderingContext2D, doc: FormatDo
   };
   const autoBox = around(window, 240), box = own ? around(own, own.y1 - own.y0) : autoBox;
   if (layout) {
-    if (doc.textShadow) paintTextShadow(ctx, layout, white ? "#000" : "#fff");
+    if (doc.textShadow) paintTextShadow(ctx, layout, white);
     paintText(ctx, layout, res.symbols, white ? "#fff" : "#000");
   }
 

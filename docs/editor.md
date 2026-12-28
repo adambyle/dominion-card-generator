@@ -122,8 +122,8 @@ All cards of the set; Enter or a double-click opens one.
 
 What the cards of a set share (`src/app/setpage.ts`). Everything here changes all cards at once, and removing something can be undone from the message.
 
-- **Ways straight to a part of it** (`openStyle` in `main.ts`): *Set icon…*, *Colors of types…* and *Symbols…* in the Set menu, and the same in the quick search. From a card: *Icon of the whole set…* in the
-  *Custom icon* menu and on a right-click on the icon, *Colors of types…* in the *Custom color* menus and on a right-click on the types, *Edit symbols…* in the window of symbols.
+- **Ways straight to a part of it** (`openStyle` in `main.ts`): *Set icon…*, *Colors of types…* and *Symbols…* in the Set menu, and the same in the quick search. From a card: *Icon of the whole set…* on a
+  right-click on the icon, *Colors of types…* on a right-click on the types, *Edit symbols…* in the window of symbols.
 
 - Four tables with rows of one height and columns that line up, each with its button to add something beside its heading.
 - **Colors**: the set's [own colors](#own-colors), with how many cards show each. *Adjust* opens the color tuner, with a card that has the color at the top of the page.
@@ -235,7 +235,7 @@ in the properties pane. The place and size are kept separately for portrait and 
     The place holds that edge or the middle while the text grows. The text area can be moved and sized like any other. A line with only a value is large, as on the basic cards.
   - *Pile marker*: a title, which is printed on both sides, and art. *Color* colors the frame; automatic is the Bane's blue.
   - *Player mat*: title and text are optional, and each has its banner only when there is any. Over art, the hint for an empty one shows only under the mouse. *Outline* (`outline`) is a player's color, one of the user's own, or none.
-- **Own set icons**: *Custom icon → Add an icon…* takes any image, SVG included (its size is written out first, as browsers disagree about drawings with only a `viewBox`). Margins are trimmed, and
+- **Own set icons**: *Custom icon → Add icon…* takes any image, SVG included (its size is written out first, as browsers disagree about drawings with only a `viewBox`). Margins are trimmed, and
   white becomes clear if the picture has no clear parts. The icon joins the set's list, goes along when a
   card is moved to another set, and is kept in the set file. [Style](#style) has the list, to rename or remove them.
 
@@ -254,39 +254,52 @@ Cards can be made in any language; the app itself is English. `src/editor/langua
 
 ## Card colors
 
-*Color* has what the app comes with: automatic (by the types) and the real colors. *Custom color* under it has the set's own ones and *New color…*.
-The two are one value: with a custom color the first menu says *Custom*, and choosing there, or *None* below, takes the custom one away. Set icons have
-the same pair (`choice` in `controls.ts`). The color is that of the whole card (it sets `color1`, and `color2` to none). What few cards need is folded away under **More color options**:
+**Card color** has three modes (`src/editor/cardcolors.ts`, tested; the controls are in `src/app/colormenu.ts`):
 
-- *Second color*, with a *Custom color* of its own, for a card of two colors. A chosen one stays when the first is changed. With a color chosen for the card, automatic means no second one.
-- *Two colors*: how they share the text box. Only there when they do share it: not with one color or a black box.
-- *Text box* (normal, or Night's black one, with any colors), *Title lettering* and *Text lettering* (black or white). Landscapes have only the lettering; there *Text lettering* also covers the credits and a built-in set icon.
+- *Auto*: by the types. Nothing else is shown.
+- *Single color*: *Color*. Landscapes and pile markers have only this one, player mats none.
+- *Split color*: *Top color* and *Bottom color*. Night can't be one of them, as it never shares the banners: *Dark* below does that.
 
-A fold (`Section.more` in `controls.ts`) opens by itself while something in it is set by hand, and its name then has the color of
-changed settings. Opened or closed by the user, it stays so for all cards (`localStorage` `dcg.more`).
+Each color is a button with a menu: *Type color…* (the set's custom types; one without a color gets a new one), *Unique color…* (the set's other
+colors, or a new one, which stays in the set) and *Dominion type color…*. *Edit …* under them opens the [color tuner](#own-colors), which also has the title and text color.
+
+**Text area background** is there while the mode isn't *Auto*, on portrait and landscape cards: *Auto*, *Dark* (Night's box: `night`, or on landscapes
+`boxColor: "night"`) or *Custom* (Night's box in *Background color*, `boxColor`). Automatic text is black or white by that color. *Text area blend* is how two colors
+share an automatic box.
+
+The document can say more than these controls: older cards have a second color alone, Night as a color, `night: false` (shown as *Light*, only on them), and
+`titleInk`. They are shown as what they come to, and written down that way when something is changed (`settle`), so nothing else changes its look.
+
+**Text color** belongs to a paragraph, large value or dividing line (`TextElement.ink`). A paragraph made from another one has its color. Older cards have
+one for the whole text (`textInk`), which goes to every paragraph once one is changed (`setInk`).
+
+## Set icons
+
+*Set icon* is *None*, *Custom icon* or *Dominion icon*, and a second menu below has the icons of that kind (`iconControls` in `controls.ts`). The set's own icon,
+in the properties of the set, works the same.
 
 ## Own colors
 
-*Custom color → New color…*, for either color, makes a color for the set. It starts with the banner color the card has, on Action's neutral texture, and
+*Type color…* and *Unique color…* make a color for the set. It starts with the banner color the card has, on Action's neutral texture, and
 the properties pane becomes the **color tuner** while the card shows the result.
 
 - **Values**: the banner color, with swatches; everything else follows it. Under *Fine tuning*: which real color's texture, and how strong; the
-  text box's edges, middle and edge width; metal and wood; black or white lettering. While a landscape is open: texture strength, text box, metal and lettering.
+  text box's edges, middle and edge width; metal and wood. *Title color* and *Text color* are black or white. While a landscape is open: texture strength, text box, metal and lettering.
   The text box of landscapes is a value of its own (`wide`), so one color can serve both shapes. What is set by hand stays when the banner color changes; ↺ makes it follow again.
 - Colors are picked with the browser's picker (which has an eyedropper) or typed as `#rrggbb`.
 - **Now / Before** compares with the color as it was when the tuner opened. Ctrl+Z and Ctrl+Y step through the
   changes to the color. *Cancel* puts everything back; a new color is then not made.
 - Choosing or editing a part of the card closes the tuner and keeps the color, as opening another card does; the
   pane and undo are the card's again.
-- *Adjust …* under the color menu opens the tuner again. A change shows on every card of the set with that color.
+- *Edit …* under the colors opens the tuner again. A change shows on every card of the set with that color.
 - Deleting a color can be undone from the message. Without it, its cards show their automatic color.
 - Colors go along when a card is moved to another set (one that is there already is used as it is there), and
   are kept in the set file.
 
 ## Landscape colors
 
-*Color* on a landscape card is its type's until another is chosen: another landscape type's, one of the portrait
-colors, or an own one. It changes only the color: type, lettering and layout stay. *Auto* brings the type's back.
+A landscape has its type's color until another is chosen: another landscape type's, one of the portrait
+colors, or a custom one. It changes only the color: type and layout stay.
 
 ## Linked cards
 

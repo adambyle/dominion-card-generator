@@ -72,6 +72,14 @@ describe("frames", () => {
     near(f, LOW, "victory"); // two other colors: no grey
   });
 
+  it("paints the box and the ribbons in a color of their own", async () => {
+    const f = await frame({ banner1: "treasure", box1: "treasure", night: true, box: { color: "#335577", ink: "white" } });
+    // Night's flat 76 is 16 above the middle of its box
+    expect([0, 1, 2].map((c) => f[BOX * 4 + c])).toEqual([0x33 + 16, 0x55 + 16, 0x77 + 16]);
+    expect(f[LOW * 4 + 2]!).toBeGreaterThan(f[LOW * 4]!);
+    expect([0, 1, 2].map((c) => f[TITLE * 4 + c])).toEqual(FLAT.treasure);
+  });
+
   it("ribbons keep color 1's shape where the plates have theirs at different heights", async () => {
     const low = await frame({ banner1: "treasure", banner2: "duration", box1: "treasure", box2: "duration" });
     near(low, LOW, "duration");

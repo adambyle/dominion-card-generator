@@ -21,6 +21,8 @@ interface Card {
   /** Two colors for the made-up picture; without them there is none. */
   art?: [string, string];
   more?: Partial<EditorDoc>;
+  /** The color of its text. */
+  ink?: "white";
 }
 
 /** Text as if it had been typed: bonuses turn bold by themselves. */
@@ -95,7 +97,7 @@ export async function seed(lib: Library): Promise<void> {
     doc.title = chars(c.title);
     doc.types = chars(c.types);
     if (c.coin !== undefined || c.debt || c.potion) doc.cost = costNodes({ coin: c.coin ?? null, debt: c.debt ?? 0, potion: !!c.potion });
-    doc.elements = written(c.text);
+    doc.elements = written(c.text).map((e) => (c.ink ? { ...e, ink: c.ink } : e));
     if (c.art) doc.art = { id: await lib.addArt(await picture(c.art, n++)) };
     return lib.addCard(setId, Object.assign(doc, c.more));
   };
@@ -199,7 +201,7 @@ export async function seed(lib: Library): Promise<void> {
   await add(base, { title: "Gold", types: "Treasure", coin: 6, art: ["#d9a53f", "#8a5a1e"], text: "{coin:3}", more: full() });
   await add(base, { title: "Province", types: "Victory", coin: 8, art: ["#e8b27a", "#3f6b3a"], text: "{vp:6}", more: full() });
   await add(base, { title: "Curse", types: "Curse", coin: 0, art: ["#a9c9c4", "#4a3f5e"], text: "{vp:-1}", more: full() });
-  await add(base, { title: "Festival of Lights", types: "Action", coin: 5, art: ["#1b2348", "#0f1730"], text: "+2 Actions\n+1 Buy\n{coin:+2}\n---\nYou may play a Treasure from your hand.", more: full({ textInk: "white", textShadow: true, textAt: "bottom" }) });
+  await add(base, { title: "Festival of Lights", types: "Action", coin: 5, art: ["#1b2348", "#0f1730"], text: "+2 Actions\n+1 Buy\n{coin:+2}\n---\nYou may play a Treasure from your hand.", ink: "white", more: full({ textShadow: true, textAt: "bottom" }) });
   await add(base, { title: "Bane", types: "", art: ["#b9a24a", "#3a2c18"], text: "", more: { shape: "pile-marker" } });
   await add(base, { title: "Omen", types: "", art: ["#c98f8f", "#3f1f2a"], text: "", more: { shape: "pile-marker", color1: "reaction" } });
   await add(base, { title: "Lanterns", types: "", art: ["#33406b", "#4d3a2a"], text: "Put a coin token here for each Lantern you light.\nSpend one at any time for {coin:+1}.", more: { shape: "mat" } });

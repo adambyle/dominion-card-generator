@@ -3,7 +3,8 @@
 // written. A whole set is the files of its cards and a set.json. docs/card-files.md describes the format;
 // older files must stay readable.
 
-import { backPicture, bigParts, isBackWord, isEmpty, ownIconId, ownIconKey, ownSymbolsOf, SET_ICONS, settleKind, type EditorDoc, type Node, type TextElement } from "../editor/model";
+import { backPicture, bigParts, isBackWord, isEmpty, ownColorsOf, ownIconId, ownIconKey, ownSymbolsOf, SET_ICONS, settleKind, type EditorDoc, type Node, type TextElement } from "../editor/model";
+import { COLOR_SLOTS, type ColorSlot } from "../editor/cardcolors";
 import { ruleLines } from "../editor/rules";
 import { isOwnColor, ownColorKey, type ColorLook } from "../render/recolor";
 import { readText, writeText, type SymbolNames } from "./cardtext";
@@ -30,7 +31,7 @@ export interface NamedFile {
 function writeElement(el: TextElement, names: SymbolNames): string | Raw | null {
   if (isEmpty(el)) return null;
   const extra = present({
-    above: el.mt || undefined, below: el.mb || undefined, size: el.k,
+    above: el.mt || undefined, below: el.mb || undefined, size: el.k, ink: el.ink,
     small: el.small || (el.kind === "para" && bigParts(el.nodes)) ? true : undefined,
   });
   let text = "---";
@@ -44,8 +45,8 @@ function writeElement(el: TextElement, names: SymbolNames): string | Raw | null 
 
 /** Two colors of one name would be read as one if they looked the same, so the look goes along. */
 type Colors = Record<string, { name: string; look: ColorLook }>;
-const writeColor = (key: string, colors: Colors): unknown =>
-  (key === "auto" ? undefined : isOwnColor(key) ? colors[key] && { name: colors[key].name, ...colors[key].look } : key);
+const writeColor = (key: string | undefined, colors: Colors): unknown =>
+  (!key || key === "auto" ? undefined : isOwnColor(key) ? colors[key] && { name: colors[key].name, ...colors[key].look } : key);
 
 const writeTypeColors = (list: readonly TypeColor[], colors: Colors): unknown =>
   (list.length ? Object.fromEntries(list.map((t) => [t.type, writeColor(t.color, colors)])) : undefined);
@@ -152,7 +153,7 @@ export async function cardJson(folder: Folder, lib: Library, card: CardRecord, i
     art: art && { file: art, ...place },
     illustration: text(doc.creditLeft), copyright: text(doc.creditRight),
     shape: doc.shape, plate: doc.plate,
-    color1: writeColor(doc.color1, colors), color2: writeColor(doc.color2, colors), boxStyle: doc.boxStyle === "auto" ? undefined : doc.boxStyle,
+    color1: writeColor(doc.color1, colors), color2: writeColor(doc.color2, colors), boxColor: writeColor(doc.boxColor, colors), boxStyle: doc.boxStyle === "auto" ? undefined : doc.boxStyle,
     typeColors: inSet || !set ? undefined : writeTypeColors(typeColorsOf(set, [doc]), colors),
     blackBox: doc.night, titleInk: doc.titleInk, textInk: doc.textInk, textShadow: doc.textShadow, textPlace: doc.textAt, outline: doc.outline, randomizer: doc.randomizer,
     textSize: doc.text, layout: doc.layout,
@@ -220,7 +221,7 @@ export interface ReadCard {
   doc: EditorDoc;
   art?: { file: string; blob?: Blob; zoom?: unknown; x?: unknown; y?: unknown };
   icon?: { file: string; blob?: Blob; name: string };
-  colors: { slot: "color1" | "color2"; name: string; look: ColorLook }[];
+  colors: { slot: ColorSlot; name: string; look: ColorLook }[];
   /** Own symbols: the texts have them as "own:" and `key`. */
   symbols?: (ReadSymbol & { key: string })[];
   typeColors?: ReadTypeColor[];
@@ -242,7 +243,7 @@ function readElement(v: unknown): Raw | null {
   const e: Raw = isRaw(v) ? v : { text: v };
   const raw = str(e.text);
   if (!raw.trim()) return null;
-  const extra = present({ mt: e.above, mb: e.below, k: e.size, small: e.small });
+  const extra = present({ mt: e.above, mb: e.below, k: e.size, small: e.small, ink: e.ink });
   if (/^-{3,}$/.test(raw.trim())) return { kind: "rule", nodes: [], ...extra };
   const list = /^> ?/.exec(raw);
   const el = { kind: "para", nodes: readText(raw.slice(list?.[0].length ?? 0), true), ...extra } as unknown as TextElement;
@@ -292,7 +293,7 @@ export function readCardFile(text: string, find: Find, name = "That file"): Read
     heirloom: readText(str(scroll.text)), scroll: scroll.show === "heirloom" ? true : scroll.show === "none" ? false : scroll.show,
     arrow: f.travellerArrow, icon: builtIn(f.icon),
     creditLeft: readText(str(f.illustration)), creditRight: readText(str(f.copyright)),
-    shape: f.shape, plate: f.plate, color1: isRaw(f.color1) ? "auto" : f.color1, color2: isRaw(f.color2) ? "auto" : f.color2, boxStyle: f.boxStyle,
+    shape: f.shape, plate: f.plate, color1: isRaw(f.color1) ? "auto" : f.color1, color2: isRaw(f.color2) ? "auto" : f.color2, boxColor: f.boxColor, boxStyle: f.boxStyle,
     night: f.blackBox, titleInk: f.titleInk, textInk: f.textInk, textShadow: f.textShadow, textAt: f.textPlace, outline: f.outline, randomizer: f.randomizer,
     text: f.textSize, layout: f.layout, printing: f.printing, titleStyle: f.titleStyle, ignore: f.ignoreHints, copies: f.copies, back: isBackWord(f.back) ? f.back : undefined, shadowBack: f.shadowBack,
   })!;
@@ -306,7 +307,7 @@ export function readCardFile(text: string, find: Find, name = "That file"): Read
   out.symbols = ownSymbolsOf(doc).map((k) => k.slice(4)).map((key) => ({ key, ...(readSymbol(symbols[key], find) ?? { name: key, file: `the symbol ${key}` }) }));
   const types = readTypeColors(f.typeColors);
   if (types.length) out.typeColors = types;
-  for (const slot of ["color1", "color2"] as const) {
+  for (const slot of COLOR_SLOTS) {
     const own = readColor(f[slot]);
     if (own) out.colors.push({ slot, name: own.name, look: own.look });
   }
@@ -367,10 +368,13 @@ export function cardsIn({ bundle, art }: ReadSet): ReadCard[] {
         return color ? [{ type: t.type, color: { name: color.name, look: color.look } }] : isOwnColor(t.color) ? [] : [t];
       });
     }
-    for (const slot of ["color1", "color2"] as const) {
+    for (const slot of COLOR_SLOTS) {
       const color = set?.colors?.find((c) => ownColorKey(c.id) === doc[slot]);
       if (color) out.colors.push({ slot, name: color.name, look: color.look });
-      if (isOwnColor(doc[slot])) doc[slot] = "auto";
+      if (isOwnColor(doc[slot] ?? "")) {
+        if (slot === "boxColor") delete doc.boxColor;
+        else doc[slot] = "auto";
+      }
     }
     return out;
   };
@@ -549,7 +553,7 @@ export async function readSetFiles(files: readonly NamedFile[]): Promise<SetFile
       const defaults = present({ icon: icon || undefined, creditLeft: text(start.illustration), creditRight: text(start.copyright), level: typeof start.levelSymbols === "boolean" ? start.levelSymbols : undefined }) as CardDefaults;
       const bundle = await lib.bundle(setId), art = new Map<string, Blob>(), set = bundle.sets[0]!;
       const docs = [...bundle.cards, ...bundle.versions].map((r) => r.doc);
-      set.colors = set.colors?.filter((c) => listed.has(ownColorKey(c.id)) || !oldColors.some((o) => o.id === c.id) || docs.some((d) => [d.color1, d.color2].includes(ownColorKey(c.id))) || set.typeColors?.some((t) => t.color === ownColorKey(c.id)));
+      set.colors = set.colors?.filter((c) => listed.has(ownColorKey(c.id)) || !oldColors.some((o) => o.id === c.id) || docs.some((d) => ownColorsOf(d).includes(ownColorKey(c.id))) || set.typeColors?.some((t) => t.color === ownColorKey(c.id)));
       for (const k of ["typeColors", "symbols"] as const) if (!set[k]?.length) delete set[k];
       if (Object.keys(defaults).length) set.defaults = defaults;
       else delete set.defaults;

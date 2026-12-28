@@ -67,6 +67,8 @@ export interface Margins {
   mb?: number;
   /** The block's size compared to the automatic one (a divider's length). */
   k?: number;
+  /** Its lettering, by hand; absent = as the card has it. */
+  ink?: "black" | "white";
 }
 
 export type Block = Margins & (

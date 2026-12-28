@@ -69,7 +69,8 @@ describe("library", () => {
   it("restores cards to their set, or to another with their colors when it is gone", async () => {
     const { lib, set, a, b } = await sample();
     await lib.putColor(set.id, { id: "rose", name: "Rose", look: { banner: "#aa3355" } as never });
-    await lib.saveDoc(a.id, { ...lib.card(a.id)!.doc, color1: ownColorKey("rose") });
+    await lib.putColor(set.id, { id: "sky", name: "Sky", look: { banner: "#88aadd" } as never });
+    await lib.saveDoc(a.id, { ...lib.card(a.id)!.doc, color1: ownColorKey("rose"), boxColor: ownColorKey("sky") });
     const other = await lib.addSet("Other");
     const one = await lib.trashCards([a.id]);
     expect(names(lib, set.id)).toEqual(["B"]);
@@ -79,7 +80,7 @@ describe("library", () => {
     await lib.trashSet(set.id);
     await lib.restore(two.id, other.id);
     expect(names(lib, other.id)).toEqual(["A", "B"]);
-    expect(lib.set(other.id)!.colors!.map((c) => c.name)).toEqual(["Rose"]);
+    expect(lib.set(other.id)!.colors!.map((c) => c.name)).toEqual(["Rose", "Sky"]);
     expect(await lib.restore("nothing", other.id)).toBeNull();
   });
 

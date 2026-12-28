@@ -91,7 +91,7 @@ export function randomizerFor(pile: readonly CardRecord[], all: readonly CardRec
   const top = pile[0]!.doc, { art, creditLeft } = topArt(pile), doc: EditorDoc = { ...blank, ...sayPile(pile, all, counts), randomizer: true, creditLeft, creditRight: structuredClone(top.creditRight), icon: top.icon };
   if (art) doc.art = art;
   // colors by hand go along when they are for the same types
-  if (plain(doc.types) === shownTypes(top).join(TYPE_SEP)) Object.assign(doc, { color1: top.color1, color2: top.color2, boxStyle: top.boxStyle });
+  if (plain(doc.types) === shownTypes(top).join(TYPE_SEP)) Object.assign(doc, { color1: top.color1, color2: top.color2, boxStyle: top.boxStyle, ...(top.boxColor ? { boxColor: top.boxColor } : {}) });
   if (top.level !== undefined) doc.level = top.level;
   return doc;
 }

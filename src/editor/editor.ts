@@ -23,7 +23,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newElement, plain, setArtPlace, setPieceMove, setTextBox, setTweak, hasText, settleKind, shapeOf, tweakOf, type Shape, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newBeside, plain, setArtPlace, setPieceMove, setTextBox, setTweak, hasText, settleKind, shapeOf, tweakOf, type Shape, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 ownSymbolsOf,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
@@ -643,7 +643,7 @@ export class Editor {
     const cur = this.element;
     if (!cur) return this.addText("end");
     this.record("New paragraph");
-    const fresh = newElement();
+    const fresh = newBeside(cur);
     this.doc.elements.splice(this.doc.elements.indexOf(cur) + 1, 0, fresh);
     this.setFocus({ kind: "el", id: fresh.id }, { i: 0 });
   }
@@ -653,14 +653,14 @@ export class Editor {
   addRule(): void {
     if (!hasText(this.doc)) return;
     this.record("Add dividing line");
-    const els = this.doc.elements, cur = this.element, rule = newElement("rule");
+    const els = this.doc.elements, cur = this.element, rule = newBeside(this.element ?? this.doc.elements.at(-1), "rule");
     const { st } = this;
     let at = cur ? els.indexOf(cur) + 1 : els.length;
     if (st && cur?.kind === "para" && cur.nodes.length) {
       const i = st.caret.inner !== undefined ? st.caret.i + 1 : st.caret.i;
       if (i === 0) at--; // before the first letter: above
       else if (i < cur.nodes.length) {
-        const tail = newElement("para", cur.nodes.splice(i));
+        const tail = newBeside(cur, "para", cur.nodes.splice(i));
         for (const part of [cur.nodes, tail.nodes]) trim(part);
         if (cur.k) tail.k = cur.k;
         if (cur.align) tail.align = cur.align;
@@ -669,7 +669,7 @@ export class Editor {
     }
     els.splice(at, 0, rule);
     let next = els[at + 1];
-    if (!next) els.push((next = newElement()));
+    if (!next) els.push((next = newBeside(rule)));
     else if (!st || next.kind === "rule") return this.reselect(rule.id);
     this.setFocus({ kind: "el", id: next.id }, { i: 0 });
     this.changed();
@@ -765,7 +765,7 @@ export class Editor {
   private addText(at: "start" | "end"): void {
     if (!hasText(this.doc)) return;
     this.record("Add text");
-    const el = newElement();
+    const el = newBeside(this.doc.elements.at(at === "start" ? 0 : -1));
     if (at === "start") this.doc.elements.unshift(el);
     else this.doc.elements.push(el);
     this.setFocus({ kind: "el", id: el.id }, { i: 0 });
@@ -1463,7 +1463,7 @@ export class Editor {
       if (el && pref("rules") && el.kind === "para" && plain(el.nodes) === "---" && el.nodes.length === 3) {
         el.kind = "rule";
         el.nodes = [];
-        const next = newElement();
+        const next = newBeside(el);
         this.doc.elements.splice(this.doc.elements.indexOf(el) + 1, 0, next);
         this.focus = null;
         this.st = null;
@@ -1490,13 +1490,13 @@ export class Editor {
     const at = els.indexOf(el);
     if (i === 0 && el.nodes.length) {
       // at the start: the new element goes above
-      const fresh = newElement();
+      const fresh = newBeside(el);
       els.splice(at, 0, fresh);
       this.setFocus({ kind: "el", id: fresh.id }, { i: 0 });
       return;
     }
     const tail = el.nodes.splice(i);
-    const fresh = newElement("para", tail);
+    const fresh = newBeside(el, "para", tail);
     if (el.k && el.kind === "para") fresh.k = el.k;
     settle(el);
     settle(fresh);

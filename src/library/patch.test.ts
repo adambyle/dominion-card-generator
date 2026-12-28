@@ -50,6 +50,15 @@ describe("changing a card by its text", () => {
     expect(await patch({ title: "Other" })).toMatchObject({ color1: `own:${rust}` });
   });
 
+  it("colors the area behind the text and single paragraphs", async () => {
+    const { patch, json } = await start({ textInk: "white" });
+    expect(await patch({ boxColor: "Moss" })).toMatchObject({ boxColor: "own:moss", textInk: "white" });
+    expect(await patch({ boxColor: "night", textInk: null, text: [{ text: "+1 Card", ink: "black" }, "Discard it."] })).toMatchObject({ boxColor: "night", elements: [{ id: 11, ink: "black" }, {}, {}] });
+    expect(await json()).toMatchObject({ boxColor: "night", text: [{ text: "**+1 Card**", ink: "black" }, "Discard it."] });
+    expect(await patch({ boxColor: null })).not.toHaveProperty("boxColor");
+    await expect(patch({ boxColor: "blurple" })).rejects.toThrow(/no color/);
+  });
+
   it("takes a symbol by its bare name, and refuses tags that don't exist", async () => {
     const { lib, set, patch, card } = await start(), leaf = [{ s: `own:${LEAF}` }];
     expect((await patch({ cost: "{leaf}" })).cost).toMatchObject(leaf);

@@ -78,15 +78,16 @@ describe("card files", () => {
       icon: ownIconKey(seal), art: { id: art, zoom: 1.5, x: 0.25 }, shape: "portrait", plate: "event",
       elements: [
         { ...newElement("para", styled), mt: 12, mb: -4.5, k: 1.2 }, { ...newElement("rule"), k: 0.5 }, newElement("para", chars("> not a list")), newElement("para", chars("---")),
-        { ...newElement("para", chars("1 or 5: pick\n2: other")), align: "left" }, { ...newElement("para", [...chars("3 "), { t: "s", s: "vp", v: "" }]), small: true },
+        { ...newElement("para", chars("1 or 5: pick\n2: other")), align: "left", ink: "white" }, { ...newElement("para", [...chars("3 "), { t: "s", s: "vp", v: "" }]), small: true },
         newElement("value", [...chars("3 "), { t: "s", s: "vp", v: "" }]), newElement("para", [...chars("+"), { t: "s", s: "coin", v: "2" }]),
       ],
       text: { body: 70, pitch: 1.2 }, layout: { portrait: { parts: { title: { size: 80, dx: 3 } }, box: { x0: 100, y0: 1100, x1: 1100, y1: 1700 } } },
-      boxStyle: "half", color1: ownColorKey("moss"), color2: "night", night: false, titleInk: "white", textInk: "black", ignore: ["trash:1"], printing: "empires", titleStyle: { size: 80, stretch: 1, x: 1000, cy: 88 },
+      boxStyle: "half", color1: ownColorKey("moss"), color2: "night", boxColor: ownColorKey("moss"), night: false, titleInk: "white", textInk: "black", ignore: ["trash:1"], printing: "empires", titleStyle: { size: 80, stretch: 1, x: 1000, cy: 88 },
     };
     const back = await around(lib, (await lib.addCard(set.id, doc)).id);
     expect(back.color1).toMatch(/^own:/);
-    expect(shown({ ...back, color1: doc.color1 })).toEqual(shown(doc));
+    expect(back.boxColor).toBe(back.color1);
+    expect(shown({ ...back, color1: doc.color1, boxColor: doc.boxColor })).toEqual(shown(doc));
     expect(writeText(styled, true)).toContain("{plain}+1 Card{/plain}");
     for (const scroll of [true, "study"] as const) {
       expect((await around(lib, (await lib.addCard(set.id, { ...newDoc(), scroll })).id)).scroll).toBe(scroll);

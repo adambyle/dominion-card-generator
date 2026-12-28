@@ -105,8 +105,8 @@ export class Tuner {
       id: `tune.${key}`, type: "number", slider: true, label, title, min, max, step: 1, value: (look[key] ?? 1) * 100, own: look[key] !== undefined,
       set: (v) => this.set(key, v === 100 ? undefined : v / 100), reset: () => this.set(key, undefined),
     });
-    const ink = (key: "ink" | "textInk", label: string, auto: string): Control => ({
-      id: `tune.${key}`, type: "select", label, value: look[key] ?? "auto", own: look[key] !== undefined,
+    const ink = (key: "ink" | "textInk", label: string, title: string, auto: string): Control => ({
+      id: `tune.${key}`, type: "select", label, title, value: look[key] ?? "auto", own: look[key] !== undefined,
       options: [["auto", `Auto (${auto})`], ["black", "Black"], ["white", "White"]],
       set: (v) => this.set(key, v === "auto" ? undefined : (v as "black" | "white")), reset: () => this.set(key, undefined),
     });
@@ -116,6 +116,8 @@ export class Tuner {
         { id: "tune.name", type: "text", label: "Name", value: name, set: (v) => { if (v) this.change("name", (c) => (c.name = v)); } },
         color("banner", "Color", "The banners. The text box and the lettering follow it", look.banner),
         { id: "tune.swatches", type: "swatches", value: look.banner, options: SWATCHES, set: (v) => this.set("banner", v) },
+        ink("ink", "Title color", "Color of the title and types (defaults to black or white by contrast)", bannerInk({ ...look, ink: undefined })),
+        ink("textInk", "Text color", "Color of the text (defaults to black or white by contrast)", (wide ? wideInk : boxInk)({ ...look, textInk: undefined })),
         { id: "tune.show", type: "segments", label: "Show", title: "Compare with how the color was when you opened it", value: this.before ? "before" : "now", options: [["now", "Now"], ["before", "Before"]], set: (v) => {
           this.before = v === "before";
           this.act.changed();
@@ -132,15 +134,12 @@ export class Tuner {
         controls: [
           ...(wide ? [] : [{ id: "tune.texture", type: "select", label: "Texture of", title: "The real color whose grain and stains are used", value: look.texture, own: look.texture !== "action", options: Object.entries(COLOR_NAMES), set: (v: string) => this.set("texture", v as ColorName), reset: () => this.set("texture", "action") } as Control]),
           percent("grain", "Texture %", "How strong the light and dark of the texture are", 0, 250),
-          ink("ink", "Banner lettering", bannerInk({ ...look, ink: undefined })),
           ...(wide ? [
             color("wide", "Text box", "The text box of landscapes. Automatic: like the banner", wideColor(look)),
-            ink("textInk", "Text lettering", wideInk({ ...look, textInk: undefined })),
           ] : [
             color("edge", "Box edges", "Automatic: a soft tint of the banner color, like real cards", hexOf(box.edge)),
             color("center", "Box middle", "Automatic: the pale parchment of real cards", hexOf(box.center)),
             percent("spread", "Edge width %", "How far the edge color reaches in", 20, 400),
-            ink("textInk", "Text lettering", boxInk({ ...look, textInk: undefined })),
           ]),
           color("metal", wide ? "Metal" : "Metal, wood", "Automatic: as printed", ""),
         ],

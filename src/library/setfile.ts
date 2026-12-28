@@ -1,7 +1,7 @@
 // Set files (.dcgset): one JSON file with a set, its cards, their versions and the art they use. Card
 // files (.dcgcard) are the same for some cards of a set.
 
-import { backPicture, nodesOf, ownIconId, ownIconKey, ownSymbolsOf, type EditorDoc, type Node } from "../editor/model";
+import { backPicture, nodesOf, ownColorsOf, ownIconId, ownIconKey, ownSymbolsOf, type EditorDoc, type Node } from "../editor/model";
 import { isOwnSym } from "../text/markup";
 import { ownColorKey } from "../render/recolor";
 import { setRules } from "../editor/rules";
@@ -52,7 +52,7 @@ export async function writeCardsFile(lib: Library, ids: readonly string[]): Prom
   for (const s of b.sets) {
     s.icons = s.icons?.filter((i) => docs.some((d) => d.icon === ownIconKey(i.id)));
     s.typeColors = typeColorsOf(s, docs);
-    s.colors = s.colors?.filter((c) => s.typeColors!.some((t) => t.color === ownColorKey(c.id)) || docs.some((d) => [d.color1, d.color2].includes(ownColorKey(c.id))));
+    s.colors = s.colors?.filter((c) => s.typeColors!.some((t) => t.color === ownColorKey(c.id)) || docs.some((d) => ownColorsOf(d).includes(ownColorKey(c.id))));
     s.symbols = s.symbols?.filter((x) => docs.some((d) => ownSymbolsOf(d).includes(symbolKey(x.id))));
     delete s.defaults;
     delete s.counts;

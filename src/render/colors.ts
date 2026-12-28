@@ -29,6 +29,8 @@ export interface CardColors {
   box2: ColorKey | null;
   /** Night turns the text box black (white text) without coloring the banners. */
   night: boolean;
+  /** Night's box in another color ("#rrggbb"), and the lettering on it. */
+  box?: { color: string; ink: "black" | "white" };
 }
 
 /** Colors a set gives to types, by the type in lower case. */

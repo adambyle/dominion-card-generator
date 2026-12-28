@@ -51,11 +51,17 @@ export function iconButton(name: IconName, title: string, on: (b: HTMLButtonElem
   return b;
 }
 
+const swatch = (color: string): HTMLElement => {
+  const i = h("i");
+  i.style.background = color;
+  return h("span", { className: "swatch wide" }, i);
+};
+
 // --- menus -----------------------------------------------------------------------------------------
 
 export type MenuItem =
   /** `id`: its name in the usage statistics, as labels can hold names of sets and cards. */
-  | { id: Command; label: string; hint?: string; checked?: boolean; danger?: boolean; disabled?: boolean; on: () => void }
+  | { id: Command; label: string; /** Its color. */ swatch?: string; hint?: string; checked?: boolean; danger?: boolean; disabled?: boolean; on: () => void }
   | "line"
   | { heading: string }
   /** A part that folds open in place. */
@@ -155,7 +161,7 @@ export function openMenu(at: HTMLElement | { x: number; y: number }, name: Menu,
       menu.append(h("div", { className: "row-items step" }, h("span", { className: "label" }, it.step), button(-1), value, button(1)));
     } else {
       const b = h("button", { className: it.danger ? "danger" : "", disabled: !!it.disabled, onclick: () => { close(true); used(it.id); it.on(); } },
-        h("span", { className: "check" }, it.checked ? "✓" : ""), h("span", { className: "label" }, it.label), it.hint ? h("kbd", {}, it.hint) : null);
+        h("span", { className: "check" }, it.checked ? "✓" : ""), it.swatch ? swatch(it.swatch) : null, h("span", { className: "label" }, it.label), it.hint ? h("kbd", {}, it.hint) : null);
       b.setAttribute("role", it.checked === undefined ? "menuitem" : "menuitemradio");
       if (it.checked !== undefined) b.setAttribute("aria-checked", String(it.checked));
       menu.append(b);

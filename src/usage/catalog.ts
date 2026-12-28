@@ -19,19 +19,19 @@ const COMMANDS = [
   "take-wording", "take-all-wording", "ignore-suggestion", "go-to-issue",
   // backs, colors and defaults
   "back-shadow", "back-dominion", "back-set", "back-own", "back-self", "back-card", "back-none", "back-randomizer", "show-sides", "choose-set-back", "remove-set-back",
-  "adjust-color", "keep-color", "cancel-color", "delete-color", "use-defaults",
+  "type-color", "unique-color", "dominion-color", "adjust-color", "keep-color", "cancel-color", "delete-color", "use-defaults",
   // the window
   "zoom-fit", "zoom-to", "zoom-in", "zoom-out", "panes", "cards-pane", "properties-pane", "switch-view", "view-rules", "view-style", "view-print", "view-cloud", "search", "all-preferences-on",
   "getting-started", "how-to", "export-guide", "print-guide", "report-problem", "disclosure", "support",
 ] as const;
 
 /** The menus, by where they open. */
-const MENUS = ["file", "edit", "view", "insert", "card", "set", "preferences", "help", "part", "beside-cards", "sets", "folder", "links", "back", "version", "zoom"] as const;
+const MENUS = ["file", "edit", "view", "insert", "card", "set", "preferences", "help", "part", "beside-cards", "sets", "folder", "links", "back", "version", "zoom", "color"] as const;
 
 const SETTINGS = [
   "shape", "frame", "corners", "icon", "scroll", "arrow", "copies", "body-size", "bonus-size", "line-spacing", "line-size", "line-align", "large", "space-above", "space-below",
   "part-size", "part-width", "part-place", "corner-kind", "corner-sides", "symbol-heights", "symbol-place", "box-size", "box-place", "art-zoom", "art-place",
-  "shadow-text", "shadow-art", "color", "color2", "two-colors", "text-box", "title-ink", "text-ink", "text-shadow", "text-place", "outline",
+  "shadow-text", "shadow-art", "color-mode", "color", "color2", "two-colors", "text-box", "title-ink", "text-ink", "text-shadow", "text-place", "outline",
   "set-icon", "set-heights", "set-credit", "set-copyright", "count-kingdom", "count-victory", "count-landscape", "count-own-type",
   "tune-name", "tune-color", "tune-swatch", "tune-compare", "tune-texture", "tune-grain", "tune-spread", "tune-ink", "tune-edge", "tune-center", "tune-metal", "tune-wide",
 ] as const;
@@ -39,7 +39,7 @@ const SETTINGS = [
 /** What a setting can become. A number is only `changed`, something of the user's own only `own`. */
 const CHOICES = [
   "auto", "own", "changed", "none", "on", "off", "portrait", "landscape", "full-art", "pile-marker", "mat", "top", "middle", "bottom", "center", "left", "text", "large", "value", "times", "same", "apart", "print", "level",
-  "pale", "black", "white", "half", "edges", "now", "before", "heirloom", "study",
+  "single", "split", "dark", "light", "custom", "pale", "black", "white", "half", "edges", "now", "before", "heirloom", "study",
   "action", "treasure", "victory", "reaction", "duration", "reserve", "night", "ruins", "shelter", "curse",
   "event", "landmark", "project", "way", "ally", "trait", "prophecy", "boon", "hex", "state", "artifact",
   "dominion", "intrigue", "seaside", "alchemy", "prosperity", "cornucopia-guilds", "cornucopia", "guilds", "hinterlands", "dark-ages", "adventures", "empires", "nocturne",

@@ -36,10 +36,11 @@ All other portrait types are text only (Attack, Command, Looter, Knight, Castle,
 | Tunnel (Victory - Reaction) | green, blue |
 | Ghost Town (Night - Duration) | orange banners, black box |
 
-The editor can override either color, force a single one (the *Color* menu), or use a color of the user's own.
+The editor can override either color, force a single one, or use a color of the user's own.
 **Night by hand** follows rule 4 as well (`colorOverrides` in [src/editor/model.ts](../src/editor/model.ts)): as one of two colors, in either
 order, it makes the box black and leaves the banners to the other. The black box is also a setting of its own (`EditorDoc.night`), so it goes with
-two other colors (Action - Treasure - Night), and can be turned off.
+two other colors (Action - Treasure - Night), and in any color: with `EditorDoc.boxColor` the box is Night's plate without its black (`CardColors.box`), and the ribbons
+that would be grey have that color too. On landscapes `boxColor` is the text box's color (`wide`).
 
 Types count in any language ([editor.md](editor.md#other-languages)).
 
@@ -71,13 +72,13 @@ A color chosen on the card still wins. `colorsShown` in `model.ts` tells which c
 
 ## Lettering
 
-Black, but white on Night's banners and black box, and on own colors that are as dark. A card can set both by hand
-(`titleInk` for title and types, `textInk` for the rules text), in either shape.
+Black, but white on Night's banners and black box, and on custom colors that are as dark. A custom color can set both by hand (`ink`, `textInk`), and each paragraph its own (`TextElement.ink`).
+Older cards may have them for the whole card (`titleInk`, `textInk`).
 
 ## Own colors
 
 Code: [src/render/recolor.ts](../src/render/recolor.ts) (tested). A color belongs to a set (`SetRecord.colors`)
-and is a few values (`ColorLook`); cards refer to it as `own:<id>` in `color1` / `color2`. Its frame is a real
+and is a few values (`ColorLook`); cards refer to it as `own:<id>` in `color1`, `color2` and `boxColor`. Its frame is a real
 color's plate, recolored:
 
 - **Banners and ribbons** keep the plate's light and dark in the new color. The color picked is the one most of

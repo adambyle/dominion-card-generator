@@ -172,7 +172,8 @@ export interface RuleItem {
   thickness: number;
 }
 
-export type Item = GlyphItem | SymbolItem | RuleItem;
+/** `ink`: the lettering of its block, where set by hand. */
+export type Item = (GlyphItem | SymbolItem | RuleItem) & { ink?: "black" | "white" };
 
 export interface LineBox {
   x0: number;
@@ -467,7 +468,9 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
   let pendingRuleY: number | null = null;
   let carry = 0; // the previous block's bottom margin
 
+  const starts: number[] = [];
   blocks.forEach((b, bi) => {
+    starts.push(items.length);
     const mt = b.mt ?? 0, mb = b.mb ?? 0, k = b.k ?? 1;
     const extra = carry + mt; // editor margins between this block and the previous one
     carry = mb;
@@ -603,6 +606,9 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
     prevKind = b.vanilla ? "vanilla" : "text";
   });
 
+  blocks.forEach(({ ink }, i) => {
+    if (ink) for (const it of items.slice(starts[i], starts[i + 1])) it.ink = ink;
+  });
   const top = boxes.length ? Math.min(...boxes.map((x) => x.inkTop - x.mt)) : 0;
   const bottom = boxes.length ? Math.max(...boxes.map((x) => x.inkBottom + x.mb)) : 0;
   return { items, lines, boxes, top, bottom, wrapped };

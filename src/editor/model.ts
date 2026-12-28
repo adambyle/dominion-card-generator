@@ -10,7 +10,7 @@ import type { CardDoc, ScrollKind } from "../render/card";
 import { TEXT_PLACES, type FormatDoc, type TextPlace } from "../render/formats";
 import { isShape, SHAPES, sideOf, type Cut, type Shape, type Side } from "../render/shapes";
 import { resolveColors, type CardColors, type ColorKey, type ColorName, type TypeColors } from "../render/colors";
-import { isOwnColor, type ColorLook, type Ink, type Looks } from "../render/recolor";
+import { bannerInk, isOwnColor, type ColorLook, type Ink, type Looks } from "../render/recolor";
 import type { ValuePiece } from "../render/cost";
 import type { SymbolSizes } from "../text/paint";
 import type { Rect } from "../render/info";
@@ -49,6 +49,8 @@ export interface TextElement {
   k?: number;
   /** "left": the lines share a left edge and the block is centered (choice lists). */
   align?: "left";
+  /** Its lettering, by hand; absent = by the colors of the card (black on full art and mats). */
+  ink?: Ink;
 }
 
 export { isShape, SHAPES, TEXT_PLACES, type Shape, type Side, type TextPlace };
@@ -119,7 +121,9 @@ export interface EditorDoc {
   color2: "auto" | "none" | ColorKey;
   /** Night's black text box (portrait cards), by hand; absent = by the types and colors. */
   night?: boolean;
-  /** Lettering of the title and types, and of the rules text; absent = by the colors. */
+  /** Night's box in a color instead of black (on landscapes, their box); "night" = dark. Absent = as the types and colors have it. */
+  boxColor?: ColorKey | LandscapeType;
+  /** Lettering of the title and types, and of the whole text, by hand: only older cards say so, as paragraphs (`TextElement.ink`) and colors have it now. */
   titleInk?: Ink;
   textInk?: Ink;
   /** Full art: a shadow behind the rules text, and where the text stands; absent = none, and by the types. */
@@ -160,6 +164,9 @@ export function plain(nodes: readonly Node[]): string {
 export function newElement(kind: ElementKind = "para", nodes: Node[] = []): TextElement {
   return { id: newId(), kind, nodes, mt: 0, mb: 0 };
 }
+
+/** A paragraph or line beside another one, lettered like it. */
+export const newBeside = (el: TextElement | undefined, kind: ElementKind = "para", nodes: Node[] = []): TextElement => ({ ...newElement(kind, nodes), ...(el?.ink ? { ink: el.ink } : {}) });
 
 export function newDoc(): EditorDoc {
   return {
@@ -611,17 +618,17 @@ export function colorsShown(doc: EditorDoc, style: SetStyle): string[] {
   const shape = shapeOf(doc);
   if (shape === "portrait" || shape === "full-art") {
     const c = colorsOf(doc, cardTypes(doc), style);
-    return [...new Set(shape === "portrait" ? [c.banner1, c.banner2, c.box1, c.box2] : [c.banner1, c.banner2])].filter((k) => k !== null);
+    const box = shape === "portrait" && doc.boxColor && doc.boxColor !== "night" && boxColorOf(doc, style) ? doc.boxColor : null;
+    return [...new Set<string | null>(shape === "portrait" ? [c.banner1, c.banner2, c.box1, c.box2, box] : [c.banner1, c.banner2])].filter((k) => k !== null);
   }
   if (shape === "mat") return [];
   if (shape === "pile-marker") return isOwnColor(doc.color1) && style.looks[doc.color1] ? [doc.color1] : [];
-  const look = tintOf(doc, style);
-  const own = Object.keys(style.looks).find((k) => style.looks[k] === look);
-  return own ? [own] : [];
+  const look = colorTint(doc, style), own = Object.keys(style.looks).find((k) => style.looks[k] === look);
+  return [...new Set([own, doc.boxColor])].filter((k) => k !== undefined && isOwnColor(k) && !!style.looks[k]) as string[];
 }
 
 /** The keys of the user's own colors on a card. */
-export const ownColorsOf = (doc: EditorDoc): string[] => [...new Set([doc.color1, doc.color2])].filter(isOwnColor);
+export const ownColorsOf = (doc: EditorDoc): string[] => [...new Set([doc.color1, doc.color2, doc.boxColor ?? "auto"])].filter(isOwnColor);
 
 /** The color of a pile marker's frame, if one was chosen: its types, which it doesn't show, have no say. */
 export function markerColor(doc: EditorDoc, looks: Looks): string | undefined {
@@ -630,8 +637,23 @@ export function markerColor(doc: EditorDoc, looks: Looks): string | undefined {
   return (isOwnColor(c) ? looks[c] : isLandscapeColor(c) ? LANDSCAPE_LOOKS[c] : CARD_LOOKS[c])?.banner;
 }
 
+/** The color behind the text that a card has by hand, and the lettering on it; undefined = none, or one that the set no longer has. */
+export function boxColorOf({ boxColor: c }: EditorDoc, { looks }: SetStyle): { color: string; ink: Ink } | undefined {
+  if (!c) return undefined;
+  if (c === "night") return NIGHT_BOX;
+  const look = isOwnColor(c) ? looks[c] : isLandscapeColor(c) ? LANDSCAPE_LOOKS[c] : CARD_LOOKS[c];
+  return look && { color: look.banner, ink: look.textInk ?? bannerInk({ ...look, ink: undefined }) };
+}
+const NIGHT_BOX = { color: "#3c3c3c", ink: "white" } as const;
+
 /** What colors a landscape card: a type, or a look; undefined = as its frame is. */
-export function tintOf(doc: EditorDoc, { looks, types }: SetStyle = PLAIN): LandscapeType | ColorLook | undefined {
+export function tintOf(doc: EditorDoc, style: SetStyle = PLAIN): LandscapeType | ColorLook | undefined {
+  const tint = colorTint(doc, style), box = boxColorOf(doc, style);
+  if (!box) return tint;
+  const look = typeof tint === "object" ? tint : LANDSCAPE_LOOKS[tint ?? landscapeType(cardTypes(doc)) ?? doc.plate ?? "event"];
+  return { ...look, wide: box.color, textInk: box.ink };
+}
+function colorTint(doc: EditorDoc, { looks, types }: SetStyle = PLAIN): LandscapeType | ColorLook | undefined {
   let c = doc.color1;
   // a color the set no longer has counts as automatic
   if (c === "auto" || (isOwnColor(c) && !looks[c])) c = colorTypes(doc).map((t) => types?.[t.toLowerCase()]).find((k) => k !== undefined) ?? "auto";
@@ -651,14 +673,19 @@ export function colorOverrides(doc: EditorDoc, types: string[], { looks, types: 
   if (isOwnColor(color1) && !looks[color1]) color1 = "auto";
   if (isOwnColor(color2) && !looks[color2]) color2 = "auto";
   if (isLandscapeColor(color1)) color1 = "auto"; // set while the card was a landscape
-  if (color1 === "auto" && color2 === "auto" && doc.night === undefined) return undefined;
+  const box = boxColorOf(doc, { looks });
+  if (color1 === "auto" && color2 === "auto" && doc.night === undefined && !box) return undefined;
   const c = resolveColors(types, own);
   if (color1 !== "auto") c.banner1 = c.box1 = color1;
   if (color2 !== "auto") c.banner2 = c.box2 = color2 === "none" ? null : color2;
   const beside = (a: ColorKey, b: ColorKey | null): [ColorKey, ColorKey | null] => (b === "night" ? [a, null] : a === "night" && b ? [b, null] : [a, b]);
   [c.banner1, c.banner2] = beside(c.banner1, c.banner2);
   [c.box1, c.box2] = beside(c.box1, c.box2);
-  c.night = doc.night ?? (c.night || color1 === "night" || color2 === "night");
+  c.night = doc.night ?? (c.night || color1 === "night" || color2 === "night" || !!box);
+  if (box && box !== NIGHT_BOX) {
+    c.night = true;
+    c.box = box;
+  }
   if (!c.night && c.box1 === "night") c.box1 = "action";
   return c;
 }
@@ -681,7 +708,7 @@ export function toCardDoc(doc: EditorDoc, style: SetStyle = PLAIN): CardDoc & La
       right: valuePieces(cornerNodes(doc, "cornerRight")).filter((p) => p.sym !== "vp"),
     },
     level: isLevel(doc),
-    blocks: doc.elements.map(toBlock),
+    blocks: doc.elements.map((e) => ({ ...toBlock(e), ...(e.ink ?? doc.textInk ? { ink: e.ink ?? doc.textInk } : {}) })),
     creditLeft: plain(doc.creditLeft),
     credit: plain(doc.creditRight),
     heirloom: hasScroll(doc) ? plain(doc.heirloom) : undefined,

@@ -68,7 +68,7 @@ describe("names", () => {
   });
 
   it("cover every setting of the panes", () => {
-    const text = ["inspector", "setpane", "tuner"].map((f) => readFileSync(`src/app/${f}.ts`, "utf8")).join("\n");
+    const text = ["inspector", "colormenu", "setpane", "tuner"].map((f) => readFileSync(`src/app/${f}.ts`, "utf8")).join("\n");
     const found = [...text.matchAll(/id: "([^"]+)", type: "(?:number|select|segments|text|color|swatches)"/g)].map((m) => m[1]!);
     expect(found.length).toBeGreaterThan(15);
     expect(found.filter((id) => !settingOf(id))).toEqual([]);
