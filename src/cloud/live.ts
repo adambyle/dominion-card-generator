@@ -62,14 +62,18 @@ export interface LiveHost {
   alone<T>(f: () => Promise<T>): Promise<T>;
   pull(news: News, base: Base, late: boolean): Promise<void>;
   write(w: Write): Promise<void>;
+  /** What `Known.sending` says of a card that is sent, or of one that is gone. */
+  sentSum(c: CloudCard | null): string;
   cardSum(c: CardRecord): string;
   cloudCard(c: CardRecord): CloudCard;
   cloudSet(s: SetRecord): CloudSet;
   partSums(s: CloudSet): Record<string, string>;
   /** Whether a card is still in another set of the cloud, which it has to leave first. */
   elsewhere(card: string): boolean;
-  /** Cards have left the set on the server. */
-  left(): void;
+  /** Cards have left the set on the server. Gives what is known of the sets that they are in now, where that changed. */
+  left(cards: string[]): Known[];
+  /** What waited for that can be sent. */
+  go(): void;
   /** Pictures that the server doesn't have for sure; and smaller ones in place of those that are too large. */
   unsent(pictures: string[]): string[];
   shrink(cards: CardRecord[]): Promise<void>;
@@ -88,6 +92,8 @@ export interface LiveHost {
 }
 
 const GONE = "", DIFFERS = "-";
+/** In place of a card's sum: it goes to the server once more, as somebody may have taken it from there at the same moment. */
+export const CHECK = "check";
 /** Between two messages; a sign of life; the longest wait for an answer; after a refusal; the longest wait before trying to connect again. */
 const PACE = 100, LIFE = 25_000, ANSWER = 10_000, REFUSED = 60_000, LONGEST = 30_000;
 /** From a move of the user until the others are told: about as long as text takes, so that the caret comes with it. */
@@ -235,7 +241,7 @@ export class LiveSet {
       if (sum === GONE) continue;
       const was = k.bases?.[id] ?? (here && !this.dirty(k, here) ? this.host.cloudCard(here) : undefined);
       if (was) this.base.cards.set(id, was);
-      else if (here) this.want.push(id);
+      else this.want.push(id); // also one that was moved away: what others change in it goes there
     }
     const same = own && Object.entries(this.host.partSums(own)).every(([p, sum]) => k.parts[p] === sum);
     if (k.set || same) this.base.set = { ...(k.set ?? own!), order: [...k.order] };
@@ -398,12 +404,12 @@ export class LiveSet {
   /** What was sent from here has its place now. */
   private async confirmed(m: FromRoom & { t: "op" }): Promise<void> {
     const { host } = this, { lib } = host, k = host.known(), { sums } = this.flying!, put: NonNullable<Write["put"]> = [];
-    let left = false;
+    const left: string[] = [];
     const edited = new Set(m.ops.flatMap((o) => (o.do === "card" ? [o.id] : [])));
     for (const [id, card] of this.advance(m)) {
       if (!card) {
         delete k.cards[id];
-        left = true;
+        left.push(id);
         continue;
       }
       let c = lib.card(id);
@@ -417,11 +423,12 @@ export class LiveSet {
     }
     this.flying = null;
     this.late = false;
+    delete k.sending;
     this.noteSet(k, m);
     k.seq = m.seq;
     this.sums(k);
-    await host.write({ put: [...put, this.note(k)] });
-    if (left) host.left();
+    await host.write({ put: [...put, this.note(k), ...host.left(left).map((x): ["cloud", Known] => ["cloud", x])] });
+    if (left.length) host.go();
   }
   private noteSet(k: Known, m: FromRoom & { t: "op" }): void {
     if (m.set === undefined || !this.base.set) return;
@@ -465,6 +472,7 @@ export class LiveSet {
     if (this.flying?.n !== m.n) return;
     const { sums } = this.flying;
     this.flying = null;
+    delete host.known().sending;
     if (m.code === "slow") return this.later(2000);
     if (m.code !== "held") {
       for (const id of m.cards ?? [""]) this.refused.set(id, sums.get(id) ?? "");
@@ -533,7 +541,7 @@ export class LiveSet {
     const { host } = this, k = host.known(), here = this.here(), ops: SetOp[] = [], { set, cards } = this.base;
     if (!set || !this.own()) return [];
     const ids = new Set(here.map((c) => c.id)), there = Object.keys(k.cards).filter((id) => k.cards[id]![1] !== GONE);
-    for (const id of there) if (!ids.has(id)) ops.push({ do: "gone", id });
+    for (const id of there) if (!ids.has(id)) ops.push({ do: "gone", id, ...(host.lib.card(id) ? { seen: k.seq } : {}) });
     const onServer = set.order.filter((id) => ids.has(id)), known = new Set(onServer);
     for (const m of movesOf(onServer, here.map((c) => c.id).filter((id) => known.has(id)))) ops.push({ do: "move", ...m });
     if (!this.refused.has("")) ops.push(...diffSet(set, this.own()!).filter((op) => !this.waits(op)));
@@ -541,7 +549,7 @@ export class LiveSet {
     for (const c of here) {
       const was = cards.get(c.id), isThere = known.has(c.id);
       if (n < CARDS && size < SIZE && this.dirty(k, c) && this.refused.get(c.id) !== host.cardSum(c)) {
-        const card = host.cloudCard(c), op: SetOp | null = was ? diffCard(c.id, was, card) : (k.cards[c.id] && k.cards[c.id]![1] !== GONE) || host.elsewhere(c.id) ? null : { do: "card", id: c.id, card, after };
+        const card = host.cloudCard(c), op: SetOp | null = k.cards[c.id]?.[1] === CHECK ? { do: "card", id: c.id, card, seen: k.seq } : was ? diffCard(c.id, was, card) : (k.cards[c.id] && k.cards[c.id]![1] !== GONE) || host.elsewhere(c.id) ? null : { do: "card", id: c.id, card, after, seen: k.seq };
         if (op) {
           ops.push(op);
           n++;
@@ -570,6 +578,8 @@ export class LiveSet {
     if (!ops.length) {
       return;
     }
+    // if the connection is lost before the answer comes, the room may have it all the same
+    k.sending = { cards: Object.fromEntries(ops.flatMap((o) => (o.do === "gone" ? [[o.id, [host.sentSum(null)]]] : o.do === "card" ? [[o.id, [host.sentSum(o.card)]]] : []))), sets: [] };
     await host.write({ put: [this.note(k)] });
     if (!this.on) return;
     this.flying = { n: ++this.n, sums: new Map(this.here().map((c) => [c.id, host.cardSum(c)])) };

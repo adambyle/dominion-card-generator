@@ -3,61 +3,16 @@
 // somebody who had seen it. Time is simulated: a seed gives the same round, in the same order, every time. More rounds:
 // STRESS=300 npx vitest run src/cloud/stress.test.ts, and FROM=300 for others.
 
-import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { testServer, testUser } from "../../server/testing";
 import { chars, newDoc } from "../editor/model";
 import { memoryStore } from "../library/db";
 import { cardName, Library, type VersionRecord } from "../library/library";
 import { makeApi } from "./api";
+import { dice, pause, run, sameEachTime } from "./simulated";
 import { Cloud, twinOf } from "./sync";
 
 const ROUNDS = Number(process.env.STRESS ?? 16), FROM = Number(process.env.FROM ?? 0), COMPUTERS = 3, STEPS = 40;
-
-/** The same numbers for the same seed (mulberry32). */
-function dice(seed: number): () => number {
-  let a = seed * 0x9e3779b9;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** A clock that moves on only when everything that can go on has. */
-let waiting: { at: number; go: () => void }[] = [], now = 0;
-const pause = (ms: number) => new Promise<void>((go) => void waiting.push({ at: now + ms, go }));
-async function run(p: Promise<void>): Promise<void> {
-  let over = false;
-  const end = () => void (over = true);
-  p.then(end, end);
-  for (let idle = 0; !over; ) {
-    for (let i = 0; i < 3; i++) await new Promise((ok) => setImmediate(ok));
-    const next = waiting.reduce<(typeof waiting)[number] | null>((a, b) => (a && a.at <= b.at ? a : b), null);
-    if (next) {
-      idle = 0;
-      waiting.splice(waiting.indexOf(next), 1);
-      now = next.at;
-      next.go();
-    } else if (++idle > 1000) throw new Error("It hangs.");
-  }
-  return p;
-}
-/** Takes out what else differs from run to run: ids, the time, and sums that are made on other threads. */
-function sameEachTime(seed: number): void {
-  const roll = dice(seed + 1e6), hash = (...parts: Uint8Array[]) => {
-    const h = createHash("sha256");
-    for (const x of parts) h.update(x);
-    return new Uint8Array(h.digest()).buffer;
-  };
-  [waiting, now] = [[], 0];
-  vi.spyOn(crypto, "randomUUID").mockImplementation(() => Array.from({ length: 5 }, () => Math.floor(roll() * 2 ** 32).toString(16).padStart(8, "0")).join("-") as ReturnType<typeof crypto.randomUUID>);
-  vi.spyOn(Date, "now").mockImplementation(() => 1.8e12 + Math.floor(now));
-  vi.spyOn(crypto.subtle, "digest").mockImplementation(async (_, d) => hash(ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d as ArrayBuffer)));
-  vi.spyOn(crypto.subtle, "importKey").mockImplementation((async (_: string, key: Uint8Array) => key) as never);
-  vi.spyOn(crypto.subtle, "sign").mockImplementation((async (_: string, key: Uint8Array, d: Uint8Array) => hash(key, d)) as never);
-}
 
 /** How likely each step is, added up; what is left over syncs. `shuffle`: few cards, moved all the time, and none deleted. */
 const MIX = { usual: { cards: 4, type: 0.4, add: 0.5, del: 0.56, order: 0.62, move: 0.66, name: 0.7 }, shuffle: { cards: 1, type: 0.3, add: 0.31, del: 0, order: 0.34, move: 0.55, name: 0.56 } };

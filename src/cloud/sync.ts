@@ -10,7 +10,7 @@ import { mergeRules } from "../library/ruletext";
 import type { Write } from "../library/db";
 import { renew, type CardRecord, type Library, type SetRecord, type TrashRecord, type VersionRecord } from "../library/library";
 import { CloudError, type About, type Api, type CloudUser } from "./api";
-import { browserTools, LiveSet, type Base, type LiveHost, type LiveTools } from "./live";
+import { browserTools, CHECK, LiveSet, type Base, type LiveHost, type LiveTools } from "./live";
 import type { Person, Place } from "./ops";
 import { applyToSet, diffSet, mergeCard, mergeOrder } from "./ops";
 import { cardToCloud as cloudCard, cleanCloudCard, cleanCloudSet, picturesIn, setToCloud as cloudSet, type CloudCard, type CloudSet } from "./records";
@@ -563,7 +563,7 @@ export class Cloud {
   private hostOf(id: string): LiveHost {
     const known = () => this.known.get(id)!;
     return {
-      lib: this.lib, known, path: () => this.path(known()), alone: (f) => this.alone(f), cardSum, cloudCard, cloudSet: (s) => cloudSet(s, []), partSums,
+      lib: this.lib, known, path: () => this.path(known()), alone: (f) => this.alone(f), sentSum: (c) => (c ? sumOf(plainCard(c)) : GONE), cardSum, cloudCard, cloudSet: (s) => cloudSet(s, []), partSums,
       reread: async () => {
         await this.hooks.fresh();
         const k = (await this.lib.store.get<Known>("cloud", id)) ?? this.known.get(id);
@@ -576,7 +576,8 @@ export class Cloud {
         else await this.lib.store.write(w);
       },
       elsewhere: (card) => [...this.known.values()].some((k) => k.id !== id && this.has(k.id) && (k.cards[card]?.[1] ?? GONE) !== GONE),
-      left: () => this.live.forEach((l) => l.scan()),
+      left: (cards) => cards.flatMap((card) => this.checkIn(known(), card) ?? []),
+      go: () => this.noticed(),
       unsent: (pictures) => pictures.filter((p) => !this.sentOf(known()).has(p)),
       shrink: (cards) => this.shrink(known(), cards),
       sendPictures: () => this.syncPictures(known(), false),
@@ -936,15 +937,15 @@ export class Cloud {
 
   /** The other sets that may still have a card of `k` on the server: it was moved from there here, or sent there and never answered. */
   private alsoIn(k: Known, id: string): Known[] {
-    if (k.live || this.lib.card(id)?.setId !== k.id) return [];
-    return [...this.known.values()].filter((o) => o !== k && !o.live && this.has(o.id) && this.lib.set(o.id) && ((o.cards[id]?.[1] ?? GONE) !== GONE || o.sending?.cards[id]?.some((x) => x !== GONE)));
+    if (this.lib.card(id)?.setId !== k.id) return [];
+    return [...this.known.values()].filter((o) => o !== k && this.has(o.id) && this.lib.set(o.id) && ((o.cards[id]?.[1] ?? GONE) !== GONE || o.sending?.cards[id]?.some((x) => x !== GONE)));
   }
   /** A card is gone from `k`, as it was moved from there. If the server had it in its new set too, it is sent there again: somebody
    *  may have moved it the other way at the same moment, and then it would be in neither. Gives the record that changed. */
   private checkIn(k: Known, id: string): Known | undefined {
     const at = this.known.get(this.lib.card(id)?.setId ?? ""), was = at?.cards[id];
-    if (!at || !was || at === k || at.live) return undefined;
-    at.cards[id] = [was[0], "check"];
+    if (!at || !was || was[1] === GONE || at === k) return undefined;
+    at.cards[id] = [was[0], CHECK];
     return at;
   }
 
@@ -981,8 +982,8 @@ export class Cloud {
       if (doc === null) {
         live?.base.cards.delete(id);
         // it was moved here, and nobody answered that it left its old set: that isn't somebody else who deleted it
-        const arrived = !live && [...this.known.values()].some((o) => o !== k && !o.live && left(o, id));
-        if (here && (!live || live.late) && (edited || arrived)) k.cards[id] = [seq, GONE]; // it goes there again, unless it turns up in another set
+        const arrived = [...this.known.values()].some((o) => o !== k && left(o, id));
+        if (here && (arrived || (live && !live.late ? known?.[1] === CHECK : edited))) k.cards[id] = [seq, GONE]; // it goes there again, unless it turns up in another set
         else {
           delete k.cards[id];
           if (!here) {
@@ -1001,6 +1002,16 @@ export class Cloud {
             continue;
           }
           del.push(["cards", id]);
+          // what was sent from here is no longer what this computer wants: whoever has the card there now keeps it
+          for (const o of this.known.values()) if (o !== k && o.sending?.cards[id]) {
+            delete o.sending.cards[id];
+            put.push(["cloud", o]);
+          }
+          if (edited) { // it may have been moved: then this comes back with it
+            const v: VersionRecord = { id: crypto.randomUUID(), cardId: id, name: CONFLICT_NAME, time: now, doc: here.doc };
+            versions.push(v);
+            put.push(["versions", v]);
+          }
           if (by && !k.via) trashed.set(by, [...(trashed.get(by) ?? []), here]);
           else (k.orphans ??= {})[id] = now;
         }
@@ -1009,8 +1020,9 @@ export class Cloud {
       const card = cleanCloudCard(doc);
       if (!card) continue;
       const own = !!sending?.cards[id]?.includes(sumOf(plainCard(card)));
+      // what is there after it left from here is no change to what it was then, but what somebody else had
+      const was = live && !(live.late && left(k, id)) ? live.base.cards.get(id) ?? (seq === known?.[0] ? card : undefined) : undefined;
       if (live) {
-        const was = live.base.cards.get(id) ?? (seq === known?.[0] ? card : undefined);
         live.base.cards.set(id, card);
         if (here && was) {
           const next: CardRecord = { id, setId: k.id, pos: here.pos, ...mergeCard(id, was, cloudCard(here), card) };
@@ -1030,7 +1042,9 @@ export class Cloud {
       }
       const trashedBefore = there ? undefined : lost.find((t) => t.bundle.cards.some((c) => c.id === id));
       if (trashedBefore) {
-        const b = trashedBefore.bundle, back = b.versions.filter((v) => v.cardId === id);
+        const b = trashedBefore.bundle, back = b.versions.filter((v) => v.cardId === id), { doc: old } = b.cards.find((c) => c.id === id)!;
+        // whoever brings it back may not have had its last text
+        if (JSON.stringify(cleanCloudCard({ ...card, doc: old })?.doc) !== JSON.stringify(card.doc)) back.push({ id: crypto.randomUUID(), cardId: id, name: OTHER_NAME, time: now, doc: old });
         [b.cards, b.versions] = [b.cards.filter((c) => c.id !== id), b.versions.filter((v) => v.cardId !== id)];
         put.push(...back.map((v): ["versions", VersionRecord] => ["versions", v]));
         if (b.cards.length) put.push(["trash", trashedBefore]);
@@ -1040,6 +1054,11 @@ export class Cloud {
       if (there && !here) {
         if (known || own) { // moved to another set here
           k.cards[id] = [seq, "moved"];
+          if (was) { // what was changed there goes along
+            const next = mergeCard(id, was, cloudCard(there), card);
+            if (!sameCard(next, cloudCard(there))) put.push(["cards", { ...there, ...next }]);
+            continue;
+          }
           // and changed elsewhere: it is deleted there next, so that change is kept with it
           if (!own && JSON.stringify(cleanCloudCard(cloudCard(there))!.doc) !== JSON.stringify(card.doc)) put.push(["versions", { id: crypto.randomUUID(), cardId: id, name: OTHER_NAME, time: now, doc: card.doc } as VersionRecord]);
           continue;
@@ -1134,7 +1153,7 @@ export class Cloud {
     });
     k.seq = after;
     this.arriving.delete(k.id);
-    delete k.sending;
+    if (!live || live.late) delete k.sending; // else the answer is still to come
     await lib.store.write({ put: [...put, ["cloud", k]], del });
     if (put.length || del.length) await this.hooks.applied();
     if (conflicts.length) this.hooks.conflicts(conflicts);

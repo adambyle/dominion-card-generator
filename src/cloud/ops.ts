@@ -13,11 +13,14 @@ export type SetOp =
   | { do: "prop"; path: string[]; value?: unknown }
   /** An entry of a list. No `value`: it goes. `after`: the entry before it, null for the first; absent: it stays where it is, or comes last. */
   | { do: "entry"; list: List; key: string; value?: unknown; after?: string | null }
-  /** A new card, or all of one that is there; `after` as above. */
-  | { do: "card"; id: string; card: CloudCard; after?: string | null }
+  /** A new card, or all of one that is there; `after` as above. `seen`: it is new to the browser, and this is the number it had: if
+   *  somebody else brought the card meanwhile, that one stays. */
+  | { do: "card"; id: string; card: CloudCard; after?: string | null; seen?: number }
   | { do: "edit"; id: string; changes: Change[]; link?: string | null; reverse?: string | null; modified: number }
   | { do: "move"; id: string; after: string | null }
-  | { do: "gone"; id: string }
+  /** `seen`: it was moved to another set, and this is the number that the browser had then. A card that has changed since stays, until
+   *  the browser knows of that change too: else it would be in neither set. */
+  | { do: "gone"; id: string; seen?: number }
   /** All of the set's own document: the room had to correct it. */
   | { do: "set"; doc: CloudSet };
 

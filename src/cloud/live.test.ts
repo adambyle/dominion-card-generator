@@ -14,7 +14,8 @@ const para = (id: number, text: string) => ({ ...newElement("para", chars(text))
 const doc = (title: string, more: Partial<EditorDoc> = {}): EditorDoc => ({ ...newDoc(), title: chars(title), elements: [para(1, "one"), para(2, "two")], ...more });
 const png = (n: number) => new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n])], { type: "image/png" });
 type Browser = Awaited<ReturnType<typeof testUser>>;
-let s: TestServer, rooms: ReturnType<TestServer["live"]>, down: Set<string>, stop: (() => void)[];
+/** `down`: computers without a connection; `deaf`: those that get no messages from rooms, though theirs arrive. */
+let s: TestServer, rooms: ReturnType<TestServer["live"]>, down: Set<string>, deaf: Set<string>, stop: (() => void)[];
 
 /** The store gives copies, as IndexedDB does. */
 const storeOf = (): Store => {
@@ -53,7 +54,7 @@ async function computer(b: Browser, name: string, store = storeOf(), { held, cha
         if (r.status !== 101) throw new Error(String(r.status));
         inner = (r as unknown as { webSocket: TestSocket }).webSocket;
         if (closed) return inner.close();
-        inner.onmessage = (e) => o.onmessage?.(e);
+        inner.onmessage = (e) => void (deaf.has(name) || o.onmessage?.(e));
         inner.onclose = (e) => o.onclose?.(e);
         o.onopen?.();
       }).catch(() => o.onclose?.({ code: 1006 }));
@@ -116,6 +117,7 @@ beforeEach(() => {
   s = testServer();
   rooms = s.live();
   down = new Set();
+  deaf = new Set();
   stop = [];
 });
 afterEach(() => stop.forEach((f) => f()));
@@ -400,6 +402,72 @@ describe("a set that is edited live", () => {
     await ada.cloud.sync(false);
     await calm(id, ada, bob);
     expect([bob.names(id), inDatabase(other.id), ada.names(other.id)]).toEqual(["B C A", "", ""]);
+  });
+
+  describe("loses no card and no text", () => {
+    /** As `start`, with an ordinary set of Ada's. */
+    const two = async () => {
+      const m = await start(), other = (await m.ada.lib.addSet("Other")).id;
+      await m.ada.cloud.keep(other);
+      const versions = async (c: Computer, card: string) => (await c.lib.versions(card)).map((v) => cardName(v.doc));
+      /** Ada's computer hears of nothing that the room did meanwhile, until it connects again. */
+      const unheard = async (f: () => Promise<unknown>, done: () => boolean) => {
+        deaf.add("ada");
+        await f();
+        await until(done);
+      };
+      const again = async () => {
+        rooms.cut();
+        deaf.clear();
+        await m.ada.cloud.sync();
+        await calm(m.id, m.ada, m.bob);
+      };
+      return { ...m, other, a: m.card("A"), versions, unheard, again };
+    };
+
+    it("when a card is moved away and back, and the connection breaks before the answer", async () => {
+      const { ada, bob, id, other, a, unheard, again } = await two();
+      await unheard(() => ada.lib.moveCards([a], other), () => bob.names(id) === "B C");
+      await ada.lib.moveCards([a], id);
+      await again();
+      expect([ada.names(id), bob.names(id), ada.names(other)].map((x) => x.split(" ").sort().join(" "))).toEqual(["A B C", "A B C", ""]);
+    });
+
+    it("when a card is deleted and brought back, and the connection breaks before the answer", async () => {
+      const { ada, bob, id, a, unheard, again } = await two();
+      let bundle!: Awaited<ReturnType<Library["deleteCards"]>>;
+      await unheard(async () => (bundle = await ada.lib.deleteCards([a])), () => bob.names(id) === "B C");
+      await ada.lib.addBundle(bundle); // Undo
+      await again();
+      expect([ada.names(id), bob.names(id)].map((x) => x.split(" ").sort().join(" "))).toEqual(["A B C", "A B C"]);
+    });
+
+    it("when somebody moves a card away that is being typed in", async () => {
+      const { ada, bob, id, other, a, versions } = await two();
+      await ada.lib.moveCards([a], other);
+      // the move is with the room, and Bob types until he hears of it
+      for (let i = 0; bob.lib.card(a); i++) {
+        await bob.change(a, (d) => (d.title = chars(`Bob ${i}`)));
+        await new Promise((ok) => setTimeout(ok));
+      }
+      await calm(id, ada, bob);
+      await ada.cloud.sync();
+      const last = (await versions(bob, a)).at(-1);
+      expect(last).toMatch(/^Bob/);
+    });
+
+    it("when a deleted card is brought back by a computer that didn't have its last text", async () => {
+      const { b, ada, id, via, a, versions } = await two(), old = { doc: ada.lib.card(a)!.doc };
+      await ada.change(a, (d) => (d.title = chars("Alpha")));
+      await until(() => ada.cloud.stateOf(id) === "saved");
+      const ws = ((await b.fetch(`/api/sets/${via}/live`, { headers: { upgrade: "websocket" } })) as unknown as { webSocket: TestSocket }).webSocket;
+      ws.send(JSON.stringify({ t: "hello", client: "x", after: 0, want: [] }));
+      ws.send(JSON.stringify({ t: "op", n: 1, ops: [{ do: "gone", id: a }] }));
+      await until(() => !ada.lib.card(a));
+      ws.send(JSON.stringify({ t: "op", n: 2, ops: [{ do: "card", id: a, card: old }] }));
+      await until(() => !!ada.lib.card(a));
+      expect([cardName(ada.lib.card(a)!.doc), await versions(ada, a)]).toEqual(["A", ["Alpha"]]);
+    });
   });
 
   it("is saved as all others again when nobody else may edit it, and leaves who may not", async () => {

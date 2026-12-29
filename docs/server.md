@@ -134,7 +134,7 @@ card has the number of its last one. Sets that others may edit save through [the
 - **A card moved to another set** is first deleted from the old set and then new in the other, in two requests. All news is read before anything is sent, so that both are seen. If it was changed elsewhere meanwhile, one text is kept as a version,
   "Change from another computer" or "Your change from this computer". If the card ends up in both sets, it becomes two cards, with the same new id on every computer (`twinOf`). Versions of a card that was deleted elsewhere go after a week, as it may come back in another set.
 - **A card moved the opposite way on two computers** would be deleted from both sets. So once a moved card has left its old set, it is sent to its new one again if the server had it there (`checkIn`). A card that is gone from the set it is in here
-  goes to another one that the server still has it in: the one it was to leave, or one it was sent to without an answer (`alsoIn`). If it is in neither, and nobody answered that it left its old set, it is sent again. This is for sets that aren't edited live.
+  goes to another one that the server still has it in: the one it was to leave, or one it was sent to without an answer (`alsoIn`). If it is in neither, and nobody answered that it left its old set, it is sent again. All this holds for sets that are [edited live](live.md) too.
 - **Pictures** go by their sum. After the cards, each side's list is compared: a browser uploads what the server asks for, and is asked again as long as something is missing (`syncPictures`). The server
   doesn't count or keep pictures that only sets with `noPictures` show.
 - One tab at a time talks to the server (`navigator.locks`); the others follow through the library.
@@ -179,7 +179,7 @@ npx wrangler@4 d1 execute <database> --remote --command "UPDATE users SET role =
 
 `npm run server` ("server" in `.claude/launch.json`) runs the server on port 8788 with a local database and bucket in `.wrangler/`, and `npm run rooms` the [rooms](live.md#running-it) of sets that others can edit; the dev server sends `/api` there. It uses Turnstile's public test keys, and Google is off. Emails aren't sent but shown on its console (`RESEND_KEY=log`).
 The tests run the real server code against SQLite in memory: `server/server.test.ts` for the server, `src/cloud/sync.test.ts` for two computers and one account, `latency.test.ts` for lost requests, lost answers and slow ones. `stress.test.ts` lets three computers change, move and delete cards at random over a bad connection and checks
-that they agree, that no text is lost and that no card is gone that nobody deleted. Its clock is simulated, so a seed that fails always fails the same way (`FROM=661 STRESS=1` plays seed 662); `STRESS=300 FROM=1000 npx vitest run src/cloud/stress.test.ts` runs more rounds.
+that they agree, that no text is lost and that no card is gone that nobody deleted. Its clock is simulated, so a seed that fails always fails the same way (`FROM=661 STRESS=1` plays seed 662); `STRESS=300 FROM=1000 npx vitest run src/cloud/stress.test.ts` runs more rounds. `livestress.test.ts` is the same for sets that are [edited live](live.md#running-it).
 
 ## Opening and closing
 

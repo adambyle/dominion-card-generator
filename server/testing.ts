@@ -71,11 +71,22 @@ export function memoryRooms(env: () => Env, now: () => number) {
     sockets: Set<RoomSocket>;
     storage: DatabaseSync;
     alarm: number | null;
+    fetch: RoomOfSet["fetch"];
+    /** Rings the alarm. */
+    ring(): Promise<void>;
+    /** Begins the room, or stops it and begins it again. */
     start(): void;
   }
   const rooms = new Map<string, Own>();
   const make = (): Own => {
     const sockets = new Set<RoomSocket>(), o = { sockets, storage: new DatabaseSync(":memory:"), alarm: null } as unknown as Own;
+    /** What the room is in the middle of: how each ends if the room is stopped. */
+    const busy = new Set<() => void>();
+    const during = <T>(p: Promise<T>, stopped: (ok: (x: T) => void, no: (e: Error) => void) => void) => new Promise<T>((ok, no) => {
+      const end = () => stopped(ok, no);
+      busy.add(end);
+      p.finally(() => busy.delete(end)).then(ok, no);
+    });
     const state = {
       storage: {
         sql: { exec: (q: string, ...v: Value[]) => {
@@ -101,8 +112,31 @@ export function memoryRooms(env: () => Env, now: () => number) {
       },
       acceptWebSocket: (ws: RoomSocket) => void sockets.add(ws), getWebSockets: () => [...sockets], setWebSocketAutoResponse: () => {},
     };
+    o.fetch = (r) => during(o.room.fetch(r), (_, no) => no(new Error("the room was stopped")));
+    o.ring = () => {
+      o.alarm = null;
+      return during(o.room.alarm(), (ok) => { // rings again
+        o.alarm = now();
+        ok();
+      });
+    };
     o.start = () => {
-      o.room = new RoomOfSet(state, env(), { now, connect: () => {
+      // As on Cloudflare: a room that was stopped does nothing more, whatever it waits for. If it was in the middle of something, all
+      // connections break off and requests fail.
+      const ends = [...busy];
+      busy.clear();
+      ends.forEach((end) => end());
+      const alive = async <T>(p: Promise<T>): Promise<T> => {
+        const x = await p.catch((e: unknown) => (o.room === room ? Promise.reject(e) : new Promise<T>(() => {})));
+        return o.room === room ? x : new Promise<T>(() => {});
+      };
+      const asked = new WeakMap<Statement, Statement>(), ask = (s: Statement): Statement => {
+        const own: Statement = { bind: (...v) => ask(s.bind(...v)), first: <T>() => alive(s.first<T>()), all: <T>() => alive(s.all<T>()), run: () => alive(s.run()) };
+        asked.set(own, s);
+        return own;
+      };
+      const all = env(), DB: Database = { prepare: (q) => ask(env().DB!.prepare(q)), batch: (list) => alive(env().DB!.batch(list.map((x) => asked.get(x)!))) };
+      const room: RoomOfSet = o.room = new RoomOfSet(state, { ...all, DB }, { now, connect: () => {
         let open = true, note: unknown = null, inbox: Promise<unknown> = Promise.resolve();
         const close = (code: number) => {
           if (!open) return;
@@ -113,7 +147,7 @@ export function memoryRooms(env: () => Env, now: () => number) {
         };
         const browser: TestSocket = { onmessage: null, onclose: null, onopen: null, close: () => close(1000), send: (data) => {
           if (!open) throw new Error("closed");
-          inbox = inbox.then(() => new Promise((ok) => setTimeout(ok))).then(() => (open ? o.room.message(server, data) : undefined));
+          inbox = inbox.then(() => new Promise((ok) => setTimeout(ok))).then(() => (open ? during(o.room.message(server, data), (ok) => ok()) : undefined));
         } };
         const server: RoomSocket = {
           send: (data) => {
@@ -125,6 +159,7 @@ export function memoryRooms(env: () => Env, now: () => number) {
         setTimeout(() => browser.onopen?.());
         return { socket: server, answer: { status: 101, webSocket: browser } as unknown as Response };
       } });
+      if (ends.length) for (const ws of [...sockets]) ws.close(1006);
     };
     o.start();
     return o;
@@ -133,14 +168,11 @@ export function memoryRooms(env: () => Env, now: () => number) {
     rooms,
     binding: { idFromName: (n: string) => n, get: (id: unknown) => {
       const name = id as string, o = rooms.get(name) ?? rooms.set(name, make()).get(name)!;
-      return { fetch: (url: string, init?: { headers?: Record<string, string>; body?: string }) => o.room.fetch({ url, headers: new Headers(init?.headers), text: async () => init?.body ?? "" }) };
+      return { fetch: (url: string, init?: { headers?: Record<string, string>; body?: string }) => o.fetch({ url, headers: new Headers(init?.headers), text: async () => init?.body ?? "" }) };
     } },
     /** Rings all alarms that are set. */
     ring: async () => {
-      for (const o of rooms.values()) if (o.alarm !== null) {
-        o.alarm = null;
-        await o.room.alarm();
-      }
+      for (const o of rooms.values()) if (o.alarm !== null) await o.ring();
     },
     /** Stops the rooms as Cloudflare may: what is only in memory is lost. */
     restart: () => rooms.forEach((o) => o.start()),

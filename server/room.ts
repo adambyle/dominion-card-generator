@@ -155,7 +155,7 @@ export class RoomOfSet {
       if (row.seq === first.seq) break;
       if (tries > 5) throw new Error("the set is being saved all the time");
     }
-    const doc = cleanCloudSet(JSON.parse(row.doc))!;
+    const doc = cleanCloudSet(JSON.parse(row.doc))!, order = doc.order.join();
     doc.order = fullOrder(doc.order, cards.filter((c) => c.doc !== null).map((c) => c.id));
     this.state.storage.transactionSync(() => {
       this.sql("CREATE TABLE IF NOT EXISTS meta (value TEXT NOT NULL)");
@@ -165,7 +165,9 @@ export class RoomOfSet {
       this.sql("DELETE FROM meta");
       this.sql("DELETE FROM cards");
       for (const c of cards) this.sql(`INSERT INTO cards (id, doc, seq, editor, "by", bytes) VALUES (?, ?, ?, ?, ?, ?)`, c.id, c.doc, c.seq, c.editor, c.by, c.doc === null ? null : c.bytes);
-      this.meta = { owner, set, doc, seq: row.seq, docSeq: row.doc_seq, saved: row.seq, savedBytes: row.doc.length, op: "", full: false };
+      // an order that lacked cards is a change that the browsers have to hear of, or theirs never gets even with it
+      const even = doc.order.join() === order, seq = row.seq + Number(!even);
+      this.meta = { owner, set, doc, seq, docSeq: even ? row.doc_seq : seq, saved: row.seq, savedBytes: row.doc.length, op: "", full: false };
       this.sql("INSERT INTO meta VALUES (?)", JSON.stringify(this.meta));
     });
   }
@@ -346,6 +348,8 @@ export class RoomOfSet {
       const doc = this.sql<CardRow>("SELECT doc FROM cards WHERE id = ?", id)[0]?.doc;
       return doc ? (JSON.parse(doc) as CloudCard) : null;
     };
+    /** The browser doesn't know what the card is now. It hears of that before it hears that this wasn't done, and then decides anew. */
+    const unseen = (op: { id: string; seen?: number }) => typeof op.seen === "number" && !cards.has(op.id) && !!read(op.id) && this.sql<CardRow>("SELECT seq FROM cards WHERE id = ?", op.id)[0]!.seq > op.seen;
     let ofSet = false, fresh = 0;
     for (const op of m.ops) {
       if (op.do === "set") throw new Error("only the room says that");
@@ -353,6 +357,7 @@ export class RoomOfSet {
       if (op.do === "card") {
         const card = cleanCloudCard(op.card);
         if (!card) throw new No("bad", "A card can't be read.", { cards: [op.id] });
+        if (unseen(op)) continue;
         if (!read(op.id)) {
           fresh++;
           if (meta.full) throw new No("full", guest.agent ? "The user’s cloud storage is full." : own ? "Your cloud storage is full. Everything is still saved in this browser." : "The cloud storage of the set’s owner is full. Your changes are still saved in this browser.", { cards: [op.id] });
@@ -367,7 +372,7 @@ export class RoomOfSet {
         cards.set(op.id, clean);
         ops.push(clean === next ? op : { do: "card", id: op.id, card: clean });
       } else if (op.do === "gone") {
-        if (!read(op.id)) continue;
+        if (!read(op.id) || unseen(op)) continue;
         cards.set(op.id, null);
         ops.push(op);
       } else {

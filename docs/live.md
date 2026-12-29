@@ -18,6 +18,8 @@ A set that somebody else may edit ([sharing.md](sharing.md#people-who-can-edit))
 | Different cards, or different properties of one card | Both stay |
 | The same property | What reaches the server last, for everyone |
 | One edits a card, another deletes it | It is deleted, and is in the owner's *Recently deleted* with the last change that arrived |
+| One edits a card, another moves it to another set | It is moved, with the changes that arrived. One that hadn't been sent yet becomes a version of the card in the browser where it was typed |
+| Two move a card to different places | It is in one of these sets, or in two of them as two cards; never in none |
 | Two reorder cards | Each move is one operation ("after card 7"), applied in order |
 | Access ends | The room closes that connection. The set leaves that person's browser; unsent changes stay as *(my copy)* |
 | The owner's storage is full | Changes go on; new cards and pictures are refused, with the reason |
@@ -35,6 +37,9 @@ So a change is always in a lasting place: the browser that made it, the room, or
 
 - The numbers are those of the database (`seq`), so a set goes from normal saving to live and back without anything special.
 - While others may edit a set, normal saving is refused (409, `live`). What still gets past the room, such as deleting the set or taking its pictures out, first has the room write everything, and then look again who may be there.
+- A browser may ask for something that it wouldn't if it knew what has happened. So `gone` for a card that was moved, and `card` for one that is new to it, say which number it has `seen`. If the card has changed since, the room leaves it as it is.
+  The browser hears of that change first, and then decides anew.
+- If the order in the database lacks cards, the room adds them and gives that a new number, so that all browsers get the same order.
 - The room looks again at who may edit whenever the server changes it (`tellRoom`, `checkRoomOf`).
 - Limits: those of the cloud, and 200 messages from a browser in 10 seconds.
 - [Agents](agents.md#editing) have no connection: the app's server hands their changes to the room (`change`), which checks and orders them as others. They are among those who are there for a minute (`AGENT_STAYS`) after a change.
@@ -51,6 +56,8 @@ never stored, and gone when they close. The room gives the colors: the lowest nu
 
 - What others did is made to that state, and what isn't confirmed is put on top again (`mergeCard`), so typing doesn't jump.
 - After a lost connection it first gets everything after its number, and then sends only what still differs. So nothing is sent twice.
+- Before cards are sent or taken away, that is noted (`Known.sending`), until the room answers. If the connection breaks in between, the browser recognizes its own doing in what it gets afterwards, and doesn't take it for somebody else's.
+- Cards that move between sets, live or not, follow the rules for [moved cards](server.md#syncing).
 - The server's state of changed cards is noted in the store `cloud` (`bases`, `set`), so closing the window without a connection loses nothing.
 - **One tab is connected** (Web Lock `dcg.live.<set>`); the others follow through the library, and the connected one sends what they write.
   Tabs tell each other where the user is and who else is there (`BroadcastChannel` of the same name): the place of the window the user works in counts.
@@ -67,7 +74,8 @@ The rooms are a Worker of their own, `dominion-generator-rooms` (`rooms/`), as P
 To try it here, run `npm run rooms` beside `npm run server` ("rooms" and "server" in `.claude/launch.json`); both use the database in `.wrangler/state`. Start the rooms first; if they are started again, start the server again too, or it may not find them. For two users, open the app under two names, such as
 `ada.localhost` and `bob.localhost`, and give both to `ORIGINS`.
 
-`src/cloud/live.test.ts` runs the real room, server and app code: two or three browsers, lost connections, stopped rooms, a failing database, nonsense messages, random changes after which everyone must have the same, and who is there.
+`src/cloud/live.test.ts` runs the real room, server and app code: two or three browsers, lost connections, stopped rooms, a failing database, nonsense messages, random changes after which everyone must have the same, and who is there. `livestress.test.ts` moves cards between live and ordinary sets at random, with two users on two computers each,
+slow, broken and silent connections, closed windows, stopped rooms and a set that is live only at times. It checks the same as [`stress.test.ts`](server.md#working-on-it), and takes the same settings.
 
 ## Costs
 
