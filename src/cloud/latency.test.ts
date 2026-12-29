@@ -242,6 +242,148 @@ describe("with the storage full", () => {
   });
 });
 
+describe("a card that nobody deleted stays, wherever it was moved", () => {
+  /** Two sets on two computers. The card is in the first set, or in the second. */
+  async function moving(second = false) {
+    const b = await testUser(s, "Ada"), one = await computer(b), two = await computer(b);
+    const sets = ["set-1", "set-2"], [from, to] = (second ? [...sets].reverse() : sets) as [string, string]; // which id is lower matters
+    await one.lib.addBundle({ sets: sets.map((id) => ({ id, name: id, created: 1, modified: 1 })), cards: [], versions: [] });
+    const { id: card } = await one.lib.addCard(from, doc("A"));
+    for (const id of sets) await one.cloud.keep(id);
+    await two.cloud.sync();
+    for (const id of sets) await two.cloud.download(id);
+    const quiet = async () => {
+      for (let i = 0; i < 3; i++) for (const c of [one, two]) await c.cloud.sync();
+    };
+    return { one, two, from, to, card, quiet };
+  }
+
+  it.each([false, true])("there and back again, while it was changed here (second set first: %s)", async (second) => {
+    const { one, two, from, to, card, quiet } = await moving(second);
+    await two.lib.saveDoc(card, doc("A2"));
+    await one.lib.moveCards([card], to);
+    await one.cloud.sync(false);
+    await two.cloud.sync(); // it is gone from the one set, and turns up in the other
+    expect([two.names(from), two.names(to), (await two.lib.versions(card)).map((v) => cardName(v.doc))]).toEqual(["", "A", ["A2"]]);
+    await one.cloud.sync();
+    await one.lib.moveCards([card], from);
+    await one.cloud.sync(false);
+    await two.cloud.sync();
+    await quiet();
+    for (const c of [one, two]) expect([c.names(from), c.names(to)]).toEqual(["A", ""]);
+  });
+
+  it("a card is moved away and back, and its text isn't lost to one that was typed over an older text", async () => {
+    const { one, two, from, to, card, quiet } = await moving();
+    await two.lib.saveDoc(card, doc("Theirs"));
+    await one.lib.saveDoc(card, doc("Mine"));
+    await one.cloud.sync(false);
+    await one.lib.moveCards([card], to);
+    one.net.lose = saves;
+    await one.cloud.sync(false); // it is gone from the first set, and nobody hears of it
+    delete one.net.lose;
+    await one.lib.moveCards([card], from);
+    await two.cloud.sync(false);
+    await one.cloud.sync();
+    expect([one.names(from), (await one.lib.versions(card)).map((v) => cardName(v.doc)), one.told.conflicts]).toEqual(["Theirs", ["Mine"], [card]]);
+    await quiet();
+    expect([two.names(from), two.names(to)]).toEqual(["Theirs", ""]);
+  });
+
+  it("a card is moved away and back with an answer lost, and moved away elsewhere", async () => {
+    const { one, two, from, to, card, quiet } = await moving();
+    await one.lib.moveCards([card], to);
+    one.net.lose = (method, path) => saves(method, path) && path.includes(to);
+    await one.cloud.sync(false); // it is in the second set, and only the server knows
+    delete one.net.lose;
+    await one.lib.moveCards([card], from);
+    await one.cloud.sync(false);
+    await two.lib.moveCards([card], to);
+    await two.cloud.sync();
+    await one.cloud.sync();
+    await quiet();
+    for (const c of [one, two]) expect([c.names(from), c.names(to)]).toEqual(["", "A"]);
+  });
+
+  it("a card is moved away and back, and its text isn't lost to one that comes from the other set", async () => {
+    const { one, two, from, to, card, quiet } = await moving();
+    await two.lib.saveDoc(card, doc("Theirs"));
+    await one.lib.moveCards([card], to);
+    await one.lib.saveDoc(card, doc("Mine"));
+    await one.cloud.sync(false);
+    await one.lib.moveCards([card], from);
+    one.net.lose = saves;
+    await one.cloud.sync(false); // it is gone from the second set, and nobody hears of it
+    delete one.net.lose;
+    await one.lib.moveCards([card], to);
+    await two.cloud.sync(false);
+    await one.cloud.sync();
+    expect((await one.lib.versions(card)).map((v) => cardName(v.doc))).toEqual(["Mine"]);
+    await quiet();
+    for (const c of [one, two]) expect([c.names(from), c.names(to)]).toEqual(["Theirs", ""]);
+  });
+
+  /** The server has the card in both sets. Each computer moved it out of another one of them, and is about to say so. */
+  async function crossing() {
+    const m = await moving(), { one, two, from, to, card } = m;
+    await two.lib.saveDoc(card, doc("A2"));
+    await one.lib.moveCards([card], to);
+    await one.cloud.sync(false);
+    await two.cloud.sync(false); // it was changed here, so it comes back
+    await one.lib.moveCards([card], from);
+    await two.lib.moveCards([card], to);
+    /** Holds a computer's sync at its first save, until that is let go or lost. */
+    const hold = async (c: typeof one) => {
+      let go!: (lost: boolean) => void;
+      const said = new Promise<boolean>((ok) => (go = ok)), there = new Promise<void>((ok) => {
+        c.net.before = async (method, path) => {
+          if (!saves(method, path)) return;
+          delete c.net.before;
+          ok();
+          if (await said) throw new TypeError("no network");
+        };
+      });
+      const done = c.cloud.sync();
+      await there;
+      return (lost = false) => (go(lost), done);
+    };
+    const go = [await hold(one), await hold(two)] as const;
+    const there = () => s.db.sql.prepare("SELECT set_id FROM cards WHERE id = ? AND doc IS NOT NULL").all(card).map((x) => x.set_id);
+    expect(there().sort()).toEqual([from, to].sort());
+    /** All have the card, once or as two, and the same. */
+    const check = async () => {
+      await m.quiet();
+      expect(there().length).toBeGreaterThan(0);
+      expect(one.names(from) + one.names(to)).not.toBe("");
+      expect([two.names(from), two.names(to)]).toEqual([one.names(from), one.names(to)]);
+      for (const c of [one, two]) for (const id of [from, to]) expect(c.cloud.stateOf(id)).toBe("saved");
+    };
+    return { one, two, go, check };
+  }
+
+  it("two computers move it the opposite way at the same moment", async () => {
+    const { go, check } = await crossing();
+    await Promise.all([go[0](), go[1]()]);
+    await check();
+  });
+
+  it("two computers move it the opposite way, and neither gets an answer", async () => {
+    const { one, two, go, check } = await crossing();
+    one.net.lose = two.net.lose = saves;
+    await Promise.all([go[0](), go[1]()]);
+    delete one.net.lose;
+    delete two.net.lose;
+    await check();
+  });
+
+  it("two computers move it the opposite way, and one hears of it before it has said so", async () => {
+    const { go, check } = await crossing();
+    await go[0]();
+    await go[1](true);
+    await check();
+  });
+});
+
 it("a picture that comes from a file goes to the cloud, though no card has changed", async () => {
   const b = await testUser(s, "Ada"), one = await computer(b), { id } = await one.lib.addSet("Court");
   const blob = png(1), other = await computer(b), art = await other.lib.addArt(blob);

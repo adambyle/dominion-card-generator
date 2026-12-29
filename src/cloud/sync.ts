@@ -934,6 +934,20 @@ export class Cloud {
     await this.alone(() => this.take(k, news));
   }
 
+  /** The other sets that may still have a card of `k` on the server: it was moved from there here, or sent there and never answered. */
+  private alsoIn(k: Known, id: string): Known[] {
+    if (k.live || this.lib.card(id)?.setId !== k.id) return [];
+    return [...this.known.values()].filter((o) => o !== k && !o.live && this.has(o.id) && this.lib.set(o.id) && ((o.cards[id]?.[1] ?? GONE) !== GONE || o.sending?.cards[id]?.some((x) => x !== GONE)));
+  }
+  /** A card is gone from `k`, as it was moved from there. If the server had it in its new set too, it is sent there again: somebody
+   *  may have moved it the other way at the same moment, and then it would be in neither. Gives the record that changed. */
+  private checkIn(k: Known, id: string): Known | undefined {
+    const at = this.known.get(this.lib.card(id)?.setId ?? ""), was = at?.cards[id];
+    if (!at || !was || at === k || at.live) return undefined;
+    at.cards[id] = [was[0], "check"];
+    return at;
+  }
+
   /** Brings what changed on the server into the library. `live`: for a set that is edited live, what the server had before; then what
    *  was changed on both sides is put together. `late`: it was missed for a while. */
   private async take(k: Known, { after, set, cards }: News, live?: { base: Base; late: boolean }): Promise<void> {
@@ -944,10 +958,16 @@ export class Cloud {
       const at = lib.card(id)?.setId;
       return at === undefined || at === k.id ? undefined : this.known.get(at);
     };
+    /** What was known of a card that the server had. One that was gone from there isn't known when it comes back: it didn't leave here. */
+    const knownOf = (id: string) => (k.cards[id]?.[1] === GONE ? undefined : k.cards[id]);
+    const left = (o: Known, id: string): boolean => !!o.sending?.cards[id]?.includes(GONE);
+    /** Whether a card in a set here isn't as the server had it. Also when it left that set, which was never answered, and is back:
+     *  others may have put theirs in its place without seeing it. */
+    const differs = (o: Known, c: CardRecord): boolean => o.cards[c.id]?.[1] !== cardSum(c) || left(o, c.id);
     const others = new Map<string, News>();
     for (const [id, { doc }] of cards) {
-      const o = doc === null || k.cards[id] ? undefined : otherSet(id);
-      if (o && !others.has(o.id)) others.set(o.id, await this.read(o));
+      const o = knownOf(id) ? undefined : otherSet(id);
+      for (const x of doc === null ? this.alsoIn(k, id) : o ? [o] : []) if (!others.has(x.id)) others.set(x.id, await this.read(x));
     }
     const put: NonNullable<Write["put"]> = [], del: NonNullable<Write["del"]> = [], conflicts: string[] = [], now = Date.now();
     const mine = lib.cardsOf(k.id), wasOrder = mine.map((c) => c.id), result = new Map(mine.map((c) => [c.id, c])), changed = new Set<string>(), twins = new Map<string, string>();
@@ -956,15 +976,30 @@ export class Cloud {
     const lost = k.via ? [] : (await lib.trash()).filter((t) => t.by);
     const reordered = this.orderChanged(k, wasOrder), { sending } = k, trashed = new Map<string, CardRecord[]>();
     for (const [id, { seq, doc, by }] of cards) {
-      const known = k.cards[id], there = lib.card(id), here = there?.setId === k.id ? there : undefined;
-      const edited = here && known?.[1] !== cardSum(here);
+      const known = knownOf(id), there = lib.card(id), here = there?.setId === k.id ? there : undefined;
+      const edited = here && differs(k, here);
       if (doc === null) {
         live?.base.cards.delete(id);
-        if (here && (!live || live.late) && (edited || sending?.cards[id]?.includes(GONE))) k.cards[id] = [seq, GONE]; // it goes there again, unless it turns up in another set
+        // it was moved here, and nobody answered that it left its old set: that isn't somebody else who deleted it
+        const arrived = !live && [...this.known.values()].some((o) => o !== k && !o.live && left(o, id));
+        if (here && (!live || live.late) && (edited || arrived)) k.cards[id] = [seq, GONE]; // it goes there again, unless it turns up in another set
         else {
           delete k.cards[id];
-          if (!here) continue;
+          if (!here) {
+            const at = known && this.checkIn(k, id);
+            if (at) put.push(["cloud", at]);
+            continue;
+          }
           result.delete(id);
+          const from = this.alsoIn(k, id).find((o) => {
+            const news = others.get(o.id)?.cards.get(id);
+            return news ? news.doc !== null : (o.cards[id]?.[1] ?? GONE) !== GONE;
+          });
+          if (from) { // somebody moved it the other way: it stays where it still is
+            from.cards[id] = [from.cards[id]?.[0] ?? 0, "back"];
+            put.push(["cards", { ...here, setId: from.id, pos: (lib.cardsOf(from.id).at(-1)?.pos ?? 0) + 1 } as CardRecord], ["cloud", from]);
+            continue;
+          }
           del.push(["cards", id]);
           if (by && !k.via) trashed.set(by, [...(trashed.get(by) ?? []), here]);
           else (k.orphans ??= {})[id] = now;
@@ -1020,11 +1055,13 @@ export class Cloud {
           const twin = twinOf(id, other.id);
           const news = others.get(other.id)?.cards.get(id), newer = news && cleanCloudCard(news.doc), was = other.cards[id];
           const keep = (name: string, doc: CardRecord["doc"]) => put.push(["versions", { id: crypto.randomUUID(), cardId: twin, name, time: now, doc } as VersionRecord]);
-          if (newer && was?.[1] !== cardSum(there!)) keep(CONFLICT_NAME, there!.doc); // changed on both sides
+          if (newer && differs(other, there!)) keep(CONFLICT_NAME, there!.doc); // changed on both sides
           if (!lib.card(twin) && !cards.get(twin)?.doc) put.push(["cards", { ...there!, ...newer, id: twin }]);
           else keep(OTHER_NAME, (newer || there!).doc);
-          other.cards[id] = [news?.seq ?? was?.[0] ?? 0, "moved"];
-          put.push(["cloud", other]);
+          if (news || was) { // else it was never there, and what comes there later is somebody else's
+            other.cards[id] = [news?.seq ?? was![0], "moved"];
+            put.push(["cloud", other]);
+          }
           const next: CardRecord = { id, setId: k.id, pos: 0, ...card };
           result.set(id, next);
           changed.add(id);
@@ -1040,7 +1077,7 @@ export class Cloud {
         continue;
       }
       // also when it was moved here from another set elsewhere
-      const from = other?.cards[id], mine = here ? edited && here : other && from?.[1] !== cardSum(there!) && there;
+      const from = other?.cards[id], mine = here ? edited && here : other && differs(other, there!) && there;
       if (other && from) {
         other.cards[id] = [from[0], GONE]; // it is gone from there
         put.push(["cloud", other]);
@@ -1140,6 +1177,7 @@ export class Cloud {
     }
 
     let news = false;
+    const moved = new Set<Known>();
     for (let first = true; first || items.length; first = false) {
       const batch: typeof items = [];
       for (let size = 0; items.length && batch.length < BATCH && (!batch.length || size + items[0]!.json.length < BATCH_SIZE); ) {
@@ -1158,8 +1196,11 @@ export class Cloud {
         const seq = r.saved[x.id];
         if (seq === undefined) continue;
         delete sending.cards[x.id];
-        if (x.sum === GONE) delete k.cards[x.id];
-        else k.cards[x.id] = [seq, x.sum];
+        if (x.sum === GONE) {
+          delete k.cards[x.id];
+          const at = this.checkIn(k, x.id);
+          if (at) moved.add(at);
+        } else k.cards[x.id] = [seq, x.sum];
       }
       if (sendSet && first && r.set !== null) {
         [k.setSeq, k.parts, k.order] = [r.set, sums, set.order];
@@ -1168,7 +1209,7 @@ export class Cloud {
       if (!sending.sets.length && !Object.keys(sending.cards).length) delete k.sending;
       if (r.was === k.seq) k.seq = r.seq;
       else news = true; // somebody saved in between: that is still to come
-      await lib.store.write({ put: [["cloud", k]] });
+      await lib.store.write({ put: [k, ...moved].map((x) => ["cloud", x]) });
       if (r.conflict) return true;
     }
     if (refused && !news) throw refused as CloudError;
