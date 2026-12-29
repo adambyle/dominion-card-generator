@@ -220,7 +220,7 @@ Not legal advice.
   this has not. Elsewhere, the United States included, a cookie like this one generally needs no consent, only an honest privacy page.
 - The cookie is set there all the same; the user carries that risk. Whether the window's width or the browser's kind, sent by a script, already count as "reading" is disputed; that smaller risk stays.
 - **EU data protection law (GDPR)** gives people a right to object to the use of *personal* data. The design keeps none: no address, no lasting id, dates shared by many, small groups joined. Then there is nobody whose data could be left out.
-- Browser signals such as *Do Not Track* and *Global Privacy Control* are not looked at. The privacy page says so.
+- Browser signals such as *Do Not Track* and *Global Privacy Control* are not looked at. The privacy page says that there is no opt-out.
 
 ### When someone objects
 
@@ -232,7 +232,7 @@ Not legal advice.
 
 ## What the site says
 
-`privacy.html` says what is counted and what the cookie holds, for everyone, before the part on accounts; `about.html` says it in one sentence. The Privacy link in the app always shows.
+`privacy.html`, in the user's own words, says that feature usage, language and country are recorded, that there is no opt-out, and what the cookies are for. `about.html` links to it. The Privacy link in the app always shows.
 **When something else is counted, these texts change in the same release.**
 
 ## Tests

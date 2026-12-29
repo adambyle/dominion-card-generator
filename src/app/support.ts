@@ -8,14 +8,9 @@ import { h, showPage } from "./ui";
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-/** What the server costs, how much of it is covered, and what that means. */
-export function supportText({ cost, paid, carried }: Support): [cost: string, covered: string, more: string] {
-  const have = Math.max(0, paid + carried);
-  return [
-    `Server cost this month: ${dollars(cost)}.`,
-    `${dollars(have)} contributed.${have ? " Thanks so much!" : ""}`,
-    have >= cost ? "This month is covered. Further contributions are welcome and count toward the next months." : `If you like the app, you can help${have ? " with the rest" : ""}.`,
-  ];
+/** What the server costs, and how much of it is covered. */
+export function supportText({ cost, paid, carried }: Support): [cost: string, covered: string] {
+  return [`Server expenses this month: ${dollars(cost)}`, `${dollars(Math.max(0, paid + carried))} covered`];
 }
 
 /** Shows the link if there are costs. Without a server, or when it doesn't answer, it stays hidden. */
@@ -28,12 +23,12 @@ export async function showSupport(api: Api): Promise<void> {
   count("help", "support");
   const n = await api.call<Partial<Support>>("GET", "support").catch(() => null);
   if (!n?.cost || !n.link) return showPage("Support", [h("p", {}, "The current numbers are unavailable. Try again later.")], "about");
-  const s = n as Support, [cost, covered, more] = supportText(s), bar = h("meter", { max: s.cost, value: Math.max(0, Math.min(s.cost, s.paid + s.carried)) });
-  bar.setAttribute("aria-label", "Contributed this month");
+  const s = n as Support, [cost, covered] = supportText(s), bar = h("meter", { max: s.cost, value: Math.max(0, Math.min(s.cost, s.paid + s.carried)) });
+  bar.setAttribute("aria-label", "Covered this month");
   showPage("Support", [
-    h("p", {}, cost), bar, h("p", {}, h("strong", {}, covered)), h("p", {}, more),
-    h("p", {}, "Contributions only cover the server, which is shared with other small projects of mine. They don’t pay for cards, and the whole app stays free."),
+    h("p", {}, cost), bar, h("p", {}, h("strong", {}, covered)),
+    h("p", {}, "If you like using this app, consider making a donation. All donations go entirely toward server expenses. This app and its features will always be free."),
     h("p", {}, h("a", { className: "button", href: s.link, target: "_blank", rel: "noopener", onclick: () => count("help", "contribute") }, "Contribute")),
-    h("p", { className: "muted" }, "Opens Buy Me a Coffee. The amounts here are approximate, after its fees."),
+    h("p", { className: "muted" }, "Opens Buy Me a Coffee. Amounts listed in this dialog exclude service fees."),
   ], "about support");
 }
