@@ -3,7 +3,7 @@
 // against all of them), so a suggestion is worth reading.
 
 import { boldAt, autoBold, type EditorDoc, type Node, type TextElement } from "./model";
-import { pref } from "./prefs";
+import { pref, type Pref } from "./prefs";
 import type { Sym } from "../text/markup";
 
 export interface Hint {
@@ -70,6 +70,13 @@ const RULES: Rule[] = [
   { id: "space", re: / +(?=[.,;:])/g, put: () => [""] },
 ];
 
+/** What turns a rule off. */
+const KINDS: Record<string, Pref> = {
+  bonus: "wording-symbols", draw: "wording-symbols", coins: "wording-symbols", vp: "wording-symbols", capital: "wording-capitals", phase: "wording-capitals", name: "wording-capitals",
+  an: "wording-grammar", twice: "wording-grammar", space: "wording-grammar", end: "wording-grammar",
+};
+const wanted = (id: string) => pref(KINDS[id] ?? "wording-terms");
+
 /** A sentence without its period: five words or more that end in a plain word. */
 function endHint(el: TextElement, text: string): Hint | null {
   const end = text.trimEnd().length;
@@ -83,12 +90,12 @@ function endHint(el: TextElement, text: string): Hint | null {
 
 /** Suggestions for a card, in reading order. `typing`: the element being typed in, whose end isn't judged yet. */
 export function wordingHints(doc: EditorDoc, typing?: number): Hint[] {
-  if (!pref("wording")) return [];
   const out: Hint[] = [];
+  const rules = RULES.filter((r) => wanted(r.id));
   for (const el of doc.elements) {
     if (el.kind === "rule") continue;
     const text = flat(el.nodes), mine: Hint[] = [];
-    for (const { id, re, put } of RULES) {
+    for (const { id, re, put } of rules) {
       for (const m of text.matchAll(re)) {
         const from = m.index, to = from + m[0].length;
         const parts = put(m as RegExpExecArray);
@@ -102,7 +109,7 @@ export function wordingHints(doc: EditorDoc, typing?: number): Hint[] {
         mine.push({ key: `${id}:${m[0].toLowerCase()}`, el: el.id, from, to, put: nodes, was: say(was), now: say(nodes) === say(was) ? `the ${say(nodes)} symbol` : say(nodes) });
       }
     }
-    const end = el.id === typing ? null : endHint(el, text);
+    const end = el.id === typing || !wanted("end") ? null : endHint(el, text);
     if (end && !mine.some((h) => h.to > end.from)) mine.push(end);
     out.push(...mine.sort((a, b) => a.from - b.from));
   }

@@ -325,7 +325,7 @@ export function inferredCorner(doc: EditorDoc): Node[] {
   if (!cardTypes(doc).includes("Treasure")) return [];
   for (const el of doc.elements) {
     if (el.kind !== "value") continue;
-    const out = (bigParts(el.nodes) ?? []).flatMap((p): Node[] => ((p.sym === "coin" && p.value) || p.sym === "potion" ? [{ t: "s", s: p.sym, v: p.sym === "coin" ? p.value : "" }] : []));
+    const out = (bigParts(el.nodes) ?? []).flatMap((p): Node[] => ((p.sym === "coin" && p.value) || p.sym === "potion" ? [{ t: "s", s: p.sym, v: p.sym === "coin" ? p.value : p.inside ?? "" }] : []));
     if (out.length) return out;
   }
   return [];
@@ -460,6 +460,9 @@ const wordStart = (nodes: readonly Node[], i: number) => {
   return !p || (p.t === "c" && /[\s(“"]/.test(p.c));
 };
 
+/** The number inside a symbol that is printed without one. */
+const inside = (n: SymNode) => (n.v && ["vp", "potion", "sun", "book"].includes(n.s) ? { inside: n.v } : {});
+
 /** Signs before coins / debt and numbers before VP shields are drawn as part of the symbol. */
 function folds(nodes: readonly Node[]): Map<number, { signSrc?: number; valueSrc?: number; value: string; sign: string }> {
   const out = new Map<number, { signSrc?: number; valueSrc?: number; value: string; sign: string }>();
@@ -500,7 +503,7 @@ export function toRuns(nodes: readonly Node[]): Run[] {
     if (n.t === "s") {
       const f = fold.get(i);
       runs.push({
-        kind: "sym", sym: n.s, sign: f?.sign ?? "", value: n.s === "vp" ? (f?.value ?? "") : n.v, bold, italic,
+        kind: "sym", sym: n.s, sign: f?.sign ?? "", value: n.s === "vp" ? (f?.value ?? "") : n.v, ...inside(n), bold, italic,
         src: i, signSrc: f?.signSrc, valueSrc: f?.valueSrc,
       });
       return;
@@ -544,10 +547,10 @@ export function bigParts(nodes: readonly Node[]): BigPart[] | null {
     }
     if (n.s === "vp") {
       const f = fold.get(i);
-      parts.push(f ? { sym: "vp", value: (f.sign === "-" ? "-" : "") + f.value, src: i, valueSrc: f.signSrc ?? f.valueSrc } : { sym: "vp", value: "", src: i });
+      parts.push(f ? { sym: "vp", value: (f.sign === "-" ? "-" : "") + f.value, src: i, valueSrc: f.signSrc ?? f.valueSrc, ...inside(n) } : { sym: "vp", value: "", src: i, ...inside(n) });
       continue;
     }
-    parts.push({ sym: n.s, value: n.v, src: i });
+    parts.push({ sym: n.s, value: n.v, src: i, ...inside(n) });
   }
   return parts.some((p) => p.sym !== "num") ? parts : null;
 }
@@ -596,8 +599,8 @@ export function valuePieces(nodes: readonly Node[]): ValuePiece[] {
     if (n.s === "sun" || n.s === "book") return;
     if (n.s === "vp") {
       const f = fold.get(i);
-      out.push({ sym: "vp", value: f?.value ?? "", src: i, valueSrc: f?.valueSrc });
-    } else out.push({ sym: n.s, value: n.s === "potion" ? "" : n.v, src: i, ...(n.dx ? { dx: n.dx } : {}), ...(n.dy ? { dy: n.dy } : {}) });
+      out.push({ sym: "vp", value: f?.value ?? "", src: i, valueSrc: f?.valueSrc, ...inside(n) });
+    } else out.push({ sym: n.s, value: n.s === "potion" ? "" : n.v, src: i, ...inside(n), ...(n.dx ? { dx: n.dx } : {}), ...(n.dy ? { dy: n.dy } : {}) });
   });
   flush();
   return out;

@@ -155,7 +155,7 @@ add("The card", "out", {
 });
 
 add("Menus", "out", {
-  File: menu("file"), Edit: menu("edit"), View: menu("view"), Insert: menu("insert"), Card: menu("card"), Set: menu("set"), Preferences: menu("preferences"), Help: menu("help"),
+  File: menu("file"), Edit: menu("edit"), View: menu("view"), Insert: menu("insert"), Card: menu("card"), Set: menu("set"), Help: menu("help"),
   Zoom: async (s) => {
     await s.card(CARD);
     await s.click("#zoom");
@@ -310,6 +310,7 @@ const printMixed = async (s: Stage) => {
   what.dispatchEvent(new (s.win as Window & typeof globalThis).Event("input", { bubbles: true }));
 };
 add("Windows", "out", {
+  Preferences: menu("preferences"),
   "Export a card": async (s) => void s.app.views.exportAs([await s.card(CARD)]),
   "Export a set": async (s) => {
     await s.card(CARD);

@@ -21,7 +21,7 @@ const COMMANDS = [
   "back-shadow", "back-dominion", "back-set", "back-own", "back-self", "back-card", "back-none", "back-randomizer", "show-sides", "choose-set-back", "remove-set-back",
   "type-color", "unique-color", "dominion-color", "adjust-color", "keep-color", "cancel-color", "delete-color", "use-defaults",
   // the window
-  "zoom-fit", "zoom-to", "zoom-in", "zoom-out", "panes", "cards-pane", "properties-pane", "switch-view", "view-rules", "view-style", "view-print", "view-cloud", "search", "all-preferences-on",
+  "zoom-fit", "zoom-to", "zoom-in", "zoom-out", "panes", "cards-pane", "properties-pane", "switch-view", "view-rules", "view-style", "view-print", "view-cloud", "search", "all-preferences-on", "preferences",
   "getting-started", "how-to", "export-guide", "print-guide", "report-problem", "disclosure", "support",
 ] as const;
 
@@ -75,7 +75,18 @@ export const CATALOG = {
   art: { value: ["drop", "paste", "file", "link"] },
   file: { value: ["open-set", "open-card", "import-old", "save-set"] },
   help: { value: ["start", "guide", "export-guide", "print-guide", "disclosure", "support", "contribute"] },
-  preference: { value: ["symbols", "quotes", "rules", "large", "overpay", "shadow", "missing", "types", "wording"], more: ["on", "off"] },
+  /** The first line is from before the Preferences window; `shortcuts`: the characters for symbols; `defaults`: everything as it was. */
+  preference: {
+    value: [
+      "symbols", "rules", "missing", "types", "wording",
+      "shortcuts", "defaults", "coin-cost", "numerals", "quotes", "copyright", "large", "type-colors", "overpay", "asterisk", "treasure", "shadow",
+      "type-liaison", "type-omen", "type-looter", "type-fate", "type-doom", "type-reserve", "type-traveller", "type-duration", "type-learning",
+      "missing-title", "missing-types", "missing-cost", "missing-text", "missing-art", "missing-credit",
+      "check-types", "check-type-order", "check-overpay", "check-asterisk", "check-corners", "check-bonuses", "check-lists", "check-lines", "check-fit", "check-art", "check-twins",
+      "wording-symbols", "wording-terms", "wording-capitals", "wording-grammar",
+    ],
+    more: ["on", "off"],
+  },
   /** The open set at the first edit. */
   set: { value: ["cards", "landscapes", "with-art", "own-colors", "type-colors", "own-symbols", "own-icons", "own-backs", "linked", "with-rules", "moved-by-hand", "own-sizes"], more: RANGES },
   library: { value: ["sets", "folders", "cards"], more: RANGES },

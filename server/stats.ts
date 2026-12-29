@@ -2,7 +2,8 @@
 
 import { plain, type EditorDoc } from "../src/editor/model";
 import { cleanText, docFor } from "../src/library/realcards";
-import { inKingdom, notInSupply } from "../src/library/sheet";
+import { notInSupply } from "../src/editor/cardwords";
+import { inKingdom } from "../src/library/sheet";
 import { statsOf } from "../src/library/stats";
 import { open } from "./edit";
 import type { Context, Raw } from "./http";

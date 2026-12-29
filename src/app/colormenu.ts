@@ -1,8 +1,9 @@
 // The Color section of the properties pane: automatic, one color or two, what is behind the text, and a menu for each color.
 
 import type { Editor } from "../editor/editor";
-import { canSplit, COLOR_SLOTS, hasTextBackground, realColors, setColor, setColorMode, setTextBackground, shownColors, type AnyColor, type ColorMode, type ColorSlot, type TextBackground } from "../editor/cardcolors";
+import { canSplit, COLOR_SLOTS, hasTextBackground, realColors, setActionColor, setColor, setColorMode, setTextBackground, shownColors, type AnyColor, type ColorMode, type ColorSlot, type TextBackground } from "../editor/cardcolors";
 import { cardTypes, colorsOf, shapeOf, type BoxStyleChoice, type SetStyle } from "../editor/model";
+import { pref } from "../editor/prefs";
 import type { TypeColor } from "../library/library";
 import type { ColorName } from "../render/colors";
 import { CARD_LOOKS, LANDSCAPE_LOOKS, type LandscapeType } from "../render/landscape";
@@ -20,6 +21,8 @@ export interface ColorActions {
   freeTypes(): string[];
   /** Makes a color that starts out like `from`, and puts it on the card; for a type, if given. */
   newColor(slot: ColorSlot, from: AnyColor, type?: string): void;
+  /** Asks for a type first. */
+  newTypeColor(slot: ColorSlot, from: AnyColor): void;
   tuneColor(key: string): void;
 }
 
@@ -45,7 +48,7 @@ function colorMenu(editor: Editor, act: ColorActions, slot: ColorSlot, now: AnyC
       ...first(typeColors, (t) => t.type).filter((t) => hexOfColor(t.color, colors)).map((t): MenuItem => ({ id: "type-color", label: t.type, swatch: hexOfColor(t.color, colors), checked: ofType && t.color === now, on: () => put(t.color) })),
       ...first(act.freeTypes(), (t) => t).map((t): MenuItem => ({ id: "type-color", label: `${t} (new color)…`, checked: false, on: () => act.newColor(slot, now, t) })),
     ];
-    openMenu(at, "color", items.length ? items : [{ heading: "No custom types in this set" }]);
+    openMenu(at, "color", [...items, ...(items.length ? ["line" as const] : []), { id: "type-color", label: "Create a type color rule…", on: () => act.newTypeColor(slot, now) }]);
   };
   const unique = () => {
     const list = colors.filter((c) => !typeColors.some((t) => t.color === ownColorKey(c.id)));
@@ -62,7 +65,9 @@ function colorMenu(editor: Editor, act: ColorActions, slot: ColorSlot, now: AnyC
 export function colorSection(editor: Editor, act: ColorActions): Section | null {
   const { doc } = editor, { colors, style } = act, controls: Control[] = [], shape = shapeOf(doc);
   if (shape !== "mat") {
-    const now = shownColors(doc, style), mode = (v: ColorMode) => editor.change(v === "auto" ? "Automatic color" : "Card color", (d) => setColorMode(d, v, style));
+    const now = shownColors(doc, style), byTypes = shape === "pile-marker" || pref("type-colors");
+    // without the automatic color, older cards that have it say what it comes to
+    const shown = byTypes || now.mode !== "auto" ? now.mode : now.bottom ? "split" : "single", mode = (v: ColorMode) => editor.change(v === "auto" ? "Automatic color" : "Card color", (d) => setColorMode(d, v, style));
     const auto = structuredClone(doc);
     setColorMode(auto, "auto", style);
     const usual = shownColors(auto, style), names = shape === "pile-marker" ? "blue" : [usual.top, ...(usual.bottom ? [usual.bottom] : [])].map((c) => nameOfColor(c, colors)).join(", ");
@@ -70,11 +75,11 @@ export function colorSection(editor: Editor, act: ColorActions): Section | null 
       id: slot, type: "pick", label, title, value: nameOfColor(key, colors), color: hexOfColor(key, colors), open: (at) => colorMenu(editor, act, slot, key, at),
     });
     controls.push({
-      id: "mode", type: "select", label: "Card color", title: shape === "pile-marker" ? "Frame color" : "Card background color (defaults to type colors)", value: now.mode, own: now.mode !== "auto",
-      options: [["auto", `Auto (${names})`], ["single", "Single color"], ...(canSplit(doc) ? [["split", "Split color"] as [string, string]] : [])],
-      set: (v) => mode(v as ColorMode), reset: () => mode("auto"),
+      id: "mode", type: "select", label: "Card color", title: shape === "pile-marker" ? "Frame color" : `Card background color (defaults to ${byTypes ? "type colors" : "Action"})`, value: shown, own: byTypes ? shown !== "auto" : shown !== "single" || now.top !== "action",
+      options: [...(byTypes ? [["auto", `Auto (${names})`] as [string, string]] : []), ["single", "Single color"], ...(canSplit(doc) ? [["split", "Split color"] as [string, string]] : [])],
+      set: (v) => mode(v as ColorMode), reset: () => (byTypes ? mode("auto") : editor.change("Automatic color", (d) => setActionColor(d, style))),
     });
-    if (now.mode !== "auto") {
+    if (shown !== "auto") {
       if (now.bottom) controls.push(pick("color1", "Top color", "Color of the title banner", now.top), pick("color2", "Bottom color", "Color of the type banner", now.bottom));
       else controls.push(pick("color1", "Color", "Color of the whole card", now.top));
       if (hasTextBackground(doc)) {

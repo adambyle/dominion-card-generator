@@ -589,6 +589,26 @@ dialog .fields :is(select, input[type="number"]) { width: 110px; height: 28px; }
 dialog .fields .check input { accent-color: var(--select); }
 dialog .summary { font-weight: 600; }
 
+/* --- preferences --- */
+.preferences { width: min(640px, calc(100vw - 32px)); }
+.preferences section { margin-bottom: 20px; }
+.preferences section + section { padding-top: 16px; border-top: 1px solid var(--line); }
+.preferences h3 { margin: 0 0 8px; font-size: 13px; }
+.preferences h4 { margin: 12px 0 4px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.preferences .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 16px; }
+.preferences .check { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.preferences .check input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--select); }
+.shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 16px; margin: 8px 0; padding: 0; list-style: none; }
+.shortcuts + button { margin-bottom: 12px; }
+.shortcuts li { display: grid; grid-template-columns: 72px 24px 1fr 28px; align-items: center; gap: 8px; }
+.shortcuts li input[type="text"] { height: 28px; padding: 0 8px; }
+.shortcuts li input[aria-invalid="true"] { border-color: var(--danger, #c4342b); }
+.shortcuts li select { height: 28px; min-width: 0; }
+.shortcuts .sign { display: grid; place-items: center; }
+.shortcuts .sign img { width: 22px; height: 22px; object-fit: contain; }
+.shortcuts .sign .rule { width: 20px; height: 3px; background: currentColor; }
+.shortcuts .warn { grid-column: 1 / -1; margin: 0; font-size: 12px; }
+
 /* --- all sets, recently deleted --- */
 .sets-page { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
 .set-list { margin: 0 0 12px; }

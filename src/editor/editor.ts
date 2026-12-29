@@ -8,8 +8,9 @@ import { ASSET_BASE } from "../assets/paths";
 import { applyChanges, arrangeLike, changesOf, placeAfter } from "./changes";
 import type { Place } from "../cloud/ops";
 import { addOutside, differs, docOf, newHistory, type History, type Snapshot, type Target } from "./history";
-import { pref } from "./prefs";
-import { additions, wordsIn, type Shortcut } from "./shortcuts";
+import { colorsLeftAlone } from "./cardcolors";
+import { isRuleKey, pref } from "./prefs";
+import { lateAddition, nextAddition, wordsIn, type Shortcut } from "./shortcuts";
 import { SYMBOLS, symbolTitle } from "./symbols";
 import { applyHints, type Hint } from "./wording";
 import { FONTS } from "../render/fonts";
@@ -23,7 +24,7 @@ import {
   selectAll, selection, selectWord, styleState, textOf, toggleStyle, type EditState, type Pos, type Rules,
 } from "./edit";
 import {
-  cardTypes, chars, cornerNodes, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newBeside, plain, setArtPlace, setPieceMove, setTextBox, setTweak, hasText, settleKind, shapeOf, tweakOf, type Shape, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
+  type SetStyle, autoCorners, cardTypes, chars, cornerNodes, inferredCorner, cornersMatch, fillCorners, isCorner, isEmpty, isValueField, keepScroll, mirrorCorner, SCROLL_START, scrollOf, settleCorners, newBeside, plain, setArtPlace, setPieceMove, setTextBox, setTweak, hasText, settleKind, shapeOf, tweakOf, type Shape, type EditorDoc, type FieldId, type Node, type SymNode, type TextElement, type ValueFieldId,
 ownSymbolsOf,
 } from "./model";
 import { inkOfPart, snapEdge, snapLines, snapMove, type Guide, type PartId } from "./snap";
@@ -95,6 +96,8 @@ const FADE = 140;
 
 export interface EditorHost {
   wrap: HTMLElement;
+  /** What the set says about how its cards look. */
+  style(): SetStyle;
   canvas: HTMLCanvasElement;
   overlay: HTMLCanvasElement;
   /** Layer for the hover / active outlines (DOM, so they can fade). */
@@ -350,6 +353,13 @@ export class Editor {
   }
 
   private changed(): void {
+    const was = this.before;
+    this.before = null;
+    if (was) {
+      if (!pref("type-colors")) colorsLeftAlone(was, this.doc, this.host.style());
+      // a value that comes up by itself stays out of the corners
+      if (!pref("treasure") && autoCorners(this.doc) && inferredCorner(this.doc).length && !inferredCorner(was).length) this.doc.noCorners = true;
+    }
     this.host.onChange();
     this.draw();
   }
@@ -411,6 +421,7 @@ export class Editor {
   /** Replaces the whole document as one undo step (restoring a version). */
   replace(label: string, doc: EditorDoc): void {
     this.record(label);
+    this.before = null;
     this.load(JSON.parse(JSON.stringify(doc)) as EditorDoc);
   }
 
@@ -419,6 +430,9 @@ export class Editor {
   /** The words the card had before it that add something by themselves (shortcuts.ts). */
   private wordsWere: Shortcut[] = [];
 
+  /** The card before the change that is being made, if some of what follows a change by itself is turned off. */
+  private before: EditorDoc | null = null;
+
   /** Whether the host knows that the active part was changed. */
   private told = false;
 
@@ -426,6 +440,7 @@ export class Editor {
   private record(label: string, merge = "", here = true): void {
     this.scrollWas = scrollOf(this.doc);
     this.wordsWere = wordsIn(this.doc);
+    if (!pref("type-colors") || !pref("treasure")) this.before ??= structuredClone(this.doc);
     const now = Date.now();
     const same = !!merge && this.lastEdit.key === merge && now - this.lastEdit.time < 1500;
     this.lastEdit = { key: merge, time: now };
@@ -506,6 +521,9 @@ export class Editor {
 
   // --- focus ----------------------------------------------------------------------------------
 
+  /** Whether the active field was empty when it was entered. */
+  private wasEmpty = false;
+
   /** Both corners get what is typed into the one being edited. */
   private mirror = false;
 
@@ -520,6 +538,7 @@ export class Editor {
     }
     const nodes = this.nodesOf(t)!;
     this.focus = t;
+    this.wasEmpty = !nodes.length;
     const c = caret && caret.i <= nodes.length ? caret : { i: nodes.length };
     this.st = { nodes, caret: c, anchor: null, pending: null };
     this.host.input.focus({ preventScroll: true });
@@ -551,6 +570,13 @@ export class Editor {
     this.changed();
   }
 
+  private addAll(next: () => Shortcut | undefined): void {
+    for (let s = next(); s; s = next()) {
+      this.record(s.label);
+      s.add(this.doc);
+    }
+  }
+
   /** Cleans up a part that lost focus: empty elements go. */
   private finalize(t: Target): void {
     if (t.kind === "field") {
@@ -561,6 +587,7 @@ export class Editor {
         if (this.mirror) mirrorCorner(this.doc, t.id);
         settleCorners(this.doc);
       }
+      if (this.wasEmpty) this.addAll(() => lateAddition(this.doc, t.id));
       return;
     }
     const el = this.el(t.id);
@@ -1460,7 +1487,7 @@ export class Editor {
     const t = this.focus;
     if (t?.kind === "el") {
       const el = this.el(t.id);
-      if (el && pref("rules") && el.kind === "para" && plain(el.nodes) === "---" && el.nodes.length === 3) {
+      if (el?.kind === "para" && el.nodes.every((n) => n.t === "c") && isRuleKey(plain(el.nodes))) {
         el.kind = "rule";
         el.nodes = [];
         const next = newBeside(el);
@@ -1473,10 +1500,8 @@ export class Editor {
       if (el) settle(el);
     } else if (t && isCorner(t.id) && this.mirror) mirrorCorner(this.doc, t.id);
     else if (t?.id === "heirloom") keepScroll(this.doc, this.scrollWas);
-    for (const s of additions(this.doc, this.wordsWere)) {
-      this.record(s.label);
-      s.add(this.doc);
-    }
+    const words = this.wordsWere;
+    this.addAll(() => nextAddition(this.doc, words));
     this.changed();
   }
 

@@ -37,6 +37,8 @@ export interface SymRun {
   sign: string;
   /** The number inside / before the symbol, may be "" */
   value: string;
+  /** A number inside a VP, Potion, Sun or Book, which no real card has. */
+  inside?: string;
   bold: boolean;
   italic: boolean;
   /** Editor: index of the symbol, of its folded sign ("+"), and of its folded number (VP). */
@@ -57,6 +59,8 @@ export type Run = TextRun | SymRun | BreakRun;
 export interface BigPart {
   sym: Sym | "num";
   value: string;
+  /** As in SymRun. */
+  inside?: string;
   src?: number;
   valueSrc?: number;
 }

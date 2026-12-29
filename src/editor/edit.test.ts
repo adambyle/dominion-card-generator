@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { deleteBack, insertSymbol, insertText, moveH, normalizeTypes, textOf, toggleStyle, type EditState, type Rules } from "./edit";
-import { readPrefs } from "./prefs";
+import { keyProblem, readPrefs, resetPrefs, setPref, setSymbolKeys, symbolKeys, writePrefs } from "./prefs";
+import { readText, writeText } from "../library/cardtext";
 import { autoBold, bigParts, chars, plain, toBlock, toRuns, valuePieces, newElement, settleKind, type Node } from "./model";
 
 const state = (nodes: Node[] = []): EditState => ({ nodes, caret: { i: nodes.length }, anchor: null, pending: null });
@@ -206,5 +207,54 @@ describe("conversion", () => {
     expect(toBlock(el)).toMatchObject({ kind: "para", vanilla: true });
     const el2 = newElement("para", typed("Gain a Gold.", "para").nodes);
     expect(toBlock(el2)).toMatchObject({ kind: "para", vanilla: false });
+  });
+});
+
+describe("preferences of typing", () => {
+  afterEach(resetPrefs);
+  const say = (nodes: Node[]) => nodes.map((n) => (n.t === "c" ? n.c : `[${n.s}${n.v}]`)).join("");
+
+  it("makes symbols from the user's own characters", () => {
+    setSymbolKeys([{ text: "pot", to: "potion" }, { text: "#", to: "coin" }, { text: ">>", to: "sun" }, { text: "\"b", to: "book" }]);
+    expect(say(typed('#3 $3 POT spot +1 >> "b', "para").nodes)).toBe("[coin3] $3 [potion] spot +1 [sun] [book]");
+    expect(say(typed("3pot", "cost").nodes)).toBe("[coin3][potion]");
+    expect(say(typed("$3@2", "cost").nodes)).toBe("[coin3][debt2]"); // always there
+  });
+  it("refuses shortcuts that can't work", () => {
+    const keys = symbolKeys();
+    for (const t of ["", "a b", "vp", "$$", "--", "--->"]) expect(keyProblem(t, keys), t).not.toBeNull();
+    for (const t of ["#", "coin", "AVPX", "d$"]) expect(keyProblem(t, keys), t).toBeNull();
+  });
+  it("makes no coin of a number when that is off", () => {
+    setPref("coin-cost", false);
+    expect(say(typed("4", "cost").nodes)).toBe("");
+    expect(say(typed("@4", "cost").nodes)).toBe("[debt4]");
+  });
+  it("puts numbers in all symbols only when that is on, and keeps those that are there", () => {
+    expect(say(typed("VP3", "para").nodes)).toBe("[vp]3");
+    setPref("numerals", true);
+    const { nodes } = typed("2 VP3 ^1", "para");
+    expect(say(nodes)).toBe("2 [vp3] [potion1]");
+    resetPrefs();
+    expect(toRuns(nodes)[0]).toMatchObject({ sym: "vp", value: "2", inside: "3" });
+    expect(writeText(nodes, true)).toBe("2 {vp:in 3} {potion:in 1}");
+    expect(readText(writeText(nodes, true), true)).toEqual(nodes);
+    expect(say(readText("{vp:3}"))).toBe("3[vp]");
+    expect(bigParts(nodes.slice(0, 3))).toMatchObject([{ sym: "vp", value: "2", inside: "3" }]);
+  });
+  it("are kept as what differs, and read from the older list", () => {
+    expect(writePrefs()).toBe("{}");
+    setPref("numerals", true);
+    setPref("quotes", false);
+    setSymbolKeys([{ text: "#", to: "coin" }]);
+    const saved = writePrefs();
+    resetPrefs();
+    readPrefs(saved);
+    expect(writePrefs()).toBe(saved);
+    readPrefs('["symbols","shadow"]');
+    expect(symbolKeys()).toEqual([{ text: "---", to: "rule" }]);
+    expect(writePrefs()).toContain('"shadow":false');
+    readPrefs('{"set":{"nope":true},"keys":[["$","coin"],["$","debt"],["x","gold"],4]}');
+    expect(symbolKeys()).toEqual([{ text: "$", to: "coin" }]);
   });
 });

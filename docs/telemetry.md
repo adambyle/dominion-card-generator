@@ -62,7 +62,7 @@ Counted during the visit, each with how often:
 | `art` | How it came: `drop`, `paste`, `file`, `link` |
 | `file` | `open-set`, `open-card`, `import-old`, `save-set` |
 | `help` | `start`, `guide`, `export-guide`, `print-guide`, `disclosure`, `support` (the window), `contribute` (its button) |
-| `preference` | Which one, `on` or `off` |
+| `preference` | Which one, `on` or `off`; `shortcuts` when the characters for symbols were changed (not to what), `defaults` |
 | `set` | Once in a visit, for the set that is open when the first edit is made, each as a range (0, 1, 2–10, 11–25, 26–50, more): `cards`, `landscapes`, `with-art`, `own-colors`, `type-colors`, `own-symbols`, `own-icons`, `own-backs`, `linked`, `with-rules`, `moved-by-hand`, `own-sizes` |
 | `library` | Once in a visit, as ranges: `sets`, `folders`, `cards` in all |
 | `cloud` | `signup`, `login`, `keep-set`, `release-set`, `open-shared`, `leave-set`, `conflict`, `quota-full`, `pictures-on`, `pictures-off` |

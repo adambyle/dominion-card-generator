@@ -2,7 +2,8 @@
 
 import { cardTypes, chars, costNodes, elementsFromMarkup, isPlain, lies, newElement, plain, SCROLL_START, scrollOf, setScrollKind, shapeOf, shownTypes, TYPE_SEP, type EditorDoc } from "../editor/model";
 import type { ScrollKind } from "../render/card";
-import { apart, inKingdom, notInSupply, type Linked } from "./sheet";
+import { notInSupply } from "../editor/cardwords";
+import { apart, inKingdom, type Linked } from "./sheet";
 import { costOf } from "./stats";
 
 /** "reverse": the other side of a double-sided card. */

@@ -145,10 +145,16 @@ function drawPlaced(ctx: CanvasRenderingContext2D, text: string, box: NumberBox)
 }
 
 /** Center of the number's ink from the symbol's center, as a share of its width and height. */
-export const NUMERAL: Record<"coin" | "debt", { dx: number; dy: number }> = {
+export const NUMERAL: Record<Exclude<Sym, OwnSym>, { dx: number; dy: number }> = {
   coin: { dx: -0.005, dy: -0.014 },
   debt: { dx: 0, dy: -0.008 },
+  vp: { dx: 0, dy: -0.03 },
+  potion: { dx: 0, dy: 0.2 },
+  sun: { dx: 0, dy: 0 },
+  book: { dx: 0, dy: 0 },
 };
+
+export const NUMERAL_INK: Record<Exclude<Sym, OwnSym>, string> = { coin: "#000", debt: "#fff", vp: "#fff", potion: "#fff", sun: "#000", book: "#000" };
 
 /** The shadow a symbol casts on the card, as shares of its height (`blur`: the standard deviation) and how dark it is. */
 export interface SymbolShadow { x: number; y: number; blur: number; ink: number }
@@ -198,8 +204,13 @@ export function drawSymbol(
     drawNumber(ctx, value, numberSize, cx, cy);
     return;
   }
-  ctx.fillStyle = sym === "debt" ? "#fff" : "#000";
-  const off = NUMERAL[sym === "debt" ? "debt" : "coin"];
+  const off = NUMERAL[sym];
+  if (sym === "vp") {
+    // the shield is light and dark: a black edge, from copies around the number, as text is written down as filled outlines in files
+    ctx.fillStyle = "#000";
+    for (let i = 0; i < 12; i++) drawNumber(ctx, value, numberSize, cx + w * off.dx + 0.035 * h * Math.cos((i * Math.PI) / 6), cy + h * off.dy + 0.035 * h * Math.sin((i * Math.PI) / 6));
+  }
+  ctx.fillStyle = NUMERAL_INK[sym];
   drawNumber(ctx, value, numberSize, cx + w * off.dx, cy + h * off.dy);
 }
 

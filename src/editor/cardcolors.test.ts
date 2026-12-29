@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepColors, putColors, setColor, setColorMode, setInk, setTextBackground, shownColors } from "./cardcolors";
+import { colorsLeftAlone, keepColors, putColors, setActionColor, setColor, setColorMode, setInk, setTextBackground, shownColors } from "./cardcolors";
 import { boxColorOf, cardTypes, chars, colorsOf, colorsShown, newDoc, newElement, setShape, tintOf, toCardDoc, type EditorDoc, type SetStyle } from "./model";
 
 const style: SetStyle = { looks: { "own:moss": { texture: "action", banner: "#223311" }, "own:sand": { texture: "action", banner: "#eeddaa", textInk: "white" } } };
@@ -100,5 +100,24 @@ describe("the color of text", () => {
     expect([d.textInk, inks()]).toEqual([undefined, ["black", "white"]]);
     setInk(d, b.id, undefined);
     expect([inks(), "ink" in b]).toEqual([["black", undefined], false]);
+  });
+});
+
+describe("colors that don't follow the types", () => {
+  const change = (from: EditorDoc, types: string) => {
+    const d = { ...structuredClone(from), types: chars(types) };
+    colorsLeftAlone(from, d, style);
+    return d;
+  };
+  it("stay as they were when the types change", () => {
+    expect(shownColors(change(card("Treasure - Victory"), "Action"), style)).toMatchObject({ mode: "split", top: "treasure", bottom: "victory" });
+    expect(shownColors(change(card("Night"), "Treasure"), style)).toMatchObject({ mode: "single", top: "night" });
+    expect(change(card("Action"), "Action").color1).toBe("auto");
+    expect(shownColors(change(card("Event"), "Treasure"), style)).toMatchObject({ mode: "single", top: "action" });
+  });
+  it("are Action's on new cards", () => {
+    const d = card("");
+    setActionColor(d, style);
+    expect(shownColors(change(d, "Treasure"), style)).toMatchObject({ mode: "single", top: "action" });
   });
 });

@@ -23,7 +23,7 @@ import { showSets, showTrash, trashName, type SharedWithMe } from "./app/setlist
 import { showShare, type Allowed, type LinkSharing } from "./app/share";
 import { Panes } from "./app/panes";
 import { splitter } from "./app/splitter";
-import { keepColors, putColors, setColor, type AnyColor, type ColorSlot } from "./editor/cardcolors";
+import { keepColors, putColors, setActionColor, setColor, type AnyColor, type ColorSlot } from "./editor/cardcolors";
 import { simpleLook, Tuner } from "./app/tuner";
 import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, pickSymbol, rulesEditMenu, rulesInsertMenu, type MenuActions } from "./app/menus";
 import { RulesPage, type SymbolPicture } from "./app/rulespage";
@@ -34,7 +34,8 @@ import { Overview, THUMB, type Tab } from "./app/overview";
 import { CloudPage, type PictureRow } from "./app/cloudpage";
 import { Views, VIEWS, type View } from "./app/views";
 import { h, showPage, askChoice, askList, askText, icon, dismissMenu, menuBar, openMenu, progress, toast, canUndoToast, undoToast, type MenuItem } from "./app/ui";
-import { loadPrefs, preferencesMenu } from "./app/preferences";
+import { loadPrefs, showPreferences } from "./app/preferences";
+import { pref } from "./editor/prefs";
 import { START_ROOM, StartWindow, wasStarted } from "./app/start";
 import { Viewport } from "./app/viewport";
 import { uniqueNames, unzip, Zip } from "./app/zip";
@@ -225,7 +226,7 @@ async function cardsFromImages(files: File[], how: Value<"art">): Promise<void> 
   if (!good.length) throw new Error(NOT_IMAGE);
   const bad = files.length - good.length;
   for (const f of good) {
-    ids.push((await lib.addCard(setId, { ...lib.blankCard(setId), art: { id: await lib.addArt(f) } })).id);
+    ids.push((await lib.addCard(setId, { ...emptyCard(setId), art: { id: await lib.addArt(f) } })).id);
   }
   count("art", how);
   selectCards(ids);
@@ -516,7 +517,7 @@ function foundIn(setId: string): { id: string; name: string; problems: string[] 
   const cards = lib.cardsOf(setId), names = cards.map((c) => cardName(c.doc));
   return cards.map((c, i) => {
     const n = wordingHints(c.doc).length;
-    const twin = plainTitle(c.doc) && names.indexOf(names[i]!) !== names.lastIndexOf(names[i]!);
+    const twin = plainTitle(c.doc) && names.indexOf(names[i]!) !== names.lastIndexOf(names[i]!) && pref("check-twins");
     return {
       id: c.id, name: names[i]!,
       problems: [...(drawnIssues.get(c.doc) ?? []), ...(n ? [`${n} wording ${n === 1 ? "suggestion" : "suggestions"}`] : []), ...(twin ? ["Another card has this title"] : [])],
@@ -671,6 +672,14 @@ async function newColor(slot: ColorSlot, from: AnyColor, type?: string): Promise
     editor.change("Cancel new color", (d) => putColors(d, was));
     run(lib.updateSet(setId, { colors: (lib.set(setId)?.colors ?? []).filter((c) => c.id !== color.id), ...(type ? { typeColors: typesWere } : {}) }));
   });
+}
+
+async function newTypeColor(slot: ColorSlot, from: AnyColor): Promise<void> {
+  const card = openId, own = colorTypes(editor.doc).filter((t) => typesWithoutColor(lib.set(setOf())!, [editor.doc]).includes(t)), name = await askText("Type for the color rule", own.at(-1) ?? "", "Create");
+  if (!name || openId !== card) return;
+  const type = name[0]!.toUpperCase() + name.slice(1);
+  if (lib.set(setOf())?.typeColors?.some((t) => sameType(t.type, type))) return toast(`${type} already has a color`);
+  await newColor(slot, from, type);
 }
 
 /** Custom types on the cards of the set that it has no color for. */
@@ -1066,7 +1075,7 @@ async function loadVersions(): Promise<void> {
 
 async function openFirst(setId: string): Promise<void> {
   if (cloud.has(setId)) catchUp();
-  await openCard((lib.cardsOf(setId)[0] ?? (await lib.addCard(setId))).id);
+  await openCard((lib.cardsOf(setId)[0] ?? (await lib.addCard(setId, emptyCard(setId)))).id);
 }
 
 /** Opens a card to edit it, leaving the overview. */
@@ -1075,9 +1084,16 @@ async function editCard(id: string): Promise<void> {
   closeOverview();
 }
 
+/** A new card before anything is typed. */
+function emptyCard(setId: string): EditorDoc {
+  const doc = lib.blankCard(setId);
+  if (!pref("type-colors")) setActionColor(doc, styleOf());
+  return doc;
+}
+
 async function newCard(): Promise<void> {
   await flush();
-  await editCard((await lib.addCard(setOf(), undefined, openId)).id);
+  await editCard((await lib.addCard(setOf(), emptyCard(setOf()), openId)).id);
   editor.setFocus({ kind: "field", id: "title" }, { i: 0 });
 }
 
@@ -1085,7 +1101,7 @@ async function newCard(): Promise<void> {
 async function newFrom(real: RealCard): Promise<void> {
   await flush();
   const setId = setOf(), blank = lib.blankCard(setId), doc = startFrom(real, blank);
-  if (!overview.isOpen && !detached && JSON.stringify(cleanDoc(editor.doc)) === JSON.stringify(cleanDoc(blank))) editor.replace(`Start from ${real.name}`, doc); // nothing on it yet
+  if (!overview.isOpen && !detached && JSON.stringify(cleanDoc(editor.doc)) === JSON.stringify(cleanDoc(emptyCard(setId)))) editor.replace(`Start from ${real.name}`, doc); // nothing on it yet
   else await editCard((await lib.addCard(setId, doc, openId)).id);
   toast(`Started from ${real.name}. All parts can be edited.`);
 }
@@ -1255,6 +1271,7 @@ function quickSearch(): void {
     ]),
     cmd("print", "Print set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper"),
     cmd("sort-set", "Sort cards…", () => run(chooseSort()), undefined, "order arrange name cost type"),
+    cmd("preferences", "Preferences…", () => showPreferences(recheck), undefined, "settings options shortcuts automatic checks"),
     cmd("manage-sets", "Manage sets and folders…", manageSets, undefined, "your sets rename list"),
     cmd("rename-set", "Rename set…", () => run(renameSet(cur))),
     cmd("duplicate-set", "Duplicate set", () => run(duplicateSet(cur)), undefined, "copy"),
@@ -1308,7 +1325,7 @@ async function stepAside(ids: string[]): Promise<string | null> {
   const setId = setOf(), list = lib.cardsOf(setId), at = list.findIndex((c) => c.id === openId);
   const stays = (c: { id: string }) => !ids.includes(c.id);
   const next = list.slice(at).find(stays) ?? list.slice(0, at).reverse().find(stays);
-  const made = next ? null : (await lib.addCard(setId)).id;
+  const made = next ? null : (await lib.addCard(setId, emptyCard(setId))).id;
   await openCard(next?.id ?? made!);
   return made;
 }
@@ -1319,7 +1336,7 @@ async function stepBack(made: string | null, ids: string[]): Promise<void> {
   if (!made || !lib.card(made)) return;
   if (openId === made) await openCard(ids[0]!);
   const { doc, setId } = lib.card(made)!;
-  if (made !== openId && JSON.stringify(cleanDoc(doc)) === JSON.stringify(cleanDoc(lib.blankCard(setId)))) await lib.deleteCards([made]);
+  if (made !== openId && JSON.stringify(cleanDoc(doc)) === JSON.stringify(cleanDoc(emptyCard(setId)))) await lib.deleteCards([made]);
 }
 
 async function deleteCards(ids: string[], tell = true): Promise<void> {
@@ -2384,7 +2401,7 @@ function refresh(): void {
       linked: detached ? [] : lib.linked(openId).filter((c) => c.id !== openId).map((c) => ({ id: c.id, name: cardName(c.doc) })), openCard: (id) => run(editCard(id)), linkMenu, randomizer: randomizerActions(),
       art: shownArt, artAway: !detached && !!awayArt && editor.doc.art?.id === awayArt,
       redraw: refresh,
-      newColor: (slot, from, type) => run(newColor(slot, from, type)),
+      newColor: (slot, from, type) => run(newColor(slot, from, type)), newTypeColor: (slot, from) => run(newTypeColor(slot, from)),
     }));
     placeGhost();
     sides?.();
@@ -2675,6 +2692,7 @@ async function init(): Promise<void> {
   formats = loadFormats(symbols, icons);
 
   editor = new Editor(newDoc(), {
+    style: styleOf,
     wrap: $("wrap"),
     pickSymbol: () => pickSymbol(editor, menuActions()),
     canvas,
@@ -2769,7 +2787,8 @@ async function init(): Promise<void> {
     $(`pane-${p}`).append(icon(`pane-${p}`));
     click(`pane-${p}`, does, () => panes.toggle(p));
   }
-  menuBar([[$("menu-file"), "file", fileMenuNow], [$("menu-edit"), "edit", editMenuNow], [$("menu-view"), "view", viewMenu], [$("menu-insert"), "insert", () => (rules.active ? rulesInsertMenu(rules, menuActions()) : insertMenu(editor, menuActions(), !overview.isOpen))], [$("menu-card"), "card", () => cardItems(shownIds(), true)], [$("menu-set"), "set", () => setItems(setOf())], [$("menu-preferences"), "preferences", () => preferencesMenu(recheck)], [$("menu-help"), "help", () => helpMenu(quickSearch, showStart)]]);
+  menuBar([[$("menu-file"), "file", fileMenuNow], [$("menu-edit"), "edit", editMenuNow], [$("menu-view"), "view", viewMenu], [$("menu-insert"), "insert", () => (rules.active ? rulesInsertMenu(rules, menuActions()) : insertMenu(editor, menuActions(), !overview.isOpen))], [$("menu-card"), "card", () => cardItems(shownIds(), true)], [$("menu-set"), "set", () => setItems(setOf())], [$("menu-help"), "help", () => helpMenu(quickSearch, showStart)]]);
+  click("menu-preferences", "preferences", () => showPreferences(recheck));
   // beside the card
   stage.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;

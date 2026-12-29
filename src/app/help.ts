@@ -53,7 +53,7 @@ export function showHelp(): void {
       h("li", {}, "To organize sets in folders, click the set name, then Manage sets and folders."),
       h("li", {}, "To post a set, use Share. It copies gallery images with several cards each, or images of single cards."),
       h("li", {}, "Cards and sets can be exported as images (PNG, SVG, or PDF), as editable files, or in a single file. See Help → Export guide.")),
-    h("h3", {}, "While typing"), table(TYPING),
+    h("h3", {}, "While typing"), h("p", {}, "Default shortcuts. Shortcuts for symbols can be changed in Preferences."), table(TYPING),
     h("h3", {}, "Keyboard"), table(KEYS),
   ], "help");
 }
@@ -74,6 +74,7 @@ const EXAMPLE = `{
 }`;
 const MARKUP: [string, string][] = [
   ["{coin:3} {debt:4} {vp}", "symbols; also {potion}, {sun} and {book}"],
+  ["{vp:in 3}", "number inside a VP, Potion, Sun, or Book symbol"],
   ["**bold** *italic*", "automatic for bonuses such as +1 Card"],
   ["---", "dividing line"],
   ["> text", "left-aligned list"],

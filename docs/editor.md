@@ -27,7 +27,7 @@ in effect; an overridden one is highlighted and has a button that makes it autom
   Dominion, the use of AI, and where to report bugs. The views of the set cover them.
 - The card stays in the middle of the window whether the panes are shown, hidden or resized, as far as there is
   room.
-- **Top**: the File, Edit, View, Insert, Card, Set, Preferences and Help menus, undo, redo, name and save state, quick search, show or hide each pane, Copy image, [Share](#sharing-pictures), and [Export](#files).
+- **Top**: the File, Edit, View, Insert, Card, Set and Help menus, [Preferences](#preferences), undo, redo, name and save state, quick search, show or hide each pane, Copy image, [Share](#sharing-pictures), and [Export](#files).
 
 ### Keeping it simple
 
@@ -54,10 +54,6 @@ Whatever opens a card or view in a new way must end in `places.note()`; `openCar
 - **Wording**: an item that asks something first ends in "…"; items say what they act on ("Delete 3 cards", "Export set…").
 - **Edit, Insert, Help** in the top bar act on what is being edited or selected; what doesn't apply is grey. In
   Gallery, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
-- **Preferences** turns off what the editor does by itself (`src/editor/prefs.ts`): while typing, symbols from `$`, `@` and `VP`, curly quotes, `---` as a
-  dividing line, large values and the [additions](#editing-on-the-card) for Overpay and Shadow; in the Check section, what is missing, questions about types and costs,
-  and wording. The menu stays open while they are changed. Kept for all cards in this browser (`localStorage` `dcg.prefs`, only what is off).
-  A preference may only act at the moment of typing or on what is suggested, never on how a card is drawn: a card must look the same for everyone.
 - **Right-click** on the card selects the part under the pointer and shows what can be done with it. The menu key and
   Shift+F10 open the same menu for the current part. It has the formatting of that part too: bold, italic, *Large symbols*
   (a Treasure's or Victory card's value; only for a paragraph of nothing but symbols), list and size for paragraphs; length for dividing lines;
@@ -68,6 +64,20 @@ Whatever opens a card or view in a new way must end in `places.note()`; `openCar
 - The highlighted item of a menu is the one with the keyboard. It follows the pointer; a menu opened with a key starts on
   its first item, one opened with the mouse on none. Any shortcut closes the menu.
 - Pasting from a menu needs the browser's permission; without it a message says to use Ctrl+V.
+
+## Preferences
+
+The *Preferences* button opens a window with sections (`src/app/preferences.ts`; what there is and its texts: `src/editor/prefs.ts`):
+
+- **Card symbols**: the characters that become a built-in symbol or the dividing line while typing, as a list the user can change. At first `$`, `@`, `VP`, `---`, and `%` (VP) and `^` (Potion) from the first
+  Dominion generator, so that its texts can be pasted. The first one of a symbol is the hint in the menus. Capitals don't matter, and one that starts with a letter isn't found at the end of a word. One that could never be typed
+  because a shorter one comes first (`$$`) is refused (`keyProblem`). Costs always know `$` and `@`. The rest of the section: numbers as coins in costs and corners, numbers in all symbols, curly quotes, ©, large symbols.
+- **Types and colors**: *Automatic type coloring*. Without it the *Auto* color isn't offered, new cards have Action's color written down, and a card with an automatic color keeps what it shows when its types change (`colorsLeftAlone`).
+- **Cost, value, and text** and **Type shortcuts**: the [additions](#editing-on-the-card). Without *Automatic Treasure value*, a value that comes up in the text leaves the corners empty (`noCorners`).
+- **Error checks**: a box for each kind of remark in the [Check section](#checks).
+
+Kept for all cards in this browser (`localStorage` `dcg.prefs`, only what differs from the defaults; the older list of what was off is still read). Numbers in all symbols, the cost asterisk and the automatic types are off at first.
+**A preference may only act at the moment of a change, or on what is suggested, never on how a card is drawn**: a card must look the same for everyone, so whatever a preference decides is written into the card.
 
 ## Quick search
 
@@ -179,13 +189,14 @@ How many of each card there are, and what is on the back.
   they are set by hand: click one and type, or *Corners* in the right pane (automatic, by hand, none). What is typed into one corner goes
   into the other, unless *Both sides* says *Different*. Corners that say the same as the text follow it again.
 - **Multipliers** (Fortune's ×2): type `x2` in a corner (`$x2` in the text), or use *Multiplier ×* in the right pane or the right-click menu.
-- **Typing**: `$` makes a coin, `@` debt and `VP` (or `vp`) a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
+- **Typing**: `$` makes a coin, `@` debt and `VP` (or `vp`) a shield, unless the [preferences](#preferences) say otherwise; quotes curl; `(c)` becomes ©; "+1 Card" and similar
   turn bold (`autoBold`: also `+Actions`, a Favor or `5 Favors`, `Setup:` and `Overpay:`, but not "+1 Card token", as printed); in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
-- **Additions** (`shortcuts.ts`): typing "Overpay" in the text puts a `+` on a cost that is a plain number of coins, and the type Shadow adds a dividing line
-  and "You can play this from your deck as if in your hand." to a text without a dividing line. Each is an undo step of its own, made only when
-  the word is completed, so Ctrl+Z (or deleting it) takes back just the addition. English only.
-- **The first generator's symbols** `%` (VP) and `^` (potion) work as well, typed or pasted. This is left out of the app's
-  own hints on purpose: `VP` is the way to go. No symbol is made in titles, types and credits, nor VP in costs.
+- **Numbers in other symbols**: VP, Potion, Sun and Book are printed without one, but can hold one (`v` of the node, as for coins). The preference *Numerals in all symbols* only decides whether the caret goes into an empty one. A number in front of a VP is still
+  apart from it.
+- **Additions** (`shortcuts.ts`): typing "Overpay" in the text puts a `+` on a cost that is a plain number of coins, "This is not in the Supply" or a text about the card's own cost a `*`; the type Shadow adds a dividing line
+  and "You can play this from your deck as if in your hand." to a text without a dividing line; and words such as "+1 Favor" add the type that goes with them (`cardwords.ts`, shared with the checks). Each is an undo step of its own, made only when
+  the word is completed, or when a cost or types that were empty are filled in after it, so Ctrl+Z (or deleting it) takes back just the addition. English only. Each has its preference.
+- No symbol is made in titles, types and credits, nor VP in costs.
 - **Symbols, a dividing line, B and I** are in a strip beside the card while text is edited, so nothing covers the card.
   The set's own symbols come after the built-in ones, there and in the Insert and right-click menus; a set with more than 8 (`MANY_SYMBOLS`) shows only those on the card. After them, *+* in the strip and
   *Custom symbols…* in the menus always open a window with all of them, by picture and name, with a search, *New symbol…* and *Edit symbols…* (`pickSymbol`, `openPalette` with `tiles`).
@@ -260,7 +271,7 @@ Cards can be made in any language; the app itself is English. `src/editor/langua
 - *Single color*: *Color*. Landscapes and pile markers have only this one, player mats none.
 - *Split color*: *Top color* and *Bottom color*. Night can't be one of them, as it never shares the banners: *Dark* below does that.
 
-Each color is a button with a menu: *Type color…* (the set's custom types; one without a color gets a new one), *Unique color…* (the set's other
+Each color is a button with a menu: *Type color…* (the set's custom types; one without a color gets a new one, and *Create a type color rule…* asks for any type), *Unique color…* (the set's other
 colors, or a new one, which stays in the set) and *Dominion type color…*. *Edit …* under them opens the [color tuner](#own-colors), which also has the title and text color.
 
 **Text area background** is there while the mode isn't *Auto*, on portrait and landscape cards: *Auto*, *Dark* (Night's box: `night`, or on landscapes
@@ -443,8 +454,9 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/editor/changes.ts` | What differs between two states of a card, as small changes to make to another state of it; pure, tested |
 | `src/editor/snap.ts` | What a dragged part snaps to; pure, tested |
 | `src/editor/wording.ts` | Wording suggestions; pure, tested on all real cards |
-| `src/editor/prefs.ts`, `src/app/preferences.ts` | What the user turned off; the Preferences menu |
+| `src/editor/prefs.ts`, `src/app/preferences.ts` | The preferences and the characters for symbols; the Preferences window |
 | `src/editor/shortcuts.ts` | What typing "Overpay" or the type Shadow adds; pure, tested |
+| `src/editor/cardwords.ts` | Words that go with a type or a mark on the cost, for additions and checks |
 | `src/library/` | `library.ts` sets, cards, links, versions, art, folders, what was deleted; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` single files; `cardfile.ts`, `cardtext.ts` editable files; `oldcards.ts` cards of shardofhonor's generator; `clean.ts` checks documents from outside; tested |
 | `src/app/panes.ts` | Which panes are shown |
 | `src/app/splitter.ts` | Resizing the panes |

@@ -136,7 +136,10 @@ describe("card check", () => {
     readPrefs('["types","missing","wording","nonsense"]');
     expect(checkCard({ ...text("+2 Favors, graveyard"), types: chars("Action") })).toEqual([]);
     expect(wordingHints(text("Trash it to the graveyard."))).toEqual([]);
-    expect(writePrefs()).toBe('["types","missing","wording"]');
+    expect(JSON.parse(writePrefs())).toMatchObject({ set: { "check-types": false, "missing-art": false, "wording-terms": false } });
+    readPrefs('{"set":{"wording-terms":false,"missing-art":false}}');
+    expect(wordingHints(text("Trash it to the graveyard. +2 card")).map((h) => h.now)).toEqual(["+2 Cards"]);
+    expect(checkCard({ ...newDoc(), title: chars("X"), types: chars("Way") })[0]!.text).toBe("Missing: text");
     readPrefs("broken");
     expect(asked("Action", "+2 Favors")).toEqual(["type:Liaison"]);
   });

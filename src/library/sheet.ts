@@ -2,6 +2,7 @@
 
 import type { Cut } from "../render/shapes";
 import { bigParts, cardTypes, isEmpty, lies, plain, shapeOf, type EditorDoc } from "../editor/model";
+import { notInSupply } from "../editor/cardwords";
 import { sameType, type CardRecord, type Counts } from "./library";
 
 /** A real card. */
@@ -63,9 +64,6 @@ function ownPile(doc: EditorDoc, { types = {} }: Counts): number | undefined {
   const sizes = Object.entries(types);
   return cardTypes(doc).map((t) => sizes.find(([k]) => sameType(k, t))?.[1]).find((n) => n !== undefined);
 }
-
-/** "This is not in the Supply.", as Horses, Prizes and later Travellers say. */
-export const notInSupply = (doc: EditorDoc): boolean => doc.elements.some((e) => /\bThis (?:is not|isn’t|isn't) in the Supply\b/.test(plain(e.nodes)));
 
 /** Piles that a type gives its own size (docs/dominion.md). The first that fits counts. */
 const TYPE_PILES: [types: string[], copies: number][] = [

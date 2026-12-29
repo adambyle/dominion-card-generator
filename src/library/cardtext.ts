@@ -5,6 +5,7 @@
 //                           {plain}+1 Card{/plain} is one the user made plain
 //   {coin:5} {coin:8*}      also {cost:5}; {debt:4} {potion} {vp} {sun} {book}
 //   +{coin:2}  3{vp}        signs, and the number of a VP, stand in front; {coin:+2} and {vp:3} are read too
+//   {vp:in 3}               a number inside a symbol that is printed without one; also {potion:in 2} {sun:in 1} {book:in 1}
 //   {coin:5 dx=4 dy=-2}     a symbol moved by hand
 //   {symbol:leaf} {symbol:leaf 3}   a symbol of the user's own, by a name the file explains, and its number
 //   {br}                    line break inside a paragraph
@@ -24,7 +25,7 @@ export type SymbolNames = ReadonlyMap<OwnSym, string>;
 function token(n: Node & { t: "s" }, names?: SymbolNames): string {
   const moves = (["dx", "dy"] as const).filter((k) => n[k]).map((k) => ` ${k}=${n[k]}`).join("");
   if (isOwnSym(n.s)) return `{symbol:${names?.get(n.s) ?? n.s.slice(4)}${n.v ? ` ${escapeValue(n.v)}` : ""}${moves}}`;
-  return `{${n.s}${hasNumber(n.s) && n.v ? `:${escapeValue(n.v)}` : ""}${moves}}`;
+  return `{${n.s}${n.v ? `:${hasNumber(n.s) ? "" : "in "}${escapeValue(n.v)}` : ""}${moves}}`;
 }
 
 /** `styled`: the text box, which has bold and italic; the other parts have one style each. Own symbols are read as
@@ -103,14 +104,15 @@ export function readText(text: string, styled = false): Node[] {
       if (key) put({ t: "s", s: `own:${key}`, v, ...(dx ? { dx } : {}), ...(dy ? { dy } : {}) });
     } else if (m && name === "card") type(m[2] ?? "");
     else if (m && sym) {
-      const [, sign, raw] = /^([+-]?)([^]*)$/.exec(m[2] ?? "")!;
+      const inside = hasNumber(sym) ? undefined : /^in ([^]+)$/.exec(m[2] ?? "")?.[1]?.replace(/\\([^])/g, "$1");
+      const [, sign, raw] = /^([+-]?)([^]*)$/.exec(inside === undefined ? m[2] ?? "" : "")!;
       const v = raw!.replace(/\\([^])/g, "$1"), before = sign === "-" ? "−" : sign!;
       const move = (k: string) => Number(new RegExp(` ${k}=(\\S+)`).exec(m[3]!)?.[1] ?? 0) || 0;
       if (sym === "vp") type(before + v);
       else if (sym === "sun" && before) type(`${before}${v || "1"} `);
       else type(before);
       const [dx, dy] = [move("dx"), move("dy")];
-      put({ t: "s", s: sym, v: hasNumber(sym) ? v : "", ...(dx ? { dx } : {}), ...(dy ? { dy } : {}) });
+      put({ t: "s", s: sym, v: hasNumber(sym) ? v : inside ?? "", ...(dx ? { dx } : {}), ...(dy ? { dy } : {}) });
     } else {
       const escaped = rest[0] === "\\" && rest.length > 1;
       const c = String.fromCodePoint(rest.codePointAt(escaped ? 1 : 0)!);

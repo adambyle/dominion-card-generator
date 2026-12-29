@@ -1,17 +1,15 @@
 // Editing operations on a list of content nodes: typing, deleting, caret moves, symbols, styles.
 // The caret sits between nodes (`i`), or inside a coin / debt symbol at an offset in its number
 // (`inner`). Each field type has its own input rules:
-//   para    text-box paragraphs: "$" makes a coin, "@" debt, "VP" or "vp" a VP shield, smart quotes, bold / italic
+//   para    text-box paragraphs: what is typed for symbols (prefs.ts: "$" makes a coin, "VP" a shield), smart quotes, bold / italic
 //   plain   title: smart quotes
 //   credit  credits: smart quotes, "(c)" → ©
 //   types   type line: space or "-" inserts " - " between types; types start with a capital
 //   value   Treasure corner values: digits make a coin, "$", "@", "?", "x" for Fortune's ×2 (no VP)
 //   cost    like value, plus "*" / "+" marks on the coin
-// The first Dominion generator typed "%" for VP and "^" for a potion. Those work too, so its texts can be
-// pasted, but the app doesn't mention them.
 
 import { isOwnSym, numbered, type Sym } from "../text/markup";
-import { pref } from "./prefs";
+import { LONGEST_KEY, pref, typedKey } from "./prefs";
 import { autoBold, plain, TYPE_SEP, type CharNode, type Node, type SymNode } from "./model";
 
 export type Rules = "para" | "plain" | "credit" | "types" | "value" | "cost";
@@ -33,9 +31,13 @@ export interface EditState {
   anchor: number | null;
   /** Style for the next typed characters (toggled with no selection). */
   pending: Style | null;
+  /** Letters typed into a cost or value that made nothing yet: the start of a symbol's shortcut, perhaps. */
+  typed?: string;
 }
 
-export const valued = (n: Node | undefined): n is SymNode => !!n && n.t === "s" && (numbered.has(n.s) || (isOwnSym(n.s) && !!n.v));
+/** Symbols that can be given a number; one that is there is always drawn, and can be edited. */
+const takesNumber = (s: Sym): boolean => numbered.has(s) || pref("numerals");
+export const valued = (n: Node | undefined): n is SymNode => !!n && n.t === "s" && (!!n.v || takesNumber(n.s));
 
 export function selection(st: EditState): [number, number] | null {
   if (st.anchor === null || st.caret.inner !== undefined || st.anchor === st.caret.i) return null;
@@ -45,6 +47,7 @@ export function selection(st: EditState): [number, number] | null {
 function setCaret(st: EditState, p: Pos, keepPending = false): void {
   st.caret = p;
   st.anchor = null;
+  delete st.typed;
   if (!keepPending) st.pending = null;
 }
 
@@ -86,8 +89,8 @@ export function normalizeTypes(nodes: Node[]): void {
   nodes.splice(0, nodes.length, ...[...text].map((c): CharNode => ({ t: "c", c })));
 }
 
-/** Characters that make a symbol. */
-const SHORTCUTS: Record<string, Sym> = { $: "coin", "@": "debt", "%": "vp", "^": "potion" };
+/** These work in costs and values whatever the preferences say. */
+const ALWAYS: Record<string, Sym> = { $: "coin", "@": "debt" };
 
 // --- typing -----------------------------------------------------------------------------------
 
@@ -153,7 +156,10 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
   switch (rules) {
     case "value":
     case "cost": {
-      if (/^[0-9?]$/.test(c)) {
+      const typed = (st.typed ?? "") + c, sym = typedKey(typed)?.to ?? ALWAYS[c];
+      if (sym && sym !== "rule") insertSymbol(st, sym, rules);
+      else if (/^[0-9?]$/.test(c)) {
+        if (!pref("coin-cost")) return;
         // a plain number is a coin
         n.splice(i, 0, { t: "s", s: "coin", v: c, auto: true });
         setCaret(st, { i, inner: 1 });
@@ -163,10 +169,9 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
           n.splice(i, 0, { t: "s", s: "coin", v: "×", auto: true });
           setCaret(st, { i, inner: 1 });
         }
-      } else if (SHORTCUTS[c]) insertSymbol(st, SHORTCUTS[c], rules);
-      else if (rules === "cost" && (c === "*" || c === "+")) {
+      } else if (rules === "cost" && (c === "*" || c === "+")) {
         if (valued(prev) && prev.s === "coin" && !/[*+]$/.test(prev.v)) prev.v += c;
-      }
+      } else st.typed = typed;
       return;
     }
     case "types": {
@@ -189,23 +194,22 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
     case "plain":
     case "credit": {
       insertNode(st, { t: "c", c: smartQuote(c, prev) });
-      if (rules === "credit" && c === ")" && /\([cC]\)$/.test(plain(n.slice(Math.max(0, i - 2), i + 1)))) {
+      if (rules === "credit" && pref("copyright") && c === ")" && /\([cC]\)$/.test(plain(n.slice(Math.max(0, i - 2), i + 1)))) {
         n.splice(i - 2, 3, { t: "c", c: "©" });
         setCaret(st, { i: i - 1 });
       }
       return;
     }
     case "para": {
-      if (pref("symbols") && SHORTCUTS[c]) {
-        insertSymbol(st, SHORTCUTS[c], rules);
+      let from = i;
+      while (from > 0 && i - from < LONGEST_KEY && n[from - 1]!.t === "c") from--;
+      const key = typedKey(plain(n.slice(from, i)) + c);
+      if (key && key.to !== "rule") {
+        const before = [...key.text].length - 1;
+        n.splice(i - before, before);
+        setCaret(st, { i: i - before }, true);
+        insertSymbol(st, key.to, rules);
         return;
-      }
-      if (pref("symbols") && /[Pp]/.test(c) && prev && prev.t === "c" && /[Vv]/.test(prev.c)) {
-        const before = n[i - 2];
-        if (!before || before.t === "s" || !/\p{L}/u.test(before.c)) {
-          vpShortcut(st);
-          return;
-        }
       }
       // no double spaces
       if (c === " " && ((prev && prev.t === "c" && prev.c === " ") || (n[i]?.t === "c" && (n[i] as CharNode).c === " "))) {
@@ -219,20 +223,13 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
   }
 }
 
-/** "V" + "P", in either case → a VP shield (paragraphs). */
-function vpShortcut(st: EditState): void {
-  const i = st.caret.i;
-  st.nodes.splice(i - 1, 1, { t: "s", s: "vp", v: "" });
-  setCaret(st, { i });
-}
-
 export function insertSymbol(st: EditState, sym: Sym, rules: Rules): void {
   if ((rules === "value" || rules === "cost") && (sym === "vp" || sym === "sun" || sym === "book")) return; // costs and corners: no VP
   deleteSelection(st);
   const n = st.nodes;
   if (st.caret.inner !== undefined) {
     const s = n[st.caret.i] as SymNode;
-    if (numbered.has(sym)) {
+    if (takesNumber(sym)) {
       // switch the symbol under the caret, keeping its number
       s.s = sym;
       s.auto = false;
@@ -243,7 +240,7 @@ export function insertSymbol(st: EditState, sym: Sym, rules: Rules): void {
   const i = st.caret.i;
   const style = rules === "para" ? styleFor(st) : {};
   n.splice(i, 0, { t: "s", s: sym, v: "", ...(style.i ? { i: true } : {}) });
-  setCaret(st, numbered.has(sym) ? { i, inner: 0 } : { i: i + 1 });
+  setCaret(st, takesNumber(sym) ? { i, inner: 0 } : { i: i + 1 });
 }
 
 /** Pasted / internal content (paragraphs only). */
@@ -435,5 +432,5 @@ export function toggleStyle(st: EditState, key: "b" | "i"): void {
 
 /** Plain text of a range (clipboard). Symbols become their shortcuts where they have one. */
 export function textOf(nodes: readonly Node[]): string {
-  return nodes.map((n) => (n.t === "c" ? n.c : n.s === "coin" ? `$${n.v}` : n.s === "vp" ? "VP" : n.s === "debt" ? `@${n.v}` : n.s === "potion" ? "^" : isOwnSym(n.s) ? n.v : "")).join("");
+  return nodes.map((n) => (n.t === "c" ? n.c : n.s === "coin" ? `$${n.v}` : n.s === "vp" ? `VP${n.v}` : n.s === "debt" ? `@${n.v}` : n.s === "potion" ? `^${n.v}` : isOwnSym(n.s) ? n.v : "")).join("");
 }

@@ -127,9 +127,10 @@ function symbolHeight(px: number, size: number): number {
   return px * Math.sqrt(size / SYMBOL_REF);
 }
 
-/** Minion size of the number in a symbol of height 1: its ink is 0.67 of a coin, 0.64 of a hexagon. */
+/** Minion size of the number in a symbol of height 1: its ink is 0.67 of a coin, 0.64 of a hexagon. The last four are printed without one; it is as large as there is room. */
+const NUMERAL_SIZE: Record<Exclude<Sym, OwnSym>, number> = { coin: 1.05, debt: 0.975, vp: 0.8, potion: 0.6, sun: 0.62, book: 0.75 };
 export function numeralSize(sym: Sym, h: number): number {
-  return (isOwnSym(sym) ? OWN_NUMBER * 1.05 : sym === "debt" ? 0.975 : 1.05) * h;
+  return (isOwnSym(sym) ? OWN_NUMBER * 1.05 : NUMERAL_SIZE[sym]) * h;
 }
 
 /** The number in an own symbol, compared to a coin's: there may be less room in it. */
@@ -231,7 +232,7 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
   const parts: SymPart[] = [];
   const signText = run.sign === "-" ? "−" : run.sign;
   const push = (p: SymPart) => parts.push(p);
-  const own = isOwnSym(run.sym) ? run.sym : null;
+  const own = isOwnSym(run.sym) ? run.sym : null, { inside = "" } = run;
   if (own) {
     // stands where a coin would, as high as one unless the set says otherwise
     if (signText) push({ kind: "text", text: signText, font: bold, w: m.text(signText, bold) + st.signGap * size, src: run.signSrc });
@@ -257,12 +258,12 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
       const num = `${signText}${run.value}`;
       if (num) push({ kind: "text", text: num, font: bold, w: m.text(num, bold) + st.vp.gap * size, src: run.signSrc ?? run.valueSrc });
       const h = symbolHeight(st.vp.inline, size);
-      push({ kind: "sym", sym: "vp", value: "", w: h * SYMBOL_ASPECT.vp, h, dy: -st.vp.rise * size, numberSize: 0, src: run.src });
+      push({ kind: "sym", sym: "vp", value: inside, w: h * SYMBOL_ASPECT.vp, h, dy: -st.vp.rise * size, numberSize: inside ? numeralSize("vp", h) : 0, src: run.src });
       break;
     }
     case "potion": {
       const h = 0.95 * size;
-      push({ kind: "sym", sym: "potion", value: "", w: h * SYMBOL_ASPECT.potion, h, dy: -0.32 * size, numberSize: 0, src: run.src });
+      push({ kind: "sym", sym: "potion", value: inside, w: h * SYMBOL_ASPECT.potion, h, dy: -0.32 * size, numberSize: inside ? numeralSize("potion", h) : 0, src: run.src });
       break;
     }
     case "sun": {
@@ -272,13 +273,13 @@ function symbolParts(run: SymRun, size: number, vanillaLine: boolean, st: TextBo
         push({ kind: "text", text: t, font: bold, w: m.text(t, bold) + 0.07 * size });
       }
       const h = 1.14 * size;
-      push({ kind: "sym", sym: "sun", value: "", w: h * SYMBOL_ASPECT.sun, h, dy: -0.31 * size, numberSize: 0, src: run.src });
+      push({ kind: "sym", sym: "sun", value: inside, w: h * SYMBOL_ASPECT.sun, h, dy: -0.31 * size, numberSize: inside ? numeralSize("sun", h) : 0, src: run.src });
       break;
     }
     case "book": {
       // Archivist, Footman: 100 x 83 px, its foot a little below the line (Potter's stands lower)
       const h = 1.01 * size;
-      push({ kind: "sym", sym: "book", value: "", w: h * SYMBOL_ASPECT.book, h, dy: -0.42 * size, numberSize: 0, src: run.src });
+      push({ kind: "sym", sym: "book", value: inside, w: h * SYMBOL_ASPECT.book, h, dy: -0.42 * size, numberSize: inside ? numeralSize("book", h) : 0, src: run.src });
       break;
     }
   }
@@ -525,15 +526,15 @@ function layoutAt(blocks: Block[], st: TextBoxStyle, m: Measurer, scale: number,
           }
           x += s.nw + st.bigVp.gap * bigScale;
           const sw = s.w - s.nw - st.bigVp.gap * bigScale;
-          items.push({ kind: "sym", sym: "vp", value: "", cx: x + sw / 2, cy, h: s.h, w: sw, numberSize: 0, src: p.src, line });
+          items.push({ kind: "sym", sym: "vp", value: p.inside ?? "", cx: x + sw / 2, cy, h: s.h, w: sw, numberSize: p.inside ? numeralSize("vp", s.h) : 0, src: p.src, line });
           x += sw + s.gap;
           continue;
         }
         if (p.sym === "num") continue;
-        const valued = !!p.value && (p.sym === "coin" || p.sym === "debt" || isOwnSym(p.sym));
+        const number = p.sym === "coin" || p.sym === "debt" || isOwnSym(p.sym) ? p.value : p.inside ?? "";
         items.push({
-          kind: "sym", sym: p.sym, value: valued ? p.value : "", cx: x + s.w / 2, cy, h: s.h, w: s.w,
-          numberSize: valued ? numeralSize(p.sym, s.h) * (p.sym === "coin" ? st.coin.bigNumber ?? 1 : 1) : 0, src: p.src, line,
+          kind: "sym", sym: p.sym, value: number, cx: x + s.w / 2, cy, h: s.h, w: s.w,
+          numberSize: number ? numeralSize(p.sym, s.h) * (p.sym === "coin" ? st.coin.bigNumber ?? 1 : 1) : 0, src: p.src, line,
         });
         x += s.w + s.gap;
       }

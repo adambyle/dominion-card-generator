@@ -90,6 +90,21 @@ export function setTextBackground(doc: EditorDoc, to: TextBackground, style: Set
   else if (to !== "auto") doc.night = to === "dark";
 }
 
+/** The color of new cards when types don't bring their own (a preference). */
+export function setActionColor(doc: EditorDoc, style: SetStyle): void {
+  setColorMode(doc, "auto", style);
+  Object.assign(doc, { color1: "action", color2: "none" });
+}
+
+/** Keeps an automatic color as it was before the types changed, for those who don't want it to follow them. */
+export function colorsLeftAlone(was: EditorDoc, doc: EditorDoc, style: SetStyle): void {
+  if (cardTypes(was).join() === cardTypes(doc).join() || shownColors(was, style).mode !== "auto" || shownColors(doc, style).mode !== "auto") return;
+  const old = structuredClone(was);
+  settle(old, style);
+  putColors(doc, keepColors(old));
+  if (shownColors(doc, style).mode === "auto") setActionColor(doc, style); // a landscape's color on an upright card
+}
+
 /** The real colors a slot can have. */
 export function realColors(doc: EditorDoc, slot: ColorSlot, split: boolean): AnyColor[] {
   const portrait = CARD_COLORS.filter((c) => c !== "night" || (slot !== "boxColor" && !split));

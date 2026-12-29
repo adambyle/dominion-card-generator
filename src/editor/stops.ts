@@ -4,6 +4,7 @@
 
 import type { LineField, ValueField } from "../render/info";
 import { timesFont } from "../render/fonts";
+import { isOwnSym } from "../text/markup";
 import type { TextLayout } from "../text/layout";
 import { NUMERAL, placeNumber } from "../text/paint";
 import { valued, type Pos } from "./edit";
@@ -144,7 +145,7 @@ export function elementStops(layout: TextLayout, bi: number, nodes: readonly Nod
       const n = nodes[it.src];
       if (valued(n)) {
         if (n.v && it.numberSize > 0) {
-          const { x0, advances } = placeNumber(ctx, n.v, it.numberSize, it.cx + it.w * (n.s === "coin" || n.s === "debt" ? NUMERAL[n.s].dx : 0), it.cy);
+          const { x0, advances } = placeNumber(ctx, n.v, it.numberSize, it.cx + it.w * (isOwnSym(n.s) ? 0 : NUMERAL[n.s].dx), it.cy);
           advances.forEach((a, k) => add({ i: it.src!, inner: k }, line, x0 + a));
         } else add({ i: it.src, inner: 0 }, line, it.cx);
       }

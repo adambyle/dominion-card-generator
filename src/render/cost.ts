@@ -10,9 +10,9 @@
 // A right-aligned row (the top-right corner) ends on the anchor instead of starting there.
 // The user can have the pieces of a row level instead, and move each one by itself.
 
-import { OWN_NUMBER } from "../text/layout";
+import { numeralSize, OWN_NUMBER } from "../text/layout";
 import { isOwnSym, type OwnSym } from "../text/markup";
-import { drawNumber, drawSymbol, inkOn, ownSymbol, type SymbolImages, type SymbolSizes } from "../text/paint";
+import { drawNumber, drawSymbol, inkOn, NUMERAL, NUMERAL_INK, ownSymbol, type SymbolImages, type SymbolSizes } from "../text/paint";
 import { FONTS, minionFont } from "./fonts";
 
 export interface Cost {
@@ -37,6 +37,8 @@ export const PORTRAIT_COST: CostAnchor = { cx: 144, cy: 1854, d: 141, numberSize
 export interface ValuePiece {
   sym: "coin" | "debt" | "potion" | "vp" | OwnSym;
   value: string;
+  /** A number inside a Potion, which no real card has. */
+  inside?: string;
   /** Editor: content index of the symbol, and of the first character of a VP's number. */
   src?: number;
   valueSrc?: number;
@@ -158,6 +160,10 @@ export function drawValueRow(
       }
     } else if (p.sym === "potion") {
       drawSymbol(ctx, images, "potion", "", cx, cy, w, h, 0, true);
+      if (p.inside) {
+        ctx.fillStyle = NUMERAL_INK.potion;
+        box.number = drawNumber(ctx, p.inside, numeralSize("potion", h), cx, cy + h * NUMERAL.potion.dy);
+      }
     } else {
       const sw = h * (358 / 400);
       drawSymbol(ctx, images, "vp", "", cx + w / 2 - sw / 2, cy, sw, h, 0, true);

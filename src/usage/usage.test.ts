@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MOST as MOST_TILES } from "../app/gallery";
 import { CARD_COLORS, newDoc, SET_ICONS } from "../editor/model";
-import { PREF_GROUPS } from "../editor/prefs";
+import { CHECK_GROUPS, PREF_GROUPS } from "../editor/prefs";
 import { PAPERS } from "../library/sheet";
 import { LANDSCAPE_TYPES } from "../render/landscape";
 import { CATALOG, known, knownAbout, MOST, type AboutVisit, type Message } from "./catalog";
@@ -41,7 +41,7 @@ describe("the catalog", () => {
   it("has what the app offers", () => {
     const has = (list: readonly string[], all: Iterable<string>) => expect([...all].filter((x) => !list.includes(x))).toEqual([]);
     has(CATALOG.setting.more, [...LANDSCAPE_TYPES.filter((t) => t !== "study"), "study", ...CARD_COLORS, ...SET_ICONS.map(([k]) => k)]);
-    has(CATALOG.preference.value, PREF_GROUPS.flatMap((g) => g.prefs.map((p) => p.id)));
+    has(CATALOG.preference.value, [...PREF_GROUPS, ...CHECK_GROUPS].flatMap((g) => g.prefs));
     has(CATALOG.print.more, Object.keys(PAPERS));
     has(CATALOG.share.more, Array.from({ length: MOST_TILES ** 2 }, (_, i) => `${Math.floor(i / MOST_TILES) + 1}x${(i % MOST_TILES) + 1}`));
   });
