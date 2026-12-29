@@ -114,34 +114,34 @@ export class Tuner {
       title: "Custom color",
       controls: [
         { id: "tune.name", type: "text", label: "Name", value: name, set: (v) => { if (v) this.change("name", (c) => (c.name = v)); } },
-        color("banner", "Color", "The banners. The text box and the lettering follow it", look.banner),
+        color("banner", "Color", "Banner color (text area and text colors follow it)", look.banner),
         { id: "tune.swatches", type: "swatches", value: look.banner, options: SWATCHES, set: (v) => this.set("banner", v) },
         ink("ink", "Title color", "Color of the title and types (defaults to black or white by contrast)", bannerInk({ ...look, ink: undefined })),
         ink("textInk", "Text color", "Color of the text (defaults to black or white by contrast)", (wide ? wideInk : boxInk)({ ...look, textInk: undefined })),
-        { id: "tune.show", type: "segments", label: "Show", title: "Compare with how the color was when you opened it", value: this.before ? "before" : "now", options: [["now", "Now"], ["before", "Before"]], set: (v) => {
+        { id: "tune.show", type: "segments", label: "Show", title: "Compare with the original color", value: this.before ? "before" : "now", options: [["now", "Now"], ["before", "Before"]], set: (v) => {
           this.before = v === "before";
           this.act.changed();
         } },
         { id: "tune.end", type: "buttons", buttons: [
-          { does: "keep-color", label: "Done", title: "Keep the color", on: () => this.act.done() },
-          { does: "cancel-color", label: "Cancel", title: this.isNew ? "Don't make this color" : "Put the color back as it was", on: () => this.act.cancel() },
-          ...(this.isNew ? [] : [{ does: "delete-color" as const, label: "Delete", title: "Take this color out of the set", danger: true, on: () => this.act.remove() }]),
+          { does: "keep-color", label: "Done", title: "Save color", on: () => this.act.done() },
+          { does: "cancel-color", label: "Cancel", title: this.isNew ? "Discard this color" : "Restore the original color", on: () => this.act.cancel() },
+          ...(this.isNew ? [] : [{ does: "delete-color" as const, label: "Delete", title: "Remove this color from the set", danger: true, on: () => this.act.remove() }]),
         ] },
-        { id: "tune.used", type: "note", text: used === 1 ? "1 card of this set has this color." : `${used} cards of this set have this color, and all change with it.` },
+        { id: "tune.used", type: "note", text: used === 1 ? "Used by 1 card in this set." : `Used by ${used} cards in this set. Changes apply to all of them.` },
       ],
       more: {
         label: "Fine tuning",
         controls: [
-          ...(wide ? [] : [{ id: "tune.texture", type: "select", label: "Texture of", title: "The real color whose grain and stains are used", value: look.texture, own: look.texture !== "action", options: Object.entries(COLOR_NAMES), set: (v: string) => this.set("texture", v as ColorName), reset: () => this.set("texture", "action") } as Control]),
-          percent("grain", "Texture %", "How strong the light and dark of the texture are", 0, 250),
+          ...(wide ? [] : [{ id: "tune.texture", type: "select", label: "Texture of", title: "Dominion color whose texture is used", value: look.texture, own: look.texture !== "action", options: Object.entries(COLOR_NAMES), set: (v: string) => this.set("texture", v as ColorName), reset: () => this.set("texture", "action") } as Control]),
+          percent("grain", "Texture %", "Contrast of the texture", 0, 250),
           ...(wide ? [
-            color("wide", "Text box", "The text box of landscapes. Automatic: like the banner", wideColor(look)),
+            color("wide", "Text area", "Text area color on landscapes (defaults to banner color)", wideColor(look)),
           ] : [
-            color("edge", "Box edges", "Automatic: a soft tint of the banner color, like real cards", hexOf(box.edge)),
-            color("center", "Box middle", "Automatic: the pale parchment of real cards", hexOf(box.center)),
-            percent("spread", "Edge width %", "How far the edge color reaches in", 20, 400),
+            color("edge", "Area edges", "Edge color of the text area (defaults to a light tint of the banner color)", hexOf(box.edge)),
+            color("center", "Area middle", "Middle color of the text area (defaults to parchment)", hexOf(box.center)),
+            percent("spread", "Edge width %", "Width of the edge color", 20, 400),
           ]),
-          color("metal", wide ? "Metal" : "Metal, wood", "Automatic: as printed", ""),
+          color("metal", wide ? "Metal" : "Metal, wood", "Color of metal and wood (defaults to the printed color)", ""),
         ],
       },
     }];

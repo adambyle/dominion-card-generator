@@ -59,7 +59,7 @@ export class Zip {
 
 /** The files in a ZIP, without folders and what macOS adds. */
 export async function unzip(zip: Blob): Promise<{ name: string; blob: Blob }[]> {
-  const bad = new Error("That ZIP file is damaged, or of a kind this app can't read.");
+  const bad = new Error("That ZIP file is damaged or in an unsupported format.");
   const v = new DataView(await zip.arrayBuffer());
   let end = v.byteLength - 22;
   while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;

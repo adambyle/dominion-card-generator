@@ -7,7 +7,7 @@ A set that somebody else may edit ([sharing.md](sharing.md#people-who-can-edit))
 
 - What others do shows after a fraction of a second, letter by letter. Nothing says that a set is live while one is alone in it.
 - **Who is there**: while somebody else has the set open, the top bar says "Collaborating live" with their initials, each person in a color. A pointer on the initials tells the name and the card.
-  The initials are also on the card each one is on, in the list and in *All cards*. On the open card, others' carets and selections show in their colors, and a part that isn't being typed in, such as the art, has an outline.
+  The initials are also on the card each one is on, in the list and in *Gallery*. On the open card, others' carets and selections show in their colors, and a part that isn't being typed in, such as the art, has an outline.
 - **One person at a time types in a line or field**: the title, the types, the cost, each paragraph, and the rules of the whole set as one. Who types in one that is taken sees "*name* is typing here." and nothing changes. It is free again 4 seconds (`HOLD`) after the last letter.
 - When two begin in the same line at the same moment, the first to arrive has it, and the other's letters are taken back. Rules of the set that were written without a connection wait until nobody types in them, and new lines of both sides stay (`mergeRules`).
 - **Without a connection** editing goes on. Afterwards everything changed is sent. What was typed in a line that somebody else is typing in just then becomes a version of the card.

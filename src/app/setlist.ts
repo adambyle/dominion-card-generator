@@ -58,7 +58,7 @@ export function showSets(act: SetListActions): void {
         const name = h("button", { className: "name", title: `Open ${s.name}`, onclick: () => { close(); act.open(s.id); } }, h("strong", {}, s.name),
           h("span", { className: "used" }, `${count(cards)}, changed ${day(changed)}${act.owner(s.id) ? `, by ${act.owner(s.id)}` : act.inCloud(s.id) ? ", in the cloud" : ""}`));
         if (s.id === act.current()) name.setAttribute("aria-current", "true");
-        const row = h("li", { draggable: true }, name, iconButton("more", `More for ${s.name}`, (b) => openMenu(b, "set", act.menu(s.id, draw))));
+        const row = h("li", { draggable: true }, name, iconButton("more", `Options for ${s.name}`, (b) => openMenu(b, "set", act.menu(s.id, draw))));
         row.addEventListener("contextmenu", (e) => {
           e.preventDefault();
           openMenu({ x: e.clientX, y: e.clientY }, "set", act.menu(s.id, draw));
@@ -71,9 +71,9 @@ export function showSets(act: SetListActions): void {
         return row;
       });
       const box = h("section", {},
-        folders ? h("header", {}, h("h3", {}, g.folder || "No folder"), g.folder ? iconButton("more", `More for the folder ${g.folder}`, (b) => openMenu(b, "folder", [
+        folders ? h("header", {}, h("h3", {}, g.folder || "No folder"), g.folder ? iconButton("more", `Options for the folder ${g.folder}`, (b) => openMenu(b, "folder", [
           { id: "rename-folder", label: "Rename folder…", on: () => void act.renameFolder(g.folder).then(draw) },
-          { id: "remove-folder", label: "Remove folder, keep its sets", on: () => void act.removeFolder(g.folder).then(draw) },
+          { id: "remove-folder", label: "Remove folder (keep sets)", on: () => void act.removeFolder(g.folder).then(draw) },
         ])) : null) : null,
         h("ul", {}, ...rows));
       const over = (on: boolean) => box.classList.toggle("drop", on);
@@ -96,19 +96,19 @@ export function showSets(act: SetListActions): void {
       return box;
     }));
     const more = act.elsewhere();
-    if (more.length) list.append(h("section", {}, h("header", {}, h("h3", {}, "In the cloud, not in this browser")), h("ul", {}, ...more.map((s) => h("li", {},
-      h("button", { className: "name", title: `Get ${s.name} and open it`, onclick: () => { close(); act.fetch(s.id); } }, h("strong", {}, s.name), h("span", { className: "used" }, `${count(s.count)}, changed ${day(s.modified)}${s.by ? `, by ${s.by}` : ""}`)),
-      iconButton("more", `More for ${s.name}`, (b) => openMenu(b, "set", [s.by ? { id: "leave-set", label: "Leave set…", danger: true, on: () => void act.hide(s.id).then(draw) } : { id: "delete-set", label: "Delete set…", danger: true, on: () => void act.removeElsewhere(s.id).then(draw) }])))))));
+    if (more.length) list.append(h("section", {}, h("header", {}, h("h3", {}, "Only in the cloud")), h("ul", {}, ...more.map((s) => h("li", {},
+      h("button", { className: "name", title: `Download and open ${s.name}`, onclick: () => { close(); act.fetch(s.id); } }, h("strong", {}, s.name), h("span", { className: "used" }, `${count(s.count)}, changed ${day(s.modified)}${s.by ? `, by ${s.by}` : ""}`)),
+      iconButton("more", `Options for ${s.name}`, (b) => openMenu(b, "set", [s.by ? { id: "leave-set", label: "Leave set…", danger: true, on: () => void act.hide(s.id).then(draw) } : { id: "delete-set", label: "Delete set…", danger: true, on: () => void act.removeElsewhere(s.id).then(draw) }])))))));
   };
   /** Comes a moment later, and not at all without a connection. */
   const drawOthers = () => act.shared().then((sets) => others.replaceChildren(...(sets.length ? [h("section", {}, h("header", {}, h("h3", {}, "Shared with you")), h("ul", {}, ...sets.map((s) => h("li", {},
-    h("button", { className: "name", title: `Look at ${s.name} in a new tab`, onclick: () => act.look(s.id) }, h("strong", {}, s.name), h("span", { className: "used" }, `By ${s.by}, ${count(s.count)}, changed ${day(s.modified)}`)),
-    iconButton("close", `Take ${s.name} out of this list`, () => void act.hide(s.id).then(drawOthers))))))] : [])), () => {});
+    h("button", { className: "name", title: `View ${s.name} in a new tab`, onclick: () => act.look(s.id) }, h("strong", {}, s.name), h("span", { className: "used" }, `By ${s.by}, ${count(s.count)}, changed ${day(s.modified)}`)),
+    iconButton("close", `Remove ${s.name} from this list`, () => void act.hide(s.id).then(drawOthers))))))] : [])), () => {});
   void drawOthers();
   draw();
   showPage("Your sets", [
     list, others,
-    h("p", { className: "note" }, "To make a folder, choose Move to folder in a set’s menu. Then you can drag sets from one folder to another."),
+    h("p", { className: "note" }, "To create a folder, choose Move to folder in the menu of a set. Sets can be dragged between folders."),
     h("div", { className: "tools" },
       h("button", { onclick: () => { close(); act.add(); } }, "New set…"),
       h("button", { onclick: () => { close(); act.deleted(); } }, "Recently deleted…")),
@@ -134,22 +134,22 @@ export function trashName({ bundle: { sets, cards }, from, by }: TrashRecord): [
 
 export async function showTrash(act: TrashActions): Promise<void> {
   const list = h("ul", { className: "set-list trash" });
-  const all = h("button", { className: "danger", onclick: () => void act.list().then(act.forget).then(draw) }, "Delete all for good…");
+  const all = h("button", { className: "danger", onclick: () => void act.list().then(act.forget).then(draw) }, "Delete all permanently…");
   const draw = async () => {
     const items = await act.list(), there = act.inCloud().filter((s) => !items.some((t) => t.bundle.sets.some((x) => x.id === s.id)));
     all.hidden = !items.length;
     list.replaceChildren(...items.map((t) => {
       const [name, detail] = trashName(t);
       return h("li", {}, h("div", { className: "name" }, h("strong", {}, name), h("span", { className: "used" }, `${detail}. Deleted ${day(t.time)}`)),
-        h("button", { title: `Bring back ${name}`, onclick: () => { list.closest("dialog")!.close(); void act.restore(t); } }, "Restore"),
-        iconButton("close", `Delete ${name} for good`, () => void act.forget([t]).then(draw)));
+        h("button", { title: `Restore ${name}`, onclick: () => { list.closest("dialog")!.close(); void act.restore(t); } }, "Restore"),
+        iconButton("close", `Delete ${name} permanently`, () => void act.forget([t]).then(draw)));
     }));
     list.append(...there.map((s) => h("li", {}, h("div", { className: "name" }, h("strong", {}, s.name), h("span", { className: "used" }, `Set in the cloud, ${count(s.count)}. Deleted ${day(s.deleted!)}`)),
-      h("button", { title: `Bring back ${s.name}`, onclick: () => { list.closest("dialog")!.close(); void act.restoreInCloud(s.id); } }, "Restore"))));
+      h("button", { title: `Restore ${s.name}`, onclick: () => { list.closest("dialog")!.close(); void act.restoreInCloud(s.id); } }, "Restore"))));
     if (!items.length && !there.length) list.replaceChildren(h("li", {}, h("p", { className: "note" }, "Nothing here.")));
   };
   await draw();
   showPage("Recently deleted", [
-    h("p", { className: "note" }, `Deleted sets and cards stay here for ${TRASH_DAYS} days.`), list, h("div", { className: "tools" }, all),
+    h("p", { className: "note" }, `Deleted sets and cards are kept for ${TRASH_DAYS} days.`), list, h("div", { className: "tools" }, all),
   ], "sets-page");
 }

@@ -72,7 +72,7 @@ export async function checkHuman(c: Context, answer: unknown): Promise<void> {
   if (!c.env.TURNSTILE_SECRET) throw new Fail(503, "closed", "New accounts can't be made right now.");
   const form = new URLSearchParams({ secret: c.env.TURNSTILE_SECRET, response: text(answer), remoteip: c.request.headers.get("cf-connecting-ip") ?? "" });
   const r = text(answer) ? await c.fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body: form }) : null;
-  if (!r?.ok || (await r.json() as { success?: boolean }).success !== true) throw new Fail(403, "human", "The check for bots didn't pass. Try again.");
+  if (!r?.ok || (await r.json() as { success?: boolean }).success !== true) throw new Fail(403, "human", "The bot check failed. Try again.");
 }
 
 /** Before a new account: are there to be any, and does this look like one person? */

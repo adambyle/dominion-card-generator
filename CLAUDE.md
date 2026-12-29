@@ -1,4 +1,4 @@
-# Dominion Card Generator
+# Dominion Generator
 
 Reference pages are in `docs/`; start with [docs/README.md](docs/README.md) (index, status, settled
 decisions) and read the page for the area you are working on.

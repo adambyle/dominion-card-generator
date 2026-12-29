@@ -136,7 +136,7 @@ export function showShare(set: Shared): void {
   const steps = h("div", { className: "steps" }, back, place, next);
   const copy = h("button", { className: "primary", autofocus: true, onclick: () => void copyNow() });
 
-  const say = (text = count() > 1 ? "The clipboard holds one image at a time: copy, paste, then copy the next." : "") => (status.textContent = text);
+  const say = (text = count() > 1 ? "The clipboard holds one image at a time. Paste each image before copying the next." : "") => (status.textContent = text);
   const label = () => {
     copy.textContent = busy ? "Copying…" : count() > 1 ? `Copy image ${at + 1} of ${count()}` : "Copy image";
     place.textContent = `${at + 1} of ${count()}`;
@@ -199,7 +199,7 @@ export function showShare(set: Shared): void {
       finish();
       if (!open) return;
       const last = at === count() - 1;
-      say(count() === 1 ? "Copied. Now paste it where you want to share it." : last ? `Copied image ${at + 1}, the last one.` : `Copied image ${at + 1}. Paste it, then copy the next.`);
+      say(count() === 1 ? "Image copied" : last ? `Image ${at + 1} copied (last image)` : `Image ${at + 1} copied. Paste it before copying the next.`);
       busy = false;
       if (last) return label();
       at++;
@@ -232,18 +232,18 @@ export function showShare(set: Shared): void {
   const linkPart = link && makeLinkPart(link, copy, () => (isOnline(what) ? what : null), () => d.close());
   const view = h("div", { className: "preview" }, picture, wait);
   const options = h("fieldset", {},
-    link ? kind("link", "Link", "Anyone who has it can look at all the cards and their rules, on a phone too, without an account.") : null,
-    link ? kind("people", "People", "Only those you name, by username or email address. They look at it, or edit it with you. They have to log in.") : null,
-    link ? kind("agents", "Your agents", "AI agents that you have connected, such as Claude. They can read and edit its cards, add pictures, and make a link to it. What they change has a version from before.") : null,
-    kind("gallery", `Gallery images${link ? "" : " (recommended)"}`, `The cards side by side, several in each image.${both ? " Landscapes get images of their own." : ""}`), tiles,
-    kind("cards", "Card images", "Each card by itself, at full size."));
+    link ? kind("link", "Link", "Anyone with the link can view all cards and rules on any device, without an account.") : null,
+    link ? kind("people", "People", "Only people you add by username or email address. They can view or edit the set. Requires an account.") : null,
+    link ? kind("agents", "Your agents", "Connected AI agents such as Claude. They can read and edit cards, add pictures, and create a link. A version of each card is saved before it is changed.") : null,
+    kind("gallery", `Gallery images${link ? "" : " (recommended)"}`, `Several cards per image.${both ? " Landscapes are in separate images." : ""}`), tiles,
+    kind("cards", "Card images", "One full-size image per card."));
 
   const d = h("dialog", { className: "export-dialog share-dialog", data: { keepFocus: "" } },
     h("h2", { id: "share-title" }, `Share ${set.name}`),
     h("div", { className: "formats" }, options),
     view, steps, status, linkPart?.box ?? null,
     h("div", { className: "buttons" }, copy, h("button", { onclick: () => d.close() }, "Close")),
-    h("p", { className: "others" }, "Looking for more options? ", h("button", { onclick: () => {
+    h("p", { className: "others" }, "More options: ", h("button", { onclick: () => {
       d.close();
       tell("share", "to-export");
       set.more();
@@ -272,16 +272,16 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     tell("share", "end-link");
     now = undefined;
     await read(); // what a new link starts with
-    note = "The link doesn’t work any more.";
-  }) }, "End link");
+    note = "Link removed";
+  }) }, "Remove link");
   const row = h("div", { className: "address" }, field, end);
   const place = h("input", { type: "text", readOnly: true, onfocus: () => place.select() });
   place.setAttribute("aria-label", "Address for agents");
   const takeBack = h("button", { onclick: () => void doing(async () => {
     mine = await link.giveAgents(false);
     tell("share", "take-back");
-    note = "Your agents can’t see the set any more.";
-  }) }, "Take back");
+    note = "Agents can no longer access the set.";
+  }) }, "Remove access");
   const agentRow = h("div", { className: "address" }, place, takeBack);
   const who = h("input", { type: "text", placeholder: "Username or email", maxLength: 254, spellcheck: false, name: "dominion-generator-share-with", onkeydown: (e) => {
     if (e.key !== "Enter") return;
@@ -296,13 +296,13 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     s.setAttribute("aria-label", label);
     return s;
   };
-  const right = rights(false, "What they can do");
+  const right = rights(false, "Access");
   const asking = h("div", { className: "address" }, who, right), people = h("ul", { className: "people" });
   const allowing = (what: keyof Allowed, text: string) => {
     const tick = h("input", { type: "checkbox", onchange: () => void doing(async () => (now = await link.allow({ [what]: tick.checked }))) });
     return { what, tick, row: h("label", { className: "allow" }, tick, text) };
   };
-  const allowed = [allowing("copy", "Viewers can copy the set and change their copy"), allowing("export", "Viewers can export and print the cards")];
+  const allowed = [allowing("copy", "Viewers can copy the set and edit their copy"), allowing("export", "Viewers can export and print the cards")];
   const box = h("div", { className: "link" }, row, agentRow, asking, people, ...allowed.map((a) => a.row), say);
 
   const draw = () => {
@@ -320,16 +320,16 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     who.disabled = right.disabled = busy;
     people.hidden = mode !== "people" || !list.length;
     people.replaceChildren(...list.map((p) => h("li", {}, h("span", {}, p.who),
-      Object.assign(rights(p.edit, `What ${p.who} can do`, (edit) => void doing(async () => {
+      Object.assign(rights(p.edit, `Access for ${p.who}`, (edit) => void doing(async () => {
         now = await link.letEdit(p.id, edit);
         if (edit) tell("share", "add-editor");
-        note = edit ? `${p.who} can edit the set now, and finds it in the menu of sets.` : `${p.who} can only look at the set now.`;
+        note = edit ? `${p.who} can now edit the set. It appears in their set menu.` : `${p.who} can now only view the set.`;
       })), { disabled: busy }),
-      h("button", { disabled: busy, title: `Copy the link for ${p.who}`, onclick: () => void doing(() => copy(p.address, `Copied. The link works only for ${p.who}.`)) }, "Copy link"),
-      h("button", { disabled: busy, title: `Stop sharing with ${p.who}`, onclick: () => void doing(async () => {
+      h("button", { disabled: busy, title: `Copy link for ${p.who}`, onclick: () => void doing(() => copy(p.address, `Link copied. It only works for ${p.who}.`)) }, "Copy link"),
+      h("button", { disabled: busy, title: `Remove access for ${p.who}`, onclick: () => void doing(async () => {
         now = await link.remove(p.id);
         tell("share", "remove-person");
-        note = `${p.who} can’t see the set any more.`;
+        note = `${p.who} can no longer access the set.`;
       }) }, "Remove"))));
     field.value = address ?? "";
     for (const a of allowed) {
@@ -339,8 +339,8 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     }
     end.disabled = busy;
     button.disabled = busy || (where === "cloud" && !now);
-    button.textContent = where === "out" ? "Log in…" : where === "here" ? "Keep the set in the cloud" : mode === "link" && address ? "Copy link" : bare ? "Keep its pictures in the cloud" : mode === "people" ? "Share" : busy && now ? "Making the link…" : "Make a link";
-    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to be shared this way." : bare ? `The pictures of this set aren’t in the cloud${address ? ", so viewers see the cards without art." : ". To share it this way, they have to be."}` : mode === "people" ? "They find it in the menu of sets, or under Manage sets and folders if they can only view it. Those who can edit it can change and delete its cards, but not share or delete the set." : address ? "It always shows the set as it is now, with your username, and works until you end it." : "");
+    button.textContent = where === "out" ? "Log in…" : where === "here" ? "Save set to cloud" : mode === "link" && address ? "Copy link" : bare ? "Save pictures to cloud" : mode === "people" ? "Share" : busy && now ? "Creating link…" : "Create link";
+    say.textContent = note || (where !== "cloud" ? "Requires the set to be in the cloud." : bare ? `The pictures of this set aren’t in the cloud${address ? ", so viewers see the cards without art." : ". This type of sharing requires them."}` : mode === "people" ? "The set appears in their set menu, or under Manage sets and folders if they can only view it. People who can edit can change and delete cards, but can’t share or delete the set." : address ? "The link shows the current state of the set and your username. It works until you remove it." : "");
   };
   const drawAgents = (where: ReturnType<LinkSharing["where"]>, bare: boolean) => {
     const given = where === "cloud" && !bare && !!mine?.given, names = new Intl.ListFormat("en").format(mine?.agents ?? []);
@@ -348,11 +348,11 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
     place.value = mine?.address ?? "";
     takeBack.disabled = busy;
     button.disabled = busy || (where === "cloud" && !mine);
-    button.textContent = where === "out" ? "Log in…" : where === "here" ? "Keep the set in the cloud" : bare ? "Keep its pictures in the cloud" : given ? "Copy address" : "Give it to my agents";
-    say.textContent = note || (where !== "cloud" ? "A set has to be in the cloud to be shared this way." : bare ? "The pictures of this set aren’t in the cloud. To share it this way, they have to be."
-      : !mine ? "" : !given ? `${names ? `Connected: ${names}. ` : ""}Your agents see only the sets that you give them.`
-      : names ? `${names} can edit this set. To connect another agent, give it this address.`
-      : "No agent is connected yet. In Claude, open the settings for connectors and add a custom connector with this address. It works with any agent that takes MCP servers. Then you are asked here to allow it.");
+    button.textContent = where === "out" ? "Log in…" : where === "here" ? "Save set to cloud" : bare ? "Save pictures to cloud" : given ? "Copy address" : "Allow access for my agents";
+    say.textContent = note || (where !== "cloud" ? "Requires the set to be in the cloud." : bare ? "The pictures of this set aren’t in the cloud. This type of sharing requires them."
+      : !mine ? "" : !given ? `${names ? `Connected: ${names}. ` : ""}Agents can only access the sets you choose.`
+      : names ? `${names} can edit this set. To connect another agent, use this address.`
+      : "No agents connected. In Claude, open the connector settings and add a custom connector with this address. Other agents that support MCP servers also work. You will be asked here to allow access.");
   };
   const doing = async (f: () => Promise<unknown>): Promise<void> => {
     if (busy) return;
@@ -378,7 +378,7 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
       tell("share", shown() === "agents" ? "copy-address" : "copy-link");
       finish();
     } catch {
-      if (shown() === "people") throw new Error("The browser didn’t allow copying.");
+      if (shown() === "people") throw new Error("The browser blocked copying.");
       (shown() === "agents" ? place : field).focus();
       note = "Press Ctrl+C to copy it.";
     }
@@ -398,7 +398,7 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
       await doing(async () => {
         if (link.where() !== "cloud") {
           if (await link.keep()) await read();
-        } else if (shown() === "agents" && mine?.given && !link.noPictures()) await copy(mine.address, "Copied. Add it in the agent.");
+        } else if (shown() === "agents" && mine?.given && !link.noPictures()) await copy(mine.address, "Address copied. Add it in the agent.");
         else if (shown() === "link" && now?.address) await copy();
         else if (link.noPictures()) await link.addPictures();
         else if (shown() === "agents") {
@@ -407,12 +407,12 @@ function makeLinkPart(link: LinkSharing, button: HTMLButtonElement, shown: () =>
           finish();
         } else if (shown() === "people") {
           const name = who.value.trim();
-          if (!name) throw new Error("Type a username or an email address.");
+          if (!name) throw new Error("Enter a username or email address.");
           const edit = right.value === "edit";
           now = await link.add(name, edit);
           who.value = "";
           // for an address, whether somebody has it isn't told
-          note = name.includes("@") ? `Shared with ${name}. It works once they have confirmed this address in an account. You can send them the link.` : `Shared with ${now.people.find((p) => p.who.toLowerCase() === name.toLowerCase())?.who ?? name}.`;
+          note = name.includes("@") ? `Shared with ${name}. Access starts once they confirm this address in an account. You can send them the link.` : `Shared with ${now.people.find((p) => p.who.toLowerCase() === name.toLowerCase())?.who ?? name}.`;
           tell("share", edit ? "add-editor" : "add-person");
           finish();
         }

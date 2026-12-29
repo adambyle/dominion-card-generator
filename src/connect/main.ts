@@ -31,20 +31,20 @@ function message(text: string, ...more: Node[]): void {
 }
 const go = (to: string) => {
   location.href = to;
-  message("Going back to the agent… You can close this page.");
+  message("Returning to the agent… You can close this page.");
 };
 
 async function start(): Promise<void> {
-  if (asking.length < 2) return message("An agent opens this page when you connect it. Start from the agent.");
+  if (asking.length < 2) return message("This page opens when you connect an agent. Start from the agent.");
   try {
     const a = await api.call<Asked>("GET", `agents/ask${asking}`);
-    if (a.wrong) return message(`${a.name} asked for something that doesn’t work here (${a.wrong}).`, h("button", { onclick: () => go(a.no) }, `Back to ${a.to}`));
+    if (a.wrong) return message(`${a.name} made an unsupported request (${a.wrong}).`, h("button", { onclick: () => go(a.no) }, `Back to ${a.to}`));
     if (!a.user) {
       const google = () => {
         sessionStorage.setItem(KEPT, asking);
         location.href = "/api/google/start?connect";
       };
-      return main.replaceChildren(loginForm(api, `${a.name} wants to connect to your card sets. Log in to go on.`, a.google ? google : null, "connect again from the agent", start));
+      return main.replaceChildren(loginForm(api, `${a.name} is requesting access to your card sets. Log in to continue.`, a.google ? google : null, "connect again from the agent", start));
     }
     ask(a);
   } catch (e) {
@@ -58,14 +58,14 @@ function ask(a: Asked): void {
   error.setAttribute("role", "alert");
   const yes = h("button", { type: "submit" }, "Allow"), no = h("button", { type: "button", onclick: () => go(a.no) }, "Don’t allow");
   const from = a.local
-    ? "The request comes from a program on this computer. Only allow it if you have just started connecting from there."
-    : `The answer goes to ${a.to}. Only allow it if you have just started connecting from there.`;
+    ? "The request comes from a program on this computer. Only allow it if you just started connecting from there."
+    : `The response goes to ${a.to}. Only allow it if you just started connecting from there.`;
   const form = h("form", { className: "login" },
     h("h1", {}, `Allow ${a.name} to edit your card sets?`),
-    h("p", {}, "It can see, change and make links to only the sets that you give to your agents: in the app, under Share. Before it changes a card, a version is kept. You can end the connection at any time in your account."),
-    h("p", {}, a.site || a.local ? from : `${from} The name is what it calls itself.`),
+    h("p", {}, "It can only view, edit, and create links to sets that you select for your agents (in the app, under Share). A version of each card is saved before it is changed. You can disconnect it at any time in your account."),
+    h("p", {}, a.site || a.local ? from : `${from} The name is provided by the agent and isn’t verified.`),
     error, h("div", { className: "answers" }, yes, no),
-    h("p", { className: "muted" }, `You are logged in as ${a.user}.`));
+    h("p", { className: "muted" }, `Logged in as ${a.user}.`));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     yes.disabled = no.disabled = true;

@@ -40,15 +40,15 @@ export async function saveShared(shared: SharedSet, artist: Artist, how: "export
 
   let done: string;
   if (how === "print") {
-    const lib = await libraryOf(shared), o = await askPrint(setScopes(lib, "shared", label), 0, "As the owner has set");
+    const lib = await libraryOf(shared), o = await askPrint(setScopes(lib, "shared", label), 0, "As chosen by the owner");
     if (!o) return;
     const p = progress("Drawing the cards…");
     try {
-      if (!(await failing("export", savePrint(lib, o.jobs, o.options, set.name, { card, shadowBack, picture, noBack: "The picture of a card back isn’t in the cloud. Without backs, it can be printed." }, p.update)))) return;
+      if (!(await failing("export", savePrint(lib, o.jobs, o.options, set.name, { card, shadowBack, picture, noBack: "The picture of a card back isn’t in the cloud. Print without backs instead." }, p.update)))) return;
     } finally {
       p.done();
     }
-    done = o.options.way === "home" ? "Saved the sheets. Print them at 100% size." : "Saved the pictures.";
+    done = o.options.way === "home" ? "Sheets saved. Print them at 100% size." : "Pictures saved.";
   } else {
     const o = await askExport([{ label, count: n, set: true }], 0, true);
     if (!o) return;

@@ -1,6 +1,7 @@
 // The tour of the text editor: every view, menu and window of the app, and how to get there. They open through the app's own functions
 // (`__dcg.views`, main.ts), never by their words, which may be different by now. A new window or menu gets a line here.
 
+import { setColorMode, setTextBackground } from "../../editor/cardcolors";
 import type { Library } from "../../library/library";
 import type { DevViews } from "../../main";
 
@@ -68,6 +69,18 @@ const element = (kind: string, title = CARD) => async (s: Stage) => {
   else s.app.editor.select(el.id);
 };
 
+/** A card with colors by hand. `menu`: the button of its first color is pressed, and then these entries of its menu. */
+const colors = (title: string, ...menu: number[]) => async (s: Stage) => {
+  await s.card(title);
+  const looks = { looks: {} };
+  s.app.editor.change("Card color", (d) => {
+    setColorMode(d, title === CARD ? "split" : "single", looks);
+    setTextBackground(d, "custom", looks);
+  });
+  if (menu.length) await s.click("#inspector button.pick");
+  for (const n of menu.slice(1)) await s.click(".menu button", n);
+};
+
 add("The card", "out", {
   "Getting started": async (s) => {
     await s.card(CARD);
@@ -97,6 +110,12 @@ add("The card", "out", {
   },
   "Landscape": async (s) => void (await s.card("Midnight Feast")),
   "Landscape: its types": part("types", "Midnight Feast"),
+  "Colors chosen by hand": colors(CARD),
+  "Colors chosen by hand on a landscape": colors("Midnight Feast"),
+  "Menu of a color": colors(CARD, 0),
+  "Menu of a color: type colors": colors(CARD, 0, 0),
+  "Menu of a color: unique colors": colors(CARD, 0, 1),
+  "Menu of a color: Dominion type colors": colors(CARD, 0, 2),
   "Traveller": async (s) => void (await s.card("Stable Hand")),
   "Full art": async (s) => void (await s.card(FULL)),
   "Full art: its text": element("para", FULL),
@@ -232,11 +251,11 @@ add("Menus", "out", {
 
 add("Views of the set", "out", {
   Rules: view("rules"),
-  "All cards": view("cards"),
-  Style: view("style"),
+  Gallery: view("cards"),
+  Resources: view("style"),
   Print: view("print"),
   "Print: both sides of a card": async (s) => void (await s.app.views.showSides(await s.card(CARD))),
-  "All cards, with mats and pile markers": async (s) => {
+  "Gallery, with mats and pile markers": async (s) => {
     await s.card(MAT);
     s.app.views.showView("cards");
   },
@@ -246,7 +265,7 @@ add("Views of the set", "out", {
     s.app.views.showView("cards");
     await s.app.views.startCheck();
   },
-  "Style of a new set": async (s) => {
+  "Resources of a new set": async (s) => {
     await s.card("Village Fair");
     s.app.views.showView("style");
   },

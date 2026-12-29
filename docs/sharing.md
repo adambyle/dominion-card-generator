@@ -5,7 +5,7 @@ A set in the cloud can have one link: whoever has it sees all cards and their ru
 
 ## For the user
 
-- The Share window has **Link** as its first choice. Its blue button does the next step: log in, keep the set in the cloud, keep its pictures there, make the link, copy it. **End link** ends it at once.
+- The Share window has **Link** as its first choice. Its blue button does the next step: log in, keep the set in the cloud, keep its pictures there, make the link, copy it. **Remove link** ends it at once.
 - The link shows the set as it is in the cloud at that moment. It works until it is ended, and ends by itself when the set is deleted or taken out of the cloud. It doesn't come back when the set does. A new link is another address.
 - **A link needs the set's pictures in the cloud.** For a set that is there without them, the blue button first keeps them there, then makes the link. Taking the pictures out of the cloud later ends the link, and the question about it says so.
 - The link is only made once everything changed here is saved, so it never starts out showing an older set.

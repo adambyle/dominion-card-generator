@@ -60,7 +60,7 @@ export function setScopes(lib: Library, setId: string, label: string): Scope[] {
   const all = lib.cardsOf(setId), mats = all.filter((c) => cutOf(c.doc) === "mat"), ids = (cards: typeof all) => cards.map((c) => c.id);
   return [
     printScope(lib, setId, label, ids(all)),
-    ...(mats.length && mats.length < all.length ? [printScope(lib, setId, "Only the cards of the set", ids(all.filter((c) => !mats.includes(c)))), printScope(lib, setId, "Only the mats of the set", ids(mats))] : []),
+    ...(mats.length && mats.length < all.length ? [printScope(lib, setId, "Only cards", ids(all.filter((c) => !mats.includes(c)))), printScope(lib, setId, "Only mats", ids(mats))] : []),
   ];
 }
 

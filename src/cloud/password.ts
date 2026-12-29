@@ -20,8 +20,8 @@ const COMMON = ["password", "passw0rd", "p@ssword", "p@ssw0rd", "qwertyuiop", "q
 
 /** What is wrong with a new password, or null. */
 export function passwordProblem(password: string, name: string): string | null {
-  if (password.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters. A few words are good.`;
-  const p = password.toLowerCase(), own = name.toLowerCase(), easy = "That password is easy to guess. Try a few words.";
+  if (password.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters, such as a few words.`;
+  const p = password.toLowerCase(), own = name.toLowerCase(), easy = "That password is easy to guess. Use a few words instead.";
   // what is left without the common part, digits and signs
   const rest = (part: string) => p.replaceAll(part, "").replace(/[^a-z]/g, "");
   if (new Set(p).size < 5 || [...COMMON, ...(own.length > 2 ? [own] : [])].some((c) => p.includes(c) && rest(c).length < 4)) return easy;

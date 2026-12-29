@@ -26,7 +26,7 @@ async function read(file: Blob): Promise<HTMLImageElement> {
     await img.decode();
     return img;
   } catch {
-    throw new Error("That isn't an image this browser can open.");
+    throw new Error("This browser can't open that file as an image.");
   } finally {
     URL.revokeObjectURL(url);
   }

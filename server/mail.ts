@@ -15,7 +15,7 @@ const ADDRESS = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 export function readAddress(v: unknown): string | null {
   const s = typeof v === "string" ? v.trim().toLowerCase() : "";
   if (!s) return null;
-  if (s.length > 254 || !ADDRESS.test(s)) throw new Fail(400, "email", "That email address doesn't look right.");
+  if (s.length > 254 || !ADDRESS.test(s)) throw new Fail(400, "email", "That email address isn't valid.");
   return s;
 }
 
@@ -53,21 +53,15 @@ async function makeLink(c: Context, user: string, what: What, email: string, las
   return `${home(c)}/email.html#${token}`;
 }
 
-const NO_REPLY = "This address doesn't read replies.";
+const NO_REPLY = "Replies to this address aren't read.";
 
 /** Sends the link that confirms an address. */
 export async function sendConfirm(c: Context, user: Pick<User, "id" | "name">, email: string): Promise<void> {
   const url = await makeLink(c, user.id, "confirm", email, LIMITS.confirmDays * DAY);
   const to = (await sign(c, `email:${email}`)).slice(0, 24);
   if ((await count(c, `confirm:${user.id}`, DAY)) > LIMITS.confirmsPerUser || (await count(c, `confirm:${to}`, DAY)) > LIMITS.confirmsPerAddress || (await count(c, "confirm", DAY)) > LIMITS.confirmsPerDay)
-    throw new Fail(429, "slow", "Too many emails today. Try again tomorrow.");
-  await send(c, email, "Confirm your email address", `The account "${user.name}" on the Dominion Card Generator was given this email address. To confirm it, open this link:
-
-${url}
-
-The link works for ${LIMITS.confirmDays} days. If this wasn't you, ignore this email: the address is then not used.
-
-${NO_REPLY}`);
+    throw new Fail(429, "slow", "Daily email limit reached. Try again tomorrow.");
+  await send(c, email, "Confirm your email address", `This email address was added to the account "${user.name}" on Dominion Generator. To confirm it, open this link:\n\n${url}\n\nThe link expires after ${LIMITS.confirmDays} days. If you didn't request this, ignore this email. The address will not be used.\n\n${NO_REPLY}`);
 }
 
 /** For a new account: what goes wrong with the email doesn't undo the account. */
@@ -88,9 +82,9 @@ export const pendingOf = async (c: Context, user: string): Promise<string | null
 export async function changeEmail(c: Context): Promise<Response> {
   needMail(c);
   const u = me(c), b = await body(c, 10_000), email = readAddress(b.email);
-  if (!email) throw new Fail(400, "email", "Type an email address.");
+  if (!email) throw new Fail(400, "email", "Enter an email address.");
   await confirm(c, u, b.key);
-  if (email === u.email) throw new Fail(400, "email", "That is your address already.");
+  if (email === u.email) throw new Fail(400, "email", "That is already your address.");
   await sendConfirm(c, u, email);
   return json({});
 }
@@ -98,7 +92,7 @@ export async function changeEmail(c: Context): Promise<Response> {
 export async function confirmAgain(c: Context): Promise<Response> {
   needMail(c);
   const u = me(c), email = await pendingOf(c, u.id);
-  if (!email) throw new Fail(404, "gone", "There is no address to confirm.");
+  if (!email) throw new Fail(404, "gone", "No address to confirm.");
   await sendConfirm(c, u, email);
   return json({});
 }
@@ -119,7 +113,7 @@ export async function removeEmail(c: Context): Promise<Response> {
 async function linkOf(c: Context, token: unknown): Promise<Link & { name: string }> {
   const row = await c.db.prepare("SELECT l.*, u.name FROM links l JOIN users u ON u.id = l.user WHERE l.token = ? AND l.until > ? AND u.status = 'active'")
     .bind(await sha256(typeof token === "string" ? token : ""), c.now).first<Link & { name: string }>();
-  if (!row) throw new Fail(404, "gone", "This link doesn't work any more. It may be too old, or used already.");
+  if (!row) throw new Fail(404, "gone", "This link has expired or was already used.");
   return row;
 }
 
@@ -142,20 +136,14 @@ export async function forgot(c: Context): Promise<Response> {
   needMail(c);
   const b = await body(c, 10_000), who = typeof b.who === "string" ? b.who.trim().toLowerCase().slice(0, 254) : "";
   await checkHuman(c, b.human);
-  if ((await count(c, `forgot:${await address(c)}`, DAY)) > LIMITS.resetsPerAddress) throw new Fail(429, "slow", "Too many emails today. Try again tomorrow, or use your recovery code.");
+  if ((await count(c, `forgot:${await address(c)}`, DAY)) > LIMITS.resetsPerAddress) throw new Fail(429, "slow", "Daily email limit reached. Try again tomorrow, or use your recovery code.");
   c.later((async () => {
     // a username can't hold an @, so it is never mistaken for an address
     const { results } = await c.db.prepare("SELECT id, name, email FROM users WHERE (name_key = ?1 OR email = ?1) AND email IS NOT NULL AND status = 'active' LIMIT 5").bind(who).all<{ id: string; name: string; email: string }>();
     const lines: string[] = [];
     for (const u of results) if ((await count(c, `reset:${u.id}`, DAY)) <= LIMITS.resetsPerUser) lines.push(`${u.name}: ${await makeLink(c, u.id, "reset", u.email, LIMITS.resetMinutes * 60_000)}`);
     if (!lines.length || (await count(c, "reset", DAY)) > LIMITS.resetsPerDay) return;
-    await send(c, results[0]!.email, "Set a new password", `Somebody asked for a new password on the Dominion Card Generator. To set one, open the link beside your username:
-
-${lines.join("\n\n")}
-
-It works once, for ${LIMITS.resetMinutes} minutes. If this wasn't you, ignore this email: your password stays as it is.
-
-${NO_REPLY}`);
+    await send(c, results[0]!.email, "Set a new password", `A new password was requested on Dominion Generator. To set one, open the link next to your username:\n\n${lines.join("\n\n")}\n\nThe link works once and expires after ${LIMITS.resetMinutes} minutes. If you didn't request this, ignore this email. Your password will not change.\n\n${NO_REPLY}`);
   })());
   return json({});
 }
@@ -165,7 +153,7 @@ export async function reset(c: Context): Promise<Response> {
   const b = await body(c, 10_000), key = checkKey(b.key), l = await linkOf(c, b.token);
   if (l.what !== "reset") throw new Fail(400, "bad", "That request can't be read.");
   const used = await c.db.prepare("DELETE FROM links WHERE token = ? RETURNING user").bind(await sha256(b.token as string)).first();
-  if (!used) throw new Fail(404, "gone", "This link was used already.");
+  if (!used) throw new Fail(404, "gone", "This link was already used.");
   const recovery = await replacePassword(c, { id: l.user }, key, "reset by email", false);
   await c.db.prepare("DELETE FROM limits WHERE key = ?").bind(`login:${l.name.toLowerCase()}:${await address(c)}`).run(); // the guesses before
   return json({ recovery });
@@ -180,15 +168,7 @@ export async function tellShared(c: Context, by: User, id: string, to: { user: s
   const u = await c.db.prepare("SELECT id, email FROM users WHERE (id = ?1 OR email = ?2) AND email IS NOT NULL AND status = 'active' AND notify = 1 LIMIT 1").bind(to.user, to.email).first<{ id: string; email: string }>();
   if (!u || (await count(c, `notice:from:${by.id}`, DAY)) > LIMITS.noticesPerSender || (await count(c, `notice:to:${u.id}`, DAY)) > LIMITS.noticesPerUser || (await count(c, "notice", DAY)) > LIMITS.noticesPerDay) return;
   const quiet = await makeLink(c, u.id, "quiet", u.email, LIMITS.noticeDays * DAY);
-  await send(c, u.email, `${by.name} shared a set of cards with you`, `${by.name} shared a set of Dominion cards with you on the Dominion Card Generator. To see it, open this link and log in:
-
-${home(c)}/share.html#${id}
-
-To get no more emails like this, open this link:
-
-${quiet}
-
-${NO_REPLY}`);
+  await send(c, u.email, `${by.name} shared a card set with you`, `${by.name} shared a set of Dominion cards with you on Dominion Generator. To view it, open this link and log in:\n\n${home(c)}/share.html#${id}\n\nTo stop these emails, open this link:\n\n${quiet}\n\n${NO_REPLY}`);
 }
 
 /** From the link in such an email, without logging in. It is for the address, whichever accounts have it. */

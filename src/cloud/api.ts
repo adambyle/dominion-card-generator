@@ -23,17 +23,17 @@ const PATIENCE = { call: 60_000, picture: 300_000 };
 export function makeApi(send: Fetch = (path, init) => fetch(path, init)): Api {
   const go = async (path: string, init: RequestInit): Promise<Response> => {
     const r = await send(`/api/${path}`, { ...init, signal: AbortSignal.timeout(path.startsWith("pictures/") ? PATIENCE.picture : PATIENCE.call) }).catch(() => null);
-    if (!r) throw new CloudError("offline", "There is no connection to the server.");
+    if (!r) throw new CloudError("offline", "No connection to the server.");
     if (r.ok) return r;
     const e = (await r.json().catch(() => null)) as { code?: string; message?: string } | null;
-    throw new CloudError(e?.code ?? "error", e?.message ?? "The server doesn't answer as it should. Try again later.");
+    throw new CloudError(e?.code ?? "error", e?.message ?? "Unexpected response from the server. Try again later.");
   };
   const picture = (id: string, via?: string) => `pictures/${id}${via ? `?set=${via}` : ""}`;
   return {
     call: async <T>(method: string, path: string, body?: unknown) => {
       const r = await go(path, { method, ...(method === "GET" ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) }) });
       return (await r.json().catch(() => {
-        throw new CloudError("error", "The server doesn't answer as it should. Try again later.");
+        throw new CloudError("error", "Unexpected response from the server. Try again later.");
       })) as T;
     },
     getPicture: async (id, via) => {

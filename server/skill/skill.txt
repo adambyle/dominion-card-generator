@@ -1,6 +1,6 @@
 ---
 name: dominion-cards
-description: Designs, words, prices, formats and reviews custom (fan) cards for the board game Dominion, answers questions about its rules, and edits them in the Dominion Card Generator. Use it for any work on Dominion cards or sets of them.
+description: Designs, words, prices, formats and reviews custom (fan) cards for the board game Dominion, answers questions about its rules, and edits them in Dominion Generator. Use it for any work on Dominion cards or sets of them.
 ---
 
 # Dominion cards
@@ -130,7 +130,7 @@ Short, exact, and the same as on real cards.
 
 Half of the real cards have at most 100 characters of text, nine in ten at most 160.
 
-## In the Dominion Card Generator
+## In Dominion Generator
 
 The app lays cards out by itself as real ones are: sizes, spacing, line breaks, colors by type, bold bonuses, the frame. **Leave that automatic.** Set colors, sizes and places by hand only when the user wants it, and look at the result.
 

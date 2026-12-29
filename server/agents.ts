@@ -29,7 +29,7 @@ const closed = () => new Fail(503, "closed", "Agents can’t be used right now."
 
 // --- what agents ask first ------------------------------------------------------------------------------
 
-const resource = (c: Context) => json({ resource: mcpAddress(c), authorization_servers: [c.url.origin], scopes_supported: [SCOPE], bearer_methods_supported: ["header"], resource_name: "Dominion Card Generator" });
+const resource = (c: Context) => json({ resource: mcpAddress(c), authorization_servers: [c.url.origin], scopes_supported: [SCOPE], bearer_methods_supported: ["header"], resource_name: "Dominion Generator" });
 const server = (c: Context) => {
   const at = `${c.url.origin}/api/agents/`;
   return json({
@@ -121,7 +121,7 @@ export function webAddress(c: Pick<Context, "url">, address: string): URL | null
   return u && u.protocol === "https:" && !u.username && !u.password && !u.port && u.hostname !== c.url.hostname && /^([a-z0-9-]+\.)+[a-z][a-z0-9-]*$/.test(u.hostname) && !/\.(local|internal|localhost|test)$/.test(u.hostname) ? u : null;
 }
 
-const unknown = () => new Fail(400, "client", "This agent can’t be recognized. Start connecting again from the agent.");
+const unknown = () => new Fail(400, "client", "Agent not recognized. Start connecting again from the agent.");
 /** An id is the address of a document about the agent ("Client ID Metadata Document"), or was given by `register`. */
 async function clientOf(c: Context, id: string): Promise<Client> {
   if (!id.startsWith("https://")) {
@@ -193,19 +193,19 @@ export async function allowAgent(c: Context): Promise<Response> {
   if (!(await isOn(c, "agents"))) throw closed();
   const a = await readAsking(c, await body(c, 20_000));
   if (a.wrong) return json({ to: a.back({ error: a.wrong }) });
-  if ((await count(c, `agents:${u.id}`, DAY)) > AGENTS.perDay) throw new Fail(429, "slow", "That is a lot of agents for one day. Try again tomorrow.");
+  if ((await count(c, `agents:${u.id}`, DAY)) > AGENTS.perDay) throw new Fail(429, "slow", "Daily limit for new agents reached. Try again tomorrow.");
   const code = random(), name = a.client.name || "Agent";
   await c.db.prepare("DELETE FROM agents WHERE user = ? AND (seen < ? OR (refresh IS NULL AND until < ?))").bind(u.id, c.now - LIMITS.sessionDays * DAY, c.now).run();
   const r = await c.db.prepare(`INSERT INTO agents (id, user, name, client, back, challenge, code, until, created, seen) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9 WHERE (SELECT COUNT(*) FROM agents WHERE user = ?2) < ?10`)
     .bind(random(8), u.id, name, a.id, a.to.href, a.challenge, await sha256(code), c.now + AGENTS.code, c.now, AGENTS.each).run();
-  if (!r.meta.changes) throw new Fail(400, "many", `Up to ${AGENTS.each} agents can be connected. End one in your account first.`);
+  if (!r.meta.changes) throw new Fail(400, "many", `Up to ${AGENTS.each} agents can be connected. Disconnect one in your account first.`);
   return json({ to: a.back({ code }) });
 }
 
 // --- keys -----------------------------------------------------------------------------------------------
 
 const refuse = (error: string, description: string, status = 400) => json({ error, error_description: description }, status);
-const ended = () => refuse("invalid_grant", "This has ended or was used already. Connect again.");
+const ended = () => refuse("invalid_grant", "This request has expired or was already used. Connect again.");
 
 interface AgentRow {
   id: string;

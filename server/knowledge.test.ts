@@ -96,7 +96,7 @@ describe("an edit", () => {
     expect(await claude("edit_cards", { set: "one", cards: [{ id, corners: "{coin:?}" }] })).toEqual({ cards: [{ id, corners: "{coin:?}" }] });
     await claude("edit_cards", { set: "one", cards: [{ id, types: "Action", corners: null }] });
     const cases = ["Gain a card costing up to {coin:4}. If it's an…", "Action card, +1 Action{br}Treasure card, +{coin:1}{br}Victory card, +1 Card"];
-    expect((await claude("edit_cards", { set: "one", cards: [{ id, text: cases }] })).check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the options be a list"), key: "text:list" }] }]);
+    expect((await claude("edit_cards", { set: "one", cards: [{ id, text: cases }] })).check).toEqual([{ id, says: [{ says: expect.stringContaining("Should the options be a left-aligned list"), key: "text:list" }] }]);
     const listed = await claude("edit_cards", { set: "one", cards: [{ id, text: [cases[0], `> ${cases[1]}`] }] });
     expect([listed.check, listed.cards[0].text[1]]).toEqual([undefined, "> Action card, **+1 Action**{br}Treasure card, **+{coin:1}**{br}Victory card, **+1 Card**"]);
     const reminder = "*(This is not in the Supply.)*", lined = await claude("edit_cards", { set: "one", cards: [{ id, text: ["+2 Cards", "---", reminder] }] });

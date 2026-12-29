@@ -105,7 +105,7 @@ const NOT_FOUND = `<!doctype html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Page not found - Dominion Card Generator</title>
+    <title>Page not found - Dominion Generator</title>
     <style>:root { color-scheme: light dark; font: 16px/1.6 system-ui, sans-serif; } body { margin: 20vh auto; padding: 0 20px; max-width: 480px; text-align: center; }</style>
   </head>
   <body>

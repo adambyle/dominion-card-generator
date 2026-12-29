@@ -21,7 +21,7 @@ export const SHARING = {
 
 /** The link of a person begins with a p. */
 const LINK = /^p?[0-9a-f]{32}$/;
-const ended = () => new Fail(410, "ended", "This link doesn’t work any more, or isn’t complete.");
+const ended = () => new Fail(410, "ended", "This link is incomplete or no longer works.");
 const closed = () => new Fail(503, "closed", "Shared sets can’t be opened right now.");
 
 // --- for the owner -------------------------------------------------------------------------------------
@@ -49,7 +49,7 @@ const SO_FAR = (what: "copy" | "export", usual: number) => `(SELECT ${what} FROM
 const CAN = "EXISTS (SELECT 1 FROM sets WHERE owner = ?2 AND id = ?3 AND deleted IS NULL AND json_extract(doc, '$.noPictures') IS NULL)";
 export async function whyNot(c: Context, owner: string, set: string): Promise<Fail> {
   const there = await c.db.prepare("SELECT 1 FROM sets WHERE owner = ? AND id = ? AND deleted IS NULL").bind(owner, set).first();
-  return there ? new Fail(409, "pictures", "Keep the pictures of the set in the cloud first.") : new Fail(410, "gone", "That set isn't in the cloud any more.");
+  return there ? new Fail(409, "pictures", "Save the pictures of the set to the cloud first.") : new Fail(410, "gone", "That set is no longer in the cloud.");
 }
 const offers = (b: Record<string, unknown>) => [b.copy, b.export].map((v) => (typeof v === "boolean" ? Number(v) : null));
 
@@ -105,12 +105,12 @@ const editorsFull = () => new Fail(400, "many", `Up to ${LIMITS.editors} people 
 export async function addPerson(c: Context, id: string): Promise<Response> {
   const u = me(c), b = await body(c, 1000), who = typeof b.who === "string" ? b.who.trim().toLowerCase() : "", edit = b.edit === true;
   if (!(await isOn(c, "shares"))) throw new Fail(503, "closed", "Sets can’t be shared right now.");
-  if (!who) throw new Fail(400, "who", "Type a username or an email address.");
+  if (!who) throw new Fail(400, "who", "Enter a username or email address.");
   const email = who.includes("@") ? readAddress(who) : null;
-  if ((await count(c, `people:${u.id}`, DAY)) > LIMITS.peoplePerDay) throw new Fail(429, "slow", "That is a lot of people for one day. Try again tomorrow.");
+  if ((await count(c, `people:${u.id}`, DAY)) > LIMITS.peoplePerDay) throw new Fail(429, "slow", "Daily sharing limit reached. Try again tomorrow.");
   const user = email ? null : ((await c.db.prepare("SELECT id FROM users WHERE name_key = ? AND status = 'active'").bind(who).first<{ id: string }>())?.id ?? null);
-  if (!email && !user) throw new Fail(404, "nobody", "There is no user with that name.");
-  if (user === u.id || (email && email === u.email)) throw new Fail(400, "self", "That is you.");
+  if (!email && !user) throw new Fail(404, "nobody", "No user with that name.");
+  if (user === u.id || (email && email === u.email)) throw new Fail(400, "self", "You can’t share a set with yourself.");
   const n = await c.db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(edit), 0) AS editors FROM grants WHERE owner = ? AND set_id = ?").bind(u.id, id).first<{ n: number; editors: number }>();
   if (n!.n >= LIMITS.people) throw new Fail(400, "many", `A set can be shared with ${LIMITS.people} people. For more, use a link.`);
   if (edit && n!.editors >= LIMITS.editors) throw editorsFull();
@@ -183,9 +183,9 @@ async function linkOf(c: Context): Promise<{ link: string; table: Table }> {
   if (!link.startsWith("p")) return { link, table: "shares" };
   const g = await c.db.prepare("SELECT owner, user, email FROM grants WHERE id = ?").bind(link).first<{ owner: string; user: string | null; email: string | null }>();
   if (!g) throw ended();
-  if (!c.user) throw new Fail(401, "login", "This set is shared with one person. Log in to see it.");
+  if (!c.user) throw new Fail(401, "login", "This set is shared with one person. Log in to view it.");
   const mine = (u: User) => g.owner === u.id || g.user === u.id || (!!g.email && g.email === u.email);
-  if (!mine(c.user)) throw new Fail(403, "other", g.email ? `This set is shared with an email address that isn’t confirmed for your account, ${c.user.name}. You can add it in your account.` : `This set isn’t shared with your account, ${c.user.name}.`);
+  if (!mine(c.user)) throw new Fail(403, "other", g.email ? `This set is shared with an email address that isn’t confirmed for your account (${c.user.name}). You can add it in your account.` : `This set isn’t shared with your account (${c.user.name}).`);
   return { link, table: "grants" };
 }
 
@@ -206,7 +206,7 @@ export async function readShared(c: Context): Promise<Response> {
   const [s, r] = await c.db.batch(list);
   const set = s!.results[0] as { doc: string; name: string; copy: number; export: number; day: number; used: number; edit: number; owner: string } | undefined, cards = r!.results as { id: string; seq: number; doc: string }[];
   if (!set) throw ended();
-  if (!after && set.day === today && set.used >= SHARING.daily) throw new Fail(429, "busy", "This link was opened too often today. Try again tomorrow.");
+  if (!after && set.day === today && set.used >= SHARING.daily) throw new Fail(429, "busy", "Daily limit for this link reached. Try again tomorrow.");
   // the documents are JSON already: they go out as they are
   const parts = cards.map((x) => `{"id":${JSON.stringify(x.id)},"seq":${x.seq},"doc":${x.doc}}`);
   return new Response(`{"more":${cards.length === SHARING.page},"by":${JSON.stringify(set.name)},"copy":${!!set.copy},"export":${!!set.export},"edit":${!!set.edit && set.owner !== c.user?.id},"set":${after ? "null" : set.doc},"cards":[${parts.join(",")}]}`, { headers: { "content-type": "application/json" } });

@@ -350,9 +350,9 @@ export class RulesPage implements RulesTarget {
         editor.change("Edit rules", (d) => setRules(d, nodes), join);
         return true;
       },
-    }, act, styles, "Rules about the card", "Rules and hints about this card. They aren’t printed on it. Start a line with - for a bulleted list.");
+    }, act, styles, "Rules about the card", "Rules and FAQs about this card (not printed on it). Start a line with - for a bulleted list.");
     this.set = new RuleText({ key: () => act.ofSet()?.rules ?? "", read: () => readRules(act.ofSet()?.rules || undefined), write: (nodes, join) => this.writeSet(writeRules(nodes), join) },
-      act, styles, "Rules about the whole set", "What players have to know about the whole set, such as a new mechanic or how to set up the game.");
+      act, styles, "Rules about the whole set", "Rules about the whole set, such as new mechanics or setup.");
     this.set.text.classList.add("of-set");
     this.last = this.card;
     for (const t of [this.card, this.set]) t.text.addEventListener("focus", () => {

@@ -1,4 +1,4 @@
-# Dominion Card Generator
+# Dominion Generator
 
 **Use it at [dominion-generator.pages.dev](https://dominion-generator.pages.dev).**
 

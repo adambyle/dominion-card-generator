@@ -92,7 +92,7 @@ export function askPrint(scopes: readonly Scope[], at: number, game = "As in the
   const [randomizers, randomizersRow] = check(o.randomizers, "Add a randomizer for each Kingdom pile");
   const [marks, marksRow] = check(o.marks, "Cut marks");
   const [bleed, bleedRow] = check(o.bleed, `${HOME_BLEED} mm of bleed around each card`);
-  const [each, eachRow] = check(o.each, "A file for each copy, not only for each card");
+  const [each, eachRow] = check(o.each, "One file per copy");
   const home = h("div", { className: "fields" }, h("label", {}, "Paper", paper), h("label", {}, "Backs", backs), marksRow, bleedRow);
   const service = h("div", { className: "fields" }, eachRow);
   const sum = h("p", { className: "summary" });
@@ -103,8 +103,8 @@ export function askPrint(scopes: readonly Scope[], at: number, game = "As in the
       h("h2", { id: "print-title" }, "Print"),
       h("div", { className: "fields" }, h("label", {}, "What", what), h("label", {}, "Copies", copies), randomizersRow),
       h("div", { className: "formats" }, h("fieldset", {},
-        way("home", "At home", "A PDF with sheets of cards to cut out."),
-        way("service", "With a printing service", "A picture of each front and back, in a ZIP file. Unzip it, then upload the pictures."))),
+        way("home", "At home", "PDF with sheets of cards to cut out"),
+        way("service", "With a printing service", "ZIP file with a picture of each front and back. Unzip it before uploading."))),
       home, service, sum,
       h("div", { className: "buttons" }, submit, h("button", { onclick: () => d.close("") }, "Cancel"), h("button", { className: "guide", onclick: showPrintGuide }, "Printing guide")));
     const read = (): PrintOptions => ({
@@ -119,7 +119,7 @@ export function askPrint(scopes: readonly Scope[], at: number, game = "As in the
       const now = read(), all = jobs(now), n = all.reduce((a, j) => a + j.copies, 0), mats = all.reduce((a, j) => a + (j.cut === "mat" ? j.copies : 0), 0), cards = n - mats;
       const on = (count_: number, what: string, piece?: typeof MAT_MM) => {
         const per = perPage(gridFor({ paper: now.paper, bleed: now.bleed ? HOME_BLEED : 0 }, piece));
-        return count_ ? [`${count(count_, what)} on ${count(Math.ceil(count_ / per), "sheet")}, ${per} to a sheet`] : [];
+        return count_ ? [`${count(count_, what)} on ${count(Math.ceil(count_ / per), "sheet")} (${per} per sheet)`] : [];
       };
       const land = all.reduce((a, j) => a + (j.cut === "landscape" ? j.copies : 0), 0);
       randomizersRow.hidden = !scopes[what.selectedIndex]!.randomizers.length;
@@ -127,8 +127,8 @@ export function askPrint(scopes: readonly Scope[], at: number, game = "As in the
       service.hidden = now.way !== "service";
       submit.textContent = now.way === "home" ? "Save PDF" : "Save ZIP";
       submit.disabled = !n;
-      sum.textContent = !n ? "No cards" : now.way === "home" ? [...on(cards, "card"), ...on(mats, "mat", MAT_MM)].join("; then ") + (mats && cards ? ". Print the pages with mats by themselves, on other paper." : "")
-        : [...(cards ? [`${count(cards, "card")}${land && land < cards ? `, ${count(land, "landscape")} among them` : ""}, ${CARD_MM.w} × ${CARD_MM.h} mm`] : []), ...(mats ? [`${count(mats, "mat")}, ${MAT_MM.w} × ${MAT_MM.h} mm`] : [])].join("; ");
+      sum.textContent = !n ? "No cards" : now.way === "home" ? [...on(cards, "card"), ...on(mats, "mat", MAT_MM)].join("; then ") + (mats && cards ? ". Print pages with mats separately, on different paper." : "")
+        : [...(cards ? [`${count(cards, "card")}${land && land < cards ? `, including ${count(land, "landscape")}` : ""}, ${CARD_MM.w} × ${CARD_MM.h} mm`] : []), ...(mats ? [`${count(mats, "mat")}, ${MAT_MM.w} × ${MAT_MM.h} mm`] : [])].join("; ");
     };
     const d = h("dialog", { className: "export-dialog print-dialog", data: { keepFocus: "" } }, form);
     d.setAttribute("aria-labelledby", "print-title");

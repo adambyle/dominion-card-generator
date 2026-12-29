@@ -1,4 +1,4 @@
-// The properties pane beside the views of the set: in All cards what the check finds and the set in numbers, in Style the set icon
+// The properties pane beside the views of the set: in the Gallery what the check finds and the set in numbers, in Resources the set icon
 // and what new cards start with, in Print the usual numbers and backs, in Cloud what to know about it.
 
 import { chars, plain, SET_ICONS } from "../editor/model";
@@ -41,8 +41,8 @@ export function inspectSet(tab: Tab, set: SetRecord, ownTypes: ReadonlyMap<strin
     out.push({
       title: "Check", controls: found ? [
         ...(found.length ? [{ id: "set.found", type: "hints" as const, items: found.map((f) => ({ text: `${f.name}: ${f.problems.join("; ")}`, button: "Open", title: `Edit ${f.name}`, on: () => act.open(f.id) })) }] : []),
-        ...(act.checking ? [{ id: "set.checking", type: "note" as const, text: "Checking…" }] : found.length ? [] : [{ id: "set.fine", type: "note" as const, text: "Nothing to fix on these cards." }]),
-      ] : [{ id: "set.check", type: "buttons", buttons: [{ does: "check-set", label: "Check all cards", title: "Look for missing parts, wording, text that doesn't fit and small art", on: () => act.check() }] }],
+        ...(act.checking ? [{ id: "set.checking", type: "note" as const, text: "Checking…" }] : found.length ? [] : [{ id: "set.fine", type: "note" as const, text: "No problems found on these cards." }]),
+      ] : [{ id: "set.check", type: "buttons", buttons: [{ does: "check-set", label: "Check all cards", title: "Find missing parts, unusual wording, text that doesn't fit, and small art", on: () => act.check() }] }],
     });
   }
 
@@ -56,13 +56,13 @@ export function inspectSet(tab: Tab, set: SetRecord, ownTypes: ReadonlyMap<strin
 
 const note = (id: string, text: string): Control => ({ id: `cloud.${id}`, type: "note", text });
 const CLOUD: Section[] = [
-  { title: "Good to know", controls: [
-    note("works", "Cards are always saved in this browser first. Without a connection you can go on, and the cloud catches up later."),
-    note("versions", "Saved versions of a card, folders and what you deleted are kept only on each computer."),
+  { title: "Notes", controls: [
+    note("works", "Cards are always saved in this browser first. Offline changes are saved to the cloud later."),
+    note("versions", "Saved versions, folders, and recently deleted items are stored separately on each computer."),
   ] },
   { title: "Set files", controls: [
-    note("backup", "A set file (File → Save set to file) holds the whole set with the pictures that are in this browser. It is the best backup of a set whose pictures aren’t in the cloud."),
-    note("replace", "Opening a file in place of a set changes it on all your computers. Whether its pictures are in the cloud stays as it is."),
+    note("backup", "A set file (File → Save set to file) contains the whole set, including the pictures in this browser. Recommended as a backup for sets without pictures in the cloud."),
+    note("replace", "Replacing a set with a file changes it on all your computers. Cloud storage of its pictures stays on or off."),
   ] },
 ];
 
@@ -78,7 +78,7 @@ function styleSections(set: SetRecord, cards: readonly CardRecord[], icons: [str
   });
   const icon: Control[] = [
     ...iconControls({ id: "set.icon", title: "Icon on all cards of the set", value: d.icon ?? "", custom: icons, real: SET_ICONS, add: () => act.addIcon(), set: (v) => act.setIcon(v) }),
-    { id: "set.icon.note", type: "note", text: "New cards get it, and cards change with it unless you gave them another one." },
+    { id: "set.icon.note", type: "note", text: "Applies to new cards and to all cards without a different icon." },
   ];
   const defaults: Control[] = [
     {
@@ -90,10 +90,10 @@ function styleSections(set: SetRecord, cards: readonly CardRecord[], icons: [str
   ];
   if (has && cards.length) {
     defaults.push({ id: "set.use", type: "buttons", buttons: [
-      { does: "use-defaults", label: "Use on all cards", title: "Give every card of the set these values, and its icon", on: () => act.useDefaults() },
+      { does: "use-defaults", label: "Apply to all cards", title: "Apply these values and the set icon to all cards of the set", on: () => act.useDefaults() },
     ] });
   }
-  defaults.push({ id: "set.note", type: "note", text: has ? "Cards you already have only change when you press the button." : "What you fill in here is on every new card of this set." });
+  defaults.push({ id: "set.note", type: "note", text: has ? "Existing cards only change with this button." : "Default values for new cards of this set." });
   return [{ title: "Set icon", controls: icon }, { title: "New cards start with", controls: defaults }];
 }
 
@@ -107,14 +107,14 @@ function printSections(set: SetRecord, ownTypes: ReadonlyMap<string, number>, ac
       act.setCounts(next.length ? { ...rest, types: Object.fromEntries(next) } : rest);
     };
     return {
-      id: `count.type.${type}`, type: "number", label: type, title: `Cards of the type ${type}, whatever else they are. Drag to change`, min: 0, max: MAX_COPIES, step: 1, value: own ?? ownTypes.get(type) ?? COUNTS.standard, own: own !== undefined,
+      id: `count.type.${type}`, type: "number", label: type, title: `Cards of the type ${type}, including cards with other types`, min: 0, max: MAX_COPIES, step: 1, value: own ?? ownTypes.get(type) ?? COUNTS.standard, own: own !== undefined,
       set: put, reset: () => put(),
     };
   };
   const count = (key: keyof typeof COUNTS, label: string, title: string): Control => {
     const put = (v: number | undefined) => act.setCounts(Object.fromEntries(Object.entries({ ...now, [key]: v }).filter(([, n]) => n !== undefined)));
     return {
-      id: `count.${key}`, type: "number", label, title: `${title}. Drag to change`, min: 0, max: MAX_COPIES, step: 1, value: now[key] ?? COUNTS[key], own: now[key] !== undefined,
+      id: `count.${key}`, type: "number", label, title, min: 0, max: MAX_COPIES, step: 1, value: now[key] ?? COUNTS[key], own: now[key] !== undefined,
       set: put, reset: () => put(undefined),
     };
   };
@@ -123,17 +123,17 @@ function printSections(set: SetRecord, ownTypes: ReadonlyMap<string, number>, ac
     return { title, controls: [
       { id: `back.${side}`, type: "picture", src: act.backSrc(side), alt: title, card: side },
       { id: `back.${side}.do`, type: "buttons", buttons: [
-        { does: "choose-set-back", label: id ? "Replace…" : "Custom…", title: "A picture of the whole back, 59 × 91 mm. It is cut to that shape", on: () => act.chooseBack(side) },
+        { does: "choose-set-back", label: id ? "Replace…" : "Custom…", title: "Picture of the whole back (59 × 91 mm), cropped to that shape", on: () => act.chooseBack(side) },
         ...(id ? [{ does: "remove-set-back" as const, label: "Remove", title: "Use the Dominion back", danger: true, on: () => act.removeBack(side) }] : []),
       ] },
     ] };
   };
   return [
-    { title: "Usual number of cards", controls: [
+    { title: "Default copies", controls: [
       count("standard", "Kingdom cards", "And all others that aren't named here"), count("victory", "Victory cards", "Cards of the type Victory"), count("landscape", "Landscapes", "Events, Landmarks and other landscape cards"),
-      { id: "count.note", type: "note", text: "Split piles share one pile, and Travellers after the first come in half as many. Heirlooms, Prizes, Curses and other special cards have the numbers of real games." },
+      { id: "count.note", type: "note", text: "Split piles share one pile. Travellers after the first have half as many copies. Heirlooms, Prizes, Curses, and other special cards have the numbers of real games." },
     ] },
-    ...(types.length ? [{ title: "Your own types", controls: types.map(ofType) }] : []),
+    ...(types.length ? [{ title: "Custom types", controls: types.map(ofType) }] : []),
     back("portrait", "Back of portrait cards"), back("landscape", "Back of landscapes"),
   ];
 }

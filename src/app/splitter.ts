@@ -45,7 +45,7 @@ export function splitter(handle: HTMLElement, s: Split): void {
 
   handle.classList.add("splitter", s.axis);
   handle.tabIndex = 0;
-  handle.title = "Drag to resize, double-click for the usual size";
+  handle.title = "Drag to resize, double-click to reset";
   handle.setAttribute("role", "separator");
   handle.setAttribute("aria-label", s.label);
   handle.setAttribute("aria-orientation", s.axis === "x" ? "vertical" : "horizontal");

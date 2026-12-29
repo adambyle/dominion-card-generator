@@ -297,12 +297,12 @@ const READS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true
 const TOOLS = [
   {
     name: "usage_report", title: "Usage report", annotations: { title: "Usage report", ...READS },
-    description: "How the Dominion Card Generator was used in the last finished days (UTC), beside the same number of days before: visits, visits with an edit and with a finished card, returning visits, features by visits and uses, unused features, where visits come from, sizes of sets, versions and errors. Visits are page loads, not people.",
+    description: "How Dominion Generator was used in the last finished days (UTC), beside the same number of days before: visits, visits with an edit and with a finished card, returning visits, features by visits and uses, unused features, where visits come from, sizes of sets, versions and errors. Visits are page loads, not people.",
     inputSchema: { type: "object", properties: { days: { type: "integer", minimum: 1, maximum: 90, default: 7, description: "How many days" }, today: { type: "boolean", default: false, description: "Also count today, which isn't over" } }, additionalProperties: false },
   },
   {
     name: "usage_query", title: "Usage query", annotations: { title: "Usage query", ...READS },
-    description: "A narrower question about the use of the Dominion Card Generator: visits and uses by one or two fields, for all visits or for those with an event. Example: by country, event export, 30 days.",
+    description: "A narrower question about the use of Dominion Generator: visits and uses by one or two fields, for all visits or for those with an event. Example: by country, event export, 30 days.",
     inputSchema: {
       type: "object", required: ["by"], additionalProperties: false,
       properties: {

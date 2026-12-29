@@ -112,7 +112,7 @@ function format(editor: Editor): MenuItem[] {
     ...(el.kind === "para" ? styles(editor) : []),
     ...(large || (el.kind === "para" && el.nodes.some((n) => n.t === "s"))
       ? [{ id: "large-symbols" as const, label: "Large symbols", hint: large || bigParts(el.nodes) ? undefined : "only without text", checked: large, disabled: !large && !bigParts(el.nodes), on: () => editor.setLarge(id, !large) }] : []),
-    ...(el.kind === "para" ? [{ id: "list" as const, label: "List, lined up on the left", checked: el.align === "left", on: () => alignElement(editor, id, el.align !== "left") }] : []),
+    ...(el.kind === "para" ? [{ id: "list" as const, label: "Left-aligned list", checked: el.align === "left", on: () => alignElement(editor, id, el.align !== "left") }] : []),
     { id: "line-size", step: el.kind === "rule" ? "Length" : "Size", value: () => `${size()}%`, on: (dir) => sizeElement(editor, id, Math.min(400, Math.max(20, size() + dir * 5)) / 100) },
     {
       id: "reset-line", label: `Reset ${el.kind === "rule" ? "length" : "size"} and spacing`, on: () => editElement(editor, id, "Automatic size and spacing", (e) => {

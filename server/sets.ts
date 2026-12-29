@@ -25,7 +25,7 @@ interface CardRow {
   bytes: number;
 }
 
-const gone = () => new Fail(410, "gone", "That set isn't in the cloud any more.");
+const gone = () => new Fail(410, "gone", "That set is no longer in the cloud.");
 export const isOn = async (c: Context, key: string): Promise<boolean> => !!(await c.db.prepare("SELECT value FROM settings WHERE key = ?").bind(key).first<{ value: number }>())?.value;
 
 const GRANT = /^p[0-9a-f]{32}$/;
@@ -41,9 +41,9 @@ export async function placeOf(c: Context, id: string): Promise<Place> {
   const u = me(c);
   if (!GRANT.test(id)) return { owner: u.id, set: id, quota: quotaOf(u), own: true };
   const g = await c.db.prepare("SELECT g.set_id, o.id, o.quota, o.status FROM grants g JOIN users o ON o.id = g.owner WHERE g.id = ?1 AND g.edit = 1 AND (g.user = ?2 OR g.email = ?3)").bind(id, u.id, u.email).first<Pick<User, "id" | "quota" | "status"> & { set_id: string }>();
-  if (!g) throw new Fail(410, "ended", "You can’t edit this set any more.");
+  if (!g) throw new Fail(410, "ended", "You can no longer edit this set.");
   // that may pass: nobody's copy is to go for it
-  if (g.status !== "active" || !(await isOn(c, "shares"))) throw new Fail(503, "closed", "Shared sets can’t be edited right now. What you change is still saved in this browser.");
+  if (g.status !== "active" || !(await isOn(c, "shares"))) throw new Fail(503, "closed", "Shared sets can’t be edited right now. Your changes are still saved in this browser.");
   return { owner: g.id, set: g.set_id, quota: quotaOf(g), own: false };
 }
 
@@ -119,7 +119,7 @@ export async function saveSet(c: Context, id: string): Promise<Response> {
   const sent = isRaw(b.set) && doc ? { base: base(b.set.base), doc: store(doc) } : null;
   // what is edited live is saved by its room alone. Taking the pictures out ends that
   const live = await isLive(c, p.owner, p.set), ends = p.own && !!doc?.noPictures;
-  if (live && !ends) throw new Fail(409, "live", "This set is edited together now. Reload the page to go on.");
+  if (live && !ends) throw new Fail(409, "live", "This set now has live collaboration. Reload the page to continue.");
   if (live) await tellRoom(c, p.owner, p.set, "flush");
   const revived = { seq: -1 };
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -131,7 +131,7 @@ export async function saveSet(c: Context, id: string): Promise<Response> {
       return json(done);
     }
   }
-  throw new Fail(503, "busy", "The set is being changed by many at once. Try again.");
+  throw new Fail(503, "busy", "Too many changes to the set at once. Try again.");
 }
 
 async function trySave(c: Context, { owner, set: id, quota, own }: Place, editor: string | null, sent: { base: number; doc: string } | null, cards: Incoming[], create: boolean, revived: { seq: number }): Promise<{ was: number; set: number | null } | null> {
@@ -143,7 +143,7 @@ async function trySave(c: Context, { owner, set: id, quota, own }: Place, editor
   if (!create && (!set || set.deleted)) throw gone();
   if (!set && !sent) throw new Fail(400, "bad", "That request can't be read.");
   if (!set || set.deleted) {
-    if (!(await isOn(c, "uploads"))) throw new Fail(503, "closed", "The cloud takes no new sets right now.");
+    if (!(await isOn(c, "uploads"))) throw new Fail(503, "closed", "The cloud currently accepts no new sets.");
     const n = await c.db.prepare("SELECT COUNT(*) AS n FROM sets WHERE owner = ? AND deleted IS NULL").bind(owner).first<{ n: number }>();
     if (n!.n >= LIMITS.sets) throw tooMany();
   }
@@ -185,7 +185,7 @@ async function trySave(c: Context, { owner, set: id, quota, own }: Place, editor
   // taking the pictures of a set out makes room: that is never refused
   const bare = (d: string | undefined) => !!d && (JSON.parse(d) as { noPictures?: true }).noPictures === true;
   if (bytes > 0 && !(sent && setSeq !== null && bare(sent.doc) && !bare(set?.doc))) {
-    if ((s!.meta.size_after ?? 0) > ceilings(c.env).database) throw new Fail(507, "ceiling", "The cloud is full. What you make is still saved in this browser.");
+    if ((s!.meta.size_after ?? 0) > ceilings(c.env).database) throw new Fail(507, "ceiling", "The cloud is full. Your work is still saved in this browser.");
     if ((await usage(c, owner)).bytes + bytes > quota) throw full(own);
   }
 
@@ -203,7 +203,7 @@ async function trySave(c: Context, { owner, set: id, quota, own }: Place, editor
   return first!.meta.changes ? answer : null;
 }
 
-export const full = (own: boolean) => new Fail(413, "full", own ? "Your cloud storage is full. Everything is still saved in this browser." : "The cloud storage of the set’s owner is full. What you change is still saved in this browser.");
+export const full = (own: boolean) => new Fail(413, "full", own ? "Your cloud storage is full. Everything is still saved in this browser." : "The cloud storage of the set’s owner is full. Your changes are still saved in this browser.");
 
 /** Brings back a deleted set as an empty one: what is sent next fills it. The old cards count as deleted, with new
  *  numbers, so that other computers notice. */

@@ -4,7 +4,7 @@ An editor for Dominion cards with the feel of a desktop graphics program. The ca
 place, by clicking a part and typing; panes around it hold the fine tuning, the user's sets, versions
 and history. It is built in steps ([what comes next](#what-comes-next)); desktop browsers only.
 
-**The rule for every setting**: automatic until the user overrides it. The properties pane shows the value
+**The rule for every setting**: automatic until the user overrides it. The right pane shows the value
 in effect; an overridden one is highlighted and has a button that makes it automatic again.
 
 ## The workspace
@@ -12,8 +12,8 @@ in effect; an overridden one is highlighted and has a button that makes it autom
 - **Left**: the current set (its button opens [another set](#sets-and-folders)), its cards (drag to reorder;
   the small picture shows its colors and lies flat for landscapes, markers and mats), and below them the open card's
   **Versions** and undo **History**.
-- **Above the middle**, a strip that is always there (`src/app/views.ts`) chooses what the middle shows: **Card**, the card with its [**Rules**](#rules), or the set as [**All cards**](#all-cards), [**Style**](#style), [**Print**](#print) or [**Cloud**](server.md#the-cloud-view-and-pictures).
-  At its right are the controls of that view: zoom, or how the cards are shown. The properties pane goes with the view too.
+- **Above the middle**, a strip that is always there (`src/app/views.ts`) chooses what the middle shows: **Card**, the card with its [**Rules**](#rules), or the set as [**Gallery**](#gallery), [**Resources**](#resources), [**Print**](#print) or [**Cloud**](server.md#the-cloud-view-and-pictures).
+  At its right are the controls of that view: zoom, or how the cards are shown. The right pane goes with the view too.
 - **Middle**: the card, and in Rules its text on the right half. Fitted to the window or zoomed; Ctrl+wheel zooms at the pointer, the middle
   button (or Space while not typing) drags the view.
 - **Right**: properties of the selected part, then of the whole card.
@@ -47,13 +47,13 @@ Whatever opens a card or view in a new way must end in `places.note()`; `openCar
 
 - **File** (`fileMenu`) has everything that makes, opens, saves, shares and exports: new card or set, start from a real card, open files,
   [import from shardofhonor's generator](card-files.md#cards-from-shardofhonors-generator), save the set, [share](#sharing-pictures) it, export, and [Recently deleted](#deleting-and-undoing). Exporting acts on the open card, or in
-  All cards on the selected ones.
-- **Card** (`cardItems` in `main.ts`) has everything that can be done with whole cards: the open one, or the ones selected in All cards. The same items are in the
+  Gallery on the selected ones.
+- **Card** (`cardItems` in `main.ts`) has everything that can be done with whole cards: the open one, or the ones selected in the Gallery. The same items are in the
   right-click menus of cards everywhere, and beside the card. **Set** (`setItems`) does the same for the set, as do a right-click on its name and ⋯ in *Your sets*. A new operation
   goes into one of the two, never into a single menu.
 - **Wording**: an item that asks something first ends in "…"; items say what they act on ("Delete 3 cards", "Export set…").
 - **Edit, Insert, Help** in the top bar act on what is being edited or selected; what doesn't apply is grey. In
-  All cards, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
+  Gallery, Edit acts on the selected cards and Insert makes new ones. *Help → How to use the editor* explains typing and lists the keys.
 - **Preferences** turns off what the editor does by itself (`src/editor/prefs.ts`): while typing, symbols from `$`, `@` and `VP`, curly quotes, `---` as a
   dividing line, large values and the [additions](#editing-on-the-card) for Overpay and Shadow; in the Check section, what is missing, questions about types and costs,
   and wording. The menu stays open while they are changed. Kept for all cards in this browser (`localStorage` `dcg.prefs`, only what is off).
@@ -92,19 +92,19 @@ File menu.
 ## Sorting a set
 
 *Set → Sort cards…* (also with a right-click beside the cards) sorts the set by name, cost, type or date added (`arrange` in `stats.ts`). Unlike
-*Show by* in All cards, this changes the set's own order, once: cards added later aren't sorted in, and dragging still works. The
+*Show by* in the Gallery, this changes the set's own order, once: cards added later aren't sorted in, and dragging still works. The
 message afterwards offers Undo. Landscapes go after the portrait cards, except by date. Linked cards keep together in their own
 order, where the first of them belongs.
 
 ## The views of the set
 
-Ctrl+G switches between the card and all cards; Esc goes back to the card from any of the three. If one card is selected in All cards, that is the one that opens.
+Ctrl+G switches between the card and the Gallery; Esc goes back to the card from any of the three. If one card is selected in the Gallery, that is the one that opens.
 
-### All cards
+### Gallery
 
 All cards of the set; Enter or a double-click opens one.
 
-- The card list on the left shows the selection too: a click there selects, a double-click opens. (In Style and Print a click opens the card.) Versions and History, which are about one card, are hidden.
+- The card list on the left shows the selection too: a click there selects, a double-click opens. (In Resources and Print a click opens the card.) Versions and History, which are about one card, are hidden.
 - **Select** with a click, Ctrl or Shift+click, arrows, Space, Ctrl+A. The selected cards can be exported,
   duplicated, moved to another (or a new) set, or deleted, from the Card menu or with a right-click.
 - **Size**: all cards are shown at one scale, so a landscape is as wide as a portrait card is high, and has the same area. The
@@ -113,12 +113,12 @@ All cards of the set; Enter or a double-click opens one.
   change that order, and dragging is off meanwhile. Sorted, landscapes are listed below the portrait cards under a heading of
   their own; *Landscapes apart* turns that off. Mats come after the landscapes, in rows of their own.
 - **Images** dropped or pasted here make a new card each.
-- The properties pane shows the set's check, and how many cards there are of each cost and type.
+- The right pane shows the set's check, and how many cards there are of each cost and type.
 - *Export* starts with the selected cards, or the whole set if there are none. Several images come in one ZIP file; cards with the same name get a number.
 - Ctrl+A selects all cards wherever the keyboard is, except in a text field.
 - Ctrl+Z here undoes what the message at the bottom offers to undo, or a step of the color tuner while that is open.
 
-### Style
+### Resources
 
 What the cards of a set share (`src/app/setpage.ts`). Everything here changes all cards at once, and removing something can be undone from the message.
 
@@ -126,7 +126,7 @@ What the cards of a set share (`src/app/setpage.ts`). Everything here changes al
   right-click on the icon, *Colors of types…* on a right-click on the types, *Edit symbols…* in the window of symbols.
 
 - Four tables with rows of one height and columns that line up, each with its button to add something beside its heading.
-- **Colors**: the set's [own colors](#own-colors), with how many cards show each. *Adjust* opens the color tuner, with a card that has the color at the top of the page.
+- **Colors**: the set's [own colors](#own-colors), with how many cards show each. *Edit* opens the color tuner, with a card that has the color at the top of the page.
 - **Colors of types** (`SetRecord.typeColors`): a type gets a color, one of the app's or an own one, and cards with it are colored by themselves
   ([colors.md](colors.md#colors-of-types-by-the-set)). Adding a type makes a color named after it and opens the tuner. Types of the set's cards that no real card has
   (`KNOWN_TYPES` in `main.ts`) and that have no color yet are suggested.
@@ -134,14 +134,14 @@ What the cards of a set share (`src/app/setpage.ts`). Everything here changes al
   built-in ones; *Custom symbols…* → *New symbol…* there adds one and puts it in the text. *Number inside* lets a number be typed into it as into a coin. *Size* compares it with a coin. A picture without clear
   parts loses the white around it, but not inside. A symbol taken off the list stays on the cards that have it.
 - **Set icons**: the ones added, to rename or remove. A removed one stays on its cards.
-- The properties pane has the **set icon**: new cards get it, and cards that had the previous one change with it. **New cards start with** (`SetRecord.defaults`) is whether cost
+- The right pane has the **set icon**: new cards get it, and cards that had the previous one change with it. **New cards start with** (`SetRecord.defaults`) is whether cost
   symbols stand level or as printed, an illustration credit and a copyright line. They are copied into a card when it is made; cards that exist change only with *Use on all cards*, one undo step on each.
 
 ### Print
 
 How many of each card there are, and what is on the back.
 
-- **Copies** are as in a real game (`usualCopies` in `sheet.ts`) until one is set by hand (`EditorDoc.copies`): full art with nothing but a value as the basic cards (`BASE_PILES`: Gold 30, Curse 30, Province 12…, other cards as usual), pile markers and the [Randomizer of a split pile](#randomizers-of-split-piles) 1, mats 6 (one for each player), Kingdom cards 10, Victory 12, landscapes 1. The last three the set can change in the properties pane (`SetRecord.counts`);
+- **Copies** are as in a real game (`usualCopies` in `sheet.ts`) until one is set by hand (`EditorDoc.copies`): full art with nothing but a value as the basic cards (`BASE_PILES`: Gold 30, Curse 30, Province 12…, other cards as usual), pile markers and the [Randomizer of a split pile](#randomizers-of-split-piles) 1, mats 6 (one for each player), Kingdom cards 10, Victory 12, landscapes 1. The last three the set can change in the right pane (`SetRecord.counts`);
   there it can also give each of its own types a number (`counts.types`), which goes before the others: the first of a card's types that has one counts;
   each type with piles of its own size has that (`TYPE_PILES`, from [dominion.md](dominion.md#pile-sizes)); later Travellers half a pile; split piles share one, also their Victory cards.
   *Randomizers* are for Kingdom piles: none for cards that say they are not in the Supply. Those that are cards of the set are counted by themselves.
@@ -162,23 +162,23 @@ How many of each card there are, and what is on the back.
 
 - **Parts**: hovering outlines each editable part; clicking puts a caret in it. Title, type line, cost,
   Treasure corner values, credits, art, and the text box. 
-- **Banner**: *Banner* in the properties pane chooses the Heirloom's yellow one, the Study's purple one or none. Users only see the word
+- **Banner**: *Banner* in the right pane chooses the Heirloom's yellow one, the Study's purple one or none. Users only see the word
   "banner", as on the wiki; the code and card files say `scroll` (`EditorDoc.scroll`). By itself a Learning card has the Study banner, other cards none, and text that starts with
   "Study:" or "Heirloom:" its own kind (`scrollOf`). Turning it off keeps its text; changing the kind changes the first word.
   Editing the text never changes the kind: when the new text would, the kind the card had is kept as if chosen by hand (`keepScroll`).
   Clicking an empty Study banner starts it with "Study: ".
-- **Traveller arrow**: there by itself when the types include Traveller. *Traveller arrow* in the properties pane turns
+- **Traveller arrow**: there by itself when the types include Traveller. *Traveller arrow* in the right pane turns
   it on or off by hand (`EditorDoc.arrow`), on portrait cards.
 - **Text box**: a stack of *elements*: paragraphs, large values and dividing lines (type `---`). Click an
   element's outline to select it, then drag to reorder, or drag its top or bottom handle to change the
   spacing.
 - **Large values**: an element of nothing but symbols and numbers (`1 VP`, `$2`, `3` and a Potion, a Sun) turns large as it is
   typed, and back to text when words join it (`settleKind`). *Large symbols* in the right-click menu, or *Show as* in the
-  properties pane, keeps it as text. A `+` in front makes it a bonus line instead. A row too wide for the text box shrinks.
+  right pane, keeps it as text. A `+` in front makes it a bonus line instead. A row too wide for the text box shrinks.
 - **Treasure corner values** are the coins and Potions of the first large value in a Treasure's text (`inferredCorner`) until
-  they are set by hand: click one and type, or *Corners* in the properties pane (automatic, by hand, none). What is typed into one corner goes
+  they are set by hand: click one and type, or *Corners* in the right pane (automatic, by hand, none). What is typed into one corner goes
   into the other, unless *Both sides* says *Different*. Corners that say the same as the text follow it again.
-- **Multipliers** (Fortune's ×2): type `x2` in a corner (`$x2` in the text), or use *Multiplier ×* in the properties pane or the right-click menu.
+- **Multipliers** (Fortune's ×2): type `x2` in a corner (`$x2` in the text), or use *Multiplier ×* in the right pane or the right-click menu.
 - **Typing**: `$` makes a coin, `@` debt and `VP` (or `vp`) a shield; quotes curl; `(c)` becomes ©; "+1 Card" and similar
   turn bold (`autoBold`: also `+Actions`, a Favor or `5 Favors`, `Setup:` and `Overpay:`, but not "+1 Card token", as printed); in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
 - **Additions** (`shortcuts.ts`): typing "Overpay" in the text puts a `+` on a cost that is a plain number of coins, and the type Shadow adds a dividing line
@@ -212,12 +212,12 @@ How many of each card there are, and what is on the back.
 ## Fine tuning
 
 Every line, value row, the set icon and the text box can be moved and resized, on the card or with numbers
-in the properties pane. The place and size are kept separately for portrait and landscape.
+in the right pane. The place and size are kept separately for portrait and landscape.
 
 - **Move**: drag the thin edge of a line's outline, or press it to select the line and drag anywhere inside.
   The set icon is dragged directly. The text box is selected just outside its left or right edge, or with
   *Adjust text box*. Clicking a selected line puts the caret in it.
-- **Symbols of a cost or corner value**: they stand level, or *As printed* (debt a little higher) with *Heights* in the properties pane
+- **Symbols of a cost or corner value**: they stand level, or *As printed* (debt a little higher) with *Heights* in the right pane
   (`EditorDoc.level`, `isLevel`). Copies of real printings (`printing`) follow the print. Each can also be moved by itself: with numbers, or on the card after *Move on the card*
   or a right-click → *Move symbols one by one*. Then every symbol can be dragged or moved with the arrows; Esc goes back to the
   whole row. The move is kept on the symbol (`SymNode.dx`, `dy`), at the size of a portrait cost, for both shapes.
@@ -237,7 +237,7 @@ in the properties pane. The place and size are kept separately for portrait and 
   - *Player mat*: title and text are optional, and each has its banner only when there is any. Over art, the hint for an empty one shows only under the mouse. *Outline* (`outline`) is a player's color, one of the user's own, or none.
 - **Own set icons**: *Custom icon → Add icon…* takes any image, SVG included (its size is written out first, as browsers disagree about drawings with only a `viewBox`). Margins are trimmed, and
   white becomes clear if the picture has no clear parts. The icon joins the set's list, goes along when a
-  card is moved to another set, and is kept in the set file. [Style](#style) has the list, to rename or remove them.
+  card is moved to another set, and is kept in the set file. [Resources](#resources) has the list, to rename or remove them.
 
 ## Other languages
 
@@ -281,7 +281,7 @@ in the properties of the set, works the same.
 ## Own colors
 
 *Type color…* and *Unique color…* make a color for the set. It starts with the banner color the card has, on Action's neutral texture, and
-the properties pane becomes the **color tuner** while the card shows the result.
+the right pane becomes the **color tuner** while the card shows the result.
 
 - **Values**: the banner color, with swatches; everything else follows it. Under *Fine tuning*: which real color's texture, and how strong; the
   text box's edges, middle and edge width; metal and wood. *Title color* and *Text color* are black or white. While a landscape is open: texture strength, text box, metal and lettering.
@@ -304,7 +304,7 @@ colors, or a custom one. It changes only the color: type and layout stay.
 ## Linked cards
 
 Cards that belong together (`CardRecord.link`): an Heirloom, a Traveller line, a split pile, a landscape that a card brings. *Linked cards* in the
-properties pane opens the others and has the menu to link and unlink.
+right pane opens the others and has the menu to link and unlink.
 
 - **Making one**: *Heirloom* puts its name on the banner (or uses the one there) and makes the Treasure - Heirloom card;
   *Study* does the same with the purple banner, adds the type Learning, and makes the Study;
@@ -333,7 +333,7 @@ art afterwards. *Top card's art* goes back. The back can also be the usual one, 
 
 ## Checks
 
-The *Check* section of the properties pane:
+The *Check* section of the right pane:
 
 - **Wording**: suggestions to word the text as current cards do ("graveyard" → "trash", "+2 card" → "+2 Cards",
   a missing period). Nothing changes until *Change* or *Change all* is pressed; × stops a suggestion for that card
@@ -341,7 +341,7 @@ The *Check* section of the properties pane:
 - **The card**: missing parts (a landscape needs a cost only as an Event or Project), text that doesn't fit, art too small to be sharp (under 200 dots per inch at the size of a real card), and questions about
   what the text asks for: a type (`TYPE_WORDS` in `check.ts`: Liaison for +1 Favor, Fate for Boons, Omen for a Sun and so on), a `+` on the cost for
   Overpay, a `*` for "This is not in the Supply" and for texts about the card's own cost or buying it ("You can't buy this if…"); and about the order of types (Action or Treasure first) and of the bonuses at the top (Cards, Actions, Buys, coins); and about a dividing line above what is only a reminder in parentheses, a bonus, or "At the start of your next turn"; and about a `?` in the corners of a Treasure whose coins vary when it is played ("+$1 per…", "If…"); and about options or cases that stand on lines of their own, or are strung together, without being a list (`wantsList`). × stops a question for that card. As with wording, a question may not come up on any real card (tested).
-- *Check all cards* (Set menu, or the pane beside All cards) lists what it finds in the whole set, and titles used twice. The list
+- *Check all cards* (Set menu, or the pane beside the Gallery) lists what it finds in the whole set, and titles used twice. The list
   follows changes until another set is checked.
 
 ## Rules
@@ -362,7 +362,7 @@ It is the same whichever card is open, and works the same. The toolbar and menus
 - The page (`src/app/rulespage.ts`) is a `contenteditable` element, for the browser's caret, selection and spelling check, but every change is prevented there and
   made in the nodes, which are then drawn again. Only what an input method composes is the browser's until it is finished. Firefox reports a moved caret late,
   so the caret is read from the page before anything is done with it.
-- The text has a pale background in the dark theme too, because the symbols are made for it. The properties pane is hidden to make room.
+- The text has a pale background in the dark theme too, because the symbols are made for it. The right pane is hidden to make room.
 - While the text has the keyboard, the Edit and Insert menus act on it.
 
 ## Printing
@@ -378,7 +378,7 @@ A card that is the back of another is printed with that one. The [size of a card
 - **With a printing service** (`pictureFiles`): a ZIP, to unzip before uploading, with JPEGs (MakePlayingCards, Printer Studio and MeinSpiel all take them) of 65 × 97 mm (1536 × 2292 pixels, 600 dpi): the card and 3 mm of bleed. That is twice what MeinSpiel asks for, and fits the 1/8 inch of
   MakePlayingCards to a sixth of a millimeter. Folders `fronts` and `backs` have the same names, numbered in the order of the set, with the number of copies in the name; *A file for each copy* repeats them
   instead. If all backs are the same, there is one `back.jpg`. Landscapes lie on their side, as on a sheet.
-- **Mats** are usually put on cardboard, so they never share a sheet with cards: they come after the cards, four to a sheet, and a set with both can print *Only the cards* or *Only the mats* (`setScopes` in `sides.ts`).
+- **Mats** are usually put on cardboard, so they never share a sheet with cards: they come after the cards, four to a sheet, and a set with both can print *Only cards* or *Only mats* (`setScopes` in `sides.ts`).
   Without a back, two-sided printing has a blank page behind them. For a service they are in the folder `mats`, 131 × 87 mm with bleed; the bleed is the picture mirrored at its edges, as mats have no black margin.
 - **Pictures as backs** cover the whole card, cut to its shape, and are mirrored at the edges for the bleed.
 - **Randomizers** (an option, off at first): one more card for each Kingdom pile (`kingdomPiles`), after the others, with the blue-bordered back of real randomizers whatever the backs of the set are. A Traveller line has one, with its first card. A split pile has [its own](#randomizers-of-split-piles),
@@ -448,7 +448,7 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/library/` | `library.ts` sets, cards, links, versions, art, folders, what was deleted; `realcards.ts` real cards as documents; `partners.ts` what a linked card starts with; `check.ts` the card check; `sheet.ts` print layout and copies; `stats.ts` costs, counts and sorting; `db.ts` storage; `setfile.ts` single files; `cardfile.ts`, `cardtext.ts` editable files; `oldcards.ts` cards of shardofhonor's generator; `clean.ts` checks documents from outside; tested |
 | `src/app/panes.ts` | Which panes are shown |
 | `src/app/splitter.ts` | Resizing the panes |
-| `src/app/inspector.ts` | What the properties pane shows, as data |
+| `src/app/inspector.ts` | What the right pane shows, as data |
 | `src/app/controls.ts` | Draws those controls and updates them in place |
 | `src/app/overview.ts` | The views of the set: which is on show, and the pictures, selection and dragging of the cards |
 | `src/app/places.ts` | [Back and forward](#back-and-forward); tested |
@@ -457,8 +457,8 @@ A card that is the back of another is printed with that one. The [size of a card
 | `src/app/setlist.ts` | The windows *Your sets* and *Recently deleted* |
 | `src/app/account.ts`, `src/cloud/` | The account and [syncing](server.md) |
 | `src/usage/` | [Usage statistics](telemetry.md): what is counted (`catalog.ts`), and the only code that sends it (`count.ts`) |
-| `src/app/setpage.ts` | The Style and Print views |
-| `src/app/setpane.ts` | The properties pane beside the views of the set, as data |
+| `src/app/setpage.ts` | The Resources and Print views |
+| `src/app/setpane.ts` | The right pane beside the views of the set, as data |
 | `src/app/menus.ts`, `help.ts` | The File, Edit, Insert, Help and right-click menus as data, the help page and the export guide |
 | `src/app/start.ts` | The Getting started window |
 | `src/app/tuner.ts` | The color tuner: the color being changed, its undo steps, its controls as data |
@@ -478,7 +478,7 @@ A card that is the back of another is printed with that one. The [size of a card
 - A change from outside the editor goes through `editor.change(label, edit, merge)`, which makes it one undo
   step with that label. Changes with the same `merge` key in quick succession (a drag) are one step.
 - What somebody else changed goes through `editor.outside(before, after)`. It is taken over property by property, a line or paragraph as a whole; the caret stays at its letters, and what was changed here meanwhile stays.
-- All cards draws the cards that are in view, one at a time, apart from the open card (`paint()` in `main.ts`), and
+- The Gallery draws the cards that are in view, one at a time, apart from the open card (`paint()` in `main.ts`), and
   again only when their document changes, or what the set decides about it (`lookOf`).
 - A new property: add an optional field to `EditorDoc`, keep it in `clean.ts` and `cardfile.ts`, use it in `toCardDoc()`, and
   describe its control in `inspector.ts`.

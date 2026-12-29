@@ -1,4 +1,4 @@
-// The Style view (colors, colors of types, symbols, set icons) and the Print view
+// The Resources view (colors, colors of types, symbols, set icons) and the Print view
 // (how many of each card, and what is on their backs). overview.ts shows them; the pane beside them is setpane.ts.
 
 import { CARD_COLORS } from "../editor/model";
@@ -8,7 +8,7 @@ import { isOwnColor, ownColorKey } from "../render/recolor";
 import { COLOR_NAMES } from "./tuner";
 import { h, icon, iconButton } from "./ui";
 
-/** What the Style view can be opened at. The icon is in the pane beside it. */
+/** What the Resources view can be opened at. The icon is in the pane beside it. */
 export type StylePart = "icon" | "types" | "symbols";
 
 export interface StyleActions {
@@ -158,10 +158,10 @@ export class StylePage {
     }, type, h("button", { type: "submit" }, "Add"));
     this.el.append(
       this.previewGroup,
-      group("Colors", "Your own colors, for any card of this set.", button("New color…", "Make a color for the cards of this set", () => this.act.newColor()), this.colors.el),
-      group("Colors of types", "Cards with one of these types get its color automatically.", addType, this.types.el, this.free),
-      group("Symbols", "Your own symbols for texts and costs, inserted like the built-in ones.", button("Add symbol…", "Choose a picture. White paper around it becomes clear", () => this.act.addSymbol()), this.symbols.el),
-      group("Set icons", "Icons you added. The pane on the right has the one this set uses.", button("Add icon…", "Choose a picture. A dark drawing works best; white becomes clear", () => this.act.addIcon()), this.icons.el),
+      group("Colors", "Custom colors for all cards of this set.", button("New color…", "Create a custom color", () => this.act.newColor()), this.colors.el),
+      group("Colors of types", "Applied automatically to cards of these types.", addType, this.types.el, this.free),
+      group("Symbols", "Custom symbols for text and costs, inserted like the built-in ones.", button("Add symbol…", "Choose a picture (white background is removed)", () => this.act.addSymbol()), this.symbols.el),
+      group("Set icons", "Custom icons. The icon of the set is chosen in the right pane.", button("Add icon…", "Choose a picture (dark drawings work best, white is removed)", () => this.act.addIcon()), this.icons.el),
     );
   }
 
@@ -193,7 +193,7 @@ export class StylePage {
 
     const colorUses = own.map((c) => uses.color(ownColorKey(c.id)));
     this.colors.show([own, colorUses, tuning], () => own.map((c, i) => {
-      const adjust = h("button", { title: `Change ${c.name} on every card that has it`, data: { key: `c${c.id}` }, onclick: () => this.act.tuneColor(c.id) }, "Adjust");
+      const adjust = h("button", { title: `Edit ${c.name} on all cards that use it`, data: { key: `c${c.id}` }, onclick: () => this.act.tuneColor(c.id) }, "Edit");
       adjust.setAttribute("aria-pressed", String(tuning === c.id));
       return [swatch(c.look.banner), h("strong", {}, c.name), null, adjust, usedOn(colorUses[i]!), remove(`cx${c.id}`, `Delete ${c.name}`, () => this.act.removeColor(c.id))];
     }));
@@ -213,18 +213,18 @@ export class StylePage {
     }));
     this.free.hidden = !freeTypes.length;
     if (this.drawnFree !== (this.drawnFree = JSON.stringify(freeTypes)))
-      this.free.replaceChildren("Also on your cards:", ...freeTypes.map((t) => h("button", { title: `Give the type ${t} a color`, onclick: () => this.act.addType(t) }, t)));
+      this.free.replaceChildren("Types without a color:", ...freeTypes.map((t) => h("button", { title: `Choose a color for the type ${t}`, onclick: () => this.act.addType(t) }, t)));
 
     const symbols = set.symbols ?? [], symbolUses = symbols.map((s) => uses.symbol(s.id));
     this.symbols.show([symbols, symbolUses, symbols.map((s) => act.picture(s.id))], () => symbols.map((s, i) => {
       const { number: _n, ...noNumber } = s, { size: _s, ...noSize } = s;
-      const number = h("input", { type: "checkbox", checked: !!s.number, title: "You can type a number in it, as in a coin", data: { key: `sn${s.id}` } });
+      const number = h("input", { type: "checkbox", checked: !!s.number, title: "Number inside the symbol, as in a coin", data: { key: `sn${s.id}` } });
       number.setAttribute("aria-label", `Number inside ${s.name}`);
       number.addEventListener("change", () => this.act.setSymbol(number.checked ? { ...s, number: true } : noNumber));
       return [
-        thumb(act.picture(s.id)), nameField(`s${s.id}`, "Name of the symbol", s.name, (name) => this.act.setSymbol({ ...s, name })), number,
+        thumb(act.picture(s.id)), nameField(`s${s.id}`, "Symbol name", s.name, (name) => this.act.setSymbol({ ...s, name })), number,
         numberField(this.symbols, {
-          key: `sz${s.id}`, label: `Size of ${s.name}, compared to a coin`, value: Math.round((s.size ?? 1) * 100), own: s.size !== undefined, min: SYMBOL_SIZE.min * 100, max: SYMBOL_SIZE.max * 100, reset: "As high as a coin",
+          key: `sz${s.id}`, label: `Size of ${s.name}, relative to a coin`, value: Math.round((s.size ?? 1) * 100), own: s.size !== undefined, min: SYMBOL_SIZE.min * 100, max: SYMBOL_SIZE.max * 100, reset: "Same height as a coin",
           set: (n) => this.act.setSymbol(n === null ? noSize : { ...s, size: n / 100 }),
         }),
         usedOn(symbolUses[i]!), remove(`sx${s.id}`, `Take ${s.name} off the list. Cards that have it keep it`, () => this.act.removeSymbol(s.id)),
@@ -233,7 +233,7 @@ export class StylePage {
 
     const icons = set.icons ?? [], iconUses = icons.map((i) => uses.icon(i.id));
     this.icons.show([icons, iconUses, icons.map((i) => act.picture(i.id))], () => icons.map((x, i) => [
-      thumb(act.picture(x.id)), nameField(`i${x.id}`, "Name of the icon", x.name, (name) => this.act.renameIcon(x.id, name)), null, null,
+      thumb(act.picture(x.id)), nameField(`i${x.id}`, "Icon name", x.name, (name) => this.act.renameIcon(x.id, name)), null, null,
       usedOn(iconUses[i]!), remove(`ix${x.id}`, `Take ${x.name} off the list. Cards that have it keep it`, () => this.act.removeIcon(x.id)),
     ]));
   }
@@ -267,19 +267,19 @@ export class PrintPage {
   private readonly table = new Table("list piles", ["Card", "Types", "Copies", "Back", ""]);
   readonly el = h("div", { className: "set-page" }, h("div", { className: "group" },
     h("header", {}, h("h2", {}, "Piles and backs")),
-    h("p", {}, "How many of each card a game has, and what is on the back. Numbers are as in real games until you change them."),
+    h("p", {}, "Copies and back of each card. Copies default to the numbers of real games."),
     this.table.el));
 
   show(rows: readonly PileRow[], act: PileActions): void {
     this.table.show(rows, () => rows.map((r) => {
-      const back = h("button", { className: "opens", title: "Choose what is on the back", data: { key: `b${r.id}` } }, h("span", {}, r.back), icon("down"));
+      const back = h("button", { className: "opens", title: "Choose back", data: { key: `b${r.id}` } }, h("span", {}, r.back), icon("down"));
       back.addEventListener("click", () => act.backMenu(r.id, back));
       const eye = iconButton("eye", `Show the front and back of ${r.name}`, () => act.preview(r.id));
       eye.dataset.key = `e${r.id}`;
       return [
         h("button", { className: "link", title: "Edit this card", data: { key: `o${r.id}` }, onclick: () => act.open(r.id) }, r.name), [r.types, r.note].filter(Boolean).join(" · "),
         r.copies === null ? null : numberField(this.table, {
-          key: `n${r.id}`, label: `Copies of ${r.name}`, value: r.copies, own: r.own, min: 0, max: MAX_COPIES, reset: "Back to the usual number", set: (n) => act.setCopies(r.id, n),
+          key: `n${r.id}`, label: `Copies of ${r.name}`, value: r.copies, own: r.own, min: 0, max: MAX_COPIES, reset: "Reset to automatic", set: (n) => act.setCopies(r.id, n),
         }),
         back, eye,
       ];

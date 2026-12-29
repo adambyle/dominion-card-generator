@@ -54,7 +54,7 @@ export const isRaw = (v: unknown): v is Raw => !!v && typeof v === "object" && !
 
 export async function body(c: Context, max: number): Promise<Raw> {
   const text = Number(c.request.headers.get("content-length") ?? 0) > max ? null : await c.request.text();
-  if (text === null || text.length > max) throw new Fail(413, "large", "That is too much for one request.");
+  if (text === null || text.length > max) throw new Fail(413, "large", "The request is too large.");
   try {
     const v = JSON.parse(text) as unknown;
     if (isRaw(v)) return v;

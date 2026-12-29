@@ -327,7 +327,7 @@ export class LiveSet {
   }
   /** Why nothing is sent, if it couldn't connect more than once. */
   get down(): CloudError | null {
-    return this.holds && !this.on && this.failures > 1 ? new CloudError("offline", "There is no connection to the server.") : null;
+    return this.holds && !this.on && this.failures > 1 ? new CloudError("offline", "No connection to the server.") : null;
   }
   /** Tries again at once: the network is back, or the window. */
   wake(): void {
@@ -595,9 +595,9 @@ export class LiveSet {
     this.wake();
     for (const end = Date.now() + 15_000; changed(); await new Promise((ok) => setTimeout(ok, 20))) {
       this.scan(); // or another tab does it
-      if (this.over) throw new CloudError("ended", "You can’t edit this set any more.");
-      if (this.refused.size) throw new CloudError("full", "Not everything can be saved to the cloud.");
-      if ((!this.on && this.failures > 1) || Date.now() > end) throw new CloudError("offline", "There is no connection to the server.");
+      if (this.over) throw new CloudError("ended", "You can no longer edit this set.");
+      if (this.refused.size) throw new CloudError("full", "Some changes can't be saved to the cloud.");
+      if ((!this.on && this.failures > 1) || Date.now() > end) throw new CloudError("offline", "No connection to the server.");
     }
     await this.carrying;
   }

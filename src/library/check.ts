@@ -116,8 +116,8 @@ function needlessLine(doc: EditorDoc): string | undefined {
   }
   for (const part of parts.slice(1)) {
     if (!part.length) continue; // still being written
-    if (part.every((t) => /^\(.*\)$/s.test(t))) return "What is below it is only a reminder, not an effect.";
-    if (/^(?:\+|(?:Now and )?at the start of your next turn\b)/i.test(part[0]!)) return "What is below it comes from playing the card too.";
+    if (part.every((t) => /^\(.*\)$/s.test(t))) return "The text below it is only a reminder, not an effect.";
+    if (/^(?:\+|(?:Now and )?at the start of your next turn\b)/i.test(part[0]!)) return "The text below it is also an effect of playing the card.";
   }
   return undefined;
 }
@@ -141,15 +141,15 @@ function questions(doc: EditorDoc): Issue[] {
     if (has("vp", true) && !types.includes("Curse")) ask("Victory", "It is worth VP.");
   }
   if (!types.includes("Treasure") && !bonusesInOrder(doc)) out.push({ text: "Should the bonuses be in the usual order? Real cards have Cards, Actions, Buys, then coins.", at: "text", key: "bonuses:order" });
-  if (types.includes("Treasure") && coinsVary(doc) && !cornersOpen(doc)) out.push({ text: "Should its corners show a ? as the value? How many coins it gives isn’t always the same.", at: "cornerLeft", key: "corners:?" });
-  if (wantsList(doc)) out.push({ text: "Should the options be a list, aligned left? Real cards set cases that way, one on each line, as on Ironworks.", at: "text", key: "text:list" });
+  if (types.includes("Treasure") && coinsVary(doc) && !cornersOpen(doc)) out.push({ text: "Should its corners show a ? as the value? Its number of coins varies.", at: "cornerLeft", key: "corners:?" });
+  if (wantsList(doc)) out.push({ text: "Should the options be a left-aligned list? Real cards have one option per line, as on Ironworks.", at: "text", key: "text:list" });
   const line = needlessLine(doc);
   if (line) out.push({ text: `Should the dividing line go? ${line}`, at: "text", key: "line:needless" });
   // a plain number of coins, without a mark
   if (doc.cost.some((n) => n.t === "s" && n.s === "coin" && /^\d+$/.test(n.v))) {
     if (OVERPAY.test(text)) out.push({ text: "Should the cost have a +? The text says Overpay.", at: "cost", key: "cost:+" });
     if (notInSupply(doc)) out.push({ text: "Should the cost have a *? It isn’t in the Supply.", at: "cost", key: "cost:*" });
-    else if (OWN_COST.test(text)) out.push({ text: "Should the cost have a *? The text changes what it costs or when it can be bought.", at: "cost", key: "cost:*" });
+    else if (OWN_COST.test(text)) out.push({ text: "Should the cost have a *? The text changes its cost or when it can be bought.", at: "cost", key: "cost:*" });
   }
   return out.filter((i) => !doc.ignore?.includes(i.key!));
 }

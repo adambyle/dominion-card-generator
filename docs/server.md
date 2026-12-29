@@ -14,10 +14,10 @@ Sets can be [shared](sharing.md) by link and with people. Sets that others edit 
 
 - One button at the top right: *Log in*, or the username, which opens the **account window**: storage, password, email, Google, where they are
   logged in, all cloud sets as files, delete account, log out.
-- **Under the set's name** in the left pane: *Keep in the cloud*, or *In the cloud*, which opens the [Cloud view](#the-cloud-view-and-pictures). Logged out, it opens the login window and goes on by itself once the user is in
+- **Under the set's name** in the left pane: *Save to cloud*, or *In the cloud*, which opens the [Cloud view](#the-cloud-view-and-pictures). Logged out, it opens the login window and goes on by itself once the user is in
   (not after Google, which leaves the page). After signing up from the top right, a message says that nothing is in the cloud yet and offers the open set.
 - The login and sign-up windows say that an account is optional and what it is for.
-- The set's menu has **Keep in the cloud** too, and for a cloud set **Keep on this computer only**. The menu of sets and *Your sets* mark cloud sets
+- The set's menu has **Save to cloud** too, and for a cloud set **Remove from cloud**. The menu of sets and *Your sets* mark cloud sets
   and list the ones that aren't in this browser; one is downloaded when it is opened.
 - The save state says "Saved", "Saving to the cloud…", "Not saved to the cloud yet" (the reason is its tooltip), "No room in the cloud", "Pictures not in the cloud yet" (all else is saved) or "Log in to save to the cloud".
 - Logging out saves everything first, then takes the cloud sets out of the browser. Folders, versions and the trash are kept only on each computer.
@@ -29,7 +29,7 @@ Sets can be [shared](sharing.md) by link and with people. Sets that others edit 
 The *Cloud* tab of the set (`src/app/cloudpage.ts`) has its state with the buttons to keep it in the cloud or on this computer only, whether its pictures are in the cloud, and its storage: what its cards
 and pictures take, the account's use against its limit, and every picture by size, with the cards that show it and whether it is here, in the cloud, or in another browser.
 
-- **Keep its pictures in the cloud** is on unless the user turns it off (`noPictures`, one setting of the set for all computers; it can be set before the set goes to the cloud). Off, a picture is only in the browser where it was added.
+- **Store pictures in the cloud** is on unless the user turns it off (`noPictures`, one setting of the set for all computers; it can be set before the set goes to the cloud). Off, a picture is only in the browser where it was added.
   Cards keep the reference: elsewhere they say *Art is in another browser*, and nothing done there takes the picture from the card.
 - **Turning it off** first gets the pictures this browser lacks, then deletes them from the cloud. Browsers that have them keep them. Pictures that another set of the user shows stay.
 - **Turning it on** uploads what this browser has. Any other browser that has more uploads them when it opens the set.

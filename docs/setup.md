@@ -137,7 +137,7 @@ Needs part C. Without it the app shows nothing about email. `adambyle.net` is at
 2. Resend → **Domains** → **Add Domain** → `mail.adambyle.net`. Leave click and open tracking off: it would rewrite the links.
 3. Add the DNS records that Resend shows to the zone `adambyle.net` in Cloudflare, by its automatic setup or by hand, as *DNS only*. They all belong to names under `mail`; the existing `MX` and `TXT` records of `adambyle.net` itself stay as they are. Wait until Resend says *Verified*.
 4. Resend → **API Keys** → **Create API Key**, permission *Sending access*, only for this domain.
-5. Cloudflare → the Pages project `dominion-generator` → **Settings** → **Variables and Secrets**, for Production: the key as the **secret** `RESEND_KEY`, and the variable `MAIL_FROM` with `Dominion Card Generator <noreply@mail.adambyle.net>`.
+5. Cloudflare → the Pages project `dominion-generator` → **Settings** → **Variables and Secrets**, for Production: the key as the **secret** `RESEND_KEY`, and the variable `MAIL_FROM` with `Dominion Generator <noreply@mail.adambyle.net>`.
 6. Deploy. *Check*: add your address in your account window, open the link on a phone, then try "Forgot your password?" in another browser. Look whether the emails land in spam.
 
 ## F. Contributions

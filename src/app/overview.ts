@@ -66,7 +66,7 @@ export class Overview {
   private readonly sorter = h("select", {}, ...SORTS.map(([v, t]) => new Option(t, v)));
   /** Landscapes stand below the portrait cards (when sorted). */
   private readonly apart = h("input", { type: "checkbox", checked: localStorage.getItem(PREF.apart) !== "off" });
-  private readonly apartLabel = h("label", { title: "List Events, Landmarks and other landscape cards below the rest, and mats after them" }, this.apart, "Landscapes apart");
+  private readonly apartLabel = h("label", { title: "Show Events, Landmarks, and other landscapes after the other cards, followed by mats" }, this.apart, "Landscapes apart");
   private readonly part = h("p", { className: "part" }, "Landscapes");
   private readonly seen: IntersectionObserver;
 
@@ -98,15 +98,15 @@ export class Overview {
       this.show(this.setId, this.cards);
     });
     this.part.setAttribute("role", "presentation");
-    const size = h("input", { type: "range", min: "140", max: "520", step: "10", value: localStorage.getItem(PREF.size) ?? "280", title: "Size of the cards (Ctrl+wheel)" });
-    size.setAttribute("aria-label", "Size of the cards");
+    const size = h("input", { type: "range", min: "140", max: "520", step: "10", value: localStorage.getItem(PREF.size) ?? "280", title: "Card size (Ctrl+wheel)" });
+    size.setAttribute("aria-label", "Card size");
     const resize = () => {
       this.grid.style.setProperty("--tile", `${size.value}px`);
       localStorage.setItem(PREF.size, size.value);
     };
     size.addEventListener("input", resize);
     resize();
-    const by = h("label", { title: "How the cards are shown here. The order of the set stays; to change it, drag cards, or use Sort cards in the Set menu" }, "Show by", this.sorter);
+    const by = h("label", { title: "Display order (to change the order of the set, drag cards or use Set → Sort cards)" }, "Show by", this.sorter);
     const apart = h("span", {}, this.apartLabel);
     this.forCards = [by, apart, size, this.grid];
     this.print = h("button", { className: "primary", title: "Save sheets to cut out, or pictures for a printing service (Ctrl+P)", onclick: () => act.print() }, "Print…");

@@ -59,7 +59,7 @@ export interface PaneActions extends ColorActions {
   artAway: boolean;
 }
 
-export const LEVEL_HINT = "Level lines up the symbols of a cost; real cards print debt a little higher than the coin beside it";
+export const LEVEL_HINT = "Alignment of the cost symbols (real cards print debt slightly higher than coins)";
 export const LEVEL_OPTIONS: [value: string, label: string][] = [["level", "Level"], ["print", "As printed"]];
 
 const BANNERS: Record<ScrollKind, string> = { heirloom: "Heirloom banner", study: "Study banner" };
@@ -104,7 +104,7 @@ function cornerSource(editor: Editor): Control {
     });
   };
   return {
-    id: "corners", type: "select", label: "Corners", title: "Automatic: the large value in the text", value, own: value !== "auto",
+    id: "corners", type: "select", label: "Corners", title: "Values in the top corners (defaults to the large value in the text)", value, own: value !== "auto",
     options: [["auto", `Auto (${auto || "none"})`], ["own", "By hand"], ["none", "None"]],
     set: (v) => {
       if (v === "auto") return reset();
@@ -168,7 +168,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   }];
   if (shape === "landscape" && !landscapeType(types)) {
     card.push({
-      id: "plate", type: "select", label: "Frame", title: "Which landscape frame to use, as these types have none", value: doc.plate ?? "event",
+      id: "plate", type: "select", label: "Frame", title: "Landscape frame for cards without a landscape type", value: doc.plate ?? "event",
       options: LANDSCAPE_TYPES.map((t) => [t, cap(t)]), set: (v) => editor.change("Frame", (d) => (d.plate = v as LandscapeType)),
     });
   }
@@ -195,12 +195,12 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   out.push({ title: "Card", controls: card });
   const pile: Control[] = [
     { id: "back.picture", type: "picture", src: act.backSrc, alt: "Its other side", title: "Show both sides", card: shape === "mat" ? "mat" : lies(doc), on: () => act.showSides() },
-    { id: "back", type: "buttons", buttons: [{ label: act.back, title: "Choose what is on the back", menu: true, on: act.backMenu }] },
+    { id: "back", type: "buttons", buttons: [{ label: act.back, title: "Choose back", menu: true, on: act.backMenu }] },
   ];
   if (act.shadowBack) pile.push(...shadowControls(editor));
   if (act.usualCopies === null) pile.push({ id: "back-of", type: "note", text: `This card is the back of ${act.frontName}.` });
   else pile.push({
-    id: "copies", type: "number", label: "Copies", title: "How many of this card a game has. Automatic: by its types, and by the set. Drag to change", min: 0, max: MAX_COPIES, step: 1, value: doc.copies ?? act.usualCopies, own: doc.copies !== undefined,
+    id: "copies", type: "number", label: "Copies", title: "Copies of this card in a game (defaults to card types and set)", min: 0, max: MAX_COPIES, step: 1, value: doc.copies ?? act.usualCopies, own: doc.copies !== undefined,
     set: (v) => editor.change("Copies", (d) => (d.copies = v), "copies"), reset: () => editor.change("Automatic copies", (d) => delete d.copies),
   });
   const color = colorSection(editor, act);
@@ -208,7 +208,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   out.push({
     title: "Linked cards", controls: [
       ...(act.linked.length ? [{ id: "links", type: "hints" as const, items: act.linked.map(({ id, name }) => ({ text: name, button: "Open", title: `Edit ${name}`, on: () => act.openCard(id) })) }] : []),
-      { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together, such as an Heirloom, a split pile, or an Ally and its Liaison", menu: true, on: act.linkMenu }] },
+      { id: "link", type: "buttons", buttons: [{ label: act.linked.length ? "Links…" : "Link a card…", title: "Cards that belong together, such as Heirlooms, split piles, and Allies", menu: true, on: act.linkMenu }] },
     ],
   });
 
@@ -224,7 +224,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
   }, `text.${key}`);
   const text: Control[] = [
     {
-      id: "body", type: "number", label: "Size", title: "Size of the rules text. Drag to change (Ctrl+Shift+< and > while typing)", min: 36, max: 110, step: 0.5,
+      id: "body", type: "number", label: "Size", title: "Size of the rules text (Ctrl+Shift+< and > while typing)", min: 36, max: 110, step: 0.5,
       value: own.body ?? now.body, own: own.body !== undefined, set: (v) => setText("body", "Text size", v), reset: () => setText("body", "Automatic text size", undefined),
     },
     {
@@ -232,7 +232,7 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
       value: own.lead ?? now.lead, own: own.lead !== undefined, set: (v) => setText("lead", "Bolded line size", v), reset: () => setText("lead", "Automatic bolded line size", undefined),
     },
     {
-      id: "pitch", type: "number", label: "Line spacing", title: "Distance between lines, as a multiple of the size. Drag to change", min: 0.8, max: 2, step: 0.01,
+      id: "pitch", type: "number", label: "Line spacing", title: "Distance between lines, relative to the text size", min: 0.8, max: 2, step: 0.01,
       value: own.pitch ?? now.pitch, own: own.pitch !== undefined, set: (v) => setText("pitch", "Line spacing", v), reset: () => setText("pitch", "Automatic line spacing", undefined),
     },
   ];
@@ -240,10 +240,10 @@ export function inspect(editor: Editor, act: PaneActions): Section[] {
     text.unshift(...fullArtControls(editor, types));
   }
   if (info?.text?.layout && !info.text.layout.fits) {
-    text.push({ id: "fit", type: "note", warn: true, text: own.body ? "The text doesn't fit at this size." : "The text doesn't fit, even at the smallest size." });
+    text.push({ id: "fit", type: "note", warn: true, text: own.body ? "The text doesn't fit at this size." : "The text doesn't fit at the smallest size." });
   }
   if (editor.part !== "text") {
-    text.push({ id: "box-edit", type: "buttons", buttons: [{ does: "adjust-text-box", label: "Adjust text box", title: "Move or resize the area of the text on the card", on: () => editor.selectPart("text") }] });
+    text.push({ id: "box-edit", type: "buttons", buttons: [{ does: "adjust-text-box", label: "Adjust text box", title: "Move or resize the text area", on: () => editor.selectPart("text") }] });
   }
   if (hasText(doc)) out.push({ title: shape === "mat" ? "Mat text" : "Card text", controls: text });
   out.push(checkSection(editor, act));
@@ -255,10 +255,10 @@ function randomizerSection({ unnamed, write, collage, top }: RandomizerActions):
   return { title: "Randomizer", controls: [
     ...(unnamed.length ? [{ id: "randomizer-old", type: "note" as const, warn: true, text: `The text doesn’t name ${unnamed.join(", ")}.` }] : []),
     ...(write && collage ? [{ id: "randomizer", type: "buttons" as const, buttons: [
-      { does: "write-randomizer" as const, label: "Write from pile", title: "Take the name, types, cost and text from the cards of the pile as they are now", on: write },
-      { does: "make-collage" as const, label: "Collage", title: "Make the art of all cards of the pile into one picture", on: collage },
-      ...(top ? [{ does: "top-art" as const, label: "Top card’s art", title: "Use the art of the pile’s first card", on: top }] : []),
-    ] }] : [{ id: "randomizer-alone", type: "note" as const, text: "Link it with the cards of a split pile: it is printed for them." }]),
+      { does: "write-randomizer" as const, label: "Write from pile", title: "Update name, types, cost, and text from the cards of the pile", on: write },
+      { does: "make-collage" as const, label: "Collage", title: "Combine the art of all cards of the pile", on: collage },
+      ...(top ? [{ does: "top-art" as const, label: "Top card’s art", title: "Use the art of the first card of the pile", on: top }] : []),
+    ] }] : [{ id: "randomizer-alone", type: "note" as const, text: "Link this Randomizer to the cards of a split pile." }]),
   ] };
 }
 
@@ -277,14 +277,14 @@ function checkSection(editor: Editor, act: PaneActions): Section {
   if (hints.length) {
     controls.push({
       id: "wording", type: "hints", items: hints.map((x) => ({
-        was: x.was, now: x.now, button: "Change", title: "Word it as real cards do", on: () => editor.reword([x]),
+        was: x.was, now: x.now, button: "Change", title: "Apply the wording of real cards", on: () => editor.reword([x]),
         ignore: () => ignore(x.key),
       })),
     });
-    if (hints.length > 1) controls.push({ id: "wording-all", type: "buttons", buttons: [{ does: "take-all-wording", label: "Change all", title: "Take all of these suggestions", on: () => editor.reword(hints) }] });
+    if (hints.length > 1) controls.push({ id: "wording-all", type: "buttons", buttons: [{ does: "take-all-wording", label: "Change all", title: "Apply all suggestions", on: () => editor.reword(hints) }] });
   }
-  if (issues.length) controls.push({ id: "issues", type: "hints", items: issues.map(({ text, at, key }) => ({ text, ...(key ? { ignore: () => ignore(key) } : {}), ...(at ? { title: "Go to that part of the card", on: () => show(at) } : {}) })) });
-  if (!controls.length) controls.push({ id: "fine", type: "note", text: "Nothing to fix." });
+  if (issues.length) controls.push({ id: "issues", type: "hints", items: issues.map(({ text, at, key }) => ({ text, ...(key ? { ignore: () => ignore(key) } : {}), ...(at ? { title: "Select this part of the card", on: () => show(at) } : {}) })) });
+  if (!controls.length) controls.push({ id: "fine", type: "note", text: "No problems found." });
   return { title: "Check", controls };
 }
 
@@ -294,7 +294,7 @@ function elementSection(editor: Editor): Section | null {
   const at = editor.doc.elements.indexOf(el);
   const edit = (label: string, f: (e: TextElement) => void, merge?: string) => editElement(editor, el.id, label, f, merge);
   const controls: Control[] = [{
-    id: "k", type: "number", label: el.kind === "rule" ? "Length %" : "Size %", title: "Compared to the automatic size. Drag to change", min: 20, max: 400, step: 1,
+    id: "k", type: "number", label: el.kind === "rule" ? "Length %" : "Size %", title: "Relative to the automatic size", min: 20, max: 400, step: 1,
     value: (el.k ?? 1) * 100, own: el.k !== undefined,
     set: (v) => sizeElement(editor, el.id, v / 100),
     reset: () => edit("Automatic size", (e) => delete e.k),
@@ -302,14 +302,14 @@ function elementSection(editor: Editor): Section | null {
   if (el.kind === "para") {
     controls.push({
       id: "align", type: "segments", label: "Lines", value: el.align ?? "center", options: [["center", "Centered"], ["left", "List"]],
-      title: "A list lines up on the left, with the whole block centered",
+      title: "Left-aligned list in a centered block",
       set: (v) => alignElement(editor, el.id, v === "left"),
     });
   }
   if (el.kind !== "value" || bigParts(el.nodes)?.some((p) => (p.sym === "num" || p.sym === "vp") && p.value)) {
     const put = (v: string) => editor.change(v === "auto" ? "Automatic text color" : "Text color", (d) => setInk(d, el.id, v === "auto" ? undefined : (v as Ink)));
     controls.push({
-      id: "ink", type: "select", label: el.kind === "rule" ? "Color" : "Text color", title: "Defaults to the text color of the card", value: el.ink ?? editor.doc.textInk ?? "auto", own: !!(el.ink ?? editor.doc.textInk),
+      id: "ink", type: "select", label: el.kind === "rule" ? "Color" : "Text color", title: "Text color (defaults to card colors)", value: el.ink ?? editor.doc.textInk ?? "auto", own: !!(el.ink ?? editor.doc.textInk),
       options: [["auto", "Auto"], ["black", "Black"], ["white", "White"]], set: put, reset: () => put("auto"),
     });
   }
@@ -321,7 +321,7 @@ function elementSection(editor: Editor): Section | null {
   }
   for (const [key, label] of [["mt", "Space above"], ["mb", "Space below"]] as const) {
     controls.push({
-      id: key, type: "number", label, title: "Extra space. Drag to change", min: -60, max: 600, step: 1, value: el[key], own: el[key] !== 0,
+      id: key, type: "number", label, title: "Additional space", min: -60, max: 600, step: 1, value: el[key], own: el[key] !== 0,
       set: (v) => edit("Change spacing", (e) => (e[key] = v), key), reset: () => edit("Reset spacing", (e) => (e[key] = 0)),
     });
   }
@@ -350,22 +350,22 @@ function partSection(editor: Editor, id: PartId, act: PaneActions): Section | nu
   const t = tweakOf(doc, id);
   const name = title.toLowerCase();
   const number = (key: keyof typeof t, label: string, value: number, min: number, max: number, step: number, what: string, hint: string): Control => ({
-    id: `part.${key}`, type: "number", label, title: `${hint}. Drag to change`, value, min, max, step, own: t[key] !== undefined,
+    id: `part.${key}`, type: "number", label, title: hint, value, min, max, step, own: t[key] !== undefined,
     set: (v) => editor.change(`${what} ${name}`, (d) => setTweak(d, id, { [key]: v }), `${key}:${id}`),
     reset: () => editor.change(`Automatic ${name}`, (d) => setTweak(d, id, { [key]: undefined })),
   });
-  const controls: Control[] = [number("size", "Size", part.size, 12, 600, 0.5, "Resize", "An own size stays as it is, however long the text")];
-  if (part.room !== undefined) controls.push(number("w", "Width", part.room, 60, 2000, 1, "Resize", "Longer text shrinks to this width"));
+  const controls: Control[] = [number("size", "Size", part.size, 12, 600, 0.5, "Resize", "Fixed size, regardless of text length")];
+  if (part.room !== undefined) controls.push(number("w", "Width", part.room, 60, 2000, 1, "Resize", "Maximum width (longer text shrinks)"));
   controls.push(
-    number("dx", "Move right", t.dx ?? 0, -2000, 2000, 1, "Move", "From the automatic place; less than 0 is left"),
-    number("dy", "Move down", t.dy ?? 0, -2000, 2000, 1, "Move", "From the automatic place; less than 0 is up"),
+    number("dx", "Move right", t.dx ?? 0, -2000, 2000, 1, "Move", "Offset from the automatic position (negative is left)"),
+    number("dy", "Move down", t.dy ?? 0, -2000, 2000, 1, "Move", "Offset from the automatic position (negative is up)"),
   );
   if (isCorner(id)) {
     controls.unshift({
-      id: "times", type: "segments", label: "Shows", title: "A multiplier, as on Fortune. Or type x2 in the corner", value: isTimes(cornerNodes(doc, id)) ? "times" : "value", options: [["value", "Value"], ["times", "Multiplier ×"]],
+      id: "times", type: "segments", label: "Shows", title: "Multiplier, as on Fortune (or type x2 in the corner)", value: isTimes(cornerNodes(doc, id)) ? "times" : "value", options: [["value", "Value"], ["times", "Multiplier ×"]],
       set: (v) => multiply(editor, id, v === "times"),
     }, {
-      id: "apart", type: "segments", label: "Both sides", title: "Whether the other corner gets the same value", value: autoCorners(doc) || cornersMatch(doc) ? "same" : "apart", options: [["same", "Same"], ["apart", "Different"]],
+      id: "apart", type: "segments", label: "Both sides", title: "Same value in both corners", value: autoCorners(doc) || cornersMatch(doc) ? "same" : "apart", options: [["same", "Same"], ["apart", "Different"]],
       set: (v) => {
         editCorners(editor, v === "same" ? "Same corner values" : "Different corner values", (d) => {
           fillCorners(d);
@@ -398,13 +398,13 @@ function symbolSection(editor: Editor, id: ValueFieldId): Section | null {
     const name = (isOwnSym(p.sym) ? editor.ownSymbols.find((s) => s.key === p.sym)?.name ?? "Symbol" : SYMBOL_NAMES[p.sym]) + (same.length > 1 ? ` ${same.indexOf(p) + 1}` : "");
     for (const [key, way, minus] of [["dx", "right", "left"], ["dy", "down", "up"]] as const) {
       controls.push({
-        id: `piece.${src}.${key}`, type: "number", label: `${name} ${way}`, title: `From its place in the row; less than 0 is ${minus}. Drag to change`, min: -2000, max: 2000, step: 1, value: n[key] ?? 0, own: !!n[key],
+        id: `piece.${src}.${key}`, type: "number", label: `${name} ${way}`, title: `Offset from the position in the row (negative is ${minus})`, min: -2000, max: 2000, step: 1, value: n[key] ?? 0, own: !!n[key],
         set: (v) => editor.change("Move symbol", (d) => setPieceMove(d, id, src, { [key]: v }), `piece:${id}:${src}:${key}`),
         reset: () => editor.change("Automatic symbol place", (d) => setPieceMove(d, id, src, { [key]: 0 })),
       });
     }
   }
-  if (!editor.piece) controls.push({ id: "pieces", type: "buttons", buttons: [{ does: "move-symbols", label: "Move on the card", title: "Drag each symbol by itself, or use the arrow keys", on: () => editor.selectPiece(id, pieces[0]!.src!) }] });
+  if (!editor.piece) controls.push({ id: "pieces", type: "buttons", buttons: [{ does: "move-symbols", label: "Move on the card", title: "Drag each symbol separately, or use the arrow keys", on: () => editor.selectPiece(id, pieces[0]!.src!) }] });
   return { title: "Symbols", controls };
 }
 
@@ -419,7 +419,7 @@ function boxControls(editor: Editor, box: Rect, auto: Rect): Control[] {
       setTextBox(d, { x0: r.x.mid - r.x.size / 2, x1: r.x.mid + r.x.size / 2, y0: r.y.mid - r.y.size / 2, y1: r.y.mid + r.y.size / 2 }, auto);
     }, merge);
     return {
-      id, type: "number", label, title: "Drag to change", min, max, step: 1, value: now[axis][key] - zero, own: Math.abs(now[axis][key] - usual[axis][key]) >= 0.5,
+      id, type: "number", label, min, max, step: 1, value: now[axis][key] - zero, own: Math.abs(now[axis][key] - usual[axis][key]) >= 0.5,
       set: (v) => put(key === "mid" ? "Move text box" : "Resize text box", v + zero, id), reset: () => put("Automatic text box", usual[axis][key]),
     };
   };
@@ -436,18 +436,18 @@ function placeControls(editor: Editor): Control[] {
   // where the middle of the window falls on the picture
   const at = { x: ((w.x0 + w.x1) / 2 - r.x0) / (r.x1 - r.x0), y: ((w.y0 + w.y1) / 2 - r.y0) / (r.y1 - r.y0) };
   const side = (key: "x" | "y", label: string, hint: string): Control => ({
-    id: `art.${key}`, type: "number", label, title: `${hint}. Drag to change`, min: 0, max: 100, step: 0.5, value: at[key] * 100, own: art[key] !== undefined,
+    id: `art.${key}`, type: "number", label, title: hint, min: 0, max: 100, step: 0.5, value: at[key] * 100, own: art[key] !== undefined,
     set: (v) => editor.change("Move art", (d) => setArtPlace(d, { [key]: v / 100 }), `art.${key}`),
     reset: () => editor.change("Center art", (d) => setArtPlace(d, { [key]: 0.5 })),
   });
   return [
     {
-      id: "art.zoom", type: "number", label: "Zoom %", title: "100 just fills the window. Drag to change, or turn the wheel over the art", min: 100, max: 800, step: 1,
+      id: "art.zoom", type: "number", label: "Zoom %", title: "100 fills the window (or scroll over the art)", min: 100, max: 800, step: 1,
       value: (art.zoom ?? 1) * 100, own: art.zoom !== undefined,
       set: (v) => editor.change("Zoom art", (d) => setArtPlace(d, { zoom: v / 100 }), "art.zoom"), reset: () => editor.change("Automatic art zoom", (d) => setArtPlace(d, { zoom: 1 })),
     },
-    side("x", "Across %", "Which part of the picture is in the middle: 0 is its left edge"),
-    side("y", "Down %", "Which part of the picture is in the middle: 0 is its top edge"),
+    side("x", "Across %", "Horizontal center of the visible part (0 is the left edge)"),
+    side("y", "Down %", "Vertical center of the visible part (0 is the top edge)"),
   ];
 }
 
@@ -456,18 +456,18 @@ function shadowControls(editor: Editor): Control[] {
   const { doc } = editor, own = doc.shadowBack ?? {}, now = shadowPlace(doc);
   const change = (label: string, v: Parameters<typeof setShadowBack>[1], merge?: string) => editor.change(label, (d) => setShadowBack(d, v), merge);
   const number = (key: "zoom" | "x" | "y", label: string, title: string, min: number, max: number): Control => ({
-    id: `shadow.${key}`, type: "number", label, title: `${title}. Drag to change`, min, max, step: key === "zoom" ? 1 : 0.5, value: now[key] * 100, own: own[key] !== undefined,
+    id: `shadow.${key}`, type: "number", label, title, min, max, step: key === "zoom" ? 1 : 0.5, value: now[key] * 100, own: own[key] !== undefined,
     set: (v) => change("Art on the back", { [key]: v / 100 }, `shadow.${key}`), reset: () => change("Automatic art on the back", { [key]: undefined }),
   });
   return [
     {
-      id: "shadow.text", type: "text", label: "Banner", title: "The text on the back", value: shadowText(doc), own: own.text !== undefined,
+      id: "shadow.text", type: "text", label: "Banner", title: "Text on the back", value: shadowText(doc), own: own.text !== undefined,
       set: (v) => change("Text on the back", { text: v }), reset: () => change("Automatic text on the back", { text: undefined }),
     },
     ...(doc.art ? [
-      number("zoom", "Art zoom %", "100 just fills the back", 100, 800),
-      number("x", "Art across %", "Which part of the art is in the middle: 0 is its left edge", 0, 100),
-      number("y", "Art down %", "Which part of the art is in the middle: 0 is its top edge", 0, 100),
+      number("zoom", "Art zoom %", "100 fills the back", 100, 800),
+      number("x", "Art across %", "Horizontal center of the visible part (0 is the left edge)", 0, 100),
+      number("y", "Art down %", "Vertical center of the visible part (0 is the top edge)", 0, 100),
     ] : []),
   ];
 }
@@ -477,17 +477,17 @@ function artSection(editor: Editor, act: PaneActions): Section {
   return {
     title: "Art",
     controls: [
-      ...(act.artAway ? [{ id: "art-away", type: "note" as const, text: "This picture isn’t in this browser. The Cloud view of the set says how to get it.", warn: true }] : []),
+      ...(act.artAway ? [{ id: "art-away", type: "note" as const, text: "This picture isn’t in this browser. See the Cloud view of the set.", warn: true }] : []),
       ...placeControls(editor),
       { id: "art-link", type: "entry", placeholder: "Paste an image link", button: "Load", submit: act.linkArt },
       {
         id: "art", type: "buttons",
         buttons: [
           { does: "choose-art", label: has ? "Replace" : "Choose file", title: "Choose an image file (or double-click the art)", on: act.pickArt },
-          ...(has ? [{ does: "remove-art" as const, label: "Remove", title: "Remove the art", danger: true, on: () => editor.change("Remove art", (d: EditorDoc) => delete d.art) }] : []),
+          ...(has ? [{ does: "remove-art" as const, label: "Remove", title: "Remove art", danger: true, on: () => editor.change("Remove art", (d: EditorDoc) => delete d.art) }] : []),
         ],
       },
-      ...(has ? [] : [{ id: "art-note", type: "note" as const, text: "You can also drop an image anywhere, or paste one." }]),
+      ...(has ? [] : [{ id: "art-note", type: "note" as const, text: "Images can also be dropped or pasted anywhere." }]),
     ],
   };
 }
@@ -502,7 +502,7 @@ function fullArtControls(editor: Editor, types: string[]): Control[] {
       else delete d.textShadow;
     }),
   }, {
-    id: "textAt", type: "select", label: "Place", title: "Where the text stands. It can also be moved on the card, like any text box", value: doc.textAt ?? "auto", own: doc.textAt !== undefined,
+    id: "textAt", type: "select", label: "Place", title: "Vertical position of the text", value: doc.textAt ?? "auto", own: doc.textAt !== undefined,
     options: [["auto", `Auto (${autoTextPlace(types)})`], ["top", "Top"], ["middle", "Middle"], ["bottom", "Bottom"]],
     set: (v) => editor.change("Text place", (d) => {
       if (v === "auto") delete d.textAt;
@@ -520,7 +520,7 @@ function outlineControls(editor: Editor): Control[] {
     else delete d.outline;
   }, "outline");
   return [{
-    id: "outline", type: "select", label: "Outline", title: "In the color of a player, as on the Tavern mats. The Favors mats have none", value: !doc.outline ? "" : known ? doc.outline : "custom",
+    id: "outline", type: "select", label: "Outline", title: "Player color, as on Tavern mats (Favors mats have none)", value: !doc.outline ? "" : known ? doc.outline : "custom",
     options: [["", "None"], ...PLAYER_COLORS.map(([name, c]): [string, string] => [c, name]), ["custom", "Custom"]], set: (v) => put(v === "custom" ? "#8a5a3c" : v),
   }, ...(doc.outline && !known ? [{ id: "outline.color", type: "color" as const, label: "Outline color", value: doc.outline, set: (v: string) => put(v.toLowerCase()) }] : [])];
 }

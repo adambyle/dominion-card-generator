@@ -9,7 +9,7 @@ import { askChoice, h, showPage } from "./ui";
 /** Tells how to get the file; false when cancelled. */
 export const askOldFile = async (): Promise<boolean> =>
   (await askChoice("Import from shardofhonor\u2019s generator",
-    "In the old generator, open Favorites and add each card you want to keep. Then press the Export button (the arrow pointing down) at the top of that list, and choose the file here. The cards are added to the open set.",
+    "In the old generator, open Favorites and add each card to import. Click the Export button (down arrow) at the top of that list, and choose the file here. The cards are added to the selected set.",
     [{ label: "Choose file\u2026", value: "ok", primary: true }])) === "ok";
 
 const TIMEOUT = 20_000, AT_ONCE = 6;
@@ -93,23 +93,23 @@ export function showLost(opened: number, { cards, left }: OldCards, lost: readon
   const link = (url: string) => (/^https?:\/\//i.test(url) ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, url) : url.slice(0, 80));
   showPage(`Imported ${plural(opened, "card")}`, [
     ...(links.size ? [
-      h("h3", {}, "Pictures that couldn\u2019t be loaded"),
-      p("The old generator only keeps links to pictures, and these are gone or their site doesn\u2019t share them with this one. If a link still opens, save the picture and drop it on the card."),
+      h("h3", {}, "Missing pictures"),
+      p("The old generator only saves links to pictures. These no longer work, or their site blocks access. If a link still opens, save the picture and drop it on the card."),
       list([...links.values()].map((l) => h("li", {}, `${l.map((x) => x.card).join(", ")} (${l[0]!.what}): `, link(l[0]!.link)))),
     ] : []),
     ...(local.length ? [
       h("h3", {}, "Pictures from your computer"),
-      p("The old generator doesn\u2019t put these in its file. Drop them on the cards again."),
+      p("Not included in files of the old generator. Drop them on the cards again."),
       list(local.map((l) => h("li", {}, `${l.card} (${l.what})`))),
     ] : []),
     ...(odd.length ? [
       h("h3", {}, "Custom symbols"),
-      p("There are no custom symbols here. The text of these cards has a \u00a7 in their place."),
+      p("Custom symbols can’t be imported. They are replaced with § in the text."),
       list(odd.map((c) => h("li", {}, c.name))),
     ] : []),
     ...(left.length ? [
       h("h3", {}, "Not imported"),
-      p("This app doesn’t make double cards. Two cards of a split pile can be linked instead."),
+      p("Double cards aren’t supported. Two cards of a split pile can be linked instead."),
       list(left.map((l) => h("li", {}, `${l.name} (${l.kind})`))),
     ] : []),
   ], "help lost");

@@ -2052,7 +2052,7 @@ export class Editor {
     button(Object.assign(document.createElement("b"), { textContent: "+" }), "Custom symbols…", () => this.host.pickSymbol());
     if (k !== "value") {
       const line = Object.assign(document.createElement("span"), { className: "rule" });
-      button(line, "Dividing line (type --- on a line of its own)", () => this.addRule());
+      button(line, "Dividing line (type --- on its own line)", () => this.addRule());
     }
     if (!k.startsWith("para:")) return;
     const [, b, i] = k.split(":");

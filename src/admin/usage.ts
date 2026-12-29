@@ -73,7 +73,7 @@ function chart(days: Report["days"], versions: Report["versions"]): HTMLElement 
   const H = 200, left = 36, right = 12, top = 10, bottom = 38, high = scaleTop(Math.max(0, ...days.map((d) => d.visits)));
   const box = h("div", { className: "chart", tabIndex: 0 }), tip = h("div", { className: "tip", hidden: true });
   box.setAttribute("role", "group");
-  box.setAttribute("aria-label", "Visits by day. The arrow keys go through the days; the same numbers are in the table below");
+  box.setAttribute("aria-label", "Visits by day (arrow keys change the day, same numbers in the table below)");
   tip.setAttribute("role", "status");
   let at = -1, wide = 0;
   const x = (i: number) => (days.length < 2 ? (left + wide - right) / 2 : left + (i / (days.length - 1)) * (wide - left - right)), y = (n: number) => top + (1 - n / high) * (H - top - bottom);
@@ -148,7 +148,7 @@ function shown(r: Report, days: number, api: Api): Node[] {
       cell.textContent = "Loading…";
       const q = new URLSearchParams({ event: f.event, value: f.value, more: f.more ?? "", days: String(days) });
       api.call<{ days: { day: string; visits: number; uses: number }[] }>("GET", `admin/usage/days?${q}`).then(
-        ({ days: list }) => (cell.textContent = list.map((d) => `${dayName(d.day)}: ${d.visits} (${d.uses}×)`).join(" · ") || "No finished day with it."),
+        ({ days: list }) => (cell.textContent = list.map((d) => `${dayName(d.day)}: ${d.visits} (${d.uses}×)`).join(" · ") || "No complete day with this feature."),
         (e: unknown) => (cell.textContent = e instanceof Error ? e.message : String(e)));
     });
     return { name, more, row: h("tr", {}, h("td", {}, open), ...[String(f.visits), share(f.visits, all), String(f.uses), String(f.before)].map((x) => h("td", { className: "number" }, x))) };
@@ -159,7 +159,7 @@ function shown(r: Report, days: number, api: Api): Node[] {
 
   const pairs = (title: string, data: Pair[], name: (s: string) => string = words) => {
     const sum = data.reduce((s, [, n]) => s + n, 0);
-    return h("div", {}, h("h3", {}, title), data.length ? table([], data.map(([k, n]) => [name(k), String(n), share(n, sum)]), [1, 2]) : h("p", { className: "muted" }, "Nothing yet."));
+    return h("div", {}, h("h3", {}, title), data.length ? table([], data.map(([k, n]) => [name(k), String(n), share(n, sum)]), [1, 2]) : h("p", { className: "muted" }, "No data."));
   };
   const { known = 0, ...returning } = r.returning;
   const sizes = [...Object.entries(r.library).map(([k, v]): [string, Pair[]] => [`${words(k)} in the library`, v]), ...Object.entries(r.sets).map(([k, v]): [string, Pair[]] => [`${words(k)} in the set`, v])].filter(([, v]) => v.length);
@@ -172,11 +172,11 @@ function shown(r: Report, days: number, api: Api): Node[] {
     ...(r.errors.length ? [h("h3", {}, "Errors"), table(["Where", "Visits", "Before"], r.errors.map((e) => [words(e.where), String(e.visits), String(e.before)]), [1, 2])] : []),
     h("h3", {}, "Features"), search,
     h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ...["Feature", "Visits", "Share", "Uses", "Visits before"].map((x, i) => h("th", { className: i ? "number" : "" }, x)))), body)),
-    fold(`Not used at all (${r.unused.length})`, h("p", { className: "muted" }, r.unused.map((x) => words(x).replace("/", " / ")).join(" · ") || "Everything was used.")),
+    fold(`Not used at all (${r.unused.length})`, h("p", { className: "muted" }, r.unused.map((x) => words(x).replace("/", " / ")).join(" · ") || "All features were used.")),
     h("div", { className: "facts lists" },
       pairs(`Last visit (known for ${known})`, Object.entries(returning).filter(([, n]) => n > 0), (k) => LAST[k] ?? k), ...ABOUT.map(([k, title, name]) => pairs(title, r.about[k] ?? [], name))),
-    ...(sizes.length ? [fold("How large sets are, and what they use", table(["", ...RANGES.map((x) => x.replace("-", "–"))], sizes.map(([name, v]) => [name, ...RANGES.map((x) => String(v.find(([k]) => k === x)?.[1] ?? ""))]), RANGES.map((_, i) => i + 1)),
-      h("p", { className: "muted" }, "Visits with an edit, by how many the open set or the library had."))] : []),
+    ...(sizes.length ? [fold("Set sizes and features", table(["", ...RANGES.map((x) => x.replace("-", "–"))], sizes.map(([name, v]) => [name, ...RANGES.map((x) => String(v.find(([k]) => k === x)?.[1] ?? ""))]), RANGES.map((_, i) => i + 1)),
+      h("p", { className: "muted" }, "Visits with an edit, by size of the open set or library."))] : []),
     ...(r.versions.length ? [fold("Versions", table(["Version", "First seen in these days", "Visits"], r.versions.map((v) => [v.version, dayName(v.first), String(v.visits)]), [2]))] : []),
   ];
 }

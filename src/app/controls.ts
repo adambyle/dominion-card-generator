@@ -191,7 +191,7 @@ export class ControlPane {
           list.replaceChildren(...items.map((it, i) => h("li", {},
             it.now === undefined ? h("p", {}, it.text ?? "") : h("p", {}, h("del", {}, it.was ?? ""), " → ", h("ins", {}, it.now)),
             it.on ? button(h("button", { title: it.title ?? "", onclick: use(i, "on") }, it.button ?? "Show")) : null,
-            it.ignore ? button(iconButton("close", "Don't suggest this for this card", use(i, "ignore"))) : null)));
+            it.ignore ? button(iconButton("close", "Ignore this suggestion on this card", use(i, "ignore"))) : null)));
         });
         return list;
       }
@@ -270,7 +270,7 @@ export class ControlPane {
   private labelled(first: Extract<Control, { label: string }>, on: (u: Update) => void, cur: () => Extract<Control, { label: string }>): HTMLElement {
     const id = `ctl-${first.id}`;
     const label = h("label", { htmlFor: id, title: first.title ?? "" }, first.label);
-    const reset = iconButton("reset", "Back to automatic", () => {
+    const reset = iconButton("reset", "Reset to automatic", () => {
       cur().reset?.();
       this.after();
     });

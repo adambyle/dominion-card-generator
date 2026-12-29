@@ -182,10 +182,10 @@ async function removeIcon(key: string): Promise<void> {
   const setId = setOf(), was = lib.set(setId)?.icons ?? [];
   await lib.updateSet(setId, { icons: was.filter((i) => ownIconKey(i.id) !== key) });
   refresh();
-  toast("Removed the icon from the set's list", { label: "Undo", on: () => run(lib.updateSet(setId, { icons: was }).then(refresh)) });
+  toast("Icon removed from the set", { label: "Undo", on: () => run(lib.updateSet(setId, { icons: was }).then(refresh)) });
 }
 
-const NOT_IMAGE = "That isn't an image this browser can open.";
+const NOT_IMAGE = "This browser can't open that file as an image.";
 async function checkImage(blob: Blob): Promise<void> {
   try {
     (await createImageBitmap(blob)).close();
@@ -213,7 +213,7 @@ async function setArtFromUrl(url: string): Promise<void> {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     blob = await r.blob();
   } catch {
-    throw new Error("Couldn't load that link (the site may not allow it). Download the image and use the file instead.");
+    throw new Error("Couldn't load that link (the site may block access). Download the image and use the file instead.");
   }
   await setArt(blob, "link");
 }
@@ -229,8 +229,8 @@ async function cardsFromImages(files: File[], how: Value<"art">): Promise<void> 
   }
   count("art", how);
   selectCards(ids);
-  const made = ids.length === 1 ? "Made a card with this art" : `Made ${ids.length} cards with this art`;
-  toast(bad ? `${made}. ${bad} ${bad === 1 ? "file isn't an image" : "files aren't images"} this browser can open.` : made, { label: "Undo", on: () => run(deleteCards(ids, false)) });
+  const made = ids.length === 1 ? "Created a card with this art" : `Created ${ids.length} cards with this art`;
+  toast(bad ? `${made}. ${bad} ${bad === 1 ? "file can't be opened as an image" : "files can't be opened as images"} this browser can open.` : made, { label: "Undo", on: () => run(deleteCards(ids, false)) });
 }
 
 const imagesIn = (files: Iterable<File>) => [...files].filter((f) => f.type.startsWith("image/"));
@@ -259,13 +259,13 @@ async function pasteFromMenu(): Promise<void> {
     }
   } catch (e) {
     console.error(e);
-    return toast("The browser didn't allow pasting from a menu. Press Ctrl+V instead.");
+    return toast("The browser blocked pasting from the menu. Press Ctrl+V instead.");
   }
   if (rules.active && text) return rules.pasteText(text);
   if (editor.st && text) return editor.pasteText(text);
   if (image) return overview.isOpen ? cardsFromImages([new File([image], "Pasted image", { type: image.type })], "paste") : setArt(image, "paste");
   if (editor.artActive && /^(https?|data):\S+$/.test(text.trim())) return setArtFromUrl(text.trim());
-  toast(text ? "Click a text of the card first, then paste" : "There is nothing to paste");
+  toast(text ? "Click a text on the card first, then paste" : "Nothing to paste");
 }
 
 // --- rendering -------------------------------------------------------------------------------------
@@ -371,7 +371,7 @@ async function copyPicture(image: Promise<Blob>): Promise<void> {
     console.error(e);
     count("error", "copy");
     await image; // if that is what failed, its own message
-    throw new Error("The browser didn't allow copying. Use Export instead.");
+    throw new Error("The browser blocked copying. Use Export instead.");
   }
 }
 
@@ -383,7 +383,7 @@ async function goOnWithout(setId: string, ids?: readonly string[]): Promise<bool
     const shown = new Set(ids.flatMap((id) => picturesOf(lib.card(id)!.doc)));
     lack = lack.filter((p) => shown.has(p));
   }
-  return !lack.length || !!(await askChoice("Go on without all pictures?", `${picturesAre(lack.length)} in this browser. ${lack.length === 1 ? "Its place stays" : "Their places stay"} empty. The Cloud view of the set says how to get them here.`, [{ label: "Go on", value: "yes", primary: true }]));
+  return !lack.length || !!(await askChoice("Continue without all pictures?", `${picturesAre(lack.length)} in this browser. ${lack.length === 1 ? "Its place stays" : "Their places stay"} empty. See the Cloud view of the set.`, [{ label: "Continue", value: "yes", primary: true }]));
 }
 
 /** The address of a shared set. The server sees the id of a set's link, to name the set in chats, but not that of a single person's. */
@@ -394,7 +394,7 @@ function linkOf(id: string): LinkSharing {
   const state = ({ link, people, ...allowed }: { link: string | null; people: { id: string; who: string; edit: boolean }[] } & Allowed) => ({ address: link && sharedAt(link), people: people.map((p) => ({ ...p, address: sharedAt(p.id) })), ...allowed });
   return {
     where: () => (!cloud.user ? "out" : cloud.has(id) ? "cloud" : "here"), noPictures: () => !!lib.set(id)?.noPictures,
-    logIn: () => showLogin("To share a set online, log in or create an account.", () => run(shareSet(id))),
+    logIn: () => showLogin("Log in or create an account to share sets online.", () => run(shareSet(id))),
     keep: async () => {
       await keepSet(id);
       return cloud.has(id);
@@ -442,7 +442,7 @@ function linkOf(id: string): LinkSharing {
 async function shareSet(setId = setOf()): Promise<void> {
   await flush();
   const looks = styleOf(setId), docs = lib.cardsOf(setId).map((c) => structuredClone(c.doc));
-  if (!docs.length) return toast("There are no cards to share");
+  if (!docs.length) return toast("No cards to share");
   if (!(await goOnWithout(setId))) return;
   showShare({
     ...(cloudOn() && !cloud.ownerOf(setId) ? { link: linkOf(setId) } : {}),
@@ -453,7 +453,7 @@ async function shareSet(setId = setOf()): Promise<void> {
 
 /** Saves cards as pictures: one as it is, more in a ZIP file, or as the pages of a PDF. */
 async function exportCards(ids: string[], format: ImageFormat = "png"): Promise<void> {
-  if (!ids.length) return toast("There are no cards to export");
+  if (!ids.length) return toast("No cards to export");
   await flush();
   const setId = setOf(ids[0]), many = ids.length > 1;
   // as they are now: editing can go on meanwhile
@@ -497,10 +497,10 @@ async function printCards(ids: string[] = []): Promise<void> {
   }
   if (!saved) return;
   finish();
-  toast(o.options.way === "home" ? "Saved the sheets. Print them at 100% size." : "Saved the pictures", { label: "Printing guide", on: showPrintGuide });
+  toast(o.options.way === "home" ? "Sheets saved. Print them at 100% size." : "Pictures saved", { label: "Printing guide", on: showPrintGuide });
 }
 
-/** What Print means now: the open card, the cards selected in All cards (the set when it's one or none), or the set. */
+/** What Print means now: the open card, the cards selected in the Gallery (the set when it's one or none), or the set. */
 const printShown = () => printCards(!overview.isOpen ? [openId] : overview.tab === "cards" && overview.ids.length > 1 ? overview.ids : []);
 
 // --- checking a set ------------------------------------------------------------------------------------
@@ -574,7 +574,7 @@ async function flush(): Promise<void> {
     console.error(e);
     if (saveState !== "failed") count("error", "save");
     if (replaced) appReplaced();
-    else if (saveState !== "failed") toast("Couldn't save: the browser's storage may be full. Save the set to a file.");
+    else if (saveState !== "failed") toast("Couldn't save. The browser's storage may be full. Save the set to a file.");
     saveState = "failed";
   }
   refresh();
@@ -584,7 +584,7 @@ async function flush(): Promise<void> {
 let replaced = false;
 function appReplaced(): void {
   replaced = true;
-  toast("The app was updated in another tab, so this one can't save any more.", { label: "Reload", on: () => location.reload() });
+  toast("The app was updated in another tab. This tab can no longer save changes.", { label: "Reload", on: () => location.reload() });
 }
 
 /** False when the browser gives no storage (some private windows). */
@@ -637,13 +637,13 @@ function endTuning(): void {
   refresh();
 }
 
-/** The card shows the color being adjusted; in the Style view, a preview does. */
+/** The card shows the color being adjusted; in the Resources view, a preview does. */
 function redrawColor(): void {
   void render();
   void drawPreview();
 }
 
-/** Starts to show a color being adjusted. In the Style view the preview is at the top. */
+/** Starts to show a color being adjusted. In the Resources view the preview is at the top. */
 function showTuning(): void {
   $("overview").scrollTop = 0;
   redrawColor();
@@ -777,7 +777,7 @@ async function newSymbol(use = !overview.isOpen): Promise<void> {
   if (use && openId === card && !overview.isOpen) {
     await needSymbols([key]);
     into.addSymbol(key);
-    toast(`Added ${name} to the symbols of this set`, { label: "Adjust", on: () => openStyle("symbols") });
+    toast(`Added ${name} to the set's symbols`, { label: "Adjust", on: () => openStyle("symbols") });
   }
   refresh();
 }
@@ -791,7 +791,7 @@ async function removeSymbol(id: string): Promise<void> {
 /** For new colors, one after the other. */
 const NEW_COLORS = ["#5aa39a", "#d98c9a", "#8a73b8", "#a9bf5a", "#7fb2d8", "#e08a3c", "#c4544a", "#8f6b4a"];
 
-/** A new color to adjust in the Style view, for a type if given. */
+/** A new color to adjust in the Resources view, for a type if given. */
 async function colorForSet(type?: string): Promise<void> {
   const setId = setOf(), { colors = [], typeColors = [] } = lib.set(setId)!;
   const banner = NEW_COLORS.find((c) => !colors.some((o) => o.look.banner === c)) ?? NEW_COLORS[0]!;
@@ -808,14 +808,14 @@ async function colorForSet(type?: string): Promise<void> {
 
 async function addType(name: string): Promise<void> {
   const type = name[0]!.toUpperCase() + name.slice(1);
-  if (lib.set(setOf())?.typeColors?.some((t) => sameType(t.type, type))) return toast(`${type} has a color already`);
+  if (lib.set(setOf())?.typeColors?.some((t) => sameType(t.type, type))) return toast(`${type} already has a color`);
   await colorForSet(type);
 }
 
 async function removeType(type: string): Promise<void> {
   const setId = setOf(), was = lib.set(setId)?.typeColors ?? [];
   await changeSet({ typeColors: was.filter((t) => t.type !== type) });
-  toast(`${type} has its usual color again`, { label: "Undo", on: () => run(changeSet({ typeColors: was }, setId)) });
+  toast(`Color of ${type} reset`, { label: "Undo", on: () => run(changeSet({ typeColors: was }, setId)) });
 }
 
 /** Changes the set's icon, on the cards that have the one it had as well. */
@@ -849,7 +849,7 @@ async function chooseSetBack(side: "portrait" | "landscape"): Promise<void> {
 async function removeSetBack(side: "portrait" | "landscape"): Promise<void> {
   const setId = setOf(), was = lib.set(setId)?.backs, { [side]: _, ...backs } = was ?? {};
   await changeSet({ backs: Object.keys(backs).length ? backs : undefined });
-  toast("The Dominion back is used again", { label: "Undo", on: () => run(changeSet({ backs: was }, setId)) });
+  toast("Dominion back restored", { label: "Undo", on: () => run(changeSet({ backs: was }, setId)) });
 }
 
 const BACK_NAMES: Record<BackKind, string> = {
@@ -1002,7 +1002,7 @@ function backMenu(id: string, at: HTMLElement): void {
       if (picture) await setBack(id, picture);
     },
     self: () => setBack(id, "self"),
-    card: () => openPalette("Which card is on the back?", others.map((x) => ({ ...cardEntry(x.id), id: undefined, on: () => run(setBack(id, { card: x.id })) }))),
+    card: () => openPalette("Choose the card on the back", others.map((x) => ({ ...cardEntry(x.id), id: undefined, on: () => run(setBack(id, { card: x.id })) }))),
   };
   openMenu(at, "back", (Object.keys(BACK_NAMES) as BackKind[]).filter((k) => (randomizer ? ["dominion", "own", "randomizer"].includes(k) : k === "randomizer" ? false : cut === "mat" ? !["shadow", "dominion", "set"].includes(k) : k !== "none" && (k !== "shadow" || shadow))).map((k) => ({ id: `back-${k}`, label: BACK_NAMES[k], checked: k === now, disabled: k === "card" && !others.length, on: () => run(Promise.resolve(on[k]())) })));
 }
@@ -1014,7 +1014,7 @@ function lookOf(doc: EditorDoc): unknown {
 }
 
 let previewing = false, previewAgain = false;
-/** In the Style view: a card with the color being adjusted. */
+/** In the Resources view: a card with the color being adjusted. */
 async function drawPreview(): Promise<void> {
   previewAgain = true;
   if (previewing) return;
@@ -1087,7 +1087,7 @@ async function newFrom(real: RealCard): Promise<void> {
   const setId = setOf(), blank = lib.blankCard(setId), doc = startFrom(real, blank);
   if (!overview.isOpen && !detached && JSON.stringify(cleanDoc(editor.doc)) === JSON.stringify(cleanDoc(blank))) editor.replace(`Start from ${real.name}`, doc); // nothing on it yet
   else await editCard((await lib.addCard(setId, doc, openId)).id);
-  toast(`Started from ${real.name}. Everything on it is yours to change.`);
+  toast(`Started from ${real.name}. All parts can be edited.`);
 }
 
 // --- linked cards --------------------------------------------------------------------------------------
@@ -1100,7 +1100,7 @@ const PARTNER_NAMES: Record<Partner, string> = {
 async function makePartner(kind: Partner): Promise<void> {
   const from = openId;
   const given = kind === "heirloom" || kind === "study" ? scrollName(editor.doc, kind) : "";
-  const name = given || (await askText(`Name the ${PARTNER_NAMES[kind]}`, "", "Make card"));
+  const name = given || (await askText(`Name the ${PARTNER_NAMES[kind]}`, "", "Create card"));
   if (!name || openId !== from) return;
   const doc = partnerOf(editor.doc, kind, name, lib.blankCard(setOf()));
   const next = structuredClone(editor.doc);
@@ -1148,12 +1148,12 @@ async function makeCollage(pile: readonly CardRecord[]): Promise<void> {
     const b = await lib.art(c.doc.art!.id);
     return b && { image: await createImageBitmap(b), place: shapeOf(c.doc) === "portrait" ? c.doc.art : undefined };
   }))).filter((a) => !!a);
-  if (arts.length < pile.length && arts.length < 2) throw new Error("A collage needs the art of at least two cards of the pile.");
+  if (arts.length < pile.length && arts.length < 2) throw new Error("A collage requires art on at least two cards of the pile.");
   const id = await lib.addArt(await collage(arts));
   for (const a of arts) a.image.close();
   if (openId !== card) return; // another card was opened meanwhile
   editor.change("Collage of the pile's art", (d) => Object.assign(d, { art: { id }, creditLeft: allCredits(with_.map((c) => c.doc)) }));
-  if (arts.length < pile.length) toast(`Made of ${arts.length} pictures: ${pile.length - arts.length} of the cards have no art`);
+  if (arts.length < pile.length) toast(`Combined ${arts.length} pictures. ${pile.length - arts.length} of the cards have no art`);
 }
 
 async function linkTo(id: string): Promise<void> {
@@ -1178,7 +1178,7 @@ function linkMenu(at: HTMLElement | { x: number; y: number }): void {
   const given = scrollName(editor.doc, "heirloom"), study = scrollName(editor.doc, "study");
   const wide = lies(editor.doc) === "landscape"; // has no banner, and is no Traveller
   openMenu(at, "links", [
-    { heading: "Make a card that belongs to this one" },
+    { heading: "Create a linked card" },
     { id: "make-heirloom", label: given ? `Heirloom: ${given}` : "Heirloom", disabled: wide, on: () => run(makePartner("heirloom")) },
     { id: "make-traveller", label: "Next Traveller", disabled: wide, on: () => run(makePartner("traveller")) },
     { id: "make-split-pile", label: "Other card of a split pile", on: () => run(makePartner("pile")) },
@@ -1191,7 +1191,7 @@ function linkMenu(at: HTMLElement | { x: number; y: number }): void {
     { id: "make-state", label: "State", on: () => run(makePartner("state")) }, // Hexes bring them too
     { id: "make-study", label: study ? `Study: ${study}` : "Study", disabled: wide, on: () => run(makePartner("study")) },
     ...(others.length ? ["line", {
-      id: "link-card", label: "Link a card of this set…", on: () => openPalette("Link which card?", others.map((c) => ({ ...cardEntry(c.id), id: undefined, on: () => run(linkTo(c.id)) }))),
+      id: "link-card", label: "Link a card of this set…", on: () => openPalette("Choose a card to link", others.map((c) => ({ ...cardEntry(c.id), id: undefined, on: () => run(linkTo(c.id)) }))),
     }] as MenuItem[] : []),
     ...(group.length ? ["line", { id: "unlink-card", label: "Unlink this card", on: () => run(unlinkCard()) }] as MenuItem[] : []),
   ]);
@@ -1209,7 +1209,7 @@ async function realEntries(group: string): Promise<Entry[]> {
   return cards.map((c) => ({ label: c.name, detail: `${c.types.join(" - ")}, ${sets[c.set] ?? c.set}`, group, on: () => run(newFrom(c)) }));
 }
 
-const chooseReal = () => openPalette("Start from which real card?", [], realEntries("Real cards"));
+const chooseReal = () => openPalette("Choose a real card", [], realEntries("Real cards"));
 
 function quickSearch(): void {
   const cur = setOf(), all = overview.isOpen;
@@ -1219,17 +1219,17 @@ function quickSearch(): void {
     cmd("new-card", "New card", () => run(newCard())),
     cmd("recently-deleted", "Recently deleted…", () => run(openTrash()), undefined, "trash bin restore undo undelete bring back"),
     cmd("start-from-real", "Start from a real card…", chooseReal, undefined, "template copy official new"),
-    cmd("switch-view", all ? "Show the open card" : "Show all cards", toggleOverview, "Ctrl+G", "view overview grid back"),
-    cmd("view-rules", "Show the rules of the card", () => showView("rules"), undefined, "faq hints notes text view"),
-    cmd("view-style", "Show the style of the set", () => run(showTab("style")), undefined, "view colors types symbols icons coins manage"),
+    cmd("switch-view", all ? "Show card" : "Show gallery", toggleOverview, "Ctrl+G", "view overview grid back"),
+    cmd("view-rules", "Show rules", () => showView("rules"), undefined, "faq hints notes text view"),
+    cmd("view-style", "Show resources", () => run(showTab("style")), undefined, "view colors types symbols icons coins manage"),
     cmd("view-style", "Set icon…", () => openStyle("icon"), undefined, "expansion logo custom"),
     cmd("view-style", "Colors of types…", () => openStyle("types"), undefined, "custom own type color"),
     cmd("view-style", "Symbols of the set…", () => openStyle("symbols"), undefined, "custom own edit size manage"),
-    cmd("view-print", "Show copies and backs", () => run(showTab("print")), undefined, "view print piles count number double-sided back"),
-    ...(cloudOn() ? [cmd("view-cloud", "Show the cloud storage of the set", () => run(showTab("cloud")), undefined, "view online sync backup account pictures space")] : []),
+    cmd("view-print", "Show print view", () => run(showTab("print")), undefined, "view print piles count number double-sided back"),
+    ...(cloudOn() ? [cmd("view-cloud", "Show cloud storage", () => run(showTab("cloud")), undefined, "view online sync backup account pictures space")] : []),
     cmd("new-symbol", "New symbol…", () => run(newSymbol()), undefined, "custom coin inline icon"),
     ...(all ? [] : [
-      cmd("dividing-line", "Insert a dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
+      cmd("dividing-line", "Insert dividing line", () => editor.addRule(), undefined, "separator horizontal rule divider ---"),
       cmd("copy-image", "Copy image", () => run(copyImage()), "Ctrl+Shift+C", "clipboard"),
       cmd("print", "Print this card", () => run(printCards([openId])), "Ctrl+P", "pdf sheet paper"),
       cmd("export", "Export card…", () => run(exportAs([openId])), "Ctrl+Shift+E", "save download image png svg pdf vector json zip text source git share editable single"),
@@ -1238,22 +1238,22 @@ function quickSearch(): void {
       cmd("duplicate-card", "Duplicate card", () => run(duplicateCards([openId])), undefined, "copy"),
       cmd("delete-card", "Delete card", () => run(deleteCards([openId])), undefined, "remove"),
       ...(shapeOf(editor.doc) === "portrait" ? [
-        cmd("make-heirloom", "Make an Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
-        cmd("make-study", "Make a Study", () => run(makePartner("study")), undefined, "link learning"),
-        cmd("make-ally", "Make an Ally", () => run(makePartner("ally")), undefined, "link liaison favor"),
-        cmd("make-prophecy", "Make a Prophecy", () => run(makePartner("prophecy")), undefined, "link omen sun"),
-        cmd("make-traveller", "Make the next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
-        cmd("heirloom-scroll", "Add an Heirloom banner", () => setScroll(editor, "heirloom"), undefined, "scroll yellow band insert"),
-        cmd("study-banner", "Add a Study banner", () => setScroll(editor, "study"), undefined, "scroll purple band insert learning"),
-        cmd("traveller-arrow", "Add the Traveller arrow", () => showArrow(editor, true), undefined, "insert upgrade"),
+        cmd("make-heirloom", "Create Heirloom", () => run(makePartner("heirloom")), undefined, "link"),
+        cmd("make-study", "Create Study", () => run(makePartner("study")), undefined, "link learning"),
+        cmd("make-ally", "Create Ally", () => run(makePartner("ally")), undefined, "link liaison favor"),
+        cmd("make-prophecy", "Create Prophecy", () => run(makePartner("prophecy")), undefined, "link omen sun"),
+        cmd("make-traveller", "Create next Traveller", () => run(makePartner("traveller")), undefined, "link upgrade"),
+        cmd("heirloom-scroll", "Add Heirloom banner", () => setScroll(editor, "heirloom"), undefined, "scroll yellow band insert"),
+        cmd("study-banner", "Add Study banner", () => setScroll(editor, "study"), undefined, "scroll purple band insert learning"),
+        cmd("traveller-arrow", "Add Traveller arrow", () => showArrow(editor, true), undefined, "insert upgrade"),
       ] : []),
-      cmd("make-artifact", "Make an Artifact", () => run(makePartner("artifact")), undefined, "link"),
-      cmd("make-state", "Make a State", () => run(makePartner("state")), undefined, "link"),
-      cmd("make-split-pile", "Make another card of a split pile", () => run(makePartner("pile")), undefined, "link"),
-      ...(pileIn(lib, openId).length ? [cmd("make-randomizer", "Make the Randomizer of the split pile", () => run(makeRandomizer()), undefined, "link blue back")] : []),
-      cmd("make-other-side", "Make the other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
+      cmd("make-artifact", "Create Artifact", () => run(makePartner("artifact")), undefined, "link"),
+      cmd("make-state", "Create State", () => run(makePartner("state")), undefined, "link"),
+      cmd("make-split-pile", "Create another card of a split pile", () => run(makePartner("pile")), undefined, "link"),
+      ...(pileIn(lib, openId).length ? [cmd("make-randomizer", "Create Randomizer of the split pile", () => run(makeRandomizer()), undefined, "link blue back")] : []),
+      cmd("make-other-side", "Create other side of this card", () => run(makePartner("reverse")), undefined, "double-sided back link state"),
     ]),
-    cmd("print", "Print the set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper"),
+    cmd("print", "Print set", () => run(printCards()), all ? "Ctrl+P" : undefined, "pdf sheets paper"),
     cmd("sort-set", "Sort cards…", () => run(chooseSort()), undefined, "order arrange name cost type"),
     cmd("manage-sets", "Manage sets and folders…", manageSets, undefined, "your sets rename list"),
     cmd("rename-set", "Rename set…", () => run(renameSet(cur))),
@@ -1271,10 +1271,10 @@ function quickSearch(): void {
     cmd("how-to", "How to use the editor", showHelp, undefined, "help shortcuts keyboard"),
     cmd("export-guide", "Export guide", showExportGuide, undefined, "help formats files json git"),
     cmd("print-guide", "Printing guide", showPrintGuide, undefined, "help paper sleeves printing service"),
-    cmd("panes", "Show or hide the panes", togglePanes, "Ctrl+\\"),
-    cmd("cards-pane", "Show or hide the cards pane", () => panes.toggle("left"), undefined, "left side list versions history collapse"),
-    cmd("properties-pane", "Show or hide the properties pane", () => panes.toggle("right"), undefined, "right side settings collapse"),
-    ...lib.sets.filter((s) => s.id !== cur).map((s): Entry => ({ id: "open-set", label: s.name, detail: "Open this set", group: "Sets", on: () => run(openFirst(s.id)) })),
+    cmd("panes", "Show or hide panes", togglePanes, "Ctrl+\\"),
+    cmd("cards-pane", "Show or hide left pane", () => panes.toggle("left"), undefined, "left side list versions history collapse"),
+    cmd("properties-pane", "Show or hide right pane", () => panes.toggle("right"), undefined, "right side settings collapse"),
+    ...lib.sets.filter((s) => s.id !== cur).map((s): Entry => ({ id: "open-set", label: s.name, detail: "Open set", group: "Sets", on: () => run(openFirst(s.id)) })),
     ...lib.sets.filter((s) => s.id !== cur).flatMap((s) => lib.cardsOf(s.id).map((c): Entry => ({ ...cardEntry(c.id), detail: `in ${s.name}`, group: "Cards of other sets" }))),
   ], realEntries("Start from a real card"));
 }
@@ -1338,7 +1338,7 @@ async function deleteCards(ids: string[], tell = true): Promise<void> {
 async function restore(t: TrashRecord, made: string | null = null): Promise<void> {
   await flush();
   const back = await lib.restore(t.id, setOf());
-  if (!back) throw new Error("That is no longer there.");
+  if (!back) throw new Error("That item no longer exists.");
   const { setId, cards } = back;
   // it was deleted in the cloud too
   if (t.bundle.sets.some((s) => s.id === setId) && cloud.user && !cloud.has(setId) && cloud.sets.some((s) => s.id === setId && s.deleted)) run(cloud.keep(setId));
@@ -1357,8 +1357,8 @@ const openTrash = () => showTrash({
   list: () => lib.trash(),
   restore: async (t) => run(restore(t).then(() => toast(`Restored ${trashName(t)[0]}`))),
   forget: async (ts) => {
-    const what = ts.length === 1 ? trashName(ts[0]!)[0] : `all ${ts.length} of them`;
-    if (!ts.length || !(await askChoice(`Delete ${what} for good?`, "This can't be undone.", [{ label: "Delete for good", value: "yes", danger: true }]))) return false;
+    const what = ts.length === 1 ? trashName(ts[0]!)[0] : `all ${ts.length} items`;
+    if (!ts.length || !(await askChoice(`Delete ${what} permanently?`, "This can't be undone.", [{ label: "Delete permanently", value: "yes", danger: true }]))) return false;
     await lib.forget(ts.map((t) => t.id));
     return true;
   },
@@ -1367,7 +1367,7 @@ const openTrash = () => showTrash({
 /** Asks which set the cards should go to. */
 function moveCardsTo(ids: string[]): void {
   const sets = byFolder(lib.sets.filter((s) => s.id !== setOf(ids[0]))).flatMap((g) => g.sets), group = `Move ${nameOf(ids)} to`;
-  openPalette("Move to which set?", [
+  openPalette("Choose a set", [
     ...sets.map((s) => ({ label: s.name, detail: s.folder ?? "", group, on: () => run(moveToSet(ids, s.id)) })),
     { label: "New set…", also: "make create", group, on: () => run(moveToNewSet(ids)) },
   ]);
@@ -1417,7 +1417,7 @@ const sortItem = (): MenuItem => ({ id: "sort-set", label: "Sort cards…", disa
 
 async function chooseSort(): Promise<void> {
   const orders: [Parameters<typeof arrange>[1], string][] = [["name", "Name"], ["cost", "Cost"], ["type", "Type"], ["added", "Date added"]];
-  const by = await askList("Sort the cards of the set by", orders.map(([value, label]) => ({ value, label })));
+  const by = await askList("Sort cards by", orders.map(([value, label]) => ({ value, label })));
   const order = orders.find(([value]) => value === by);
   if (order) await sortSet(order[0], order[1].toLowerCase());
 }
@@ -1427,10 +1427,10 @@ async function sortSet(by: Parameters<typeof arrange>[1], name: string): Promise
   await flush();
   const setId = setOf(), before = lib.cardsOf(setId).map((c) => c.id);
   const after = arrange(lib.cardsOf(setId), by).map((c) => c.id);
-  if (after.join() === before.join()) return toast(`The cards are already sorted by ${name}`);
+  if (after.join() === before.join()) return toast(`Cards are already sorted by ${name}`);
   await lib.moveCards(after, setId, 0);
   refresh();
-  toast(`Sorted the cards by ${name}`, { label: "Undo", on: () => run(lib.moveCards(before, setId, 0).then(refresh)) });
+  toast(`Cards sorted by ${name}`, { label: "Undo", on: () => run(lib.moveCards(before, setId, 0).then(refresh)) });
 }
 
 async function moveToSet(ids: string[], setId: string): Promise<void> {
@@ -1470,8 +1470,8 @@ async function useDefaults(ids = lib.cardsOf(setOf()).map((c) => c.id)): Promise
   const d = lib.set(setOf())?.defaults;
   await flush();
   const before = new Map(ids.map((id) => [id, structuredClone(lib.card(id)!.doc)]));
-  const n = await changeCards(ids, "Use the set's defaults", (doc) => applyDefaults(doc, d));
-  if (!n) return toast("These cards already have them");
+  const n = await changeCards(ids, "Use set defaults", (doc) => applyDefaults(doc, d));
+  if (!n) return toast("These cards already use them");
   // only what this changed goes back, so later edits stay
   const keys = Object.keys(d!) as ("icon" | "creditLeft" | "creditRight" | "level")[];
   toast(`Changed ${n} ${n === 1 ? "card" : "cards"}`, { label: "Undo", on: () => run((async () => {
@@ -1509,7 +1509,7 @@ async function showTab(tab: Tab): Promise<void> {
   overview.go(tab);
 }
 
-/** Shows the Style view at one of its parts. */
+/** Shows the Resources view at one of its parts. */
 function openStyle(part: StylePart): void {
   run((async () => {
     endTuning();
@@ -1570,7 +1570,7 @@ async function saveVersion(): Promise<void> {
   if (detached) return; // a real card shown for comparison
   editor.setFocus(null);
   const [id, doc] = [openId, structuredClone(editor.doc)];
-  const name = await askText("Name this version", `Version ${versions.length + 1}`, "Save version");
+  const name = await askText("Version name", `Version ${versions.length + 1}`, "Save version");
   if (!name) return;
   await lib.addVersion(id, name, doc);
   await loadVersions();
@@ -1582,7 +1582,7 @@ async function restoreVersion(v: VersionRecord): Promise<void> {
   editor.setFocus(null);
   const now = JSON.stringify(cleanDoc(editor.doc));
   const same = (d: EditorDoc) => JSON.stringify(cleanDoc(d)) === now;
-  if (same(v.doc)) return toast(`The card is already the same as ${v.name}`);
+  if (same(v.doc)) return toast(`The card is already identical to ${v.name}`);
   // undo only lasts for this visit, so work that has no name yet is kept as a version
   if (!versions.some((x) => same(x.doc))) await lib.addVersion(v.cardId, `Before ${v.name}`, editor.doc);
   if (openId !== v.cardId) return;
@@ -1593,7 +1593,7 @@ async function restoreVersion(v: VersionRecord): Promise<void> {
 function versionMenu(v: VersionRecord, at: HTMLElement): void {
   openMenu(at, "version", [
     { id: "restore-version", label: "Restore", on: () => run(restoreVersion(v)) },
-    { id: "version-to-card", label: "Make a new card from it", on: () => run(flush().then(() => lib.addCard(setOf(v.cardId), v.doc, v.cardId)).then((c) => editCard(c.id))) },
+    { id: "version-to-card", label: "Create new card from version", on: () => run(flush().then(() => lib.addCard(setOf(v.cardId), v.doc, v.cardId)).then((c) => editCard(c.id))) },
     {
       id: "rename-version", label: "Rename", on: () => run(askText("Rename version", v.name, "Rename").then(async (name) => {
         if (name) await lib.renameVersion(v, name).then(loadVersions);
@@ -1623,7 +1623,7 @@ function setMenu(at: HTMLElement): void {
         },
       }];
     }),
-    ...(cloud.elsewhere.length ? [{ heading: "In the cloud, not in this browser" }, ...[...cloud.elsewhere].sort(byName).map((s): MenuItem => ({ id: "fetch-set" as const, label: s.name, hint: ownerHint(s.by), on: () => run(fetchSet(s.via ?? s.id)) }))] : []),
+    ...(cloud.elsewhere.length ? [{ heading: "Only in the cloud" }, ...[...cloud.elsewhere].sort(byName).map((s): MenuItem => ({ id: "fetch-set" as const, label: s.name, hint: ownerHint(s.by), on: () => run(fetchSet(s.via ?? s.id)) }))] : []),
     "line",
     { id: "new-set", label: "New set…", on: () => run(newSet()) },
     { id: "manage-sets", label: "Manage sets and folders…", on: manageSets },
@@ -1641,7 +1641,7 @@ function setItems(id: string, done?: () => void): MenuItem[] {
     { id: "rename-set", label: "Rename set…", on: act(() => renameSet(id)) },
     { id: "duplicate-set", label: "Duplicate set", on: act(() => duplicateSet(id)) },
     { id: "file-set", label: "Move set to folder…", on: act(() => fileSet(id)) },
-    ...(!cloudOn() || theirs ? [] : cloud.has(id) ? [{ id: "release-set" as const, label: "Keep on this computer only…", disabled: !cloud.user, on: act(() => releaseSet(id)) }] : [{ id: "keep-set" as const, label: "Keep in the cloud", on: act(() => keepSet(id)) }]),
+    ...(!cloudOn() || theirs ? [] : cloud.has(id) ? [{ id: "release-set" as const, label: "Remove from cloud…", disabled: !cloud.user, on: act(() => releaseSet(id)) }] : [{ id: "keep-set" as const, label: "Save to cloud", on: act(() => keepSet(id)) }]),
     "line",
     ...(cur ? [sortItem(), { id: "check-set", label: "Check all cards", on: () => run(startCheck()) }, "line",
       { id: "view-style", label: "Set icon…", on: () => openStyle("icon") }, { id: "view-style", label: "Colors of types…", on: () => openStyle("types") }, { id: "view-style", label: "Symbols…", on: () => openStyle("symbols") }, "line"] satisfies MenuItem[] : []),
@@ -1663,7 +1663,7 @@ const manageSets = () => showSets({
   },
   removeElsewhere: async (id) => {
     const { name } = cloud.sets.find((s) => s.id === id)!;
-    if (await askChoice(`Delete ${name}?`, `It is only in the cloud. For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }])) await cloud.removeThere(id).catch((e: unknown) => toast(errorText(e)));
+    if (await askChoice(`Delete ${name}?`, `This set is only in the cloud. It can be restored for ${TRASH_DAYS} days (File → Recently deleted).`, [{ label: "Delete set", value: "yes", danger: true }])) await cloud.removeThere(id).catch((e: unknown) => toast(errorText(e)));
   },
   sets: () => lib.sets, current: () => setOf(),
   about: (id) => {
@@ -1706,25 +1706,25 @@ async function fileSet(id: string): Promise<void> {
     ? await askList(`Move ${name} to a folder`, [...folders.map((f) => ({ label: f, value: `/${f}`, checked: f === folder })), { label: "No folder", value: "/", checked: !folder }, { label: "New folder…", value: NEW }])
     : NEW;
   if (!pick) return;
-  const to = pick === NEW ? await askText("Name the folder", "", "Move set") : pick.slice(1);
+  const to = pick === NEW ? await askText("Folder name", "", "Move set") : pick.slice(1);
   if (to === null || to === folder) return;
   await putInFolder(id, to);
-  if (!document.querySelector("dialog[open]")) toast(to ? `Moved ${name} to ${to}` : `${name} is in no folder now`, { label: "Undo", on: () => run(putInFolder(id, folder)) });
+  if (!document.querySelector("dialog[open]")) toast(to ? `Moved ${name} to ${to}` : `Removed ${name} from its folder`, { label: "Undo", on: () => run(putInFolder(id, folder)) });
 }
 
 async function moveToNewSet(ids: string[]): Promise<void> {
-  const name = await askText("Name the new set", "", "Create set");
+  const name = await askText("Set name", "", "Create set");
   if (name) await moveToSet(ids, (await lib.addSet(name)).id);
 }
 
 async function newSet(): Promise<void> {
-  const name = await askText("Name your set", "", "Create set");
+  const name = await askText("Set name", "", "Create set");
   if (name) await openFirst((await lib.addSet(name)).id);
 }
 
 async function deleteSet(id: string): Promise<void> {
   const { name } = lib.set(id)!, n = lib.cardsOf(id).length;
-  if (!(await askChoice(`Delete ${name}?`, `${n === 1 ? "Its card goes" : `Its ${n} cards go`} with it${cloud.has(id) ? ", here and in the cloud, and a link to it ends" : ""}.${await whoLoses(id)} For ${TRASH_DAYS} days you can bring it back with File → Recently deleted.`, [{ label: "Delete set", value: "yes", danger: true }]))) return;
+  if (!(await askChoice(`Delete ${name}?`, `${n === 1 ? "Its card is" : `Its ${n} cards are`} also deleted${cloud.has(id) ? ", here and in the cloud, and its link stops working" : ""}.${await whoLoses(id)} The set can be restored for ${TRASH_DAYS} days (File → Recently deleted).`, [{ label: "Delete set", value: "yes", danger: true }]))) return;
   await flush();
   if (!lib.set(id)) return; // deleted in another tab meanwhile
   if (id === setOf()) await openFirst((lib.sets.find((s) => s.id !== id) ?? (await lib.addSet("My cards"))).id);
@@ -1758,12 +1758,12 @@ function makeCloud(): void {
       count("cloud", "conflict");
       void loadVersions();
       const one = lib.card(ids[0]!);
-      toast(ids.length === 1 ? `${one ? cardName(one.doc) : "A card"} was also changed on another computer. Your change is among its versions.` : `${ids.length} cards were also changed on another computer. Your changes are among their versions.`);
+      toast(ids.length === 1 ? `${one ? cardName(one.doc) : "A card"} was also changed on another computer. Your change was saved as a version.` : `${ids.length} cards were also changed on another computer. Your changes were saved as versions.`);
     },
-    removed: (name) => toast(`${name} was deleted from the cloud on another computer. It is in File → Recently deleted.`),
+    removed: (name) => toast(`${name} was deleted from the cloud on another computer. It can be restored from File → Recently deleted.`),
     ended: (name, by, copy) => {
-      if (copy) toast(`You can’t edit ${name} by ${by} any more. What you changed last is in a set of your own.`, { label: "Open it", on: () => run(openFirst(copy.id)) });
-      else toast(`You can’t edit ${name} by ${by} any more.`, { label: "OK", on: () => {} });
+      if (copy) toast(`You can no longer edit ${name} by ${by}. Your last changes were saved in a new set.`, { label: "Open set", on: () => run(openFirst(copy.id)) });
+      else toast(`You can no longer edit ${name} by ${by}.`, { label: "OK", on: () => {} });
     },
     versions: () => void loadVersions(),
     pictures: () => {
@@ -1774,7 +1774,7 @@ function makeCloud(): void {
   });
   setAccountActions({
     api: cloud.api, about: () => {
-      if (!cloud.about || cloud.about.off) throw new Error("There is no connection to the server.");
+      if (!cloud.about || cloud.about.off) throw new Error("No connection to the server.");
       return cloud.about;
     },
     entered: async () => {
@@ -1790,7 +1790,7 @@ function makeCloud(): void {
         const all = new Set([...lib.cardsOf(s.id).flatMap((c) => picturesOf(c.doc)), ...setPictures(s)]);
         if ((await lib.lacking(s.id)).length < all.size) names.push(s.name);
       }
-      return names.length ? ` The pictures of ${names.join(", ")} aren’t in the cloud, and are deleted from this browser too: to keep them, save ${names.length === 1 ? "the set" : "each set"} to a file first.` : "";
+      return names.length ? ` The pictures of ${names.join(", ")} aren’t in the cloud and are also deleted from this browser. To keep them, save ${names.length === 1 ? "the set" : "each set"} to a file first.` : "";
     },
     leave: async () => {
       endTuning();
@@ -1823,13 +1823,13 @@ function catchUp(): void {
 
 async function keepSet(id: string): Promise<void> {
   const { name } = lib.set(id)!;
-  if (!cloud.user) return showLogin(`To keep ${name} in the cloud, log in or create an account.`, () => run(keepSet(id)));
+  if (!cloud.user) return showLogin(`Log in or create an account to save ${name} to the cloud.`, () => run(keepSet(id)));
   await flush();
   if (!lib.set(id)!.noPictures && !(await smallerIsFine(id))) return;
   toast(`Saving ${name} to the cloud…`);
   await failing("cloud", cloud.keep(id));
   count("cloud", "keep-set");
-  toast(`${name} is in the cloud`);
+  toast(`${name} saved to the cloud`);
 }
 
 /** Asks when pictures of a set are too large to go to the cloud as they are. */
@@ -1839,7 +1839,7 @@ async function smallerIsFine(id: string): Promise<boolean> {
     const blob = await lib.art(p);
     if (blob && needsShrinking(blob)) large++;
   }
-  return !large || !!(await askChoice(`Keep the pictures of ${lib.set(id)!.name} in the cloud?`, `${large === 1 ? "One picture is" : `${large} pictures are`} larger than the cloud takes and will be made smaller, also on your cards here. They still print as sharp as a card can be.`, [{ label: "Keep in the cloud", value: "yes", primary: true }]));
+  return !large || !!(await askChoice(`Save the pictures of ${lib.set(id)!.name} to the cloud?`, `${large === 1 ? "One picture exceeds" : `${large} pictures exceed`} the size limit of the cloud and will be reduced, also on your cards here. This doesn’t affect print quality.`, [{ label: "Save to cloud", value: "yes", primary: true }]));
 }
 
 /** Whether the pictures of a set are in the cloud with it. For a set that isn't there, that counts once it is. */
@@ -1847,10 +1847,10 @@ async function setCloudPictures(id: string, on: boolean): Promise<void> {
   const { name } = lib.set(id)!;
   await flush();
   if (cloud.has(id)) {
-    if (on ? !(await smallerIsFine(id)) : !(await askChoice(`Take the pictures of ${name} out of the cloud?`, `They are deleted from the cloud and stay in this browser, and in others that have them already. If the set is shared by link or with people, that ends.${await whoLoses(id)} A new picture only shows in the browser where you add it. If a browser loses its data, its pictures are gone, so save the set to a file now and then.`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
-    toast(on ? `Saving the pictures of ${name} to the cloud…` : `Taking the pictures of ${name} out of the cloud…`);
+    if (on ? !(await smallerIsFine(id)) : !(await askChoice(`Remove the pictures of ${name} from the cloud?`, `They are deleted from the cloud and stay in this browser, and in others that already have them. Sharing by link or with people ends.${await whoLoses(id)} New pictures are only visible in the browser where they are added. If a browser loses its data, its pictures are lost, so save the set to a file regularly.`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
+    toast(on ? `Saving the pictures of ${name} to the cloud…` : `Removing the pictures of ${name} from the cloud…`);
     await failing("cloud", cloud.setPictures(id, on));
-    toast(on ? `The pictures of ${name} are in the cloud` : `The pictures of ${name} are only in your browsers now`);
+    toast(on ? `Pictures of ${name} saved to the cloud` : `Pictures of ${name} removed from the cloud`);
   } else await lib.updateSet(id, { noPictures: on ? undefined : true });
   count("cloud", on ? "pictures-on" : "pictures-off");
   refresh();
@@ -1858,10 +1858,10 @@ async function setCloudPictures(id: string, on: boolean): Promise<void> {
 
 async function releaseSet(id: string): Promise<void> {
   const { name } = lib.set(id)!, away = (await lib.lacking(id)).length;
-  if (!(await askChoice(`Keep ${name} on this computer only?`, `It is deleted from the cloud and from your other computers, and stays in this browser. If it is shared by link or with people, that ends.${await whoLoses(id)}${away ? ` ${picturesAre(away)} here: you would have to bring ${away === 1 ? "it" : "them"} over with a set file first.` : ""}`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
+  if (!(await askChoice(`Remove ${name} from the cloud?`, `The set is deleted from the cloud and from your other computers, and stays in this browser. Sharing by link or with people ends.${await whoLoses(id)}${away ? ` ${picturesAre(away)} here. Transfer ${away === 1 ? "it" : "them"} with a set file first.` : ""}`, [{ label: "Delete from the cloud", value: "yes", danger: true }]))) return;
   await failing("cloud", cloud.release(id));
   count("cloud", "release-set");
-  toast(`${name} is on this computer only`);
+  toast(`${name} removed from the cloud`);
 }
 
 /** Names those who can edit a set and won't be able to when it leaves the cloud. */
@@ -1869,13 +1869,13 @@ async function whoLoses(id: string): Promise<string> {
   if (!cloud.user || cloud.ownerOf(id) || !cloud.together(id)) return "";
   const r = await cloud.api.call<{ people: { who: string; edit: boolean }[] }>("GET", `sets/${encodeURIComponent(id)}/link`).catch(() => null);
   const names = r?.people.filter((p) => p.edit).map((p) => p.who) ?? [];
-  return names.length ? ` ${new Intl.ListFormat("en").format(names)} can’t edit it any more then.` : "";
+  return names.length ? ` ${new Intl.ListFormat("en").format(names)} can no longer edit it.` : "";
 }
 
 /** Gives up editing a set of another user. */
 async function leaveSet(id: string): Promise<void> {
   const { name } = lib.set(id)!, by = cloud.ownerOf(id)!;
-  if (!(await askChoice(`Leave ${name}?`, `You can’t edit it any more, until ${by} shares it with you again. The set stays as it is.`, [{ label: "Leave set", value: "yes", danger: true }]))) return;
+  if (!(await askChoice(`Leave ${name}?`, `You can no longer edit the set unless ${by} shares it with you again. The set itself doesn’t change.`, [{ label: "Leave set", value: "yes", danger: true }]))) return;
   await flush();
   await failing("cloud", cloud.quit(id));
   count("cloud", "leave-set");
@@ -1884,7 +1884,7 @@ async function leaveSet(id: string): Promise<void> {
 
 /** Opens a set that somebody lets the user edit, from its page (src/share/main.ts). */
 async function openShared(via: string): Promise<void> {
-  if (!cloud.user) return showLogin("To edit this set, log in.", () => run(openShared(via)));
+  if (!cloud.user) return showLogin("Log in to edit this set.", () => run(openShared(via)));
   const id = lib.sets.find((s) => cloud.viaOf(s.id) === via)?.id;
   if (id) await openFirst(id);
   else await fetchSet(via);
@@ -1893,7 +1893,7 @@ async function openShared(via: string): Promise<void> {
 
 /** `which`: its id, or the grant that lets the user edit another's set. */
 async function fetchSet(which: string): Promise<void> {
-  toast(`Getting ${cloud.elsewhere.find((s) => (s.via ?? s.id) === which)?.name ?? "the set"} from the cloud…`);
+  toast(`Downloading ${cloud.elsewhere.find((s) => (s.via ?? s.id) === which)?.name ?? "the set"} from the cloud…`);
   await openFirst(await failing("cloud", cloud.download(which)));
   document.querySelector(".toast")?.remove();
 }
@@ -1901,8 +1901,8 @@ async function fetchSet(which: string): Promise<void> {
 async function downloadAll(): Promise<void> {
   await flush();
   const there = cloud.sets.filter((s) => !s.deleted);
-  if (!there.length) throw new Error("There are no sets in the cloud.");
-  toast("Getting your sets…");
+  if (!there.length) throw new Error("No sets in the cloud.");
+  toast("Downloading your sets…");
   for (const s of cloud.elsewhere) if (!s.via) await cloud.download(s.id);
   const names = uniqueNames(there.map((s) => fileName(s.name, "Set")), SET_FILE_EXT);
   const files: NamedFile[] = [];
@@ -1910,7 +1910,7 @@ async function downloadAll(): Promise<void> {
   await downloadFiles(files, "My sets");
   let away = 0;
   for (const s of there) away += (await lib.lacking(s.id)).length;
-  if (away) toast(`${picturesAre(away)} in this browser, so the files don’t have ${away === 1 ? "it" : "them"}.`, { label: "OK", on: () => {} });
+  if (away) toast(`${picturesAre(away)} in this browser, so the files don’t include ${away === 1 ? "it" : "them"}.`, { label: "OK", on: () => {} });
 }
 
 const showAccountNow = () => {
@@ -1918,7 +1918,7 @@ const showAccountNow = () => {
   if (u) run(showAccount(u));
   else showLogin("", (joined) => {
     const id = setOf();
-    if (joined && !cloud.has(id)) toast(`Welcome, ${cloud.user?.name}. Your sets are still only in this browser.`, { label: `Keep ${lib.set(id)!.name} in the cloud`, on: () => run(keepSet(id)) });
+    if (joined && !cloud.has(id)) toast(`Welcome, ${cloud.user?.name}. Your sets are still only in this browser.`, { label: `Save ${lib.set(id)!.name} to cloud`, on: () => run(keepSet(id)) });
   });
 };
 
@@ -1928,9 +1928,9 @@ function saveText(setId: string): { text: string; warn?: boolean; title?: string
   if (saveState !== "saved") return { text: { saving: "Saving…", failed: "Not saved", off: "Not saved in this browser" }[saveState], warn: saveState !== "saving" };
   const state = cloud.stateOf(setId);
   if (state === "login" && cloudOn()) return { text: "Log in to save to the cloud", warn: true };
-  if (state === "waiting" && cloud.problem?.code === "full") return { text: "No room in the cloud", warn: true, title: cloud.problem.message };
+  if (state === "waiting" && cloud.problem?.code === "full") return { text: "Cloud storage full", warn: true, title: cloud.problem.message };
   if (state === "waiting" && cloud.problem && cloud.lacksPictures(setId)) return { text: "Pictures not in the cloud yet", warn: true, title: cloud.problem.message };
-  if (state === "login" || (state === "waiting" && cloud.problem)) return { text: "Not saved to the cloud yet", warn: true, title: cloud.problem?.message ?? "There is no connection to the server." };
+  if (state === "login" || (state === "waiting" && cloud.problem)) return { text: "Not saved to the cloud yet", warn: true, title: cloud.problem?.message ?? "No connection to the server" };
   return { text: state === "waiting" || state === "saving" ? "Saving to the cloud…" : "Saved" };
 }
 
@@ -1945,7 +1945,7 @@ async function saveSet(ask: boolean, id = setOf()): Promise<void> {
   finish();
   await lib.updateSet(id, { filed: Date.now() });
   const away = await lib.lacking(id, true);
-  if (away.length) toast(`Saved ${name} to a file, but ${picturesAre(away.length)} in this browser, so the file doesn’t have ${away.length === 1 ? "it" : "them"}.`, { label: "Cloud view", on: () => run(openFirst(id).then(() => showTab("cloud"))) });
+  if (away.length) toast(`Saved ${name} to a file, but ${picturesAre(away.length)} in this browser, so the file doesn’t include ${away.length === 1 ? "it" : "them"}.`, { label: "Cloud view", on: () => run(openFirst(id).then(() => showTab("cloud"))) });
   else toast(`Saved ${name} to a file`);
 }
 
@@ -1954,7 +1954,7 @@ async function openFiles(): Promise<void> {
   if (!picked.length) return;
   const sets = picked.filter((p) => isSetFile(p.file));
   if (sets.length) return addSets(sets.map((p) => ({ name: p.file.name, add: () => addSetFile(p.file, p.handle) })));
-  if (!picked.some((p) => isCardFile(p.file))) throw new Error("Choose a set or card file: .dcgset, .dcgcard, .json or .zip.");
+  if (!picked.some((p) => isCardFile(p.file))) throw new Error("Choose a set or card file (.dcgset, .dcgcard, .json, or .zip).");
   await failing("open-file", addCardFiles(picked.map((p) => p.file)));
 }
 
@@ -2036,7 +2036,7 @@ async function addCardFiles(files: File[]): Promise<void> {
   if (set) sets.push({ name: set.name, add: () => addSet(set) });
   if (sets.length) return addSets(sets);
   const reads = [...exact, ...(await readCards(all)), ...old.cards.map((c) => c.read)];
-  if (!reads.length) throw new Error(old.left.length ? "That file only has double cards, pile markers or mats, which this app doesn't make." : "There is no card in that file.");
+  if (!reads.length) throw new Error(old.left.length ? "That file only contains double cards, pile markers, or mats, which can't be imported." : "No cards found in that file.");
   let without: Lost[] = [];
   if (old.cards.length) {
     const p = progress("Loading pictures…");
@@ -2054,7 +2054,7 @@ async function addCardFiles(files: File[]): Promise<void> {
   if (twins.length) {
     const one = twins.length === 1;
     const pick = await askChoice(one ? `${cardName(known(twins[0]!)!.doc)} is already in your library` : `${twins.length} of these cards are already in your library`,
-      `You can replace ${one ? "it" : "them"} with the ${one ? "version" : "versions"} in this file, or keep both.`, [
+      `Replace ${one ? "it" : "them"} with the ${one ? "version" : "versions"} in this file, or keep both.`, [
         { label: "Replace", value: "replace" }, { label: "Keep both", value: "copy", primary: true },
       ]);
     if (!pick) return;
@@ -2145,7 +2145,7 @@ async function addSet({ id, read: make }: SetFiles, handle?: FileSystemFileHandl
     const { name } = lib.set(id) ?? there!, synced = !!there || cloud.has(id);
     // pictures that stayed in another browser: the file may be there to bring them
     const lack = there ? [] : await lib.lacking(id, true), art = lack.length ? (await make({})).read.art : new Map<string, Blob>(), bring = lack.filter((p) => art.has(p));
-    const pick = await askChoice(there ? `${name} is in your cloud` : `${name} is already in your library`, `You can replace it with the version in this file${there?.by || cloud.together(id) ? ", here and for everybody who edits the set" : synced ? ", here and on all your computers" : ""}, or keep both.${bring.length ? ` Or only add ${bring.length === 1 ? "a picture that is" : `${bring.length} pictures that are`} missing here, and leave the cards as they are.` : ""}`, [
+    const pick = await askChoice(there ? `${name} is in your cloud` : `${name} is already in your library`, `Replace it with the version in this file${there?.by || cloud.together(id) ? ", here and for everyone who edits the set" : synced ? ", here and on all your computers" : ""}, or keep both.${bring.length ? ` You can also add only ${bring.length === 1 ? "a picture that is" : `${bring.length} pictures that are`} missing here, without changing the cards.` : ""}`, [
       ...(bring.length ? [{ label: "Add pictures", value: "pictures", primary: true }] : []), { label: "Replace", value: "replace" }, { label: "Keep both", value: "copy", primary: !bring.length },
     ]);
     if (!pick) return false;
@@ -2305,7 +2305,7 @@ function showSetPage(set: SetRecord): void {
   } else if (tab === "print") {
     const copies = copiesOf(cards, cards, null, set.counts), cuts = cards.map((c) => cutOf(c.doc));
     const [tall, wide, mats] = CUTS.map((x) => copies.reduce((n, k, i) => n + (cuts[i] === x && !docs[i]!.randomizer ? k : 0), 0)) as [number, number, number], randomizers = copies.reduce((n, k, i) => n + (docs[i]!.randomizer ? k : 0), 0);
-    overview.note = [...(tall + wide || !mats ? [`${count(tall + wide, "card")} in all${wide ? `: ${tall} portrait, ${count(wide, "landscape")}` : ""}`] : []), ...(mats ? [count(mats, "mat")] : []), ...(randomizers ? [count(randomizers, "Randomizer")] : [])].join("; ");
+    overview.note = [...(tall + wide || !mats ? [`${count(tall + wide, "card")} total${wide ? ` (${tall} portrait, ${count(wide, "landscape")})` : ""}`] : []), ...(mats ? [count(mats, "mat")] : []), ...(randomizers ? [count(randomizers, "Randomizer")] : [])].join("; ");
     printPage.show(cards.map((c, i): PileRow => {
       const { usualCopies: usual, back, frontName } = pileOf(c.id), other = lib.reverseOf(c.id);
       return { id: c.id, name: cardName(c.doc), types: shownTypes(c.doc).join(" - "), copies: usual === null ? null : copies[i]!, own: c.doc.copies !== undefined, back, note: frontName ? `Back of ${frontName}` : other ? `${cardName(other.doc)} on the back` : "" };
@@ -2409,7 +2409,7 @@ function refresh(): void {
     $("zoom-label").textContent = `${Math.round(viewport.scale * 100)}%`;
     $<HTMLButtonElement>("undo").disabled = own ? !own.canUndo : all || !steps.at;
     $<HTMLButtonElement>("redo").disabled = own ? !own.canRedo : all || steps.at >= steps.changes.length;
-    document.title = `${name} - Dominion Card Generator`;
+    document.title = `${name} - Dominion Generator`;
   });
 }
 
@@ -2439,7 +2439,7 @@ narrow.addEventListener("change", () => panes.resized(narrow.matches));
 const togglePanes = () => panes.toggleAll();
 function showPanes(): void {
   for (const p of ["left", "right"] as const) {
-    const on = panes.shows(p), b = $(`pane-${p}`), title = `${on ? "Hide" : "Show"} the ${p} pane`;
+    const on = panes.shows(p), b = $(`pane-${p}`), title = `${on ? "Hide" : "Show"} ${p} pane`;
     document.body.classList.toggle(`no-${p}`, !on);
     b.title = title;
     b.setAttribute("aria-label", title);
@@ -2467,8 +2467,8 @@ function viewMenu(): MenuItem[] {
   return [
     ...VIEWS.filter(([v]) => v !== "cloud" || cloudOn()).map(([v, label]): MenuItem => ({ id: v === "card" || v === "cards" ? "switch-view" : `view-${v}`, label, hint: v === grid ? "Ctrl+G" : undefined, checked: v === now, on: () => showView(v) })),
     "line",
-    { id: "cards-pane", label: "Cards pane", checked: panes.shows("left"), on: () => panes.toggle("left") },
-    { id: "properties-pane", label: "Properties pane", checked: panes.shows("right") && now !== "rules", disabled: now === "rules", on: () => panes.toggle("right") },
+    { id: "cards-pane", label: "Left pane", checked: panes.shows("left"), on: () => panes.toggle("left") },
+    { id: "properties-pane", label: "Right pane", checked: panes.shows("right") && now !== "rules", disabled: now === "rules", on: () => panes.toggle("right") },
     { id: "panes", label: panes.any ? "Hide panes" : "Show panes", hint: "Ctrl+\\", on: togglePanes },
     "line",
     ...zoomItems(all),
@@ -2730,7 +2730,7 @@ async function init(): Promise<void> {
     setRules: (text) => {
       const setId = setOf(), who = cloud?.rulesTypist(setId);
       if (who) return typingHere(who), false;
-      if (text.length > RULES_MOST) return toast("The rules of the set can’t get any longer."), false;
+      if (text.length > RULES_MOST) return toast("The rules of the set have reached the maximum length."), false;
       run(lib.updateSet(setId, { rules: text || undefined }));
       refresh();
       return true;
@@ -2754,8 +2754,8 @@ async function init(): Promise<void> {
     },
   });
 
-  splitter($("split-left"), { name: "--left", pane: $("sidebar"), label: "Resize the cards pane", axis: "x", dir: 1, min: 180, max: () => Math.min(480, innerWidth * 0.35) });
-  splitter($("split-right"), { name: "--right", pane: $("inspector"), label: "Resize the properties pane", axis: "x", dir: -1, min: 264, max: () => Math.min(480, innerWidth * 0.35) });
+  splitter($("split-left"), { name: "--left", pane: $("sidebar"), label: "Resize left pane", axis: "x", dir: 1, min: 180, max: () => Math.min(480, innerWidth * 0.35) });
+  splitter($("split-right"), { name: "--right", pane: $("inspector"), label: "Resize right pane", axis: "x", dir: -1, min: 264, max: () => Math.min(480, innerWidth * 0.35) });
   const click = (id: string, does: Command, on: () => void) => $(id).addEventListener("click", () => {
     command(does, "button", "button");
     on();
@@ -2811,7 +2811,7 @@ async function init(): Promise<void> {
     if (sets.length) run(addSets(sets.map((f) => ({ name: f.name, add: () => addSetFile(f) }))));
     else if (files.some(isCardFile)) run(failing("open-file", addCardFiles(files)));
     else if (images.length) run(overview.isOpen ? cardsFromImages(images, "drop") : setArt(images[0]!, "drop"));
-    else toast("Drop an image, a set file or a card file");
+    else toast("Drop an image, set file, or card file");
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) void flush().then(() => cloud.hurry());
@@ -2838,10 +2838,12 @@ async function init(): Promise<void> {
   $("loading").remove();
   document.body.classList.remove("starting");
   viewport.layout();
-  if (!wasStarted()) startWindow.open();
+  const support = location.hash === "#support"; // the link on the about page
+  if (support) run(showSupport(cloud.api));
+  else if (!wasStarted()) startWindow.open();
   const google = new URLSearchParams(location.search).get("google");
   const shared = /^#edit=(p[0-9a-f]{32})$/.exec(location.hash)?.[1];
-  if (google || shared) history.replaceState(null, "", location.pathname);
+  if (google || shared || support) history.replaceState(null, "", location.pathname);
   places = new Places({
     now: () => (detached || !lib.card(openId) ? null : { view: overview.isOpen ? overview.tab : rulesOpen ? "rules" : "card", card: openId, set: setOf() }),
     go: goTo,
@@ -2855,8 +2857,8 @@ async function init(): Promise<void> {
     if (shared && cloudOn()) run(openShared(shared));
   }));
   if (missing.length) toast(`Missing fonts in fonts/: ${missing.join(", ")}`);
-  if (innerWidth < 600) toast("This app is made for a computer: it needs a larger screen, a mouse and a keyboard.", { label: "OK", on: () => {} });
-  if (!keeps) toast("This browser window can't keep your cards. Save your set to a file before closing it.");
+  if (innerWidth < 600) toast("This app is designed for computers. It requires a larger screen, a mouse, and a keyboard.", { label: "OK", on: () => {} });
+  if (!keeps) toast("This browser window can't store your cards. Save your set to a file before closing it.");
   else void navigator.storage?.persist?.();
 
   if (import.meta.env.DEV) {

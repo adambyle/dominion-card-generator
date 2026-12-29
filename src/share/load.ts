@@ -65,17 +65,17 @@ export async function readPictures(body: ReadableStream<Uint8Array>, got: (id: s
       got(p.id, new Blob(take(p.bytes), { type: p.type }));
     }
     if (list && !list.length) return;
-    if (done) throw new CloudError("offline", "The connection broke off.");
+    if (done) throw new CloudError("offline", "Connection lost.");
   }
 }
 
 export async function readShared(link: string, send: Fetch = (path, init) => fetch(path, init)): Promise<SharedSet> {
   const get = async (path: string): Promise<Response> => {
     const r = await send(`/api/${path}`, { headers: { "x-share": link }, credentials: link.startsWith("p") ? "same-origin" : "omit" }).catch(() => null);
-    if (!r) throw new CloudError("offline", "There is no connection to the server.");
+    if (!r) throw new CloudError("offline", "No connection to the server.");
     if (r.ok) return r;
     const e = (await r.json().catch(() => null)) as { code?: string; message?: string } | null;
-    throw new CloudError(e?.code ?? "error", e?.message ?? "The server doesn’t answer as it should. Try again later.");
+    throw new CloudError(e?.code ?? "error", e?.message ?? "Unexpected response from the server. Try again later.");
   };
 
   let set: CloudSet | null = null, by = "", edit = false, copy = false, saving = false;

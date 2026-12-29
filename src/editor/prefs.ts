@@ -2,14 +2,14 @@
 // moment of typing, or on what is suggested: how a card is drawn never depends on them, so it looks the same everywhere.
 
 const LABELS = {
-  symbols: "Turn $, @ and VP into symbols",
-  quotes: "Curl quotation marks",
-  rules: "Turn --- into a dividing line",
-  large: "Enlarge symbols on their own",
-  overpay: "Add + to the cost for Overpay",
-  shadow: "Add the text of Shadow cards",
-  missing: "List what is missing",
-  types: "Question types, costs and bonuses",
+  symbols: "Convert $, @, and VP to symbols",
+  quotes: "Convert straight quotes to curly quotes",
+  rules: "Convert --- to a dividing line",
+  large: "Enlarge standalone symbols",
+  overpay: "Add + to the cost of Overpay cards",
+  shadow: "Add the standard text of Shadow cards",
+  missing: "List missing parts",
+  types: "Check types, costs, and bonuses",
   wording: "Suggest wording",
 } as const;
 export type Pref = keyof typeof LABELS;

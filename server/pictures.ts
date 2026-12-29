@@ -30,10 +30,10 @@ export async function putPicture(c: Context, hash: string): Promise<Response> {
   if (!HASH.test(hash)) throw new Fail(400, "bad", "That request can't be read.");
   const large = () => new Fail(413, "large", `A picture is too large for the cloud (over ${LIMITS.picture / 1e6} MB).`);
   if (Number(c.request.headers.get("content-length") ?? 0) > LIMITS.picture) throw large();
-  if (!(await isOn(c, "uploads"))) throw new Fail(503, "closed", "The cloud takes no new pictures right now.");
+  if (!(await isOn(c, "uploads"))) throw new Fail(503, "closed", "The cloud currently accepts no new pictures.");
   const data = await c.request.arrayBuffer(), type = typeOf(new Uint8Array(data, 0, Math.min(16, data.byteLength)));
   if (data.byteLength > LIMITS.picture) throw large();
-  if (!type) throw new Fail(400, "type", "Only JPEG, PNG and WebP pictures can be kept in the cloud.");
+  if (!type) throw new Fail(400, "type", "The cloud only accepts JPEG, PNG, and WebP pictures.");
   await keep(c, { owner, quota, own }, hash, type, data);
   return json({});
 }
@@ -58,12 +58,12 @@ async function keep(c: Context, { owner, quota, own }: Pick<Place, "owner" | "qu
     if (!(await fits())) throw full(own);
   }
   const key = `${owner}/${hash}`;
-  if ((await everything(c)) + data.byteLength > ceilings(c.env).pictures) throw new Fail(507, "ceiling", "The cloud is full. What you make is still saved in this browser.");
+  if ((await everything(c)) + data.byteLength > ceilings(c.env).pictures) throw new Fail(507, "ceiling", "The cloud is full. Your work is still saved in this browser.");
   try {
     await c.pictures.put(key, data, { sha256: hash, httpMetadata: { contentType: type } }); // refused when the sum is wrong
   } catch (e) {
     console.error(e);
-    throw new Fail(400, "bad", "The picture didn't arrive whole.");
+    throw new Fail(400, "bad", "The picture upload was incomplete.");
   }
   // several at once may each have found room, and the account may be gone by now: this looks again
   const r = await c.db.prepare(`INSERT INTO pictures SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COALESCE(SUM(bytes), 0) FROM pictures WHERE owner = ?1) + (SELECT COALESCE(SUM(bytes), 0) FROM sets WHERE owner = ?1) + ?4 <= ?6

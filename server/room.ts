@@ -217,7 +217,7 @@ export class RoomOfSet {
       if (!this.tooMany(`${guest.client} at`, PLACES)) this.move(ws, guest, cleanPlace(m.at));
       return;
     }
-    if (this.tooMany(guest.client, PACE)) return this.send(ws, { t: "no", n: m.t === "op" ? m.n : 0, code: "slow", message: "That is a lot at once. It is saved in a moment." });
+    if (this.tooMany(guest.client, PACE)) return this.send(ws, { t: "no", n: m.t === "op" ? m.n : 0, code: "slow", message: "Too many changes at once. They will be saved shortly." });
     if (m.t === "pictures") return this.tell(ws, { t: "pictures" });
     if (m.t === "op") await this.take(ws, guest, m);
   }
@@ -337,7 +337,7 @@ export class RoomOfSet {
     const own = guest.user === this.meta!.owner && !guest.agent, client = guest.client!, now = this.tools.now();
     for (const [line, h] of this.held) if (h.until < now) this.held.delete(line);
     const lines = m.ops.flatMap(linesOf), taken = lines.filter((l) => this.held.has(l) && this.held.get(l)!.client !== client);
-    if (taken.length) throw new No("held", "Somebody else is typing there.", { lines: taken.map((line) => ({ line, who: this.held.get(line)!.who })) });
+    if (taken.length) throw new No("held", "Someone else is typing there.", { lines: taken.map((line) => ({ line, who: this.held.get(line)!.who })) });
 
     const meta: Meta = structuredClone(this.meta!), was = meta.seq, cards = new Map<string, CloudCard | null>(), ops: SetOp[] = [];
     const read = (id: string): CloudCard | null => {
@@ -355,7 +355,7 @@ export class RoomOfSet {
         if (!card) throw new No("bad", "A card can't be read.", { cards: [op.id] });
         if (!read(op.id)) {
           fresh++;
-          if (meta.full) throw new No("full", guest.agent ? "The user’s cloud storage is full." : own ? "Your cloud storage is full. Everything is still saved in this browser." : "The cloud storage of the set’s owner is full. What you change is still saved in this browser.", { cards: [op.id] });
+          if (meta.full) throw new No("full", guest.agent ? "The user’s cloud storage is full." : own ? "Your cloud storage is full. Everything is still saved in this browser." : "The cloud storage of the set’s owner is full. Your changes are still saved in this browser.", { cards: [op.id] });
         }
         cards.set(op.id, card);
         ops.push({ ...op, card });

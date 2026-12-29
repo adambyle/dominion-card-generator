@@ -153,8 +153,8 @@ export class Sidebar {
     if (this.keys.place !== String(state.inCloud)) {
       this.keys.place = String(state.inCloud);
       this.place.hidden = state.inCloud === null;
-      this.place.replaceChildren(state.inCloud !== "nothing" ? h("button", { className: "there", title: "What of the set is in the cloud, and what it takes up", onclick: () => this.act.showCloud() }, icon("cloud"), state.inCloud === "all" ? "In the cloud" : "In the cloud, without pictures")
-        : h("button", { title: "This set is only in this browser. In the cloud you can work on it from any computer.", onclick: () => this.act.keep() }, icon("cloud"), "Keep in the cloud"));
+      this.place.replaceChildren(state.inCloud !== "nothing" ? h("button", { className: "there", title: "Cloud storage of the set", onclick: () => this.act.showCloud() }, icon("cloud"), state.inCloud === "all" ? "In the cloud" : "In the cloud, without pictures")
+        : h("button", { title: "This set is only in this browser. Cloud sets can be edited from any computer.", onclick: () => this.act.keep() }, icon("cloud"), "Save to cloud"));
     }
     const ck = JSON.stringify([state.setName, state.openId, rows]);
     if (ck !== this.keys.cards) {
@@ -222,8 +222,8 @@ export class Sidebar {
         state.versions.length
           ? h("ol", {}, ...state.versions.map((v) => h("li", {},
             h("button", { title: "Restore this version (click)", onclick: () => this.act.restoreVersion(v) }, h("span", { className: "name" }, v.name), h("time", {}, when(v.time))),
-            iconButton("more", `More for ${v.name}`, (b) => this.act.versionMenu(v, b)))))
-          : h("p", { className: "note" }, "Name a version to come back to it later."),
+            iconButton("more", `Options for ${v.name}`, (b) => this.act.versionMenu(v, b)))))
+          : h("p", { className: "note" }, "Saved versions can be restored later."),
       );
       return;
     }

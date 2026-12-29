@@ -4,7 +4,7 @@ Users with an account can connect their own AI agents, such as Claude, to the se
 
 ## For the user
 
-- The Share window has **Your agents**. Its blue button gives the set to all agents of the user, then copies the address that an agent needs (`https://dominion-generator.pages.dev/mcp`). **Take back** ends it.
+- The Share window has **Your agents**. Its blue button gives the set to all agents of the user, then copies the address that an agent needs (`https://dominion-generator.pages.dev/mcp`). **Remove access** ends it.
 - An agent sees only sets that were given this way. **Only the owner can give a set**, and only to their own agents: not sets that others let them edit.
 - **An agent can do what the user can** with the cards and the set, from the text to the formatting and the set's colors. It adds pictures (art, symbols, icons, backs) [once the user has agreed in the chat](#pictures-that-agents-add). It makes a [link](#links-that-agents-make) to the set in the same way. It can't make or delete sets, share them with people, end a link, or reach the account.
 - A set that agents have is edited [live](live.md): what an agent does shows at once, and for a minute its initials are on the card it changed last. It can't change a line that somebody is typing in.

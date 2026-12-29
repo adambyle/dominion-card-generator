@@ -670,7 +670,7 @@ export class Cloud {
       await this.hooks.fresh();
       const entry = this.sets.find((s) => s.id === id) ?? null;
       await (on ? this.syncSet(id, entry) : this.gather(id, entry));
-      if (!this.has(id) || !this.lib.set(id)) throw new CloudError("gone", "That set isn't in the cloud any more.");
+      if (!this.has(id) || !this.lib.set(id)) throw new CloudError("gone", "That set is no longer in the cloud.");
       const k = this.known.get(id)!;
       if (!on && k.live) this.endLive(k); // it ends the sharing
       await this.lib.updateSet(id, { noPictures: on ? undefined : true });
@@ -707,7 +707,7 @@ export class Cloud {
         const find = () => this.shared?.find((s) => s.via === via);
         if (!find()) await this.list();
         const s = find();
-        if (!s) throw this.shared ? new CloudError("ended", "You can’t edit this set any more.") : new CloudError("closed", "Shared sets can’t be edited right now.");
+        if (!s) throw this.shared ? new CloudError("ended", "You can no longer edit this set.") : new CloudError("closed", "Shared sets can’t be edited right now.");
         [id, by] = [s.id, s.by!];
       }
       const there = this.known.get(id);
@@ -726,7 +726,7 @@ export class Cloud {
   /** Two sets that began as one file have the same id, and only one of them can be here. One that is in no cloud gets new ids. */
   private async stepAside(id: string, inCloud: boolean): Promise<void> {
     const { name } = this.lib.set(id) ?? { name: "That set" };
-    if (inCloud) throw new CloudError("same", `${name} is already among your sets in the cloud, from the same file. Duplicate that one and delete the original, then open this one again.`);
+    if (inCloud) throw new CloudError("same", `${name} is already in the cloud, from the same file. Duplicate that set, delete the original, then open this file again.`);
     await this.hooks.fresh();
     await this.renewSet(id, "copy");
     await this.hooks.applied();
@@ -790,10 +790,10 @@ export class Cloud {
       await this.syncAll(true).catch((e: unknown) => {
         const left = this.lib.sets.filter((s) => this.has(s.id) && this.changedHere(s.id)).map((s) => s.name);
         if (!(e instanceof CloudError) || !REFUSED.includes(e.code) || !left.length) throw e;
-        throw new CloudError(e.code, `You are still logged in, as ${left.join(", ")} can’t be saved: ${e.message} Keep ${left.length === 1 ? "it" : "them"} on this computer only, then log out.`);
+        throw new CloudError(e.code, `Not logged out, as ${left.join(", ")} can’t be saved: ${e.message} Remove ${left.length === 1 ? "it" : "them"} from the cloud, then log out.`);
       });
       const ids = [...this.known.keys()].filter((id) => this.has(id));
-      if (ids.some((id) => this.changedHere(id))) throw new CloudError("busy", "Something changed meanwhile. Try again.");
+      if (ids.some((id) => this.changedHere(id))) throw new CloudError("busy", "The data changed in the meantime. Try again.");
       const cards = ids.flatMap((id) => this.lib.cardsOf(id).map((c) => c.id)), versions = await this.lib.store.all<VersionRecord>("versions");
       await this.api.call("POST", "logout");
       await this.lib.store.write({
@@ -856,7 +856,7 @@ export class Cloud {
       }
       ask = true;
     }
-    throw new CloudError("busy", "The set is being changed by many at once. Try again.");
+    throw new CloudError("busy", "Too many changes to the set at once. Try again.");
   }
 
   private async deleteThere(k: Known): Promise<void> {

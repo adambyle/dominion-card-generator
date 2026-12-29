@@ -19,6 +19,6 @@ export function preferencesMenu(changed: () => void): MenuItem[] {
       ...prefs.map(({ id, label }): MenuItem => ({ toggle: label, value: () => pref(id), on: () => { setPref(id, !pref(id)); count("preference", id, pref(id) ? "on" : "off"); save(); } })),
       "line",
     ]),
-    { id: "all-preferences-on", label: "Turn everything on", on: () => { resetPrefs(); save(); } },
+    { id: "all-preferences-on", label: "Enable all", on: () => { resetPrefs(); save(); } },
   ];
 }

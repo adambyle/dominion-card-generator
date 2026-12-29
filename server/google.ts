@@ -88,7 +88,7 @@ export async function signUpWithGoogle(c: Context): Promise<Response> {
 
 export async function unlinkGoogle(c: Context): Promise<Response> {
   const u = me(c);
-  if (!u.pass) throw new Fail(400, "password", "Set a password first, or you couldn't log in any more.");
+  if (!u.pass) throw new Fail(400, "password", "Set a password first. Otherwise, you can no longer log in.");
   await c.db.prepare("UPDATE users SET google = NULL WHERE id = ?").bind(u.id).run();
   await log(c, "remove Google");
   return json({});

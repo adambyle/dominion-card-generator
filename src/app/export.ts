@@ -17,14 +17,14 @@ export interface Scope {
 }
 
 const GROUPS: [string, (s: Scope) => [ExportFormat, string, string][]][] = [
-  ["To look at or share", ({ count }) => [
-    ["png", count === 1 ? "PNG image" : "PNG images", count === 1 ? "A picture that works everywhere." : "A picture of each card, in a ZIP file."],
-    ["svg", "SVG", `The text stays sharp at any size; the frame and the art are a picture.${count === 1 ? "" : " One file for each card, in a ZIP file."}`],
-    ["pdf", "PDF", `The card${count === 1 ? "" : "s"} at real size, black margin included, with text as sharp as in SVG.${count === 1 ? "" : " One card to a page."} For sheets to cut out, use Print… instead.`],
+  ["Images", ({ count }) => [
+    ["png", count === 1 ? "PNG image" : "PNG images", count === 1 ? "Works in all apps." : "One picture per card, in a ZIP file."],
+    ["svg", "SVG", `Text stays sharp at any size. The frame and art are pixels.${count === 1 ? "" : " One file per card, in a ZIP file."}`],
+    ["pdf", "PDF", `Real card size with black margin and sharp text.${count === 1 ? "" : " One card per page."} For sheets to cut out, use Print…`],
   ]],
-  ["To keep, share or edit", ({ count, set }) => [
-    ["single", set ? "Set file" : count === 1 ? "Card file" : "Cards file", `Everything in one file, saved versions too. ${set ? "Best for backups and for moving the set." : "Best for sending to someone who uses this app."}`],
-    ["editable", "Editable files", "Text to read and edit outside the app, with the pictures as separate files."],
+  ["Files", ({ count, set }) => [
+    ["single", set ? "Set file" : count === 1 ? "Card file" : "Cards file", `All data in one file, including saved versions. ${set ? "Best for backups and moving sets." : "Best for sharing with other users of this app."}`],
+    ["editable", "Editable files", "Text files for editing outside the app, with pictures as separate files."],
   ]],
 ];
 

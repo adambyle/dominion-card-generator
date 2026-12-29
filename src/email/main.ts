@@ -30,16 +30,16 @@ function form(button: string, fields: HTMLElement[], send: () => Promise<void>):
 }
 
 function confirmPage(name: string, email: string): void {
-  show("Confirm your email address", h("p", {}, `Use ${email} for the account ${name}? It is for a new password if you forget yours, and to tell you when someone shares a set with you.`), form("Confirm", [], async () => {
+  show("Confirm your email address", h("p", {}, `Use ${email} for the account ${name}? It is used for password recovery and sharing notifications.`), form("Confirm", [], async () => {
     await api.call("POST", "email/confirm", { token });
-    show("Your address is confirmed", h("p", {}, "If you forget your password, we can now send you a link to set a new one. You can close this page."));
+    show("Address confirmed", h("p", {}, "Links to set a new password can now be sent to this address. You can close this page."));
   }));
 }
 
 function quietPage(email: string): void {
-  show("Stop emails about sharing", h("p", {}, `Send ${email} no more emails when someone shares a set?`), form("Stop these emails", [], async () => {
+  show("Stop sharing notifications", h("p", {}, `Stop sending ${email} emails about shared sets?`), form("Stop these emails", [], async () => {
     await api.call("POST", "email/quiet", { token });
-    show("No more emails about sharing", h("p", {}, "In the app, sets shared with you are still in the menu of sets under Manage sets and folders. You can turn the emails on again in your account."));
+    show("Sharing notifications stopped", h("p", {}, "Sets shared with you still appear in the app, in the set menu under Manage sets and folders. Emails can be enabled again in your account."));
   }));
 }
 
@@ -52,11 +52,11 @@ function resetPage(name: string): void {
   // password managers need to see whose password it is
   const user = input("Username", { value: name, readOnly: true }, "username");
   const one = input("New password", { type: "password" }, "new-password"), two = input("New password again", { type: "password" }, "new-password");
-  show("Set a new password", form("Set password", [user.label, one.label, two.label], async () => {
-    const problem = passwordProblem(one.i.value, name) ?? (one.i.value !== two.i.value ? "The two passwords aren’t the same." : null);
+  show("Set new password", form("Set password", [user.label, one.label, two.label], async () => {
+    const problem = passwordProblem(one.i.value, name) ?? (one.i.value !== two.i.value ? "The passwords don’t match." : null);
     if (problem) throw new Error(problem);
     const { recovery } = await api.call<{ recovery: string }>("POST", "reset", { token, key: await passwordKey(name, one.i.value) });
-    show("Your password is changed", h("p", {}, "You are logged out everywhere. You also have a new recovery code: keep it with your passwords, as it isn’t shown again."),
+    show("Password changed", h("p", {}, "You are logged out everywhere. Store your new recovery code with your passwords, as it isn’t shown again."),
       h("output", { className: "code" }, recovery), h("p", {}, h("a", { href: "./" }, "Open the app"), " and log in with the new password."));
   }));
 }
@@ -68,7 +68,7 @@ async function start(): Promise<void> {
     else if (what === "quiet") quietPage(email);
     else resetPage(name);
   } catch (e) {
-    show("This didn’t work", h("p", {}, e instanceof Error ? e.message : String(e)), h("button", { onclick: () => location.reload() }, "Try again"));
+    show("Request failed", h("p", {}, e instanceof Error ? e.message : String(e)), h("button", { onclick: () => location.reload() }, "Try again"));
   }
 }
 window.addEventListener("hashchange", () => location.reload());

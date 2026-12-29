@@ -32,7 +32,7 @@ const CORNERS: Record<string, string> = {
   Ducat: "0", "Sunken Treasure": "0", Fortune: "×2",
 };
 
-/** The types of the real cards: they have their color, or none on purpose, so the Style view doesn't suggest one. */
+/** The types of the real cards: they have their color, or none on purpose, so the Resources view doesn't suggest one. */
 export const KNOWN_TYPES = new Set(["Action", "Treasure", "Victory", "Curse", "Reaction", "Duration", "Reserve", "Ruins", "Shelter", "Night", "Attack", "Looter", "Command",
   "Event", "Landmark", "Project", "Way", "Ally", "Trait", "Prophecy", "Boon", "Hex", "State", "Artifact", "Study", "Augur", "Castle", "Clash", "Doom", "Fate", "Fort",
   "Gathering", "Heirloom", "Knight", "Learning", "Liaison", "Loot", "Odyssey", "Omen", "Prize", "Reward", "Shadow", "Spirit", "Townsfolk", "Traveller", "Wizard", "Zombie"]);

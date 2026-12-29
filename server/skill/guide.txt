@@ -1157,7 +1157,7 @@ Note that in some non-English versions of the game, a metallic VP symbol is used
 - Shard Of Honor's card template - a fork of VioletCLM's card creator with additional functionality added.
 - VioletCLM's card creator - the original card creator
 - thread discussing both card creators
-- Dominion Card Generator - a rewrite of Shard Of Honor's card template, with editing directly on the card and cards kept in sets.
+- Dominion Generator - a rewrite of Shard Of Honor's card template, with editing directly on the card and cards kept in sets.
 
 ### Layout
 

@@ -66,15 +66,15 @@ async function drawMoney(into: HTMLElement): Promise<void> {
     return null;
   };
   into.replaceChildren(
-    h("p", {}, `This month costs ${usd(m.cost)}. Contributed: ${usd(m.paid)}, and ${usd(m.carried)} left from earlier months.`),
-    h("p", { className: "muted" }, m.on ? "Amounts are after fees. Users see the Support link while the cost is above $0." : "Users don’t see the Support link yet: SUPPORT_SECRET and SUPPORT_PAGE aren’t set."),
+    h("p", {}, `Cost this month: ${usd(m.cost)}. Contributions: ${usd(m.paid)}, plus ${usd(m.carried)} from earlier months.`),
+    h("p", { className: "muted" }, m.on ? "Amounts after fees. The Support link is visible while the cost is above $0." : "The Support link is hidden, as SUPPORT_SECRET and SUPPORT_PAGE aren’t set."),
     h("div", { className: "find" },
       h("button", { onclick: () => {
-        const cost = ask("Cost for each month from this one on, in dollars. 0 hides the Support link.", String(m.cost / 100));
+        const cost = ask("Monthly cost in dollars, starting this month (0 hides the Support link)", String(m.cost / 100));
         if (cost !== null) change({ cost });
       } }, "Monthly cost…"),
       h("button", { onclick: () => {
-        const correction = ask("Add to this month’s contributions, in dollars. With a minus sign it is taken off.", "");
+        const correction = ask("Contribution for this month in dollars (negative amounts are subtracted)", "");
         if (correction) change({ correction, note: prompt("What for?") ?? "" });
       } }, "Correct…")),
     m.payments.length ? table(["Time", "Paid", "After fees", ""], m.payments.map((p) => [new Date(p.time).toLocaleString(), p.gross === null ? "" : usd(p.gross), usd(p.refunded ? 0 : p.amount), p.refunded ? "Refunded" : p.gross === null ? `Correction${p.note ? `: ${p.note}` : ""}` : ""]), [1, 2]) : h("p", { className: "muted" }, "No contributions yet."));
@@ -108,8 +108,8 @@ async function draw(): Promise<void> {
     used, h("h2", {}, "Storage and accounts"),
     h("div", { className: "facts" }, full("Pictures", o.settings.bytes, o.limits.pictures), full("Database", o.database, o.limits.database),
       fact("Accounts", String(o.users.n), `${o.users.active ?? 0} used in 30 days, ${o.users.suspended ?? 0} suspended`), fact("Sets", String(o.sets.n), `${o.sets.cards} cards`)),
-    h("p", { className: "muted" }, "At these limits the server refuses new pictures and cards. Requests and database rows of today are in Cloudflare’s dashboard."),
-    h("h2", {}, "Switches"), setting("signups", "New accounts can be made"), setting("uploads", "New sets and pictures can be uploaded"), setting("shares", "Sets can be shared, by link and with people"), setting("agents", "Agents can be connected and reach sets"), setting("usage", "Usage is counted"),
+    h("p", { className: "muted" }, "At these limits, the server rejects new pictures and cards. Today’s requests and database rows are in the Cloudflare dashboard."),
+    h("h2", {}, "Switches"), setting("signups", "New accounts"), setting("uploads", "New sets and pictures"), setting("shares", "Sharing by link and with people"), setting("agents", "Agent connections and access to sets"), setting("usage", "Usage statistics"),
     h("h2", {}, "Costs and contributions"), money,
     h("h2", {}, "New accounts in the last 30 days"),
     h("div", { className: "days" }, ...days.map(({ d, n }) => {
@@ -117,7 +117,7 @@ async function draw(): Promise<void> {
       bar.style.height = `${(n / most) * 100}%`;
       return bar;
     })),
-    h("p", { className: "muted" }, `${days.reduce((a, x) => a + x.n, 0)} in all, at most ${Math.max(...days.map((x) => x.n))} a day`),
+    h("p", { className: "muted" }, `${days.reduce((a, x) => a + x.n, 0)} total, at most ${Math.max(...days.map((x) => x.n))} per day`),
     h("h2", {}, "Users"), h("div", { className: "find" }, search, idle), users,
     h("h2", {}, "Log"), table(["Time", "User", "What", "Detail"], o.events.map((e) => [new Date(e.time).toLocaleString(), e.name ?? "", e.what, e.detail])));
   await Promise.all([drawUsers(users, "", "0"), drawMoney(money)]);
@@ -131,18 +131,18 @@ async function drawUsers(into: HTMLElement, q: string, idle: string): Promise<vo
     h("span", { className: u.status === "active" ? "" : "bad" }, u.name + (u.role === "admin" ? " (admin)" : u.status === "active" ? "" : ` (${u.status})`)), u.email ?? "", day(u.created), h("span", { title: day(u.seen) }, ago(u.seen)), String(u.sets), mb(u.bytes), mb(u.quota) + (u.ownQuota === null ? "" : " *"),
     h("span", {},
       h("button", { onclick: () => {
-        const v = prompt(`Storage for ${u.name}, in MB. Leave it empty for the usual limit.`, String(u.quota / 1e6));
+        const v = prompt(`Storage for ${u.name} in MB (empty for the default limit)`, String(u.quota / 1e6));
         if (v !== null && (v.trim() === "" || Number(v) >= 0)) act(u, "quota", { quota: v.trim() === "" ? null : Number(v) * 1e6 });
       } }, "Limit…"),
       h("button", { onclick: () => act(u, "end sessions") }, "Log out"),
       h("button", { onclick: () => {
-        if (u.status !== "active" || confirm(`Suspend ${u.name}? They are logged out and can't log in.`)) act(u, u.status === "active" ? "suspend" : "allow");
+        if (u.status !== "active" || confirm(`Suspend ${u.name}? This logs them out and prevents login.`)) act(u, u.status === "active" ? "suspend" : "allow");
       } }, u.status === "active" ? "Suspend" : "Allow"),
       h("button", { className: "bad", onclick: () => {
-        if (prompt(`This deletes ${u.name} and all their sets for good. Type the username to go on.`) === u.name) act(u, "delete");
+        if (prompt(`Deletes ${u.name} and all their sets permanently. Type the username to continue.`) === u.name) act(u, "delete");
       } }, "Delete…")),
   ]), [4, 5, 6]));
-  if (!users.length) into.replaceChildren(h("p", { className: "muted" }, "Nobody found."));
+  if (!users.length) into.replaceChildren(h("p", { className: "muted" }, "No users found."));
 }
 
 draw().catch((e: unknown) => (main.textContent = e instanceof Error ? e.message : String(e)));

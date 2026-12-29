@@ -210,7 +210,7 @@ function show(shared: SharedSet, artist: Artist): void {
     return list.length ? h("div", { className: `cards${across(of)}` }, ...list) : null;
   };
   main.replaceChildren(h("header", {}, h("h1", {}, shared.set.name), h("p", { className: "muted" }, `${n === 1 ? "1 card" : `${n} cards`} by ${shared.by}`), n ? offers(shared, artist) : null), ...[ofSet].filter((x) => x !== null), ...CUTS.map(group).filter((x) => x !== null), dialog);
-  document.title = `${shared.set.name} - Dominion Card Generator`;
+  document.title = `${shared.set.name} - Dominion Generator`;
   for (const t of tiles) look.observe(t);
   follow(); // after a reload with a card open
 }
@@ -230,7 +230,7 @@ function offers(shared: SharedSet, artist: Artist): HTMLElement | null {
         await saveShared(shared, artist, how);
       } catch (e) {
         console.error(e);
-        said.textContent = e instanceof Error && !(e instanceof TypeError) ? e.message : "That didn’t work. Check your connection and try again.";
+        said.textContent = e instanceof Error && !(e instanceof TypeError) ? e.message : "Request failed. Check your connection and try again.";
       }
       for (const x of saves) x.disabled = false;
     } }, label);
@@ -247,7 +247,7 @@ function offers(shared: SharedSet, artist: Artist): HTMLElement | null {
       if ("BroadcastChannel" in window) new BroadcastChannel("dcg").postMessage("changed"); // the editor in another tab
       count("share", "copy-set");
       button.hidden = true;
-      said.replaceChildren("The set is in this browser now, as your own. ", h("a", { href: "./" }, "Open it in the editor"));
+      said.replaceChildren("The set was copied to this browser. ", h("a", { href: "./" }, "Open it in the editor"));
     } catch (e) {
       console.error(e);
       button.disabled = false;

@@ -165,7 +165,7 @@ describe("emails about sharing", () => {
     const { people } = await share(ada, "bob");
     await share(ada, "bob");
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ to: ["bob@b.co"], subject: "Ada shared a set of cards with you" });
+    expect(sent[0]).toMatchObject({ to: ["bob@b.co"], subject: "Ada shared a card set with you" });
     expect(sent[0]!.text).not.toContain("The one");
     expect(linkIn("share")).toBe(people.find((p) => p.who === "Bob")!.id);
   });
