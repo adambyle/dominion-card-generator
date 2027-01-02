@@ -4,6 +4,7 @@ import * as accounts from "./accounts";
 import * as admin from "./admin";
 import * as agents from "./agents";
 import { prepareTables, type Env } from "./db";
+import { draftFile, draftPicture } from "./drafts";
 import * as google from "./google";
 import * as mail from "./mail";
 import { Fail, json, type Context } from "./http";
@@ -62,6 +63,8 @@ const ROUTES: [method: string, path: RegExp, Handler][] = [
   ["GET", /^agents\/ask$/, agents.askedFor],
   ["POST", /^agents\/allow$/, agents.allowAgent],
   ["DELETE", /^agents\/([^/]+)$/, agents.endAgent],
+  ["GET", /^draft\/([0-9a-f]+)\/card$/, draftFile],
+  ["GET", /^draft\/([0-9a-f]+)\/picture$/, draftPicture],
   ["GET", /^drawing$/, readDrawing],
   ["GET", /^drawing\/make$/, making],
   ["GET", /^drawing\/make\/(\d+)$/, making],

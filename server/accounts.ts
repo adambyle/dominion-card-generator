@@ -269,5 +269,5 @@ export async function removeUser(c: Context, id: string): Promise<void> {
     if (objects.length) await c.pictures.delete(objects.map((o) => o.key));
     if (!truncated) break;
   }
-  await c.db.batch([...["pictures", "cards", "sets", "kept"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), ...["agents", "links"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(id)), c.db.prepare("DELETE FROM grants WHERE user = ?").bind(id), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
+  await c.db.batch([...["pictures", "cards", "sets", "kept"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE owner = ?`).bind(id)), ...["agents", "links", "drafts"].map((t) => c.db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(id)), c.db.prepare("DELETE FROM grants WHERE user = ?").bind(id), c.db.prepare("DELETE FROM users WHERE id = ?").bind(id)]);
 }

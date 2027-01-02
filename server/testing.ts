@@ -244,7 +244,7 @@ export async function testUser(s: TestServer, name: string, ip?: string) {
 export const keyOf = (password: string): string => createHash("sha256").update(password).digest("hex");
 
 /** Makes a database as it was before agents could change sets. */
-export const BEFORE_KEPT = "DROP TRIGGER kept_gone; DROP TABLE kept";
+export const BEFORE_KEPT = "DROP TABLE drafts; DROP TRIGGER kept_gone; DROP TABLE kept";
 /** Makes a database as it was before agents. */
 export const BEFORE_AGENTS = `${BEFORE_KEPT}; DROP TRIGGER agent_sets_trash; DROP TRIGGER agent_sets_gone; DROP TRIGGER agent_sets_bare; DROP TABLE agent_sets; DROP TABLE agents; DELETE FROM settings WHERE key = 'agents'`;
 /** Makes a database as it was before people could be let edit a set. */

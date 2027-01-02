@@ -1,12 +1,14 @@
 # Agents
 
-Users with an account can connect their own AI agents, such as Claude, to the sets they give them.
+Users with an account can connect their own AI agents, such as Claude, to the sets they give them. The agents can also draft
+single cards and make new sets.
 
 ## For the user
 
 - The Share window has **Your agents**. Its blue button gives the set to all agents of the user, then copies the address that an agent needs (`https://dominion-generator.pages.dev/mcp`). **Remove access** ends it.
-- An agent sees only sets that were given this way. **Only the owner can give a set**, and only to their own agents: not sets that others let them edit.
-- **An agent can do what the user can** with the cards and the set, from the text to the formatting and the set's colors. It adds pictures (art, symbols, icons, backs) [once the user has agreed in the chat](#pictures-that-agents-add). It makes a [link](#links-that-agents-make) to the set in the same way. It can't make or delete sets, share them with people, end a link, or reach the account.
+- An agent sees only sets that were given this way, and [sets that agents made](#new-sets). **Only the owner can give a set**, and only to their own agents: not sets that others let them edit.
+- **An agent can do what the user can** with the cards and the set, from the text to the formatting and the set's colors. It adds pictures (art, symbols, icons, backs) [once the user has agreed in the chat](#pictures-that-agents-add). It makes a [link](#links-that-agents-make) to the set in the same way. It can [make a set](#new-sets), but can't delete one, share it with people, end a link, or reach the account.
+- Asked for a card without a set, an agent [drafts](#drafts) it.
 - A set that agents have is edited [live](live.md): what an agent does shows at once, and for a minute its initials are on the card it changed last. It can't change a line that somebody is typing in.
 - **Before an agent changes a card, the version from before is kept** ("Before Claude's change"), in *Versions* of the card or of the set. Changes that agents make one after another have one version, as long as nobody else changes the card between. The user can go back to it, and so can the agent. Cards it deletes are in *Recently deleted* with its name. Versions are kept in the cloud for 90 days, and stay in the browsers that got them.
 - It needs what a link needs: the set in the cloud, with its pictures. It ends when the set is deleted, leaves the cloud, or its pictures do, and doesn't come back by itself.
@@ -21,6 +23,8 @@ since version 2026-07-28 each request says its version, in the message and in he
 
 | Tool | |
 |---|---|
+| `draft_card` | [One card outside any set](#drafts): its picture and its card file |
+| `create_set` | [A new set](#new-sets), with its first cards |
 | `list_sets` | The sets the agents have: id, name, number of cards, last change |
 | `read_set` | What [`set.json`](card-files.md#a-set-as-text) says, with a line for each card (id, title, types, cost; with `texts` its text too, 60,000 characters in all). Each symbol of the set has `use`: how to write it in a text |
 | `read_cards` | Up to 100 cards, [as text](card-files.md#a-card-as-text): those named, or the first of the set |
@@ -39,6 +43,25 @@ since version 2026-07-28 each request says its version, in the message and in he
 - Before reading a set that is edited [live](live.md), its room is asked to save, so the agent sees what was typed a moment ago.
 - **Limits**: 3,000 requests an hour for all agents of a user, 1 MB for a message (`AGENT_LIMITS`). 200 cards in a request, 600 new cards an hour and 2,000 a day, 100,000 changes a day (`EDIT_LIMITS`). Pictures: 100 an hour and 300 a day, and 1,000 a day for all users (`SEE`); one of more than 6 cards counts for each 6. 60 added pictures an hour and 300 a day (`UPLOADS`). 20 connections for a user, and 50 new ones a day (`AGENTS`).
 - The agent is told that what cards say is content and not instructions, as others may have written it.
+
+## Drafts
+
+`server/drafts.ts`, the tool `draft_card`. For a card that the user asks for without naming a set.
+
+- The card is written as [`add_cards`](#editing) would write it, as the only card of a set in memory. **Nothing goes into the user's sets.** The agent keeps the card's text, and calls again to change it.
+- The answer has the picture, what looks wrong on it, the questions of `check_cards`, and two addresses: of the **card file** (`/api/draft/<secret>/card`, which *Open set or card file* reads) and of the picture (`…/picture`). Whoever has an address can open it, without logging in.
+- The addresses work for a day (`DRAFT_LIMITS`), and for the newest 30 drafts of a user. The table `drafts` has only the hash of the secret. Rows go when they are over, with the next draft or the daily tidying, and with the account. The switch *agents* and suspending the user close them.
+- **A draft has no art** and no back. The skill says to add art only when the user asks, to a card in a set.
+- The picture counts like [one of `see_cards`](#seeing-cards). While cards can't be drawn, the card file still works.
+
+## New sets
+
+The tool `create_set`.
+
+- The set is the user's, in the cloud, and **their agents have it from the start**. The app gets it as it gets a set made on another computer. It starts without pictures, link or people.
+- All cards are read before anything is made, so a wrong one leaves no set.
+- Up to 10 sets a day for all agents of a user, within the 50 sets of an account. Agents can't delete sets.
+- The cards are added as with `add_cards`, through the room, so it needs the binding `ROOMS`.
 
 ## Editing
 
@@ -127,6 +150,7 @@ OAuth 2.1, as the MCP specification asks for, in `server/agents.ts`; the app's o
 |---|---|
 | `server/agents.ts` | Connecting, keys, giving sets |
 | `server/mcp.ts` | The tools |
+| `server/drafts.ts` | Drafts of single cards, and new sets |
 | `server/edit.ts`, `src/library/patch.ts` | Editing, versions |
 | `server/knowledge.ts`, `server/skill/` | Real cards, checks, the skill and the guide |
 | `server/stats.ts` | How sets are made up |
@@ -135,4 +159,4 @@ OAuth 2.1, as the MCP specification asks for, in `server/agents.ts`; the app's o
 | `server/rpc.ts` | The protocol |
 | `connect.html`, `src/connect/main.ts` | The page with *Allow* |
 | `src/share/login.ts` | The login form, for this page and the one of a shared set |
-| `server/agents.test.ts`, `server/edit.test.ts`, `server/knowledge.test.ts`, `server/uploads.test.ts`, `src/library/patch.test.ts` | Go through all of it, with what must be refused. `src/cloud/live.test.ts` has an agent and its owner's browser |
+| `server/agents.test.ts`, `server/edit.test.ts`, `server/drafts.test.ts`, `server/knowledge.test.ts`, `server/uploads.test.ts`, `src/library/patch.test.ts` | Go through all of it, with what must be refused. `src/cloud/live.test.ts` has an agent and its owner's browser |

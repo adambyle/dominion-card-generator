@@ -62,7 +62,7 @@ function ask(a: Asked): void {
     : `The response goes to ${a.to}. Only allow it if you just started connecting from there.`;
   const form = h("form", { className: "login" },
     h("h1", {}, `Allow ${a.name} to edit your card sets?`),
-    h("p", {}, "It can only view, edit, and create links to sets that you select for your agents (in the app, under Share). A version of each card is saved before it is changed. You can disconnect it at any time in your account."),
+    h("p", {}, "It can view, edit, and create links to sets that you select for your agents (in the app, under Share). It can also draft single cards and create new sets in your cloud storage. A version of each card is saved before it is changed. You can disconnect it at any time in your account."),
     h("p", {}, a.site || a.local ? from : `${from} The name is provided by the agent and isn’t verified.`),
     error, h("div", { className: "answers" }, yes, no),
     h("p", { className: "muted" }, `Logged in as ${a.user}.`));

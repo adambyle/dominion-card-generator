@@ -44,6 +44,8 @@ interface Pass {
   set: string;
   cards: string[];
   until: number;
+  /** A card that is in no set (drafts.ts), by its row. */
+  draft?: string;
 }
 /** What `pack` made, if this server signed it for this use. */
 export async function unpackSigned(c: Context, use: string, text: string): Promise<unknown> {
@@ -73,6 +75,11 @@ async function browse(c: Context, sheet: Sheet): Promise<{ picture: string; told
 /** For the page: the set's own document, and the cards. */
 export async function readDrawing(c: Context): Promise<Response> {
   const p = await passOf(c);
+  if (p.draft) {
+    const row = await c.db.prepare("SELECT sheet FROM drafts WHERE token = ? AND user = ?").bind(p.draft, p.owner).first<{ sheet: string }>();
+    if (!row) throw new Fail(410, "gone", "That draft is gone.");
+    return json({ order: p.cards, ...(JSON.parse(row.sheet) as Raw) });
+  }
   const [s, r] = await c.db.batch([
     c.db.prepare("SELECT doc FROM sets WHERE owner = ? AND id = ? AND deleted IS NULL").bind(p.owner, p.set),
     c.db.prepare("SELECT id, doc FROM cards WHERE owner = ? AND set_id = ? AND doc IS NOT NULL AND id IN (SELECT value FROM json_each(?))").bind(p.owner, p.set, JSON.stringify(p.cards)),
@@ -89,6 +96,30 @@ export async function drawingPicture(c: Context, hash: string): Promise<Response
   return new Response(file.body, { headers: { "content-type": row.type, "content-security-policy": "sandbox; default-src 'none'" } });
 }
 
+/** Counts pictures against what a user and all users may have drawn. */
+async function spend(c: Context, n: number): Promise<void> {
+  const u = me(c);
+  if ((await count(c, `agent sees:${u.id}`, 3_600_000, n)) > SEE.hour || (await count(c, `agent sees day:${u.id}`, DAY, n)) > SEE.day) throw new Fail(429, "slow", `That is over ${SEE.hour} pictures in an hour or ${SEE.day} in a day. Go on later.`);
+  if ((await count(c, "agents see", DAY, n)) > SEE.all) throw new Fail(429, "slow", "No more cards can be drawn today. Everything else works.");
+}
+async function sheetFor(c: Context, pass: Omit<Pass, "until">, width: number): Promise<Sheet> {
+  const said = pack({ ...pass, until: c.now + SEE.pass } satisfies Pass);
+  return { url: `${c.url.origin}/drawing#${said}.${await sign(c, `drawing:${said}`)}`, width };
+}
+
+/** A picture of a draft, and what looks wrong on it; null while cards can't be drawn. */
+export async function drawDraft(c: Context, draft: string, card: string, doc: Parameters<typeof lies>[0]): Promise<{ picture: string; issues: unknown } | null> {
+  if (!c.env.ROOMS) return null;
+  await spend(c, 1);
+  try {
+    const { picture, told: { issues } } = await browse(c, await sheetFor(c, { owner: me(c).id, set: "", cards: [card], draft }, lies(doc) === "portrait" ? 750 : 1200));
+    return isRaw(issues) ? { picture, issues: issues[card] ?? [] } : null;
+  } catch (e) {
+    if (e instanceof Fail && e.code === "closed") return null;
+    throw e;
+  }
+}
+
 /** The tool. */
 export async function seeCards(c: Context, args: Raw): Promise<Pictured> {
   const ids = Array.isArray(args.cards) ? [...new Set(args.cards.filter((x) => typeof x === "string"))] : [], u = me(c);
@@ -96,12 +127,9 @@ export async function seeCards(c: Context, args: Raw): Promise<Pictured> {
   const { lib, id: set } = await open(c, args.set, ids), no = ids.filter((id) => !lib.card(id));
   if (no.length) throw new Fail(404, "cards", `There is no card "${no.join('", "')}" in this set.`);
   if (!c.env.ROOMS) throw off();
-  const n = Math.ceil(ids.length / SEE.cards);
-  if ((await count(c, `agent sees:${u.id}`, 3_600_000, n)) > SEE.hour || (await count(c, `agent sees day:${u.id}`, DAY, n)) > SEE.day) throw new Fail(429, "slow", `That is over ${SEE.hour} pictures in an hour or ${SEE.day} in a day. Go on later.`);
-  if ((await count(c, "agents see", DAY, n)) > SEE.all) throw new Fail(429, "slow", "No more cards can be drawn today. Everything else works.");
-
-  const said = pack({ owner: u.id, set, cards: ids, until: c.now + SEE.pass } satisfies Pass), alone = ids.length === 1 && lies(lib.card(ids[0]!)!.doc) === "portrait";
-  const sheet: Sheet = { url: `${c.url.origin}/drawing#${said}.${await sign(c, `drawing:${said}`)}`, width: alone ? 750 : ids.length === 1 ? 1200 : 1500 };
+  await spend(c, Math.ceil(ids.length / SEE.cards));
+  const alone = ids.length === 1 && lies(lib.card(ids[0]!)!.doc) === "portrait";
+  const sheet = await sheetFor(c, { owner: u.id, set, cards: ids }, alone ? 750 : ids.length === 1 ? 1200 : 1500);
   const { picture, told: { issues } } = await browse(c, sheet);
   if (!isRaw(issues)) throw off();
   return new Pictured({ cards: ids.map((id) => ({ id, title: cardName(lib.card(id)!.doc), looksWrong: issues[id] ?? [] })) }, { data: picture, type: "image/jpeg" });

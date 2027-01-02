@@ -273,6 +273,7 @@ export async function tidy(c: Context, owner: string): Promise<void> {
     c.db.prepare("DELETE FROM agents WHERE seen < ? OR (refresh IS NULL AND until < ?)").bind(c.now - LIMITS.sessionDays * DAY, c.now),
     c.db.prepare("DELETE FROM limits WHERE until < ?").bind(c.now),
     c.db.prepare("DELETE FROM links WHERE until < ?").bind(c.now),
+    c.db.prepare("DELETE FROM drafts WHERE until < ?").bind(c.now),
     c.db.prepare("DELETE FROM events WHERE time < ?").bind(c.now - LIMITS.eventDays * DAY),
   ]);
   await dropUnused(c, owner, DAY);

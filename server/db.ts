@@ -125,6 +125,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS support_costs (month INTEGER PRIMARY KEY, amount INTEGER NOT NULL)`,
   `INSERT OR IGNORE INTO support_costs VALUES (202612, 500)`,
   `CREATE TABLE IF NOT EXISTS support (id TEXT PRIMARY KEY, time INTEGER NOT NULL, amount INTEGER NOT NULL, gross INTEGER, note TEXT NOT NULL, refunded INTEGER NOT NULL DEFAULT 0)`,
+  // cards that agents drafted outside any set (drafts.ts), by the hash of the secret in their address. sheet: what the drawing page reads
+  `CREATE TABLE IF NOT EXISTS drafts (token TEXT PRIMARY KEY, user TEXT NOT NULL, sheet TEXT NOT NULL, name TEXT NOT NULL, file TEXT NOT NULL, picture TEXT, until INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS drafts_user ON drafts (user)`,
 ];
 /** Columns that came after their table. SQLite can't add one only if it is missing, so a refusal means that it is there. */
 const ADDED = [
@@ -141,7 +144,7 @@ const ready = new WeakMap<Database, Promise<unknown>>();
 export function prepareTables(db: Database): Promise<unknown> {
   let p = ready.get(db);
   if (!p) {
-    p = db.prepare("SELECT u.notify, g.edit, p.id, k.editor, s.owner, v.n FROM users u LEFT JOIN kept v ON v.n = -1 LEFT JOIN agent_sets s ON s.owner = '' LEFT JOIN grants g ON g.id = '' LEFT JOIN support p ON p.id = '' LEFT JOIN cards k ON k.owner = '' LIMIT 1").all().catch(async () => {
+    p = db.prepare("SELECT u.notify, g.edit, p.id, k.editor, s.owner, v.n, d.token FROM users u LEFT JOIN kept v ON v.n = -1 LEFT JOIN agent_sets s ON s.owner = '' LEFT JOIN grants g ON g.id = '' LEFT JOIN support p ON p.id = '' LEFT JOIN cards k ON k.owner = '' LEFT JOIN drafts d ON d.token = '' LIMIT 1").all().catch(async () => {
       await db.batch(SCHEMA.map((s) => db.prepare(s)));
       for (const s of ADDED) await db.prepare(s).run().catch(() => {});
     });

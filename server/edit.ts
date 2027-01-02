@@ -90,7 +90,7 @@ async function keep(c: Context, set: string, agent: Agent, ops: readonly SetOp[]
   ]);
 }
 
-const roomless = () => new Fail(503, "closed", "Sets can't be changed by agents right now. Reading works.");
+export const roomless = () => new Fail(503, "closed", "Sets can't be changed by agents right now. Reading works.");
 
 /** What a tool refuses, in its own words. */
 async function asked<T>(f: () => Promise<T>): Promise<T> {
@@ -155,7 +155,7 @@ async function told({ lib, folder }: Opened, id: string, patch: Raw): Promise<Ra
 }
 
 /** Questions about cards as they are now, so that an agent hears of what a change asks for elsewhere on the card, such as a * on the cost, and of new names that real cards have. */
-function asks({ lib }: Opened, ids: readonly string[], named: readonly string[]): Raw {
+export function asks({ lib }: Pick<Opened, "lib">, ids: readonly string[], named: readonly string[]): Raw {
   const cards = ids.flatMap((id) => {
     const doc = lib.card(id)!.doc, taken = named.includes(id) && doc.title.length ? nameSays(cardName(doc)) : undefined;
     const says = [...looked(doc).filter((x) => x.key), ...(taken ? [{ says: taken }] : [])];

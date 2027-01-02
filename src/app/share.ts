@@ -234,7 +234,7 @@ export function showShare(set: Shared): void {
   const options = h("fieldset", {},
     link ? kind("link", "Link", "Anyone with the link can view all cards and rules on any device, without an account.") : null,
     link ? kind("people", "People", "Only people you add by username or email address. They can view or edit the set. Requires an account.") : null,
-    link ? kind("agents", "Your agents", "Connected AI agents such as Claude. They can read and edit cards, add pictures, and create a link. A version of each card is saved before it is changed.") : null,
+    link ? kind("agents", "Your agents", "Connected AI agents such as Claude. They can read and edit cards, add pictures, and create a link. Sets that agents create are shared with them. A version of each card is saved before it is changed.") : null,
     kind("gallery", `Gallery images${link ? "" : " (recommended)"}`, `Several cards per image.${both ? " Landscapes are in separate images." : ""}`), tiles,
     kind("cards", "Card images", "One full-size image per card."));
 
