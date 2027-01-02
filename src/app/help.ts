@@ -14,7 +14,7 @@ const TYPING: [string, string][] = [
   ["2 VP", "victory points"],
   ["Enter", "new paragraph"],
   ["Shift+Enter", "new line in the same paragraph"],
-  ["4* or 4+", "marked cost"],
+  ["4* or 4+", "marked cost ($4* or $4+ in the text)"],
   ["x2", "multiplier in the corner of a Treasure ($x2 in the text)"],
 ];
 const KEYS: [string, string][] = [

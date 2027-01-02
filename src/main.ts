@@ -26,6 +26,7 @@ import { splitter } from "./app/splitter";
 import { keepColors, putColors, setActionColor, setColor, type AnyColor, type ColorSlot } from "./editor/cardcolors";
 import { simpleLook, Tuner } from "./app/tuner";
 import { cardsText, editMenu, cardPartMenu, fileMenu, insertMenu, pickSymbol, rulesEditMenu, rulesInsertMenu, type MenuActions } from "./app/menus";
+import { pictureOf } from "./app/ruleline";
 import { RulesPage, type SymbolPicture } from "./app/rulespage";
 import { askExport, isImage, type ImageFormat } from "./app/export";
 import { helpMenu, showExportGuide, showHelp, showPrintGuide } from "./app/help";
@@ -70,9 +71,7 @@ import { CARD_H, CARD_W, PlateCompositor } from "./render/plates";
 import type { ColorName } from "./render/colors";
 import type { RenderInfo } from "./render/info";
 import { isOwnColor, ownColorKey, type OwnColor } from "./render/recolor";
-import { numeralSize, SYMBOL_ASPECT } from "./text/layout";
 import { isOwnSym, numbered, type OwnSym, type Sym } from "./text/markup";
-import { drawSymbol, ownSymbol } from "./text/paint";
 import type { Command, Value } from "./usage/catalog";
 import { command, count, countOnce, failing, finish, firstEdit, loggedIn, startCounting, viewing } from "./usage/count";
 import { formatOf } from "./usage/names";
@@ -767,10 +766,7 @@ function symbolPicture(sym: Sym, value: string): SymbolPicture | null {
     });
     return null;
   }
-  const { aspect, size } = isOwnSym(sym) ? ownSymbol(res.symbols, styleOf().symbols, sym) : { aspect: SYMBOL_ASPECT[sym], size: 1 };
-  const H = 96, c = h("canvas", { width: Math.max(1, Math.round(H * aspect)), height: H });
-  drawSymbol(c.getContext("2d")!, res.symbols, sym, value, c.width / 2, H / 2, c.width, H, value ? numeralSize(sym, H) : 0);
-  const made = { src: c.toDataURL(), height: 1.45 * size };
+  const made = pictureOf(res.symbols, styleOf().symbols, sym, value);
   symbolPictures.set(key, made);
   return made;
 }

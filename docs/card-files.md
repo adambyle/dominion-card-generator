@@ -82,6 +82,7 @@ The [markup of the card data](generator.md#text-markup), with these additions:
 |---|---|
 | `+1 Card` | Bold by itself, as in the editor, with or without `**`; `{plain}+1 Card{/plain}` isn't |
 | `{coin:5}`, `+{coin:2}`, `3{vp}` | Written this way; `{cost:5}`, `{coin:+2}` and `{vp:3}` are read too |
+| `{coin:4*}`, `{coin:4+}` | A marked cost, as in `cost` |
 | `{vp:in 3}` | A number inside a symbol that is printed without one; also `{potion:in 2}`, `{sun:in 1}`, `{book:in 1}` |
 | `> text` | A list, aligned left. Its lines are separated by `{br}` |
 | `\*` `\{` `\'` | The character itself. In JSON the backslash is written twice. Straight quotes otherwise become curly |

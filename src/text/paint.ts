@@ -71,8 +71,25 @@ export interface NumberBox {
   right: number;
 }
 
+/** A cost's mark ("8*", "4+"): the number moves left and a small mark sits at its upper right. Shares of the number size. */
+const MARK = { left: 0.08, size: 0.55, gap: 0.02, up: 0.03, plusDown: 0.05 };
+const MARKED = /^(.*)([*+])$/s;
+
+/** Where the number and its mark go. Sets the mark's font. */
+function placeMarked(ctx: CanvasRenderingContext2D, digits: string, mark: string, size: number, cx: number, cy: number): { box: NumberBox; x: number; y: number } {
+  const n: NumberBox = digits ? placeNumber(ctx, digits, size, cx - MARK.left * size, cy) : { x0: cx, advances: [0], top: cy - size / 3, bottom: cy + size / 3, right: cx };
+  ctx.font = minionFont(size * MARK.size);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  const m = ctx.measureText(mark), x = n.right + MARK.gap * size + m.actualBoundingBoxLeft;
+  const y = n.top - MARK.up * size + m.actualBoundingBoxAscent + (mark === "+" ? MARK.plusDown * size : 0);
+  return { box: { ...n, advances: [...n.advances, n.advances.at(-1)! + (x + m.width - n.right)] }, x, y };
+}
+
 /** Where the number of a coin or debt symbol goes, its ink centered on (cx, cy). Sets the font. */
 export function placeNumber(ctx: CanvasRenderingContext2D, text: string, numberSize: number, cx: number, cy: number): NumberBox {
+  const marked = MARKED.exec(text);
+  if (marked) return placeMarked(ctx, marked[1]!, marked[2]!, numberSize, cx, cy).box;
   if (text.startsWith("×")) {
     const x0 = cx + (TIMES.x - TIMES.size / 2) * numberSize;
     const digits = placeTimesNumber(ctx, text.slice(1), numberSize, cx, cy);
@@ -113,6 +130,14 @@ function placeDigits(ctx: CanvasRenderingContext2D, text: string, numberSize: nu
 
 /** Draws that number in the current color. */
 export function drawNumber(ctx: CanvasRenderingContext2D, text: string, numberSize: number, cx: number, cy: number): NumberBox {
+  const marked = MARKED.exec(text);
+  if (marked) {
+    const [, digits, mark] = marked;
+    if (digits) drawNumber(ctx, digits, numberSize, cx - MARK.left * numberSize, cy);
+    const { box, x, y } = placeMarked(ctx, digits!, mark!, numberSize, cx, cy);
+    ctx.fillText(mark!, x, y);
+    return box;
+  }
   if (text.startsWith("×")) {
     const r = (TIMES.size * numberSize) / 2, w = TIMES.stroke * numberSize, x = cx + TIMES.x * numberSize, y = cy + TIMES.down * numberSize;
     // the ends are square, so the strokes stop short of the corners by half their width

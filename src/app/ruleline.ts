@@ -2,12 +2,28 @@
 
 import { textOf } from "../editor/edit";
 import type { Node as TextNode } from "../editor/model";
+import { numeralSize, SYMBOL_ASPECT } from "../text/layout";
+import { isOwnSym, type Sym } from "../text/markup";
+import { drawSymbol, NUMERAL, ownSymbol, placeNumber, type SymbolImages, type SymbolSizes } from "../text/paint";
 import { h } from "./ui";
 
 export interface SymbolPicture {
   src: string;
   /** Compared to the text. */
   height: number;
+}
+
+/** A symbol with its number, as it stands in a line. Its picture has to be loaded. */
+export function pictureOf(images: SymbolImages, sizes: SymbolSizes | undefined, sym: Sym, value: string): SymbolPicture {
+  const { aspect, size } = isOwnSym(sym) ? ownSymbol(images, sizes, sym) : { aspect: SYMBOL_ASPECT[sym], size: 1 };
+  const H = 96, w = Math.max(1, Math.round(H * aspect)), c = h("canvas", { width: w, height: H }), g = c.getContext("2d")!, number = value ? numeralSize(sym, H) : 0;
+  if (number) {
+    // the mark of a cost ("10*") reaches over the edge
+    const n = placeNumber(g, value, number, w / 2 + (isOwnSym(sym) ? 0 : w * NUMERAL[sym].dx), H / 2);
+    c.width = Math.max(w, Math.ceil(n.x0 + n.advances.at(-1)!));
+  }
+  if (images[sym]) drawSymbol(g, images, sym, value, w / 2, H / 2, w, H, number);
+  return { src: c.toDataURL(), height: 1.45 * size };
 }
 
 /** `on`: its number is being typed. */

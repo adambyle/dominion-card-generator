@@ -13,7 +13,7 @@
 import { numeralSize, OWN_NUMBER } from "../text/layout";
 import { isOwnSym, type OwnSym } from "../text/markup";
 import { drawNumber, drawSymbol, inkOn, NUMERAL, NUMERAL_INK, ownSymbol, type SymbolImages, type SymbolSizes } from "../text/paint";
-import { FONTS, minionFont } from "./fonts";
+import { FONTS } from "./fonts";
 
 export interface Cost {
   /** Coin cost; a string may carry a mark: "8*", "4+". Empty / null = no coin. */
@@ -151,7 +151,10 @@ export function drawValueRow(
       }
     } else if (p.sym === "coin") {
       drawSymbol(ctx, images, "coin", "", cx, cy, w, h, 0, true);
-      if (p.value) box.number = drawCoinNumber(ctx, p.value, cx, cy - 1.5 * k, a.numberSize);
+      if (p.value) {
+        ctx.fillStyle = "#000";
+        box.number = drawNumber(ctx, p.value, a.numberSize, cx, cy - 1.5 * k);
+      }
     } else if (p.sym === "debt") {
       drawSymbol(ctx, images, "debt", "", cx, cy, w, h, 0, true);
       if (p.value) {
@@ -193,23 +196,4 @@ function advances(ctx: CanvasRenderingContext2D, text: string): number[] {
   const out = [0];
   for (let i = 1; i <= text.length; i++) out.push(ctx.measureText(text.slice(0, i)).width);
   return out;
-}
-
-/** The coin's number; with a mark ("8*", "4+"), the digit moves left and a small mark sits at its upper right. */
-function drawCoinNumber(ctx: CanvasRenderingContext2D, value: string, cx: number, cy: number, size: number): NonNullable<PieceBox["number"]> {
-  ctx.fillStyle = "#000";
-  const m = /^(.*?)([*+]?)$/.exec(value)!;
-  const digits = m[1] ?? "";
-  const mark = m[2] ?? "";
-  if (!mark) return drawNumber(ctx, digits, size, cx, cy);
-  const box = digits ? drawNumber(ctx, digits, size, cx - 0.08 * size, cy) : { x0: cx, advances: [0], top: cy - size / 3, bottom: cy + size / 3, right: cx };
-  ctx.font = minionFont(size * 0.55);
-  ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  const mm = ctx.measureText(mark);
-  const x = box.right + 0.02 * size + mm.actualBoundingBoxLeft;
-  const top = box.top - 0.03 * size;
-  ctx.fillText(mark, x, top + mm.actualBoundingBoxAscent + (mark === "+" ? 0.05 * size : 0));
-  const last = box.advances[box.advances.length - 1]!;
-  return { ...box, advances: [...box.advances, last + (x + mm.width - box.right)] };
 }

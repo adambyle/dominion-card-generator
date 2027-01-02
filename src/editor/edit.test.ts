@@ -119,6 +119,27 @@ describe("typing rules", () => {
     expect(value("x2", "cost")).toBe("coin:2");
   });
 
+  it("marks costs in the text", () => {
+    const say = (nodes: Node[]) => nodes.map((n) => (n.t === "c" ? n.c : `[${n.s}${n.v}]`)).join("");
+    const { nodes } = typed("It costs $4*, or $10+.", "para");
+    expect(say(nodes)).toBe("It costs [coin4*], or [coin10+].");
+    expect(typed(textOf(nodes), "para").nodes).toEqual(nodes);
+    expect(writeText(nodes, true)).toBe("It costs {coin:4*}, or {coin:10+}.");
+    expect(readText(writeText(nodes, true), true)).toEqual(nodes);
+    expect(bigParts(typed("$4+", "para").nodes)).toMatchObject([{ sym: "coin", value: "4+" }]);
+    // only one, only behind a number, and not in debt
+    expect(say(typed("$4** $+ @4*", "para").nodes)).toBe("[coin4*]* [coin]+ [debt4]*");
+    const own = typed("", "para", [{ t: "s", s: "own:leaf", v: "3" }]);
+    own.caret = { i: 0, inner: 1 };
+    insertText(own, "*", "para");
+    expect(say(own.nodes)).toBe("[own:leaf3*]");
+    // outside the coin it is text
+    const after = typed("$4", "para");
+    after.caret = { i: 1 };
+    insertText(after, "+", "para");
+    expect(say(after.nodes)).toBe("[coin4]+");
+  });
+
   it("toggles bold off a keyword", () => {
     const st = typed("+1 Card", "para");
     expect(autoBold(st.nodes).every(Boolean)).toBe(true);

@@ -1,7 +1,7 @@
 // Draws the cards of a shared set, with the same code as the editor. One at a time: a phone has little memory.
 
 import { landscapePlates, loadFonts, loadFormats, loadIcons, loadOverlays, loadPlates, loadSymbols } from "../assets/browser";
-import type { SymbolPicture } from "../app/ruleline";
+import { pictureOf, type SymbolPicture } from "../app/ruleline";
 import { drawDoc, drawnSize, type AllResources } from "../editor/draw";
 import { ownIconId, ownSymbolsOf, type EditorDoc, type SetStyle } from "../editor/model";
 import { memoryStore } from "../library/db";
@@ -9,9 +9,8 @@ import { Library, symbolKey } from "../library/library";
 import { frames } from "../render/card";
 import type { RenderInfo } from "../render/info";
 import { PlateCompositor } from "../render/plates";
-import { numeralSize, SYMBOL_ASPECT } from "../text/layout";
 import { isOwnSym, numbered, type Sym } from "../text/markup";
-import { drawSymbol, ownSymbol, type SymbolImages } from "../text/paint";
+import { type SymbolImages } from "../text/paint";
 import type { SharedSet } from "./load";
 
 export interface Artist {
@@ -73,11 +72,7 @@ export async function makeArtist({ set, picture }: Pick<SharedSet, "set" | "pict
       let p = pictures.get(key);
       if (!p) {
         await needSymbols([sym]);
-        const { aspect, size } = isOwnSym(sym) ? ownSymbol(images, style.symbols, sym) : { aspect: SYMBOL_ASPECT[sym], size: 1 };
-        const H = 96, c = document.createElement("canvas");
-        [c.width, c.height] = [Math.max(1, Math.round(H * aspect)), H];
-        if (images[sym]) drawSymbol(c.getContext("2d")!, images, sym, value, c.width / 2, H / 2, c.width, H, value ? numeralSize(sym, H) : 0);
-        pictures.set(key, (p = { src: c.toDataURL(), height: 1.45 * size }));
+        pictures.set(key, (p = pictureOf(images, style.symbols, sym, value)));
       }
       return p;
     },

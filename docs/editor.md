@@ -190,7 +190,7 @@ How many of each card there are, and what is on the back.
   into the other, unless *Both sides* says *Different*. Corners that say the same as the text follow it again.
 - **Multipliers** (Fortune's ×2): type `x2` in a corner (`$x2` in the text), or use *Multiplier ×* in the right pane or the right-click menu.
 - **Typing**: `$` makes a coin, `@` debt and `VP` (or `vp`) a shield, unless the [preferences](#preferences) say otherwise; quotes curl; `(c)` becomes ©; "+1 Card" and similar
-  turn bold (`autoBold`: also `+Actions`, a Favor or `5 Favors`, `Setup:` and `Overpay:`, but not "+1 Card token", as printed); in the type line a space or `-` starts the next type; `*` and `+` mark a cost.
+  turn bold (`autoBold`: also `+Actions`, a Favor or `5 Favors`, `Setup:` and `Overpay:`, but not "+1 Card token", as printed); in the type line a space or `-` starts the next type; `*` and `+` mark a cost, in the text right behind the number of a coin or own symbol (`$4*`; → first leaves the coin, for a sign of its own).
 - **Numbers in other symbols**: VP, Potion, Sun and Book are printed without one, but can hold one (`v` of the node, as for coins). The preference *Numerals in all symbols* only decides whether the caret goes into an empty one. A number in front of a VP is still
   apart from it.
 - **Additions** (`shortcuts.ts`): typing "Overpay" in the text puts a `+` on a cost that is a plain number of coins, "This is not in the Supply" or a text about the card's own cost a `*`; the type Shadow adds a dividing line
@@ -367,9 +367,9 @@ It is the same whichever card is open, and works the same. The toolbar and menus
 - It is stored as text, a line for each line with the [markup of the card files](card-files.md#text) and symbols by their ids (`src/library/ruletext.ts`), at most 30,000 characters.
 - Undo steps of the set's text are its own, for as long as the page is open, and used while it has the keyboard. A change from elsewhere ends them. Card versions don't have it.
 - The text is a flat list of the same nodes as the card's text. `\n` ends a line, and a line that starts with `•` is a bullet (`src/editor/rules.ts`).
-  Typing uses the functions of the card's text, so `$4`, `2 VP`, curly quotes and the bold of "+1 Card" work the same, with the same preferences.
+  Typing uses the functions of the card's text, so `$4`, `$4*`, `2 VP`, curly quotes and the bold of "+1 Card" work the same, with the same preferences.
 - `- ` or `* ` at the start of a line makes a bullet; Enter goes on with the list, and ends it on an empty bullet; Backspace at the start removes the bullet.
-- A click on a symbol with a number changes the number.
+- A click on a symbol with a number changes the number. Symbols are pictures (`pictureOf` in `src/app/ruleline.ts`, also for shared sets), a little wider where the mark of a cost reaches over the edge (`$10*`).
 - The page (`src/app/rulespage.ts`) is a `contenteditable` element, for the browser's caret, selection and spelling check, but every change is prevented there and
   made in the nodes, which are then drawn again. Only what an input method composes is the browser's until it is finished. Firefox reports a moved caret late,
   so the caret is read from the page before anything is done with it.

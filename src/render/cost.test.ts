@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { drawValueRow, PORTRAIT_COST, type ValuePiece } from "./cost";
 import type { Sym } from "../text/markup";
-import { drawSymbol } from "../text/paint";
+import { drawSymbol, placeNumber } from "../text/paint";
 
 /** A context that only measures. */
 const ctx = new Proxy({} as Record<string, unknown>, {
@@ -29,6 +29,23 @@ describe("value rows", () => {
     expect(d).toEqual(b);
     const [e] = row([coin], false, 282), [f] = row([{ ...coin, dx: 10 }], false, 282);
     expect(f!.x0 - e!.x0).toBeCloseTo(20); // a larger row moves it further
+  });
+});
+
+describe("marks of costs", () => {
+  it("are small in costs and in the text, with a place for the caret behind them", () => {
+    const drawn: [string, number][] = [];
+    const c = new Proxy({} as Record<string, unknown>, {
+      get: (o, k: string) => (k === "fillText" ? (t: string) => drawn.push([t, parseFloat(/[\d.]+(?=px)/.exec(String(o.font))![0])]) : k in o ? o[k] : (ctx as unknown as Record<string, unknown>)[k]),
+    }) as unknown as CanvasRenderingContext2D;
+    for (const v of ["8*", "4+"]) {
+      drawn.length = 0;
+      drawValueRow(c, [{ sym: "coin", value: v }], { ...PORTRAIT_COST, numberSize: 100 }, images);
+      drawSymbol(c, images, "coin", v, 0, 0, 100, 100, 100);
+      const one = [[v[0], 100], [v[1], expect.closeTo(55)]];
+      expect(drawn).toEqual([...one, ...one]);
+      expect(placeNumber(c, v, 100, 0, 0).advances).toHaveLength(3);
+    }
   });
 });
 

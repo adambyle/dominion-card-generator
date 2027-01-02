@@ -31,6 +31,9 @@ describe("rules about a card", () => {
     expect(after("a|", typed(" - b"))).toBe("a - b|");
     expect(after("•|", typed(" x"))).toBe("•x|");
   });
+  it("take the marks of costs", () => {
+    expect(after("|", typed("* Costs $4*, $10+ or $2"))).toBe("•Costs {coin4*}, {coin10+} or {coin2}");
+  });
   it("end the list on an empty bullet, or with Backspace", () => {
     expect(after("•One\n•|", newLine)).toBe("•One\n|");
     expect(after("•One\n•|Two", erase)).toBe("•One\n|Two");

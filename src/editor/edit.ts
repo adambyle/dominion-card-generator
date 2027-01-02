@@ -1,7 +1,8 @@
 // Editing operations on a list of content nodes: typing, deleting, caret moves, symbols, styles.
 // The caret sits between nodes (`i`), or inside a coin / debt symbol at an offset in its number
 // (`inner`). Each field type has its own input rules:
-//   para    text-box paragraphs: what is typed for symbols (prefs.ts: "$" makes a coin, "VP" a shield), smart quotes, bold / italic
+//   para    text-box paragraphs: what is typed for symbols (prefs.ts: "$" makes a coin, "VP" a shield), "*" / "+" marks
+//           behind a coin's number, smart quotes, bold / italic
 //   plain   title: smart quotes
 //   credit  credits: smart quotes, "(c)" → ©
 //   types   type line: space or "-" inserts " - " between types; types start with a capital
@@ -103,10 +104,12 @@ function smartQuote(c: string, prev: Node | undefined): string {
 }
 
 /** Characters a coin / debt number accepts. */
-function innerAllowed(c: string, rules: Rules, s: SymNode): boolean {
+function innerAllowed(c: string, rules: Rules, s: SymNode, at: number): boolean {
   if (/^[0-9?]$/.test(c)) return true;
   if (rules === "para" && /^[XxYy]$/.test(c)) return true;
-  return rules === "cost" && (s.s === "coin" || isOwnSym(s.s)) && (c === "*" || c === "+") && !/[*+]$/.test(s.v);
+  if ((c !== "*" && c !== "+") || (s.s !== "coin" && !isOwnSym(s.s)) || /[*+]$/.test(s.v)) return false;
+  // the mark of a cost; in the text only right behind a number, as "$ + 1" and the like are words
+  return rules === "cost" || (rules === "para" && !!s.v && at === s.v.length);
 }
 
 function styleFor(st: EditState): Style {
@@ -138,7 +141,7 @@ function insertChar(st: EditState, c: string, rules: Rules): void {
       }
       return;
     }
-    if (innerAllowed(c, rules, s)) {
+    if (innerAllowed(c, rules, s, k)) {
       s.v = s.v.slice(0, k) + c + s.v.slice(k);
       // in the text "$x" is an unknown number, but "$x2" multiplies
       if (rules === "para" && s.s === "coin" && /^[xX]\d/.test(s.v)) s.v = `×${s.v.slice(1)}`;

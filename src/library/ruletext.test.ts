@@ -3,7 +3,7 @@ import { cleanSetParts } from "./clean";
 import { mergeRules, readRules, renameSymbols, RULES_MOST, symbolsInRules, writeRules } from "./ruletext";
 
 it("rules stay as they are through the text of a set", () => {
-  for (const text of ["", "One line", "**Bold** and *italic*\n- a bullet\n- {coin:3} and {symbol:abc 2}\n\n\\- no bullet", "Ends with a line\n"]) expect(writeRules(readRules(text))).toBe(text);
+  for (const text of ["", "One line", "**Bold** and *italic*\n- a bullet\n- {coin:3}, {coin:4*} and {symbol:abc 2}\n\n\\- no bullet", "Ends with a line\n"]) expect(writeRules(readRules(text))).toBe(text);
 });
 
 it("symbols are found and renamed; those without a name go", () => {

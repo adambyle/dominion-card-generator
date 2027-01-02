@@ -77,7 +77,7 @@ The same as in the randomizer's card data:
 | `---` alone on a line | dividing line |
 | `{br}` | line break inside a paragraph |
 | `> text` | list line, aligned left |
-| `{coin:+2}`, `{cost:5}` | coin, with an optional sign and number |
+| `{coin:+2}`, `{cost:5}`, `{cost:4*}` | coin, with an optional sign and number; a `*` or `+` at its end is drawn small, as in costs (`placeMarked` in `paint.ts`) |
 | `{debt:4}`, `{vp:1}`, `{potion}`, `{sun:+}`, `{book}` | other symbols |
 | `{card:Name}` | a card name (plain text) |
 
