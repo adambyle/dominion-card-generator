@@ -24,6 +24,7 @@ history is in git, and decisions and preferences are in Claude's memory.
 | [live.md](live.md) | Live editing of sets that several people can edit: the rooms, what counts when two change the same, running it |
 | [agents.md](agents.md) | Agents such as Claude that work on the user's sets: connecting them, the MCP server, editing, versions, pictures of cards, the skill |
 | [accounts-and-sharing.md](accounts-and-sharing.md) | The Support window (costs of the server, contributions), and the **proposal** for collaboration |
+| [suite-plan.md](suite-plan.md) | The **proposal** for several tools on one site: `/editor` and `/randomizer`, what they share, the order of work |
 
 ## Status
 
