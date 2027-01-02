@@ -18,8 +18,9 @@ function half(img: Picture): OffscreenCanvas {
   return c;
 }
 
-/** `drawImage` for a picture that may be shrunk a lot. */
-export function drawScaled(ctx: CanvasRenderingContext2D, img: Picture, x: number, y: number, w: number, h: number): void {
+/** `drawImage` for a picture that may be shrunk a lot. `shadow`: it casts one. Safari cuts a shadow off at the picture's
+ *  rectangle when only a part of a picture is drawn, so the half pixel that is left over is drawn too: it is clear. */
+export function drawScaled(ctx: CanvasRenderingContext2D, img: Picture, x: number, y: number, w: number, h: number, shadow = false): void {
   // the size on the canvas, also when it is scaled or turned
   const m = ctx.getTransform();
   const [sw, sh] = [w * Math.hypot(m.a, m.b), h * Math.hypot(m.c, m.d)];
@@ -31,5 +32,6 @@ export function drawScaled(ctx: CanvasRenderingContext2D, img: Picture, x: numbe
     pw /= 2;
     ph /= 2;
   }
-  ctx.drawImage(src, 0, 0, pw, ph, x, y, w, h);
+  if (shadow) ctx.drawImage(src, x, y, (w * src.width) / pw, (h * src.height) / ph);
+  else ctx.drawImage(src, 0, 0, pw, ph, x, y, w, h);
 }

@@ -31,6 +31,8 @@ PNG and the comparison with scans are the same picture.
   text, credits. `DEFAULT_LAYOUT` holds the positions; `CardDoc.layout` changes single parts.
 - `bitmap.ts`: composed pixels as a drawable image. Goes through a canvas because Safari ignores the opacity of
   bitmaps made with `premultiplyAlpha: "none"`; don't use that option.
+- `scale.ts`: draws pictures much smaller than they are, by halving them first. A picture that casts a shadow is drawn whole, never a part of it: an export from an iPhone had the shadows
+  of coins and VP cut off at the picture's rectangle, and those of debt, which is drawn whole, were not.
 - `recolor.ts`: a real color's plate in one of the user's own colors.
 - `plates.ts`: the blank frame for a color scheme. One color is a finished plate; two colors mix two
   plates ([colors.md](colors.md)). Works on plain pixel arrays; `card.ts` caches the result.

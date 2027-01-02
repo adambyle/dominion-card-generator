@@ -191,7 +191,7 @@ export function drawSymbol(
       ctx.shadowOffsetY = cast.y * k;
       ctx.shadowBlur = 2 * cast.blur * k;
     }
-    drawScaled(ctx, image, cx - w / 2, cy - h / 2, w, h);
+    drawScaled(ctx, image, cx - w / 2, cy - h / 2, w, h, !!cast);
     ctx.restore();
   } else {
     // an own symbol whose picture is gone

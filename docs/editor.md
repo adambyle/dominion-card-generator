@@ -246,7 +246,7 @@ in the right pane. The place and size are kept separately for portrait and lands
     The place holds that edge or the middle while the text grows. The text area can be moved and sized like any other. A line with only a value is large, as on the basic cards.
   - *Pile marker*: a title, which is printed on both sides, and art. *Color* colors the frame; automatic is the Bane's blue.
   - *Player mat*: title and text are optional, and each has its banner only when there is any. Over art, the hint for an empty one shows only under the mouse. *Outline* (`outline`) is a player's color, one of the user's own, or none.
-- **Own set icons**: *Custom icon → Add icon…* takes any image, SVG included (its size is written out first, as browsers disagree about drawings with only a `viewBox`). Margins are trimmed, and
+- **Own set icons**: *Custom icon → Add icon…* takes any image, SVG included (its size is written out first, as browsers disagree about drawings with only a `viewBox`). Margins are trimmed (in a picture with clear parts only what shows nothing, so that a soft shadow or glow stays whole), and
   white becomes clear if the picture has no clear parts. The icon joins the set's list, goes along when a
   card is moved to another set, and is kept in the set file. [Resources](#resources) has the list, to rename or remove them.
 

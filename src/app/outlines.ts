@@ -67,7 +67,8 @@ export function recordText(ctx: CanvasRenderingContext2D, fonts: ReadonlyMap<str
       paint: () => {
         ctx.save();
         ctx.setTransform(m);
-        Object.assign(ctx, { font, fillStyle, textAlign, textBaseline });
+        // what covers it may be a symbol with its shadow set already
+        Object.assign(ctx, { font, fillStyle, textAlign, textBaseline, shadowColor: "transparent" });
         paint();
         ctx.restore();
       },

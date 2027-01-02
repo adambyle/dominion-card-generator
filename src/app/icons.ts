@@ -2,6 +2,8 @@
 
 /** Longest side of the stored icon; it is printed about 80 px high. */
 const SIDE = 400;
+/** What counts as ink (opacity, of 255): paper that became clear leaves faint specks; in a picture with clear parts of its own, what is faint is the edge of a soft shadow. */
+const PAPER = 24, SOFT = 2;
 
 /** An SVG drawing with its size written out. Many only have a `viewBox`, and browsers disagree on how large those
  *  are: Firefox draws them half as wide as they should be. */
@@ -32,12 +34,18 @@ async function read(file: Blob): Promise<HTMLImageElement> {
   }
 }
 
+/** Whether a picture has clear parts of its own, so that it isn't on paper. */
+export function hasClear(px: Uint8ClampedArray): boolean {
+  for (let i = 3; i < px.length; i += 4) if (px[i]! < 250) return true;
+  return false;
+}
+
 /**
  * White becomes clear and the ink keeps its color, as if printed on the card. Pictures that already
  * have clear parts are left as they are.
  */
 export function clearPaper(px: Uint8ClampedArray): void {
-  for (let i = 3; i < px.length; i += 4) if (px[i]! < 250) return;
+  if (hasClear(px)) return;
   for (let i = 0; i < px.length; i += 4) {
     const a = 1 - Math.min(px[i]!, px[i + 1]!, px[i + 2]!) / 255;
     for (let c = 0; c < 3; c++) px[i + c] = a ? (px[i + c]! - 255 * (1 - a)) / a : 0;
@@ -48,7 +56,7 @@ export function clearPaper(px: Uint8ClampedArray): void {
 /** White paper around a drawing becomes clear, white inside it stays: for symbols in several colors, such as a coin
  *  with a light rim. Pictures that already have clear parts are left as they are. */
 export function clearAround(px: Uint8ClampedArray, w: number, h: number): void {
-  for (let i = 3; i < px.length; i += 4) if (px[i]! < 250) return;
+  if (hasClear(px)) return;
   const white = (i: number) => Math.min(px[i * 4]!, px[i * 4 + 1]!, px[i * 4 + 2]!);
   const out = new Uint8Array(w * h), todo: number[] = [];
   const reach = (i: number) => {
@@ -71,11 +79,11 @@ export function clearAround(px: Uint8ClampedArray, w: number, h: number): void {
   for (let i = 0; i < out.length; i++) if (out[i]) px[i * 4 + 3] = 0;
 }
 
-/** The part of the picture that shows anything. */
-export function inkBounds(px: Uint8ClampedArray, w: number, h: number): { x: number; y: number; w: number; h: number } | null {
+/** The part of the picture that shows anything: pixels at least as opaque as `least`. */
+export function inkBounds(px: Uint8ClampedArray, w: number, h: number, least = PAPER): { x: number; y: number; w: number; h: number } | null {
   let x0 = w, y0 = h, x1 = -1, y1 = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (px[(y * w + x) * 4 + 3]! < 24) continue;
+    if (px[(y * w + x) * 4 + 3]! < least) continue;
     x0 = Math.min(x0, x);
     x1 = Math.max(x1, x);
     y0 = Math.min(y0, y);
@@ -105,9 +113,10 @@ export async function makeIcon(file: Blob, symbol = false): Promise<Blob> {
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, w, h);
   const data = ctx.getImageData(0, 0, w, h);
+  const least = hasClear(data.data) ? SOFT : PAPER;
   if (symbol) clearAround(data.data, w, h);
   else clearPaper(data.data);
-  const b = inkBounds(data.data, w, h);
+  const b = inkBounds(data.data, w, h, least);
   if (!b) throw new Error("That picture is empty.");
   ctx.putImageData(data, 0, 0);
   const s = Math.min(1, SIDE / Math.max(b.w, b.h));
